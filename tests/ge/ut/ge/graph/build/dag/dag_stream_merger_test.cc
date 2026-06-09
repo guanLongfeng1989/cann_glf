@@ -455,6 +455,42 @@ TEST_F(StreamMergerTest, WeightLoadBalance_ClampsBlocksToCoreLimits) {
   EXPECT_EQ(logical_to_physical.size(), 2);
 }
 
+TEST_F(StreamMergerTest, WeightLoadBalance_WithRepairMoves) {
+  SetRuntimeJson(R"json({
+    "tasks": [
+      {"name": "node0", "dur": 3.0, "Block Num": 8, "Task Type": "AI_CORE", "Mix Block Num": 0,
+       "Current Stream ID": 10},
+      {"name": "node1", "dur": 1.0, "Block Num": 4, "Task Type": "AI_VECTOR_CORE", "Mix Block Num": 0,
+       "Current Stream ID": 11},
+      {"name": "node2", "dur": 2.0, "Block Num": 6, "Task Type": "MIX_AIC", "Mix Block Num": 5,
+       "Current Stream ID": 12},
+      {"name": "node3", "dur": 4.0, "Block Num": 7, "Task Type": "MIX_AIV", "Mix Block Num": 3,
+       "Current Stream ID": 10},
+      {"name": "node4", "dur": 1.5, "Block Num": 5, "Task Type": "AI_CORE", "Mix Block Num": 0,
+       "Current Stream ID": 11},
+      {"name": "node5", "dur": 2.5, "Block Num": 5, "Task Type": "AI_VECTOR_CORE", "Mix Block Num": 0,
+       "Current Stream ID": 12}
+    ]
+  })json");
+
+  std::vector<std::vector<int32_t>> logical_routes = {{0}, {1}, {2}, {3}, {4}, {5}};
+  AddNodes(6);
+  options_.strategy = StreamMergeStrategy::kWeightLoadBalance;
+  options_.physical_stream_limit = 3;
+  options_.repair_moves = 2;
+  StreamMerger merger(options_);
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_EQ(logical_to_physical.size(), 6);
+  for (auto idx : logical_to_physical) {
+    EXPECT_GE(idx, 0);
+    EXPECT_LT(idx, options_.physical_stream_limit);
+  }
+}
+
 /**
  * 场景 11: 非法物理流限制验证
  * 验证 physical_stream_limit <= 0 时返回 FAILED

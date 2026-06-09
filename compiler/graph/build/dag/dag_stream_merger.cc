@@ -87,6 +87,7 @@ struct WeightLoadBalanceScore {
   double time_conflict = 0.0;
   double core_cap_delta = 0.0;
   double time_load = 0.0;
+  double local_resource_span = 0.0;
   int32_t new_flow_penalty = 0;
   int32_t origin_stream_match = 0;
   int32_t candidate_stream = 0;
@@ -137,6 +138,10 @@ bool operator<(const WeightLoadBalanceScore &lhs, const WeightLoadBalanceScore &
   const auto load_cmp = CompareDouble(lhs.time_load, rhs.time_load);
   if (load_cmp != 0) {
     return lhs.time_load < rhs.time_load;
+  }
+  const auto span_cmp = CompareDouble(lhs.local_resource_span, rhs.local_resource_span);
+  if (span_cmp != 0) {
+    return lhs.local_resource_span < rhs.local_resource_span;
   }
   if (lhs.new_flow_penalty != rhs.new_flow_penalty) {
     return lhs.new_flow_penalty < rhs.new_flow_penalty;
@@ -693,10 +698,6 @@ class StreamMergeSolver {
 	    std::vector<int32_t> global_aic_loads(static_cast<size_t>(max_level_ + 1), 0);
 	    std::unordered_map<int32_t, int32_t> origin_stream_to_physical;
 	    int32_t active_stream_count = 0;
-	    if (options_.repair_moves > 0) {
-	      MINIDAG_LOG_WARN("WeightLoadBalance does not support repair moves in this version, ignore repair_moves=%d.",
-	                       options_.repair_moves);
-	    }
 
 	    for (int32_t level = 0; level <= max_level_; ++level) {
 	      const auto level_iter = units_by_earliest_level_.find(level);
@@ -704,6 +705,7 @@ class StreamMergeSolver {
 	        continue;
 	      }
 
+	      std::vector<int32_t> recent_unit_ids;
 	      for (const auto unit_id : level_iter->second) {
 	        const auto candidate_flows =
 	            WeightLoadBalanceCandidateFlows(unit_id, level, assignment, stream_total_times, stream_time_loads,
@@ -750,11 +752,15 @@ class StreamMergeSolver {
 	                                                            stream_time_loads, stream_aiv_peaks, stream_aic_peaks,
 	                                                            global_aiv_loads, global_aic_loads,
 	                                                            active_stream_count);
-	        const auto origin_stream_hint = unit_profiles_[unit_id].origin_stream_hint;
-	        if ((origin_stream_hint >= 0) &&
-	            (origin_stream_to_physical.find(origin_stream_hint) == origin_stream_to_physical.end())) {
-	          origin_stream_to_physical.emplace(origin_stream_hint, best_stream);
-	        }
+	        RebuildOriginStreamToPhysical(assignment, origin_stream_to_physical);
+	        recent_unit_ids.emplace_back(unit_id);
+	      }
+
+	      if ((options_.repair_moves > 0) && (!recent_unit_ids.empty())) {
+	        RepairWeightLoadBalanceRecentUnits(level, recent_unit_ids, assignment, stream_total_times,
+	                                           stream_time_loads, stream_aiv_peaks, stream_aic_peaks,
+	                                           global_aiv_loads, global_aic_loads, origin_stream_to_physical,
+	                                           active_stream_count);
 	      }
 	    }
 
@@ -1173,6 +1179,136 @@ class StreamMergeSolver {
 	    return options_.aiv_overflow_weight * aiv_delta + options_.aic_overflow_weight * aic_delta;
 	  }
 
+	  double PositiveDenominator(const double value) const {
+	    return (CompareDouble(value, kMergeImproveEps) > 0) ? value : kMergeImproveEps;
+	  }
+
+	  double LocalResourceSpanEstimate(
+	      const int32_t unit_id, const int32_t candidate_stream, const int32_t start_level,
+	      const std::vector<std::vector<double>> &stream_time_loads,
+	      const std::vector<std::vector<int32_t>> &stream_aiv_peaks,
+	      const std::vector<std::vector<int32_t>> &stream_aic_peaks,
+	      const std::vector<int32_t> &global_aiv_loads,
+	      const std::vector<int32_t> &global_aic_loads,
+	      const int32_t active_stream_count) const {
+	    const auto &unit = unit_profiles_[unit_id];
+	    const bool opens_new_stream = (candidate_stream == active_stream_count);
+	    const auto end_level = WindowEnd(start_level);
+	    double span = 0.0;
+	    for (int32_t level = start_level; level <= end_level; ++level) {
+	      const double old_stream_time = opens_new_stream ? 0.0 : stream_time_loads[candidate_stream][level];
+	      const double candidate_time = old_stream_time + unit.time_hist[level];
+	      double level_peak_time = candidate_time;
+	      for (int32_t physical_stream = 0; physical_stream < active_stream_count; ++physical_stream) {
+	        if (physical_stream == candidate_stream) {
+	          continue;
+	        }
+	        level_peak_time = std::max(level_peak_time, stream_time_loads[physical_stream][level]);
+	      }
+
+	      const int32_t old_stream_aiv = opens_new_stream ? 0 : stream_aiv_peaks[candidate_stream][level];
+	      const int32_t old_stream_aic = opens_new_stream ? 0 : stream_aic_peaks[candidate_stream][level];
+	      const int32_t new_stream_aiv = std::max(old_stream_aiv, unit.aiv_peak_hist[level]);
+	      const int32_t new_stream_aic = std::max(old_stream_aic, unit.aic_peak_hist[level]);
+	      const int32_t new_global_aiv = global_aiv_loads[level] - old_stream_aiv + new_stream_aiv;
+	      const int32_t new_global_aic = global_aic_loads[level] - old_stream_aic + new_stream_aic;
+	      const double aiv_stretch =
+	          static_cast<double>(new_global_aiv) / static_cast<double>(options_.aiv_core_limit);
+	      const double aic_stretch =
+	          static_cast<double>(new_global_aic) / static_cast<double>(options_.aic_core_limit);
+	      const double resource_stretch = std::max(1.0, std::max(aiv_stretch, aic_stretch));
+	      span += level_peak_time * resource_stretch;
+	    }
+	    return span;
+	  }
+
+	  std::vector<int32_t> DeduplicateAllCandidates(std::vector<int32_t> &candidates,
+	                                                const int32_t active_stream_count,
+	                                                const bool include_new_flow) const {
+	    if (include_new_flow && (active_stream_count < options_.physical_stream_limit)) {
+	      candidates.emplace_back(active_stream_count);
+	    }
+
+	    std::vector<int32_t> unique_candidates;
+	    unique_candidates.reserve(candidates.size());
+	    std::set<int32_t> seen;
+	    for (const auto candidate_stream : candidates) {
+	      const bool is_existing_stream = (candidate_stream >= 0) && (candidate_stream < active_stream_count);
+	      const bool is_new_stream = include_new_flow && (candidate_stream == active_stream_count) &&
+	                                 (active_stream_count < options_.physical_stream_limit);
+	      if ((!is_existing_stream) && (!is_new_stream)) {
+	        continue;
+	      }
+	      if (seen.insert(candidate_stream).second) {
+	        unique_candidates.emplace_back(candidate_stream);
+	      }
+	    }
+
+	    if (!unique_candidates.empty()) {
+	      return unique_candidates;
+	    }
+	    if (include_new_flow && (active_stream_count < options_.physical_stream_limit)) {
+	      return {active_stream_count};
+	    }
+
+	    std::vector<int32_t> fallback_candidates;
+	    for (int32_t stream = 0; (stream < active_stream_count) && (stream < options_.candidate_limit); ++stream) {
+	      fallback_candidates.emplace_back(stream);
+	    }
+	    return fallback_candidates;
+	  }
+
+	  std::vector<int32_t> RankWeightLoadBalanceCandidates(
+	      std::vector<int32_t> &candidates, const int32_t unit_id, const int32_t level,
+	      const std::vector<int32_t> &assignment,
+	      const std::vector<double> &stream_total_times,
+	      const std::vector<std::vector<double>> &stream_time_loads,
+	      const std::vector<std::vector<int32_t>> &stream_aiv_peaks,
+	      const std::vector<std::vector<int32_t>> &stream_aic_peaks,
+	      const std::vector<int32_t> &global_aiv_loads,
+	      const std::vector<int32_t> &global_aic_loads,
+	      const std::unordered_map<int32_t, int32_t> &origin_stream_to_physical,
+	      const int32_t active_stream_count,
+	      const bool include_new_flow) const {
+	    const auto unique_candidates = DeduplicateAllCandidates(candidates, active_stream_count, include_new_flow);
+	    std::vector<WeightLoadBalanceScore> scores;
+	    scores.reserve(unique_candidates.size());
+	    bool has_core_safe_candidate = false;
+	    for (const auto candidate_stream : unique_candidates) {
+	      auto score = EvaluateWeightLoadBalanceScore(unit_id, candidate_stream, level, assignment, stream_total_times,
+	                                                  stream_time_loads, stream_aiv_peaks, stream_aic_peaks,
+	                                                  global_aiv_loads, global_aic_loads,
+	                                                  origin_stream_to_physical, active_stream_count);
+	      if (CompareDouble(score.core_cap_delta, 0.0) == 0) {
+	        has_core_safe_candidate = true;
+	      }
+	      scores.emplace_back(score);
+	    }
+	    std::sort(scores.begin(), scores.end());
+
+	    std::vector<int32_t> ranked_candidates;
+	    ranked_candidates.reserve(scores.size());
+	    for (const auto &score : scores) {
+	      if (has_core_safe_candidate && (CompareDouble(score.core_cap_delta, 0.0) > 0)) {
+	        continue;
+	      }
+	      ranked_candidates.emplace_back(score.candidate_stream);
+	      if (static_cast<int32_t>(ranked_candidates.size()) >= options_.candidate_limit) {
+	        break;
+	      }
+	    }
+	    if (!ranked_candidates.empty()) {
+	      return ranked_candidates;
+	    }
+	    for (const auto candidate_stream : unique_candidates) {
+	      ranked_candidates.emplace_back(candidate_stream);
+	      if (static_cast<int32_t>(ranked_candidates.size()) >= options_.candidate_limit) {
+	        break;
+	      }
+	    }
+	    return ranked_candidates;
+	  }
+
   std::vector<int32_t> DeduplicateCandidates(std::vector<int32_t> &candidates,
                                               const int32_t active_stream_count,
                                               const bool include_new_flow) const {
@@ -1533,7 +1669,7 @@ class StreamMergeSolver {
 	    const bool can_use_main_stream = (options_.main_stream < active_stream_count) ||
 	        (include_new_flow && (options_.main_stream == active_stream_count) &&
 	         (active_stream_count < options_.physical_stream_limit));
-	    if (MustAssignToMainStream(unit_id, level) && can_use_main_stream) {
+	    if ((unit_solo_mass_[unit_id] == unit_profiles_[unit_id].size) && can_use_main_stream) {
 	      const auto main_delta = WeightedCoreCapDelta(unit_id, options_.main_stream, level, stream_aiv_peaks,
 	                                                   stream_aic_peaks, global_aiv_loads, global_aic_loads,
 	                                                   active_stream_count);
@@ -1551,7 +1687,10 @@ class StreamMergeSolver {
 	    AddLowWeightedCoreCapCandidates(candidates, unit_id, level, stream_aiv_peaks, stream_aic_peaks,
 	                                    global_aiv_loads, global_aic_loads, active_stream_count, include_new_flow);
 	    AddLowWeightedConflictCandidates(candidates, unit_id, level, stream_time_loads, active_stream_count);
-	    return DeduplicateCandidates(candidates, active_stream_count, include_new_flow);
+	    return RankWeightLoadBalanceCandidates(candidates, unit_id, level, assignment, stream_total_times,
+	                                           stream_time_loads, stream_aiv_peaks, stream_aic_peaks,
+	                                           global_aiv_loads, global_aic_loads, origin_stream_to_physical,
+	                                           active_stream_count, include_new_flow);
 	  }
 
 	LiteScore EvaluateLiteScore(const int32_t unit_id, const int32_t candidate_stream, const int32_t level,
@@ -1664,6 +1803,7 @@ class StreamMergeSolver {
 	    WeightLoadBalanceScore score;
 	    const auto &unit = unit_profiles_[unit_id];
 	    const bool opens_new_stream = (candidate_stream == active_stream_count);
+	    const auto projected_stream_count = active_stream_count + (opens_new_stream ? 1 : 0);
 	    score.event_local = CalcEventLocal(unit_id, candidate_stream, assignment);
 	    if (!opens_new_stream) {
 	      score.time_conflict = WeightedConflictValue(unit.time_hist, stream_time_loads[candidate_stream], level);
@@ -1672,6 +1812,9 @@ class StreamMergeSolver {
 	                                                stream_aic_peaks, global_aiv_loads, global_aic_loads,
 	                                                active_stream_count);
 	    score.time_load = (opens_new_stream ? 0.0 : stream_total_times[candidate_stream]) + unit.total_duration;
+	    score.local_resource_span =
+	        LocalResourceSpanEstimate(unit_id, candidate_stream, level, stream_time_loads, stream_aiv_peaks,
+	                                  stream_aic_peaks, global_aiv_loads, global_aic_loads, active_stream_count);
 	    score.new_flow_penalty = opens_new_stream ? 1 : 0;
 	    const auto origin_stream_hint = unit.origin_stream_hint;
 	    if (origin_stream_hint >= 0) {
@@ -1682,10 +1825,36 @@ class StreamMergeSolver {
 	      }
 	    }
 	    score.candidate_stream = candidate_stream;
+
+	    double assigned_total_time = 0.0;
+	    double window_total_time = WindowTimeMass(unit.time_hist, level);
+	    for (int32_t physical_stream = 0; physical_stream < active_stream_count; ++physical_stream) {
+	      assigned_total_time += stream_total_times[physical_stream];
+	      window_total_time += StreamWindowTimeLoad(stream_time_loads, physical_stream, level);
+	    }
+	    const double unit_window_time = WindowTimeMass(unit.time_hist, level);
+	    const double avg_projected_total_time =
+	        (projected_stream_count > 0)
+	            ? ((assigned_total_time + unit.total_duration) / static_cast<double>(projected_stream_count))
+	            : unit.total_duration;
+	    const double avg_projected_window_time =
+	        (projected_stream_count > 0)
+	            ? (window_total_time / static_cast<double>(projected_stream_count))
+	            : unit_window_time;
+	    const double time_conflict_norm =
+	        score.time_conflict / PositiveDenominator(unit_window_time * avg_projected_window_time);
+	    const double core_cap_norm =
+	        score.core_cap_delta /
+	        PositiveDenominator(unit_window_time *
+	                            static_cast<double>(std::max(options_.aiv_core_limit, options_.aic_core_limit)));
+	    const double time_load_norm = score.time_load / PositiveDenominator(avg_projected_total_time);
+	    const double local_resource_span_norm =
+	        score.local_resource_span / PositiveDenominator(avg_projected_window_time);
 	    score.total = options_.event_local_weight * static_cast<double>(score.event_local) +
-	                  options_.weighted_conflict_weight * score.time_conflict +
-	                  options_.core_overflow_weight * score.core_cap_delta +
-	                  options_.resource_time_load_weight * score.time_load +
+	                  options_.weighted_conflict_weight * time_conflict_norm +
+	                  options_.core_overflow_weight * core_cap_norm +
+	                  options_.resource_time_load_weight * time_load_norm +
+	                  options_.resource_time_load_weight * local_resource_span_norm +
 	                  options_.new_flow_penalty_weight * static_cast<double>(score.new_flow_penalty) -
 	                  options_.origin_stream_hint_bonus_weight * static_cast<double>(score.origin_stream_match);
 	    return score;
@@ -1804,6 +1973,55 @@ class StreamMergeSolver {
 	    return active_stream_count;
 	  }
 
+	  void RebuildWeightLoadBalanceCorePeaks(const std::vector<int32_t> &assignment,
+	                                         std::vector<std::vector<int32_t>> &stream_aiv_peaks,
+	                                         std::vector<std::vector<int32_t>> &stream_aic_peaks,
+	                                         std::vector<int32_t> &global_aiv_loads,
+	                                         std::vector<int32_t> &global_aic_loads,
+	                                         const int32_t active_stream_count) const {
+	    stream_aiv_peaks.assign(static_cast<size_t>(active_stream_count),
+	                            std::vector<int32_t>(static_cast<size_t>(max_level_ + 1), 0));
+	    stream_aic_peaks.assign(static_cast<size_t>(active_stream_count),
+	                            std::vector<int32_t>(static_cast<size_t>(max_level_ + 1), 0));
+	    global_aiv_loads.assign(static_cast<size_t>(max_level_ + 1), 0);
+	    global_aic_loads.assign(static_cast<size_t>(max_level_ + 1), 0);
+
+	    for (int32_t assigned_unit_id = 0; assigned_unit_id < static_cast<int32_t>(assignment.size());
+	         ++assigned_unit_id) {
+	      const auto physical_stream = assignment[assigned_unit_id];
+	      if ((physical_stream < 0) || (physical_stream >= active_stream_count)) {
+	        continue;
+	      }
+	      const auto &unit = unit_profiles_[assigned_unit_id];
+	      for (size_t level = 0UL; level < unit.time_hist.size(); ++level) {
+	        stream_aiv_peaks[physical_stream][level] =
+	            std::max(stream_aiv_peaks[physical_stream][level], unit.aiv_peak_hist[level]);
+	        stream_aic_peaks[physical_stream][level] =
+	            std::max(stream_aic_peaks[physical_stream][level], unit.aic_peak_hist[level]);
+	      }
+	    }
+
+	    for (int32_t physical_stream = 0; physical_stream < active_stream_count; ++physical_stream) {
+	      for (int32_t level = 0; level <= max_level_; ++level) {
+	        global_aiv_loads[level] += stream_aiv_peaks[physical_stream][level];
+	        global_aic_loads[level] += stream_aic_peaks[physical_stream][level];
+	      }
+	    }
+	  }
+
+	  void RebuildOriginStreamToPhysical(const std::vector<int32_t> &assignment,
+	                                     std::unordered_map<int32_t, int32_t> &origin_stream_to_physical) const {
+	    origin_stream_to_physical.clear();
+	    for (int32_t unit_id = 0; unit_id < static_cast<int32_t>(assignment.size()); ++unit_id) {
+	      const auto physical_stream = assignment[unit_id];
+	      const auto origin_stream_hint = unit_profiles_[unit_id].origin_stream_hint;
+	      if ((physical_stream >= 0) && (origin_stream_hint >= 0) &&
+	          (origin_stream_to_physical.find(origin_stream_hint) == origin_stream_to_physical.end())) {
+	        origin_stream_to_physical.emplace(origin_stream_hint, physical_stream);
+	      }
+	    }
+	  }
+
 	  int32_t RemoveUnitFromLoadBalanceStream(const int32_t unit_id, std::vector<int32_t> &assignment,
                                         std::vector<int32_t> &stream_sizes,
                                         std::vector<std::vector<int32_t>> &stream_level_loads) const {
@@ -1823,6 +2041,32 @@ class StreamMergeSolver {
     }
     return physical_stream;
   }
+
+	  int32_t RemoveUnitFromWeightLoadBalanceStream(const int32_t unit_id,
+	                                                std::vector<int32_t> &assignment,
+	                                                std::vector<double> &stream_total_times,
+	                                                std::vector<std::vector<double>> &stream_time_loads,
+	                                                std::vector<std::vector<int32_t>> &stream_aiv_peaks,
+	                                                std::vector<std::vector<int32_t>> &stream_aic_peaks,
+	                                                std::vector<int32_t> &global_aiv_loads,
+	                                                std::vector<int32_t> &global_aic_loads,
+	                                                const int32_t active_stream_count) const {
+	    const auto physical_stream = assignment[unit_id];
+	    if (physical_stream < 0) {
+	      MINIDAG_LOG_ERROR("Try to remove unassigned weight-load-balance unit %d.", unit_id);
+	      return -1;
+	    }
+
+	    assignment[unit_id] = -1;
+	    const auto &unit = unit_profiles_[unit_id];
+	    stream_total_times[physical_stream] -= unit.total_duration;
+	    for (size_t level = 0UL; level < unit.time_hist.size(); ++level) {
+	      stream_time_loads[physical_stream][level] -= unit.time_hist[level];
+	    }
+	    RebuildWeightLoadBalanceCorePeaks(assignment, stream_aiv_peaks, stream_aic_peaks,
+	                                      global_aiv_loads, global_aic_loads, active_stream_count);
+	    return physical_stream;
+	  }
 
   int32_t RemoveUnitFromMainStream(const int32_t unit_id, std::vector<int32_t> &assignment,
                                         std::vector<std::vector<int32_t>> &stream_level_loads) const {
@@ -1891,6 +2135,89 @@ class StreamMergeSolver {
       ++move_count;
     }
   }
+
+	  void RepairWeightLoadBalanceRecentUnits(
+	      const int32_t level, const std::vector<int32_t> &recent_unit_ids,
+	      std::vector<int32_t> &assignment,
+	      std::vector<double> &stream_total_times,
+	      std::vector<std::vector<double>> &stream_time_loads,
+	      std::vector<std::vector<int32_t>> &stream_aiv_peaks,
+	      std::vector<std::vector<int32_t>> &stream_aic_peaks,
+	      std::vector<int32_t> &global_aiv_loads,
+	      std::vector<int32_t> &global_aic_loads,
+	      std::unordered_map<int32_t, int32_t> &origin_stream_to_physical,
+	      const int32_t active_stream_count) const {
+	    int32_t move_count = 0;
+	    while (move_count < options_.repair_moves) {
+	      BestRepairMove best_move;
+	      for (const auto unit_id : recent_unit_ids) {
+	        const auto current_stream =
+	            RemoveUnitFromWeightLoadBalanceStream(unit_id, assignment, stream_total_times, stream_time_loads,
+	                                                  stream_aiv_peaks, stream_aic_peaks, global_aiv_loads,
+	                                                  global_aic_loads, active_stream_count);
+	        if (current_stream < 0) {
+	          continue;
+	        }
+	        const auto current_score =
+	            EvaluateWeightLoadBalanceScore(unit_id, current_stream, level, assignment, stream_total_times,
+	                                           stream_time_loads, stream_aiv_peaks, stream_aic_peaks,
+	                                           global_aiv_loads, global_aic_loads, origin_stream_to_physical,
+	                                           active_stream_count);
+
+	        auto candidate_flows =
+	            WeightLoadBalanceCandidateFlows(unit_id, level, assignment, stream_total_times, stream_time_loads,
+	                                            stream_aiv_peaks, stream_aic_peaks, global_aiv_loads,
+	                                            global_aic_loads, origin_stream_to_physical, active_stream_count,
+	                                            false);
+	        if (std::find(candidate_flows.begin(), candidate_flows.end(), current_stream) == candidate_flows.end()) {
+	          candidate_flows.emplace_back(current_stream);
+	        }
+
+	        int32_t best_candidate = current_stream;
+	        auto best_score =
+	            EvaluateWeightLoadBalanceScore(unit_id, current_stream, level, assignment, stream_total_times,
+	                                           stream_time_loads, stream_aiv_peaks, stream_aic_peaks,
+	                                           global_aiv_loads, global_aic_loads, origin_stream_to_physical,
+	                                           active_stream_count);
+	        for (const auto candidate_stream : candidate_flows) {
+	          const auto score =
+	              EvaluateWeightLoadBalanceScore(unit_id, candidate_stream, level, assignment, stream_total_times,
+	                                             stream_time_loads, stream_aiv_peaks, stream_aic_peaks,
+	                                             global_aiv_loads, global_aic_loads, origin_stream_to_physical,
+	                                             active_stream_count);
+	          if (score < best_score) {
+	            best_score = score;
+	            best_candidate = candidate_stream;
+	          }
+	        }
+	        (void)ApplyUnitToWeightLoadBalanceStream(unit_id, current_stream, assignment, stream_total_times,
+	                                                 stream_time_loads, stream_aiv_peaks, stream_aic_peaks,
+	                                                 global_aiv_loads, global_aic_loads, active_stream_count);
+
+	        const auto improvement = current_score.total - best_score.total;
+	        if ((best_candidate != current_stream) && (improvement > kMergeImproveEps) &&
+	            (improvement > best_move.improvement)) {
+	          best_move.unit_id = unit_id;
+	          best_move.from_stream = current_stream;
+	          best_move.to_stream = best_candidate;
+	          best_move.improvement = improvement;
+	        }
+	      }
+
+	      if (best_move.unit_id < 0) {
+	        return;
+	      }
+	      (void)RemoveUnitFromWeightLoadBalanceStream(best_move.unit_id, assignment, stream_total_times,
+	                                                  stream_time_loads, stream_aiv_peaks, stream_aic_peaks,
+	                                                  global_aiv_loads, global_aic_loads, active_stream_count);
+	      (void)ApplyUnitToWeightLoadBalanceStream(best_move.unit_id, best_move.to_stream, assignment,
+	                                               stream_total_times, stream_time_loads, stream_aiv_peaks,
+	                                               stream_aic_peaks, global_aiv_loads, global_aic_loads,
+	                                               active_stream_count);
+	      RebuildOriginStreamToPhysical(assignment, origin_stream_to_physical);
+	      ++move_count;
+	    }
+	  }
 
   void RepairMainStreamRecentUnits(const int32_t level, const std::vector<int32_t> &recent_unit_ids,
                                   std::vector<int32_t> &assignment,
