@@ -92,29 +92,33 @@ std::string SymbolicInferUtil::DumpSymbolTensor(const gert::SymbolTensor &symbol
   return debug_msg;
 }
 
-bool SymbolicInferUtil::IsSupportCondNode(const ge::NodePtr &node) {
-  GE_WARN_ASSERT(node != nullptr);
-  std::string node_type = node->GetType();
-  return (kIfOpTypes.find(node_type) != kIfOpTypes.end()) ||
-         (kCaseOpTypes.find(node_type) != kCaseOpTypes.end());
-}
-
-NodePtr SymbolicInferUtil::GetCondInput(const NodePtr &node) {
-  GE_WARN_ASSERT(IsSupportCondNode(node));
+NodePtr SymbolicInferUtil::GetCondInputData(const NodePtr &node) {
+  if (node == nullptr) {
+    return nullptr;
+  }
+  const auto &node_type = node->GetType();
+  if (kIfOpTypes.find(node_type) == kIfOpTypes.end() &&
+      kCaseOpTypes.find(node_type) == kCaseOpTypes.end()) {
+    return nullptr;
+  }
   auto cond_input = NodeUtils::GetInDataNodeByIndex(*node, 0);
+  if (cond_input == nullptr) {
+    return nullptr;
+  }
   GELOGD("Get cond node[%s] input[%s] success.", node->GetNamePtr(), cond_input->GetNamePtr());
-  GE_WARN_ASSERT(cond_input != nullptr);
-  // 如果node节点的输入时cast，size，stringlength需要再往上找
+  // 如果node节点的输入是cast，size，stringlength需要再往上找
   const std::set<string> vaild_types = {"Cast", "Size", "StringLength"};
   if (vaild_types.find(cond_input->GetType()) != vaild_types.end()) {
     cond_input = NodeUtils::GetInDataNodeByIndex(*cond_input, 0);
+    if (cond_input == nullptr) {
+      return nullptr;
+    }
     GELOGD("Cond node[%s] input is cast/size/stringlength, get input[%s] success.",
       node->GetNamePtr(), cond_input->GetNamePtr());
-    GE_ASSERT_NOTNULL(cond_input);
   }
-  // 如果不是data节点, 直接返回
+  // 如果不是data节点, 返回nullptr
   if (!OpTypeUtils::IsDataNode(cond_input->GetType())) {
-    return cond_input;
+    return nullptr;
   }
   // 如果是data节点找根图的节点
   auto parent_input = NodeUtils::GetParentInput(*cond_input);
