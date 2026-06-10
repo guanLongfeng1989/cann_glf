@@ -260,7 +260,7 @@ Status JitExecutor::RunWithCallback(UserGraphExecution &&task) {
   while (ep != nullptr) {
     PrepareOutputs(*ep, *outputs, ge_tensors);
     GE_ASSERT_SUCCESS(ProcessAndExecuteGraphAsync(task, stream_, *inputs, *outputs, ep));
-    // JIT_ASSERT_RT_OK(aclrtSynchronizeStream(stream_), task);
+    JIT_ASSERT_RT_OK(aclrtSynchronizeStream(stream_), task);
     for (size_t i = 0U; i < ge_tensors.size(); ++i) {
       GELOGI("[DEBUG-SHAPE] EP[%ld] out[%zu] rt_shape=%s rt_fmt=%d rt_dtype=%d placement=%d", ep->GetId(), i,
              formats::GertShapeToString((*outputs)[i].GetStorageShape()).c_str(),
