@@ -7,9 +7,6 @@
  *
  * Vectors are unsqueezed: x{n} -> {n,1}, y{m} -> {m,1}
  * Note: x2Scale is REQUIRED (FLOAT32=[1], value=1.0)
- *
- * CRITICAL WORKAROUND for CANN 9.1.0: GetWorkspaceSize must be called for ALL ops
- * in ALL test cases BEFORE executing ANY op.
  */
 
 #include <cstdint>
@@ -28,179 +25,185 @@
 #include "utils/data_checker.h"
 #include "include/cpu_reference.h"
 
+static aclTensor* Create2DTensor(const int64_t* shape, int64_t ndim,
+                                  aclDataType dtype, void* devicePtr) {
+    int64_t strides[2];
+    strides[1] = 1;
+    strides[0] = shape[1];
+    return aclCreateTensor(shape, ndim, dtype, strides, 0,
+                           ACL_FORMAT_ND, shape, ndim, devicePtr);
+}
+
+// ---- Composite INT8 GEMV using QuantMatmulV5(n=1) pipeline ----
+
+static bool RunCompositeS8Gemv(aclrtStream stream,
+                                void* dA, void* dX, void* dY, void* dOut,
+                                int64_t m, int64_t n,
+                                bool transA,
+                                int32_t alpha, int32_t beta) {
+    // transA=N: A{m,n}, x{n} -> x{n,1}, out{m,1}
+    // transA=T: A is logically {n,m}, x{m} -> x{m,1}, out{n,1}
+    int64_t out_dim = transA ? n : m;
+    int64_t inner_dim = transA ? m : n;
+
+    int64_t shapeA[2];
+    if (transA) {
+        shapeA[0] = n; shapeA[1] = m;
+    } else {
+        shapeA[0] = m; shapeA[1] = n;
+    }
+    int64_t shapeX[2] = {inner_dim, 1};
+    int64_t shapeOut[2] = {out_dim, 1};
+
+    aclTensor* tensorA = Create2DTensor(shapeA, 2, ACL_INT8, dA);
+    aclTensor* tensorX = Create2DTensor(shapeX, 2, ACL_INT8, dX);
+    aclTensor* tensorY = Create2DTensor(shapeOut, 2, ACL_INT32, dY);
+    aclTensor* tensorOut = Create2DTensor(shapeOut, 2, ACL_INT32, dOut);
+
+    // x2Scale: required
+    float scaleVal = 1.0f;
+    void* dX2Scale = nullptr;
+    aclrtMalloc(&dX2Scale, sizeof(float), ACL_MEM_MALLOC_NORMAL_ONLY);
+    aclrtMemcpy(dX2Scale, sizeof(float), &scaleVal, sizeof(float), ACL_MEMCPY_HOST_TO_DEVICE);
+    int64_t scaleShape[1] = {1};
+    aclTensor* x2Scale = aclCreateTensor(scaleShape, 1, ACL_FLOAT, nullptr, 0,
+                                          ACL_FORMAT_ND, scaleShape, 1, dX2Scale);
+
+    aclOpExecutor* exec = nullptr;
+    uint64_t wsSize = 0;
+    void* workspace = nullptr;
+    bool ok = true;
+
+    // Step 1: aclnnQuantMatmulV5 -> out = A @ X (INT32)
+    aclnnStatus st = aclnnQuantMatmulV5GetWorkspaceSize(
+        tensorA, tensorX,
+        nullptr, x2Scale, nullptr, nullptr, nullptr, nullptr, nullptr,
+        false, false, 0,  // QuantMatmulV5 doesn't support transpose in the same way
+        tensorOut, &wsSize, &exec);
+
+    if (st != OK || !exec) { ok = false; goto cleanup; }
+    if (wsSize > 0) aclrtMalloc(&workspace, wsSize, ACL_MEM_MALLOC_HUGE_FIRST);
+    st = aclnnQuantMatmulV5(workspace, wsSize, exec, stream);
+    if (workspace) aclrtFree(workspace);
+    if (st != OK) { ok = false; goto cleanup; }
+    if (exec) { aclDestroyAclOpExecutor(exec); exec = nullptr; }
+
+    // Step 2: aclnnMuls(alpha, INT32)
+    if (alpha != 1) {
+        aclScalar* sAlpha = aclCreateScalar(&alpha, ACL_INT32);
+        wsSize = 0;
+        st = aclnnMulsGetWorkspaceSize(tensorOut, sAlpha, tensorOut, &wsSize, &exec);
+        if (st != OK || !exec) { aclDestroyScalar(sAlpha); ok = false; goto cleanup; }
+        if (wsSize > 0) aclrtMalloc(&workspace, wsSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        st = aclnnMuls(workspace, wsSize, exec, stream);
+        if (workspace) aclrtFree(workspace);
+        aclDestroyScalar(sAlpha);
+        if (st != OK) { ok = false; goto cleanup; }
+        if (exec) { aclDestroyAclOpExecutor(exec); exec = nullptr; }
+    }
+
+    // Step 3: If beta != 0: scale Y and add
+    if (beta != 0) {
+        aclScalar* sBeta = aclCreateScalar(&beta, ACL_INT32);
+        wsSize = 0;
+        st = aclnnMulsGetWorkspaceSize(tensorY, sBeta, tensorY, &wsSize, &exec);
+        if (st != OK || !exec) { aclDestroyScalar(sBeta); ok = false; goto cleanup; }
+        if (wsSize > 0) aclrtMalloc(&workspace, wsSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        st = aclnnMuls(workspace, wsSize, exec, stream);
+        if (workspace) aclrtFree(workspace);
+        aclDestroyScalar(sBeta);
+        if (st != OK) { ok = false; goto cleanup; }
+        if (exec) { aclDestroyAclOpExecutor(exec); exec = nullptr; }
+
+        int32_t one = 1;
+        aclScalar* sOne = aclCreateScalar(&one, ACL_INT32);
+        wsSize = 0;
+        st = aclnnAddGetWorkspaceSize(tensorOut, tensorY, sOne, tensorOut, &wsSize, &exec);
+        if (st != OK || !exec) { aclDestroyScalar(sOne); ok = false; goto cleanup; }
+        if (wsSize > 0) aclrtMalloc(&workspace, wsSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        st = aclnnAdd(workspace, wsSize, exec, stream);
+        if (workspace) aclrtFree(workspace);
+        aclDestroyScalar(sOne);
+        if (st != OK) { ok = false; goto cleanup; }
+        if (exec) { aclDestroyAclOpExecutor(exec); exec = nullptr; }
+    }
+
+cleanup:
+    aclDestroyTensor(tensorA);
+    aclDestroyTensor(tensorX);
+    aclDestroyTensor(tensorY);
+    aclDestroyTensor(tensorOut);
+    if (x2Scale) aclDestroyTensor(x2Scale);
+    if (dX2Scale) aclrtFree(dX2Scale);
+    if (exec) aclDestroyAclOpExecutor(exec);
+    return ok;
+}
+
 struct S8GemvCase {
     const char* label;
     int m, n;
     int32_t alpha, beta;
 };
 
-struct CaseWorkspace {
-    void* dA = nullptr, *dX = nullptr, *dY = nullptr, *dOut = nullptr;
-    void* dX2Scale = nullptr;
-    void* hOut = nullptr;
-    aclTensor* tensorA = nullptr, *tensorX = nullptr;
-    aclTensor* tensorY = nullptr, *tensorOut = nullptr;
-    aclTensor* x2Scale = nullptr;
-    aclScalar* sAlpha = nullptr, *sBeta = nullptr, *sOne = nullptr;
-    aclOpExecutor* execQuant = nullptr, *execMuls = nullptr;
-    aclOpExecutor* execMulsBeta = nullptr, *execAdd = nullptr;
-    uint64_t wsQuant = 0, wsMuls = 0, wsMulsBeta = 0, wsAdd = 0;
-    std::vector<int32_t> cpuResult;
-    std::vector<int8_t> cpuA, cpuX;
-    bool hasAlpha = false, hasBeta = false;
-};
+static bool RunSingleS8GemvCase(TestContext& ctx, const S8GemvCase& tc) {
+    aclrtStream stream = ctx.GetStream();
+    int64_t aSize_elem = tc.m * tc.n;
+    size_t aSize = aSize_elem * sizeof(int8_t);
+    size_t xSize = tc.n * sizeof(int8_t);
+    size_t ySize = tc.m * sizeof(int32_t);
 
-static bool SetupCase(const S8GemvCase& tc, CaseWorkspace& ws) {
-    int64_t out_dim = tc.m;
-    int64_t inner_dim = tc.n;
-
-    size_t aSize = static_cast<size_t>(tc.m) * tc.n * sizeof(int8_t);
-    size_t xSize = inner_dim * sizeof(int8_t);
-    size_t ySize = out_dim * sizeof(int32_t);
-
-    // Generate random data on host
-    ws.cpuA.resize(tc.m * tc.n);
-    ws.cpuX.resize(tc.n);
-    FillRandomInt8(ws.cpuA.data(), tc.m * tc.n);
-    FillRandomInt8(ws.cpuX.data(), tc.n);
-
-    // CPU golden
-    ws.cpuResult.resize(out_dim);
-    auto* cHost = static_cast<int32_t*>(ws.cpuResult.data());
-    for (int64_t i = 0; i < out_dim; i++) cHost[i] = (i % 10);
-    CpuGemvInt8(ws.cpuA.data(), ws.cpuX.data(), cHost,
-                tc.m, tc.n, tc.alpha, tc.beta, false);
-
-    // Device buffers
     TensorBuffer bufA = AllocTensor(aSize);
     TensorBuffer bufX = AllocTensor(xSize);
     TensorBuffer bufY = AllocTensor(ySize);
     TensorBuffer bufOut = AllocTensor(ySize);
-    if (!bufA.hostPtr || !bufX.hostPtr || !bufY.hostPtr || !bufOut.hostPtr) {
-        FreeTensor(bufA); FreeTensor(bufX); FreeTensor(bufY); FreeTensor(bufOut);
+    TensorBuffer cpuOut = AllocTensor(ySize);
+
+    if (!bufA.hostPtr || !bufX.hostPtr || !bufY.hostPtr || !bufOut.hostPtr || !cpuOut.hostPtr) {
+        std::cerr << "  [ERROR] Memory allocation failed" << std::endl;
         return false;
     }
 
-    std::memcpy(bufA.hostPtr, ws.cpuA.data(), aSize);
-    std::memcpy(bufX.hostPtr, ws.cpuX.data(), xSize);
-    for (int64_t i = 0; i < out_dim; i++) static_cast<int32_t*>(bufY.hostPtr)[i] = (i % 10);
+    FillRandomInt8(bufA.hostPtr, aSize_elem);
+    FillRandomInt8(bufX.hostPtr, tc.n);
+    auto* yHost = static_cast<int32_t*>(bufY.hostPtr);
+    for (int64_t i = 0; i < tc.m; i++) yHost[i] = (i % 10);
     std::memset(bufOut.hostPtr, 0, ySize);
-    HostToDevice(bufA); HostToDevice(bufX); HostToDevice(bufY); HostToDevice(bufOut);
+    std::memcpy(cpuOut.hostPtr, bufY.hostPtr, ySize);
 
-    ws.dA = bufA.devicePtr; ws.dX = bufX.devicePtr;
-    ws.dY = bufY.devicePtr; ws.dOut = bufOut.devicePtr;
-    ws.hOut = bufOut.hostPtr;
+    HostToDevice(bufA);
+    HostToDevice(bufX);
+    HostToDevice(bufY);
+    HostToDevice(bufOut);
 
-    // Tensor shapes: GEMV via matmul with unsqueezed vectors
-    int64_t shapeA[2] = {tc.m, tc.n};
-    int64_t shapeX[2] = {inner_dim, 1};
-    int64_t shapeOut[2] = {out_dim, 1};
-    int64_t strA[2] = {tc.n, 1};
-    int64_t strX[2] = {1, 1};
-    int64_t strOut[2] = {1, 1};
+    // CPU golden (no transpose for INT8 GEMV since QuantMatmulV5 doesn't support it)
+    CpuGemvInt8(static_cast<int8_t*>(bufA.hostPtr),
+                static_cast<int8_t*>(bufX.hostPtr),
+                static_cast<int32_t*>(cpuOut.hostPtr),
+                tc.m, tc.n, tc.alpha, tc.beta, false);
 
-    ws.tensorA = aclCreateTensor(shapeA, 2, ACL_INT8, strA, 0, ACL_FORMAT_ND, shapeA, 2, ws.dA);
-    ws.tensorX = aclCreateTensor(shapeX, 2, ACL_INT8, strX, 0, ACL_FORMAT_ND, shapeX, 2, ws.dX);
-    ws.tensorY = aclCreateTensor(shapeOut, 2, ACL_INT32, strOut, 0, ACL_FORMAT_ND, shapeOut, 2, ws.dY);
-    ws.tensorOut = aclCreateTensor(shapeOut, 2, ACL_INT32, strOut, 0, ACL_FORMAT_ND, shapeOut, 2, ws.dOut);
+    bool aclnnOk = RunCompositeS8Gemv(stream,
+        bufA.devicePtr, bufX.devicePtr, bufY.devicePtr, bufOut.devicePtr,
+        tc.m, tc.n, false, tc.alpha, tc.beta);
 
-    // x2Scale: FLOAT32=[1], value=1.0
-    float scaleVal = 1.0f;
-    aclrtMalloc(&ws.dX2Scale, sizeof(float), ACL_MEM_MALLOC_NORMAL_ONLY);
-    aclrtMemcpy(ws.dX2Scale, sizeof(float), &scaleVal, sizeof(float), ACL_MEMCPY_HOST_TO_DEVICE);
-    int64_t scaleShape[1] = {1};
-    ws.x2Scale = aclCreateTensor(scaleShape, 1, ACL_FLOAT, nullptr, 0, ACL_FORMAT_ND, scaleShape, 1, ws.dX2Scale);
-
-    ws.hasAlpha = (tc.alpha != 1);
-    ws.hasBeta = (tc.beta != 0);
-
-    int32_t alphaVal = tc.alpha, betaVal = tc.beta, oneVal = 1;
-    ws.sAlpha = aclCreateScalar(&alphaVal, ACL_INT32);
-    ws.sBeta = aclCreateScalar(&betaVal, ACL_INT32);
-    ws.sOne = aclCreateScalar(&oneVal, ACL_INT32);
-
-    // Phase 1: Get ALL workspace sizes BEFORE executing any op
-    aclnnStatus st = aclnnQuantMatmulV5GetWorkspaceSize(
-        ws.tensorA, ws.tensorX, nullptr, ws.x2Scale, nullptr, nullptr, nullptr, nullptr, nullptr,
-        false, false, 0, ws.tensorOut, &ws.wsQuant, &ws.execQuant);
-    if (st != OK || !ws.execQuant) { FreeTensor(bufA); FreeTensor(bufX); FreeTensor(bufY); FreeTensor(bufOut); return false; }
-
-    if (ws.hasAlpha) {
-        st = aclnnMulsGetWorkspaceSize(ws.tensorOut, ws.sAlpha, ws.tensorOut, &ws.wsMuls, &ws.execMuls);
-        if (st != OK || !ws.execMuls) { FreeTensor(bufA); FreeTensor(bufX); FreeTensor(bufY); FreeTensor(bufOut); return false; }
+    if (!aclnnOk) {
+        std::cerr << "  [ERROR] ACLNN composite INT8 GEMV execution failed" << std::endl;
+        FreeTensor(bufA); FreeTensor(bufX); FreeTensor(bufY);
+        FreeTensor(bufOut); FreeTensor(cpuOut);
+        return false;
     }
 
-    if (ws.hasBeta) {
-        st = aclnnMulsGetWorkspaceSize(ws.tensorY, ws.sBeta, ws.tensorY, &ws.wsMulsBeta, &ws.execMulsBeta);
-        if (st != OK || !ws.execMulsBeta) { FreeTensor(bufA); FreeTensor(bufX); FreeTensor(bufY); FreeTensor(bufOut); return false; }
+    DeviceToHost(bufOut);
 
-        st = aclnnAddGetWorkspaceSize(ws.tensorOut, ws.tensorY, ws.sOne, ws.tensorOut, &ws.wsAdd, &ws.execAdd);
-        if (st != OK || !ws.execAdd) { FreeTensor(bufA); FreeTensor(bufX); FreeTensor(bufY); FreeTensor(bufOut); return false; }
-    }
+    DataChecker checker;
+    bool matchOk = checker.CompareInt32(bufOut.hostPtr, cpuOut.hostPtr, tc.m);
 
-    // Free temporary host buffer copies (keep bufOut.hOut for D2H)
-    std::free(bufA.hostPtr); bufA.hostPtr = nullptr;
-    std::free(bufX.hostPtr); bufX.hostPtr = nullptr;
-    std::free(bufY.hostPtr); bufY.hostPtr = nullptr;
+    std::cout << "  [TEST] INT8 M=" << tc.m << " N=" << tc.n
+              << " alpha=" << tc.alpha << " beta=" << tc.beta
+              << " " << (matchOk ? "PASS" : "FAIL") << std::endl;
 
-    return true;
-}
-
-static bool ExecuteCase(aclrtStream stream, CaseWorkspace& ws, const S8GemvCase& tc) {
-    void* workspace = nullptr;
-    uint64_t maxWs = ws.wsQuant;
-    if (ws.wsMuls > maxWs) maxWs = ws.wsMuls;
-    if (ws.wsMulsBeta > maxWs) maxWs = ws.wsMulsBeta;
-    if (ws.wsAdd > maxWs) maxWs = ws.wsAdd;
-
-    if (maxWs > 0) aclrtMalloc(&workspace, maxWs, ACL_MEM_MALLOC_HUGE_FIRST);
-
-    aclnnStatus st;
-    bool ok = true;
-
-    st = aclnnQuantMatmulV5(workspace, ws.wsQuant, ws.execQuant, stream);
-    if (st != OK) { std::cerr << "    [ERROR] QuantMatmulV5 exec: st=" << st << std::endl; ok = false; }
-
-    if (ok && ws.execMuls != nullptr) {
-        st = aclnnMuls(workspace, ws.wsMuls, ws.execMuls, stream);
-        if (st != OK) { std::cerr << "    [ERROR] Muls(alpha) exec: st=" << st << std::endl; ok = false; }
-    }
-
-    if (ok && ws.execMulsBeta != nullptr) {
-        st = aclnnMuls(workspace, ws.wsMulsBeta, ws.execMulsBeta, stream);
-        if (st != OK) { std::cerr << "    [ERROR] Muls(beta) exec: st=" << st << std::endl; ok = false; }
-    }
-
-    if (ok && ws.execAdd != nullptr) {
-        st = aclnnAdd(workspace, ws.wsAdd, ws.execAdd, stream);
-        if (st != OK) { std::cerr << "    [ERROR] Add exec: st=" << st << std::endl; ok = false; }
-    }
-
-    aclrtSynchronizeStream(stream);
-
-    if (ok && ws.hOut) {
-        size_t outSize = tc.m * sizeof(int32_t);
-        aclrtMemcpy(ws.hOut, outSize, ws.dOut, outSize, ACL_MEMCPY_DEVICE_TO_HOST);
-    }
-
-    if (workspace) aclrtFree(workspace);
-    return ok;
-}
-
-static void CleanupCase(CaseWorkspace& ws) {
-    // Only destroy tensors and scalars - skip executor destroy for INT8 tests
-    // Executor cleanup causes segfault in CANN 9.1.0 after QuantMatmulV5
-    if (ws.tensorA) { aclDestroyTensor(ws.tensorA); ws.tensorA = nullptr; }
-    if (ws.tensorX) { aclDestroyTensor(ws.tensorX); ws.tensorX = nullptr; }
-    if (ws.tensorY) { aclDestroyTensor(ws.tensorY); ws.tensorY = nullptr; }
-    if (ws.tensorOut) { aclDestroyTensor(ws.tensorOut); ws.tensorOut = nullptr; }
-    if (ws.x2Scale) { aclDestroyTensor(ws.x2Scale); ws.x2Scale = nullptr; }
-    if (ws.sAlpha) { aclDestroyScalar(ws.sAlpha); ws.sAlpha = nullptr; }
-    if (ws.sBeta) { aclDestroyScalar(ws.sBeta); ws.sBeta = nullptr; }
-    if (ws.sOne) { aclDestroyScalar(ws.sOne); ws.sOne = nullptr; }
-    if (ws.hOut) { std::free(ws.hOut); ws.hOut = nullptr; }
-    // Skip manual device memory free - aclrtResetDevice handles it
-    ws.dX2Scale = nullptr; ws.dA = nullptr; ws.dX = nullptr; ws.dY = nullptr; ws.dOut = nullptr;
+    FreeTensor(bufA); FreeTensor(bufX); FreeTensor(bufY);
+    FreeTensor(bufOut); FreeTensor(cpuOut);
+    return matchOk;
 }
 
 int main() {
@@ -217,53 +220,20 @@ int main() {
     std::cout << "========================================" << std::endl;
 
     std::vector<S8GemvCase> cases = {
-        {"S8_64",       64,  64,  1, 0},
-        {"S8_128",     128, 128, 1, 0},
-        {"S8_256_ab",  256, 256, 1, 1},
+        {"S8_64",   64,  64,  1, 0},
+        {"S8_128", 128, 128, 1, 0},
+        {"S8_256_ab", 256, 256, 1, 1},
     };
 
-    int total = static_cast<int>(cases.size());
-
-    // Phase 1: Setup ALL cases
-    std::cout << "Phase 1: Setting up all cases (GetWorkspaceSize for all ops)..." << std::endl;
-    std::vector<CaseWorkspace> caseWorkspaces(total);
-    for (int i = 0; i < total; i++) {
-        bool ok = SetupCase(cases[i], caseWorkspaces[i]);
-        if (!ok) {
-            std::cerr << "[ERROR] Setup failed for case " << i << " (" << cases[i].label << ")" << std::endl;
-            for (int j = 0; j <= i; j++) CleanupCase(caseWorkspaces[j]);
-            ctx.Cleanup();
-            return 1;
-        }
-        std::cout << "  Case " << i << " (" << cases[i].label << "): planned OK" << std::endl;
-    }
-
-    // Phase 2: Execute ALL cases
-    std::cout << "\nPhase 2: Executing all cases..." << std::endl;
-    int passed = 0;
-    aclrtStream stream = ctx.GetStream();
-
-    for (int i = 0; i < total; i++) {
-        const auto& tc = cases[i];
-        auto& ws = caseWorkspaces[i];
-
-        bool execOk = ExecuteCase(stream, ws, tc);
-
-        DataChecker checker;
-        bool matchOk = checker.CompareInt32(ws.hOut, ws.cpuResult.data(), tc.m);
-
-        std::cout << "  [TEST] INT8 M=" << tc.m << " N=" << tc.n
-                  << " alpha=" << tc.alpha << " beta=" << tc.beta
-                  << " " << (matchOk && execOk ? "PASS" : "FAIL") << std::endl;
-
-        if (matchOk && execOk) passed++;
+    int passed = 0, total = static_cast<int>(cases.size());
+    for (const auto& tc : cases) {
+        if (RunSingleS8GemvCase(ctx, tc)) passed++;
     }
 
     std::cout << "========================================" << std::endl;
     std::cout << "Summary: " << passed << "/" << total << " cases passed" << std::endl;
     std::cout << "========================================" << std::endl;
 
-    for (int i = 0; i < total; i++) CleanupCase(caseWorkspaces[i]);
     ctx.Cleanup();
     return (passed == total) ? 0 : 1;
 }

@@ -58,7 +58,7 @@ static const int TOLERANCE = 0;
 #define ACLNN_CHECK(call, msg)                                            \
     do {                                                                  \
         aclnnStatus st = (call);                                          \
-        if (st != ACL_SUCCESS) {                                          \
+        if (st != OK) {                                          \
             std::cerr << "[ACLNN ERROR] " << msg << ": " << st            \
                       << " at " << __FILE__ << ":" << __LINE__ << std::endl; \
             return false;                                                 \
@@ -231,7 +231,6 @@ static bool AclblasCompute(aclrtStream stream,
 // aclnnAdd(dOut, scaled_C, 1) -> final_out (using ACL_INT32 scalar for alpha=1)
 static bool AclnnCompute(aclrtStream stream,
                          void* dA, void* dB, void* dC, void* dOut) {
-    bool ok = true;
 
     // Create tensor shapes
     int64_t shapeA[2] = {M, K};
@@ -250,8 +249,11 @@ static bool AclnnCompute(aclrtStream stream,
 
     if (!tensorA || !tensorB || !tensorC || !tensorOut) {
         std::cerr << "[ACLNN] Failed to create tensors" << std::endl;
-        ok = false;
-        goto cleanup;
+        if (tensorA) aclDestroyTensor(tensorA);
+        if (tensorB) aclDestroyTensor(tensorB);
+        if (tensorC) aclDestroyTensor(tensorC);
+        if (tensorOut) aclDestroyTensor(tensorOut);
+        return false;
     }
 
     // x2Scale: FLOAT=[1], value=1.0 (required for aclnnQuantMatmulV5)
@@ -267,26 +269,53 @@ static bool AclnnCompute(aclrtStream stream,
 
     if (!x2Scale) {
         std::cerr << "[ACLNN] Failed to create x2Scale tensor" << std::endl;
-        ok = false;
-        goto cleanup;
+        aclDestroyTensor(tensorA);
+        aclDestroyTensor(tensorB);
+        aclDestroyTensor(tensorC);
+        aclDestroyTensor(tensorOut);
+        aclrtFree(dX2Scale);
+        return false;
     }
 
     aclOpExecutor* exec = nullptr;
     uint64_t wsSize = 0;
     void* workspace = nullptr;
+    int32_t betaVal = BETA;
+    aclScalar* sBeta = aclCreateScalar(&betaVal, ACL_INT32);
+    int32_t addAlpha = 1;
+    aclScalar* sAddAlpha = aclCreateScalar(&addAlpha, ACL_INT32);
+
+    if (!sBeta || !sAddAlpha) {
+        std::cerr << "[ACLNN] Failed to create scalars" << std::endl;
+        aclDestroyTensor(tensorA);
+        aclDestroyTensor(tensorB);
+        aclDestroyTensor(tensorC);
+        aclDestroyTensor(tensorOut);
+        aclDestroyTensor(x2Scale);
+        aclrtFree(dX2Scale);
+        if (sBeta) aclDestroyScalar(sBeta);
+        if (sAddAlpha) aclDestroyScalar(sAddAlpha);
+        return false;
+    }
 
     // Step 3a: aclnnQuantMatmulV5 -> dOut = A @ B  {M,K} @ {K,N} -> {M,N} (INT32)
     std::cout << "  [ACLNN] Step 1: aclnnQuantMatmulV5" << std::endl;
     ACLNN_CHECK(aclnnQuantMatmulV5GetWorkspaceSize(
                     tensorA, tensorB,
-                    nullptr, x2Scale, nullptr,    // x1Scale=null, x2Scale=required, yScale=null
-                    nullptr, nullptr, nullptr,    // x1Offset, x2Offset, yOffset
-                    nullptr,                       // bias
-                    TRANS_A, TRANS_B,              // transpose flags
-                    0,                             // groupSize
+                    nullptr, x2Scale, nullptr,
+                    nullptr, nullptr, nullptr,
+                    nullptr,
+                    TRANS_A, TRANS_B,
+                    0,
                     tensorOut, &wsSize, &exec),
                 "aclnnQuantMatmulV5GetWorkspaceSize");
-    if (!exec) { ok = false; goto cleanup; }
+    if (!exec) {
+        aclDestroyTensor(tensorA); aclDestroyTensor(tensorB);
+        aclDestroyTensor(tensorC); aclDestroyTensor(tensorOut);
+        aclDestroyTensor(x2Scale); aclrtFree(dX2Scale);
+        aclDestroyScalar(sBeta); aclDestroyScalar(sAddAlpha);
+        return false;
+    }
     if (wsSize > 0) {
         ACL_CHECK(aclrtMalloc(&workspace, wsSize, ACL_MEM_MALLOC_HUGE_FIRST),
                   "aclrtMalloc for quantmatmul workspace");
@@ -298,60 +327,56 @@ static bool AclnnCompute(aclrtStream stream,
     // Step 3b: Skip aclnnMuls(alpha) since alpha=1 (optimization)
 
     // Step 3c: aclnnMuls(beta) -> scale C in-place: dC = dC * beta
-    // Using ACL_INT32 scalar for beta
     std::cout << "  [ACLNN] Step 2: aclnnMuls(beta)" << std::endl;
-    aclScalar* sBeta = aclCreateScalar(&BETA, ACL_INT32);
-    if (!sBeta) {
-        std::cerr << "[ACLNN] Failed to create beta scalar" << std::endl;
-        ok = false;
-        goto cleanup;
-    }
     ACLNN_CHECK(aclnnMulsGetWorkspaceSize(tensorC, sBeta, tensorC,
                                           &wsSize, &exec),
                 "aclnnMulsGetWorkspaceSize");
-    if (!exec) { ok = false; goto cleanup; }
+    if (!exec) {
+        aclDestroyTensor(tensorA); aclDestroyTensor(tensorB);
+        aclDestroyTensor(tensorC); aclDestroyTensor(tensorOut);
+        aclDestroyTensor(x2Scale); aclrtFree(dX2Scale);
+        aclDestroyScalar(sBeta); aclDestroyScalar(sAddAlpha);
+        return false;
+    }
     if (wsSize > 0) {
         ACL_CHECK(aclrtMalloc(&workspace, wsSize, ACL_MEM_MALLOC_HUGE_FIRST),
                   "aclrtMalloc for muls workspace");
     }
     ACLNN_CHECK(aclnnMuls(workspace, wsSize, exec, stream), "aclnnMuls");
     if (workspace) { aclrtFree(workspace); workspace = nullptr; }
-    aclDestroyScalar(sBeta);
     if (exec) { aclDestroyAclOpExecutor(exec); exec = nullptr; }
 
     // Step 3d: aclnnAdd -> dOut = dOut + dC (matmul_result + scaled_C -> final_out)
-    // Using ACL_INT32 scalar with value=1 for the add alpha
     std::cout << "  [ACLNN] Step 3: aclnnAdd" << std::endl;
-    int32_t addAlpha = 1;
-    aclScalar* sAddAlpha = aclCreateScalar(&addAlpha, ACL_INT32);
-    if (!sAddAlpha) {
-        std::cerr << "[ACLNN] Failed to create add alpha scalar" << std::endl;
-        ok = false;
-        goto cleanup;
-    }
     ACLNN_CHECK(aclnnAddGetWorkspaceSize(tensorOut, tensorC, sAddAlpha, tensorOut,
                                          &wsSize, &exec),
                 "aclnnAddGetWorkspaceSize");
-    if (!exec) { ok = false; goto cleanup; }
+    if (!exec) {
+        aclDestroyTensor(tensorA); aclDestroyTensor(tensorB);
+        aclDestroyTensor(tensorC); aclDestroyTensor(tensorOut);
+        aclDestroyTensor(x2Scale); aclrtFree(dX2Scale);
+        aclDestroyScalar(sBeta); aclDestroyScalar(sAddAlpha);
+        return false;
+    }
     if (wsSize > 0) {
         ACL_CHECK(aclrtMalloc(&workspace, wsSize, ACL_MEM_MALLOC_HUGE_FIRST),
                   "aclrtMalloc for add workspace");
     }
     ACLNN_CHECK(aclnnAdd(workspace, wsSize, exec, stream), "aclnnAdd");
     if (workspace) { aclrtFree(workspace); workspace = nullptr; }
-    aclDestroyScalar(sAddAlpha);
     if (exec) { aclDestroyAclOpExecutor(exec); exec = nullptr; }
 
-cleanup:
-    if (tensorA) aclDestroyTensor(tensorA);
-    if (tensorB) aclDestroyTensor(tensorB);
-    if (tensorC) aclDestroyTensor(tensorC);
-    if (tensorOut) aclDestroyTensor(tensorOut);
-    if (x2Scale) aclDestroyTensor(x2Scale);
-    if (dX2Scale) aclrtFree(dX2Scale);
-    if (exec) aclDestroyAclOpExecutor(exec);
+    // Final cleanup
+    aclDestroyTensor(tensorA);
+    aclDestroyTensor(tensorB);
+    aclDestroyTensor(tensorC);
+    aclDestroyTensor(tensorOut);
+    aclDestroyTensor(x2Scale);
+    aclrtFree(dX2Scale);
+    aclDestroyScalar(sBeta);
+    aclDestroyScalar(sAddAlpha);
 
-    return ok;
+    return true;
 }
 
 // ---- Comparison helpers ----

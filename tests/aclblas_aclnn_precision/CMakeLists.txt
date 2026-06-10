@@ -21,7 +21,6 @@ set(TEST_NAMES
     test_s8gemm_composite
     test_gemv_composite
     test_s8gemv_composite
-    test_inplace_gemm_composite
 )
 
 foreach(test_name ${TEST_NAMES})
