@@ -25,7 +25,7 @@ enum class graphStatus {
 
 struct DeviceResourceInfo {
   // Use -1 as default, means no limit.
-  int64_t aicore_core_num = -1;
+  int64_t cube_core_num = -1;
   int64_t vector_core_num = -1;
 };
 

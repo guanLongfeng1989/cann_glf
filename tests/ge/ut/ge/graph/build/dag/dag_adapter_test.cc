@@ -454,7 +454,7 @@ TEST_F(DAGAdapterGEIntegrationTest, DAGGraph_DeviceResourceDefault) {
   dag->AddNode("node1", "Conv");
 
   const auto& resource = dag->GetDeviceResource();
-  EXPECT_EQ(resource.aicore_core_num, -1);
+  EXPECT_EQ(resource.cube_core_num, -1);
   EXPECT_EQ(resource.vector_core_num, -1);
 }
 
@@ -465,13 +465,13 @@ TEST_F(DAGAdapterGEIntegrationTest, DAGGraph_DeviceResourceSetGet) {
   auto dag = std::make_shared<minidag::DAGGraph>("test_dag");
 
   minidag::DeviceResourceInfo resource;
-  resource.aicore_core_num = 30;
+  resource.cube_core_num = 30;
   resource.vector_core_num = 8;
 
   dag->SetDeviceResource(resource);
 
   const auto& retrieved = dag->GetDeviceResource();
-  EXPECT_EQ(retrieved.aicore_core_num, 30);
+  EXPECT_EQ(retrieved.cube_core_num, 30);
   EXPECT_EQ(retrieved.vector_core_num, 8);
 }
 
@@ -840,7 +840,7 @@ TEST_F(DAGAdapterGEIntegrationTest, FillDeviceResource_SocVersionNotSet) {
 
   EXPECT_EQ(ret, SUCCESS);
   const auto &resource = dag->GetDeviceResource();
-  EXPECT_EQ(resource.aicore_core_num, -1);
+  EXPECT_EQ(resource.cube_core_num, -1);
   EXPECT_EQ(resource.vector_core_num, -1);
 }
 
@@ -860,7 +860,7 @@ TEST_F(DAGAdapterGEIntegrationTest, FillDeviceResource_Success) {
   EXPECT_EQ(ret, SUCCESS);
   const auto &resource = dag->GetDeviceResource();
   // stub 实现固定返回 32
-  EXPECT_EQ(resource.aicore_core_num, 32);
+  EXPECT_EQ(resource.cube_core_num, 32);
   EXPECT_EQ(resource.vector_core_num, 32);
 }
 
@@ -880,7 +880,7 @@ TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_FillDeviceResourceSuccess) {
   EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
   const auto &resource = dag->GetDeviceResource();
-  EXPECT_EQ(resource.aicore_core_num, 32);
+  EXPECT_EQ(resource.cube_core_num, 32);
   EXPECT_EQ(resource.vector_core_num, 32);
 }
 

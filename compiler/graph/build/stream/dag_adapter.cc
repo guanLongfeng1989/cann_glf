@@ -254,11 +254,11 @@ Status DAGAdapter::FillDeviceResource(minidag::DAGGraph &dag) {
            soc_version.c_str());
     return SUCCESS;
   }
-  resource.aicore_core_num = platform_info.soc_info.ai_core_cnt;
+  resource.cube_core_num = platform_info.soc_info.ai_core_cnt;
   resource.vector_core_num = platform_info.soc_info.vector_core_cnt;
 
   GELOGI("DeviceResourceInfo: soc_version=%s, aicore=%ld, vector=%ld",
-         soc_version.c_str(), resource.aicore_core_num, resource.vector_core_num);
+         soc_version.c_str(), resource.cube_core_num, resource.vector_core_num);
 
   dag.SetDeviceResource(resource);
   return SUCCESS;
