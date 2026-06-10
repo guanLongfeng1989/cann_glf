@@ -239,28 +239,23 @@ graphStatus DAGAdapter::RefreshStreamIdsToGE(
 Status DAGAdapter::FillDeviceResource(minidag::DAGGraph &dag) {
   minidag::DeviceResourceInfo resource;
 
-  // 从线程上下文获取 soc_version
   std::string soc_version;
   auto ret = GetThreadLocalContext().GetOption(ge::SOC_VERSION, soc_version);
   if (ret != GRAPH_SUCCESS || soc_version.empty()) {
-    GELOGW("Failed to get soc_version from thread local context, use default values.");
-    dag.SetDeviceResource(resource);
+    GELOGW("Failed to get soc_version from thread local context, DeviceResourceInfo will use default values -1.");
     return SUCCESS;
   }
 
-  // 通过 PlatformInfoManager 获取平台信息
   if (fe::PlatformInfoManager::GeInstance().InitializePlatformInfo() != 0U) {
-    GELOGE(FAILED, "Initialize platform info failed.");
-    return FAILED;
+    GELOGW("Initialize platform info failed, DeviceResourceInfo will use default values -1.");
+    return SUCCESS;
   }
-
   fe::PlatformInfo platform_info;
   fe::OptionalInfo optional_info;
   if (fe::PlatformInfoManager::GeInstance().GetPlatformInfo(soc_version, platform_info, optional_info) != 0U) {
-    GELOGE(FAILED, "Failed to get platform info for soc_version %s.", soc_version.c_str());
-    return FAILED;
+    GELOGW("Failed to get platform info for soc_version %s, DeviceResourceInfo will use default values -1.", soc_version.c_str());
+    return SUCCESS;
   }
-
   resource.aicore_core_num = platform_info.soc_info.ai_core_cnt;
   resource.vector_core_num = platform_info.soc_info.vector_core_cnt;
 

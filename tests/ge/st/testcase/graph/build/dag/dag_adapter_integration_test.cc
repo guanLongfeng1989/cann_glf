@@ -355,18 +355,14 @@ TEST_F(DAGAdapterIntegrationTest, RefreshStreamIdsToGE_VariousStreamIds) {
  */
 TEST_F(DAGAdapterIntegrationTest, DeviceResourceInfo_DefaultValues) {
   minidag::DeviceResourceInfo resource;
-  EXPECT_EQ(resource.aicpu_core_num, 0);
-  EXPECT_EQ(resource.aicore_core_num, 0);
-  EXPECT_EQ(resource.cube_core_num, 0);
-  EXPECT_EQ(resource.vector_core_num, 0);
+  EXPECT_EQ(resource.aicore_core_num, -1);
+  EXPECT_EQ(resource.vector_core_num, -1);
 
   auto dag = std::make_shared<minidag::DAGGraph>("test_dag");
   dag->AddNode("node1", "Conv");
   const auto& default_resource = dag->GetDeviceResource();
-  EXPECT_EQ(default_resource.aicpu_core_num, 0);
-  EXPECT_EQ(default_resource.aicore_core_num, 0);
-  EXPECT_EQ(default_resource.cube_core_num, 0);
-  EXPECT_EQ(default_resource.vector_core_num, 0);
+  EXPECT_EQ(default_resource.aicore_core_num, -1);
+  EXPECT_EQ(default_resource.vector_core_num, -1);
 }
 
 /**
@@ -374,18 +370,14 @@ TEST_F(DAGAdapterIntegrationTest, DeviceResourceInfo_DefaultValues) {
  */
 TEST_F(DAGAdapterIntegrationTest, DeviceResourceInfo_SetAndGet) {
   minidag::DeviceResourceInfo resource;
-  resource.aicpu_core_num = 24;
   resource.aicore_core_num = 30;
-  resource.cube_core_num = 4;
   resource.vector_core_num = 15;
 
   auto dag = std::make_shared<minidag::DAGGraph>("test_dag");
   dag->SetDeviceResource(resource);
 
   const auto& retrieved = dag->GetDeviceResource();
-  EXPECT_EQ(retrieved.aicpu_core_num, 24);
   EXPECT_EQ(retrieved.aicore_core_num, 30);
-  EXPECT_EQ(retrieved.cube_core_num, 4);
   EXPECT_EQ(retrieved.vector_core_num, 15);
 }
 
@@ -430,18 +422,14 @@ TEST_F(DAGAdapterIntegrationTest, FillDeviceResource_Success) {
  */
 TEST_F(DAGAdapterIntegrationTest, DeviceResourceInfo_FieldVerification) {
   minidag::DeviceResourceInfo resource;
-  resource.aicpu_core_num = 16;
   resource.aicore_core_num = 32;
-  resource.cube_core_num = 8;
   resource.vector_core_num = 64;
 
   auto dag = std::make_shared<minidag::DAGGraph>("field_test_dag");
   dag->SetDeviceResource(resource);
 
   const auto& r1 = dag->GetDeviceResource();
-  EXPECT_EQ(r1.aicpu_core_num, 16);
   EXPECT_EQ(r1.aicore_core_num, 32);
-  EXPECT_EQ(r1.cube_core_num, 8);
   EXPECT_EQ(r1.vector_core_num, 64);
 
   // 覆盖多次设置场景
@@ -467,7 +455,6 @@ TEST_F(DAGAdapterIntegrationTest, FillDeviceResource_ValuesReasonable) {
   const auto& resource = dag->GetDeviceResource();
   EXPECT_GT(resource.aicore_core_num, 0);
   EXPECT_GE(resource.vector_core_num, 0);
-  EXPECT_GE(resource.cube_core_num, 0);
 }
 
 
