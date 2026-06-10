@@ -133,6 +133,12 @@ RuntimeGuard::~RuntimeGuard() {
 }
 
 bool RuntimeGuard::Init(const SampleOptions &options) {
+  ge_options_ = MakeGlobalOptions(options);
+  if (!CheckGeStatus(ge::GEInitializeV2(ge_options_), "GEInitializeV2")) {
+    return false;
+  }
+  ge_initialized_ = true;
+
   if (!CheckAclStatus(aclInit(nullptr), "aclInit")) {
     return false;
   }
@@ -142,12 +148,6 @@ bool RuntimeGuard::Init(const SampleOptions &options) {
     return false;
   }
   device_set_ = true;
-
-  ge_options_ = MakeGlobalOptions(options);
-  if (!CheckGeStatus(ge::GEInitializeV2(ge_options_), "GEInitializeV2")) {
-    return false;
-  }
-  ge_initialized_ = true;
   return true;
 }
 
