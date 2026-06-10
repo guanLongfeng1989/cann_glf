@@ -262,22 +262,16 @@ Status JitExecutor::RunWithCallback(UserGraphExecution &&task) {
     GE_ASSERT_SUCCESS(ProcessAndExecuteGraphAsync(task, stream_, *inputs, *outputs, ep));
     // JIT_ASSERT_RT_OK(aclrtSynchronizeStream(stream_), task);
     for (size_t i = 0U; i < ge_tensors.size(); ++i) {
-      const auto &rt_tensor = (*outputs)[i];
-      GELOGI("[DEBUG-SHAPE] EP[%ld] out[%zu] rt_shape=%s", ep->GetId(), i,
-             formats::GertShapeToString(rt_tensor.GetStorageShape()).c_str());
-
-      const auto *p = rt_tensor.GetData<int64_t>();
-      if (p != nullptr) {
-        std::string data_str;
-        int64_t n = rt_tensor.GetShapeSize();
-        for (int64_t j = 0; j < n && j < 16; ++j) {
-          if (j > 0) data_str += ",";
-          data_str += std::to_string(p[j]);
-        }
-        GELOGI("[DEBUG-DATA] EP[%ld] out[%zu] data=[%s]", ep->GetId(), i, data_str.c_str());
-      }
-    
+      GELOGI("[DEBUG-SHAPE] EP[%ld] out[%zu] rt_shape=%s rt_fmt=%d rt_dtype=%d data addr=%p value = (%d, %d)",
+             ep->GetId(), i,
+             formats::GertShapeToString((*outputs)[i].GetStorageShape()).c_str(),
+             static_cast<int>((*outputs)[i].GetFormat().GetStorageFormat()),
+             static_cast<int>((*outputs)[i].GetDataType()),
+            (*outputs)[i].GetAddr(), (*outputs)[i].GetData<int32_t>()[0], (*outputs)[i].GetData<int32_t>()[1]);
       JIT_ASSERT_SUCCESS(TensorTransUtils::TransRtTensorToGeTensor((*outputs)[i], ge_tensors[i]), task);
+      GELOGI("[DEBUG-SHAPE] EP[%ld] out[%zu] ge_shape=%s",
+             ep->GetId(), i,
+             ge_tensors[i].MutableTensorDesc().GetShape().ToString().c_str());
     }
     JIT_ASSERT_SUCCESS(order_.NextPoint(*ep, ge_tensors, ep), task);
     free_mem_block_callback();

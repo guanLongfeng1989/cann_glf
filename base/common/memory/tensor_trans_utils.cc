@@ -283,7 +283,7 @@ Status TensorTransUtils::HostTensorToDeviceGertTensor(ge::Allocator *allocator, 
   }
   GE_ASSERT_RT_OK(aclrtMemcpy(dst_tensor.GetAddr(), dst_aligned_size, src_tensor_addr,
       src_tensor_length, ACL_MEMCPY_HOST_TO_DEVICE));
-  GELOGD("Call aclrtMemcpy success, dst_tensor %p, dst_aligned_size %zu, src_tensor_addr %p, src_tensor_length %zu",
+  GELOGI("Call aclrtMemcpy success, dst_tensor %p, dst_aligned_size %zu, src_tensor_addr %p, src_tensor_length %zu",
          dst_tensor.GetAddr(), dst_aligned_size, src_tensor_addr, src_tensor_length);
   return SUCCESS;
 }
@@ -330,7 +330,7 @@ Status TensorTransUtils::TransRtTensorToGeTensor(const gert::Tensor &src, GeTens
   tensor_desc.SetOriginDataType(src.GetDataType());
   GE_ASSERT_TRUE(src.GetPlacement() <= gert::TensorPlacement::kTensorPlacementEnd);
   tensor_desc.SetPlacement(kRtPlacementToPlacement[src.GetPlacement()]);
-  GELOGD("Transed rt_tensor %s to ge_tensor %s", RtTensorDescToString(src).c_str(),
+  GELOGI("Transed rt_tensor %s to ge_tensor %s", RtTensorDescToString(src).c_str(),
          GeTensorDescToString(tensor_desc).c_str());
   return SUCCESS;
 }
