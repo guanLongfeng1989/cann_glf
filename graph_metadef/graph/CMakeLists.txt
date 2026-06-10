@@ -373,8 +373,6 @@ set(STUB_HEADER_LIST
     ${GE_METADEF_INC_DIR}/external/graph/operator_factory.h
     ${GE_METADEF_INC_DIR}/external/hcom/hcom_topo_info.h
     ${GE_METADEF_INC_DIR}/graph/custom_op_factory.h
-    ${GE_METADEF_INC_DIR}/graph/custom_op_pull_registry.h
-    ${GE_METADEF_INC_DIR}/graph/custom_op_registry.h
     ${GE_METADEF_INC_DIR}/graph/utils/op_desc_utils.h
     ${GE_METADEF_INC_DIR}/graph/utils/op_desc_utils_ex.h
     ${GE_METADEF_INC_DIR}/graph/utils/node_utils_ex.h
@@ -408,6 +406,8 @@ endif ()
 if (NOT "${PRODUCT}" STREQUAL "ascend031")
     list(APPEND STUB_HEADER_LIST
         ${GE_METADEF_INC_DIR}/external/graph/operator.h
+        ${GE_METADEF_INC_DIR}/graph/custom_op_pull_registry.h
+        ${GE_METADEF_INC_DIR}/graph/custom_op_registry.h
         ${GE_METADEF_INC_DIR}/graph/ge_tensor.h
     )
     if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
