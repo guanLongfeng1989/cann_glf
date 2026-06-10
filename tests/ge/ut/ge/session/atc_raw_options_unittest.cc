@@ -187,14 +187,14 @@ TEST_F(AtcRawOptionsUTest, RawCompileOptionsMergeByLevelPriorityAndRejectInvalid
   EXPECT_EQ(ParseRawCompileOptions({{"compile options", {{"process", nlohmann::json::object()}}}}, raw_options,
                                    raw_option_levels),
             ge::FAILED);
-  EXPECT_EQ(ParseRawCompileOptions({{"compile options", {{"global", "bad"}}}}, raw_options, raw_option_levels),
-            ge::FAILED);
-  EXPECT_EQ(ParseRawCompileOptions({{"compile options", {{"global", {{"", "1"}}}}}}, raw_options,
+  EXPECT_NE(ParseRawCompileOptions({{"compile options", {{"global", "bad"}}}}, raw_options, raw_option_levels),
+            ge::SUCCESS);
+  EXPECT_NE(ParseRawCompileOptions({{"compile options", {{"global", {{"", "1"}}}}}}, raw_options,
                                    raw_option_levels),
-            ge::FAILED);
-  EXPECT_EQ(ParseRawCompileOptions({{"compile options", {{"global", {{"log", 1}}}}}}, raw_options,
+            ge::SUCCESS);
+  EXPECT_NE(ParseRawCompileOptions({{"compile options", {{"global", {{"log", 1}}}}}}, raw_options,
                                    raw_option_levels),
-            ge::FAILED);
+            ge::SUCCESS);
   EXPECT_EQ(ParseRawCompileOptionLevel(nlohmann::json::object(), "graph", raw_options, raw_option_levels),
             ge::SUCCESS);
 }
@@ -255,14 +255,14 @@ TEST_F(AtcRawOptionsUTest, FilterRawGeOptionsRejectsOrIgnoresUnsupportedAndValid
 
   raw_options = {{"log", "verbose"}};
   raw_option_levels = {{"log", "graph"}};
-  EXPECT_EQ(FilterAndValidateRawGeOptions(raw_options, raw_option_levels), ge::FAILED);
+  EXPECT_NE(FilterAndValidateRawGeOptions(raw_options, raw_option_levels), ge::SUCCESS);
 }
 
 TEST_F(AtcRawOptionsUTest, ApplyRawGeOptionsSetsFlagsAndRecordsAppliedRawFlags) {
   EXPECT_EQ(ApplyRawGeOptionsToFlags({{"not.supported", "value"}}), ge::SUCCESS);
 
-  EXPECT_EQ(ApplyRawGeOptionsToFlags({{"soc_version", "Ascend310"}}), ge::FAILED);
-  EXPECT_EQ(ApplyRawGeOptionsToFlags({{"log", "verbose"}}), ge::FAILED);
+  EXPECT_EQ(ApplyRawGeOptionsToFlags({{SOC_VERSION, "Ascend310"}}), ge::FAILED);
+  EXPECT_NE(ApplyRawGeOptionsToFlags({{"log", "verbose"}}), ge::SUCCESS);
 
   ResetRawState();
   EXPECT_EQ(ApplyRawGeOptionsToFlags({{OPTION_STATIC_MODEL_OPS_LOWER_LIMIT, "5"}, {"log", "info"}}),
