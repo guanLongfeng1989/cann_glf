@@ -309,28 +309,6 @@ Status JitExecutor::RunWithCallback(UserGraphExecution &&task) {
         GELOGI("[DEBUG-SHAPE] EP[%ld] out[%zu] rtTensor data=[%s]", ep->GetId(), i, val_str.c_str());
       }
       JIT_ASSERT_SUCCESS(TensorTransUtils::TransRtTensorToGeTensor((*outputs)[i], ge_tensors[i]), task);
-      {
-        const auto &ge = ge_tensors[i];
-        const auto &ge_shape = ge.GetTensorDesc().GetShape();
-        std::string dims;
-        for (size_t d = 0U; d < ge_shape.GetDimNum(); ++d) {
-          if (d > 0U) dims += ",";
-          dims += std::to_string(ge_shape.GetDim(d));
-        }
-        std::string data_str = "n/a";
-        if (ge.GetSize() > 0U && ge.GetData() != nullptr) {
-          auto dt = static_cast<int>(ge.GetDataType());
-          if (dt == 0) {  // float
-            auto *p = reinterpret_cast<const float *>(ge.GetData());
-            data_str = std::to_string(p[0]) + "," + std::to_string(p[1]);
-          } else if (dt == 3) {  // int32
-            auto *p = reinterpret_cast<const int32_t *>(ge.GetData());
-            data_str = std::to_string(p[0]) + "," + std::to_string(p[1]);
-          }
-        }
-        GELOGI("[DEBUG-GE] EP[%ld] out[%zu] ge_shape=%s dims=%zu data=[%s]",
-               ep->GetId(), i, dims.c_str(), ge_shape.GetDimNum(), data_str.c_str());
-      }
     }
     JIT_ASSERT_SUCCESS(order_.NextPoint(*ep, ge_tensors, ep), task);
     if (ep != nullptr) {
