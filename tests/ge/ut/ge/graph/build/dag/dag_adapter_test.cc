@@ -25,6 +25,8 @@
 #include "graph/utils/attr_utils.h"
 #include "graph/utils/node_adapter.h"
 #include "register/custom_pass_context_impl.h"
+#include "graph/ge_local_context.h"
+#include "external/ge_common/ge_common_api_types.h"
 
 #include "depends/ascendcl/src/ascendcl_stub.h"
 
@@ -832,46 +834,60 @@ TEST_F(DAGAdapterDataEdgeTest, FromGEGraph_DataEdgeCount) {
 // --------------------
 
 /**
- * 场景 9-1: aclrtGetDevice 失败时返回 FAILED
+ * 场景 9-1: GetThreadLocalContext 获取 soc_version 失败时返回默认值
  */
-TEST_F(DAGAdapterGEIntegrationTest, FillDeviceResource_GetDeviceFailed) {
+TEST_F(DAGAdapterGEIntegrationTest, FillDeviceResource_SocVersionNotSet) {
+  ge::GetThreadLocalContext().SetGraphOption({});
+
   auto dag = std::make_shared<minidag::DAGGraph>("test_dag");
   dag->AddNode("node1", "Conv");
 
-  g_acl_stub_mock = "aclrtGetDevice";
   auto ret = DAGAdapter::FillDeviceResource(*dag);
-  g_acl_stub_mock.clear();
 
-  EXPECT_EQ(ret, FAILED);
+  EXPECT_EQ(ret, SUCCESS);
+  const auto &resource = dag->GetDeviceResource();
+  EXPECT_EQ(resource.aicore_core_num, 0);
+  EXPECT_EQ(resource.vector_core_num, 0);
 }
 
 /**
- * 场景 9-2: aclrtGetDeviceInfo 失败时返回 FAILED
+ * 场景 9-2: 正常获取 PlatformInfo 并填充资源信息
  */
-TEST_F(DAGAdapterGEIntegrationTest, FillDeviceResource_GetDeviceInfoFailed) {
+TEST_F(DAGAdapterGEIntegrationTest, FillDeviceResource_Success) {
+  std::map<std::string, std::string> options;
+  options[ge::SOC_VERSION] = "Ascend910B1";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
   auto dag = std::make_shared<minidag::DAGGraph>("test_dag");
   dag->AddNode("node1", "Conv");
 
-  g_acl_stub_mock = "aclrtGetDeviceInfo";
   auto ret = DAGAdapter::FillDeviceResource(*dag);
-  g_acl_stub_mock.clear();
 
-  EXPECT_EQ(ret, FAILED);
+  EXPECT_EQ(ret, SUCCESS);
+  const auto &resource = dag->GetDeviceResource();
+  // stub 实现固定返回 32
+  EXPECT_EQ(resource.aicore_core_num, 32);
+  EXPECT_EQ(resource.vector_core_num, 32);
 }
 
 /**
- * 场景 9-3: FromGEGraph 在 FillDeviceResource 失败时返回 GRAPH_FAILED
+ * 场景 9-3: FromGEGraph 在 FillDeviceResource 场景下正常返回
  */
-TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_FillDeviceResourceFailed) {
+TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_FillDeviceResourceSuccess) {
+  std::map<std::string, std::string> options;
+  options[ge::SOC_VERSION] = "Ascend910B1";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
   auto ge_graph = BuildGraphWithNodes();
   ASSERT_NE(ge_graph, nullptr);
 
-  g_acl_stub_mock = "aclrtGetDeviceInfo";
   std::shared_ptr<minidag::DAGGraph> dag;
   auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
-  g_acl_stub_mock.clear();
-
-  EXPECT_EQ(ret, ge::GRAPH_FAILED);
+  EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
+  ASSERT_NE(dag, nullptr);
+  const auto &resource = dag->GetDeviceResource();
+  EXPECT_EQ(resource.aicore_core_num, 32);
+  EXPECT_EQ(resource.vector_core_num, 32);
 }
 
 }  // namespace ge

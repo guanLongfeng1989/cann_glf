@@ -15,6 +15,9 @@
 #include "graph/debug/ge_attr_define.h"
 #include "common/ge_common/ge_types.h"
 #include "graph/build/stream/stream_utils.h"
+#include "graph/ge_local_context.h"
+#include "external/ge_common/ge_common_api_types.h"
+#include "platform/platform_info.h"
 
 namespace ge {
 graphStatus DAGAdapter::ToGEStatus(minidag::graphStatus status) {
@@ -235,30 +238,34 @@ graphStatus DAGAdapter::RefreshStreamIdsToGE(
 
 Status DAGAdapter::FillDeviceResource(minidag::DAGGraph &dag) {
   minidag::DeviceResourceInfo resource;
-  int32_t device_id = 0;
 
-  if (aclrtGetDevice(&device_id) != ACL_SUCCESS) {
-    GELOGE(FAILED, "Failed to get current device id.");
+  // 从线程上下文获取 soc_version
+  std::string soc_version;
+  auto ret = GetThreadLocalContext().GetOption(ge::SOC_VERSION, soc_version);
+  if (ret != GRAPH_SUCCESS || soc_version.empty()) {
+    GELOGW("Failed to get soc_version from thread local context, use default values.");
+    dag.SetDeviceResource(resource);
+    return SUCCESS;
+  }
+
+  // 通过 PlatformInfoManager 获取平台信息
+  if (fe::PlatformInfoManager::GeInstance().InitializePlatformInfo() != 0U) {
+    GELOGE(FAILED, "Initialize platform info failed.");
     return FAILED;
   }
 
-  const struct { aclrtDevAttr attr; int64_t &count; } attrs[] = {
-    {ACL_DEV_ATTR_AICPU_CORE_NUM, resource.aicpu_core_num},
-    {ACL_DEV_ATTR_AICORE_CORE_NUM, resource.aicore_core_num},
-    {ACL_DEV_ATTR_CUBE_CORE_NUM, resource.cube_core_num},
-    {ACL_DEV_ATTR_VECTOR_CORE_NUM, resource.vector_core_num},
-  };
-
-  for (const auto &item : attrs) {
-    if (aclrtGetDeviceInfo(device_id, item.attr, &item.count) != ACL_SUCCESS) {
-      GELOGE(FAILED, "Failed to get device core count from device %d.", device_id);
-      return FAILED;
-    }
+  fe::PlatformInfo platform_info;
+  fe::OptionalInfo optional_info;
+  if (fe::PlatformInfoManager::GeInstance().GetPlatformInfo(soc_version, platform_info, optional_info) != 0U) {
+    GELOGE(FAILED, "Failed to get platform info for soc_version %s.", soc_version.c_str());
+    return FAILED;
   }
 
-  GELOGI("DeviceResourceInfo: device_id=%d, aicpu=%ld, aicore=%ld, cube=%ld, vector=%ld",
-         device_id, resource.aicpu_core_num, resource.aicore_core_num,
-         resource.cube_core_num, resource.vector_core_num);
+  resource.aicore_core_num = platform_info.soc_info.ai_core_cnt;
+  resource.vector_core_num = platform_info.soc_info.vector_core_cnt;
+
+  GELOGI("DeviceResourceInfo: soc_version=%s, aicore=%ld, vector=%ld",
+         soc_version.c_str(), resource.aicore_core_num, resource.vector_core_num);
 
   dag.SetDeviceResource(resource);
   return SUCCESS;

@@ -23,6 +23,8 @@
 #include "graph/utils/node_adapter.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/attr_utils.h"
+#include "graph/ge_local_context.h"
+#include "external/ge_common/ge_common_api_types.h"
 
 namespace ge {
 namespace {
@@ -63,8 +65,11 @@ class DAGAdapterIntegrationTest : public testing::Test {
  protected:
   static void SetUpTestSuite() {
     std::map<std::string, std::string> options;
+    options[ge::SOC_VERSION] = "Ascend910B1";
     EXPECT_EQ(ge::GELib::Initialize(options), ge::SUCCESS);
     ge::GELib::GetInstance()->OpsKernelManagerObj().ops_kernel_store_.clear();
+
+    ge::GetThreadLocalContext().SetGraphOption(options);
 
     ge::GeRunningEnvFaker().Reset()
       .Install(ge::FakeEngine("DNN_VM_GE_LOCAL").KernelInfoStore("DNN_VM_GE_LOCAL_OP_STORE"))
@@ -401,7 +406,7 @@ TEST_F(DAGAdapterIntegrationTest, FromGEGraph_DeviceResourcePopulated) {
 
   const auto& resource = dag->GetDeviceResource();
   EXPECT_GT(resource.aicore_core_num, 0);
-  EXPECT_GT(resource.aicpu_core_num, 0);
+  EXPECT_GT(resource.vector_core_num, 0);
 }
 
 /**
@@ -415,9 +420,9 @@ TEST_F(DAGAdapterIntegrationTest, FillDeviceResource_Success) {
   EXPECT_EQ(ret, ge::SUCCESS);
 
   const auto& resource = dag->GetDeviceResource();
+  // stub 实现固定返回 32
   EXPECT_GT(resource.aicore_core_num, 0);
-  EXPECT_GT(resource.aicpu_core_num, 0);
-  EXPECT_GT(resource.cube_core_num, 0);
+  EXPECT_GT(resource.vector_core_num, 0);
 }
 
 /**
