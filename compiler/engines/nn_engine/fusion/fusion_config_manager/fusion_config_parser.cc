@@ -702,10 +702,10 @@ Status FusionConfigParser::CheckLastLayerFormatForPriorityPart(string type_elem,
       FE_LOGD("hwx1072830 start to insert key_inner_string:[%s], string size:[%zu], string Capacity:[%zu], current set size is %zu, bucket_count=%zu.", key_inner_string.c_str(),
               key_inner_string.size(), key_inner_string.capacity(), pass_name_set.size(), pass_name_set.bucket_count());
       std::cout << "hwx1072830: bucket_count is " << pass_name_set.bucket_count() << std::endl;
-
-      pass_name_set.insert(key_inner_string);
+      string safe_key = std::string(key_inner_string); 
+      pass_name_set.insert(safe_key);
       FE_LOGD("hwx1072830 after insert key_inner_string:[%s], string size:[%zu], string Capacity:[%zu], current set size is [%zu], bucket_count=[%zu].",
-              key_inner_string.c_str(), key_inner_string.size(), key_inner_string.capacity(), pass_name_set.size(), pass_name_set.bucket_count());
+              safe_key.c_str(), safe_key.size(), safe_key.capacity(), pass_name_set.size(), pass_name_set.bucket_count());
       if (!StringUtils::IsInteger(value_inner_string)) {
         REPORT_FE_ERROR(
             "[GraphOpt][FusionConfig][ChkLstLyrFmt] The pass[%s] of priority[%s] value is illegal, please check it.",
