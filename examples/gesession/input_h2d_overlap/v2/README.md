@@ -72,6 +72,8 @@ H2D_OVERLAP_PROFILING=1 bash scripts/run_rungraph_async.sh
 样例默认设置：
 
 ```text
+ge.exec.deviceId=0
+ge.graphRunMode=0
 ge.compile.inputH2DOverlap=auto
 ge.exec.profilingMode=0
 ```

@@ -22,8 +22,6 @@ std::map<ge::AscendString, ge::AscendString> MakeGlobalOptions(const SampleOptio
   ge_options.emplace(ge::AscendString("ge.exec.deviceId"),
                      ge::AscendString(std::to_string(kDeviceId).c_str()));
   ge_options.emplace(ge::AscendString("ge.graphRunMode"), ge::AscendString("0"));
-  ge_options.emplace(ge::AscendString("ge.exec.precision_mode"),
-                     ge::AscendString("must_keep_origin_dtype"));
 
   if (options.enable_profiling) {
     ge_options.emplace(ge::AscendString("ge.exec.profilingMode"), ge::AscendString("1"));

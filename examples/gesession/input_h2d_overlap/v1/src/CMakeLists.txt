@@ -20,19 +20,15 @@ include_directories(
         ${ASCEND_PATH}/${ASCEND_ARCH}/include
 )
 
-link_directories(
-        ${ASCEND_PATH}/lib64
-        ${ASCEND_PATH}/devlib
-        ${ASCEND_PATH}/fwkacllib/lib64
-        ${ASCEND_PATH}/runtime/lib64
-        ${ASCEND_PATH}/${ASCEND_ARCH}/lib64
-        ${ASCEND_PATH}/${ASCEND_ARCH}/devlib
-        ${ASCEND_PATH}/../lib64
-        ${ASCEND_PATH}/../devlib
-)
+set(ASCEND_LIB_DIR "${ASCEND_PATH}/lib64")
+find_library(ACL_RT NAMES acl_rt PATHS "${ASCEND_LIB_DIR}" REQUIRED NO_DEFAULT_PATH)
+find_library(GRAPH NAMES graph PATHS "${ASCEND_LIB_DIR}" REQUIRED NO_DEFAULT_PATH)
+find_library(GRAPH_BASE NAMES graph_base PATHS "${ASCEND_LIB_DIR}" REQUIRED NO_DEFAULT_PATH)
+find_library(GE_RUNNER NAMES ge_runner PATHS "${ASCEND_LIB_DIR}" REQUIRED NO_DEFAULT_PATH)
+find_library(C_SEC NAMES c_sec PATHS "${ASCEND_LIB_DIR}" REQUIRED NO_DEFAULT_PATH)
 
 set(V1_COMMON_SRC h2d_overlap_v1_common.cpp)
-set(V1_COMMON_LIBS acl_rt graph graph_base ge_runner es_all c_sec stdc++)
+set(V1_COMMON_LIBS ${ACL_RT} ${GRAPH} ${GRAPH_BASE} ${GE_RUNNER} es_all ${C_SEC})
 
 add_executable(input_h2d_overlap_rungraph rungraph_sample.cpp ${V1_COMMON_SRC})
 target_link_options(input_h2d_overlap_rungraph PRIVATE -Wl,--no-as-needed)
