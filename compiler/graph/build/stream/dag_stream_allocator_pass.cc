@@ -25,10 +25,41 @@ namespace ge {
 namespace {
 constexpr int32_t kMaxStreamLimit = 64;
 constexpr int32_t kDefaultMaxPhysicalStreams = 8;
+constexpr const char *kAutoMultistreamParallelMode = "ge.autoMultistreamParallelMode";
+constexpr const char *kWeightedRuntimeJsonPath = "ge.autoMultistreamWeightedRuntimeJsonPath";
+
+const char *StreamMergeStrategyName(const minidag::StreamMergeStrategy strategy) {
+  switch (strategy) {
+    case minidag::StreamMergeStrategy::kMainStream:
+      return "MainStream";
+    case minidag::StreamMergeStrategy::kLoadBalance:
+      return "LoadBalance";
+    case minidag::StreamMergeStrategy::kWeightedLoadBalance:
+      return "WeightedLoadBalance";
+    default:
+      return "Unknown";
+  }
+}
+
+bool ParseStreamStrategy(const std::string &algo, minidag::StreamMergeStrategy &out_strategy) {
+  if (algo == "MainStream") {
+    out_strategy = minidag::StreamMergeStrategy::kMainStream;
+    return true;
+  }
+  if (algo == "LoadBalance") {
+    out_strategy = minidag::StreamMergeStrategy::kLoadBalance;
+    return true;
+  }
+  if ((algo == "WeightedLoadBalance") || (algo == "WeightedBalance")) {
+    out_strategy = minidag::StreamMergeStrategy::kWeightedLoadBalance;
+    return true;
+  }
+  return false;
+}
 
 bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_stream_id,
                        minidag::StreamMergeStrategy &out_strategy) {
-  auto readable = GetContext().GetReadableName("ge.autoMultistreamParallelMode");
+  auto readable = GetContext().GetReadableName(kAutoMultistreamParallelMode);
 
   auto colon_pos = multi_stream_mode.find(':');
   if (colon_pos == std::string::npos) {
@@ -48,15 +79,11 @@ bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_st
     return false;
   }
 
-  if (algo == "MainStream") {
-    out_strategy = minidag::StreamMergeStrategy::kMainStream;
-  } else if (algo == "LoadBalance") {
-    out_strategy = minidag::StreamMergeStrategy::kLoadBalance;
-  } else {
+  if (!ParseStreamStrategy(algo, out_strategy)) {
     (void)REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char_t *>({"value", "parameter", "reason"}),
                                     std::vector<const char_t *>({algo.c_str(), readable.c_str(),
-                                      "Unknown merge strategy, expected LoadBalance or MainStream."}));
-    GELOGE(FAILED, "Unknown merge strategy in %s: algo=%s (expected LoadBalance or MainStream).",
+                                      "Unknown merge strategy, expected LoadBalance, MainStream or WeightedLoadBalance."}));
+    GELOGE(FAILED, "Unknown merge strategy in %s: algo=%s (expected LoadBalance, MainStream or WeightedLoadBalance).",
            readable.c_str(), algo.c_str());
     return false;
   }
@@ -75,13 +102,13 @@ bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_st
 
   out_max_stream_id = static_cast<int64_t>(max_val_int32) - 1;
   GELOGI("Parsed config: strategy=%s, max_stream_id=%ld.",
-         (out_strategy == minidag::StreamMergeStrategy::kMainStream ? "MainStream" : "LoadBalance"),
-         out_max_stream_id);
+         StreamMergeStrategyName(out_strategy), out_max_stream_id);
   return true;
 }
 
 Status RunMiniDAGStreamPassForComputGraph(const ConstGraphPtr &graph, StreamPassContext &context,
-                                          int64_t effective_max_stream_id, minidag::StreamMergeStrategy strategy) {
+                                          int64_t effective_max_stream_id, minidag::StreamMergeStrategy strategy,
+                                          const std::string &weighted_runtime_json_path) {
   GE_ASSERT_NOTNULL(graph);
   // 1. 获取base_stream_id
   const int64_t base_stream_id = context.AllocateNextStreamId();
@@ -93,6 +120,7 @@ Status RunMiniDAGStreamPassForComputGraph(const ConstGraphPtr &graph, StreamPass
   // 3. 执行ByPathCover
   minidag::StreamAllocConfig config{effective_max_stream_id, 0, base_stream_id};
   config.merge_strategy = strategy;
+  config.weighted_runtime_json_path = weighted_runtime_json_path;
   minidag::DagStreamAllocator::ByPathCover(*dag, config);
 
   // 4. 分配物理流并更新context
@@ -115,23 +143,40 @@ Status RunMiniDAGStreamPass(const ConstGraphPtr &graph, StreamPassContext &conte
 
   // 2. 读取 ge.autoMultistreamParallelMode（主配置）
   std::string multi_stream_mode;
-  GE_ASSERT_SUCCESS(GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode), "Failed to get ge.autoMultistreamParallelMode option");
+  GE_ASSERT_SUCCESS(GetContext().GetOption(kAutoMultistreamParallelMode, multi_stream_mode),
+                    "Failed to get ge.autoMultistreamParallelMode option");
 
   // 3. 特殊场景：LoadBalance 不带数字，使用默认 8 条流
   int64_t effective_max_stream_id = -1;
   minidag::StreamMergeStrategy strategy;
-  if (multi_stream_mode == "LoadBalance") {
-    strategy = minidag::StreamMergeStrategy::kLoadBalance;
+  if ((multi_stream_mode == "LoadBalance") || (multi_stream_mode == "WeightedLoadBalance") ||
+      (multi_stream_mode == "WeightedBalance")) {
+    (void)ParseStreamStrategy(multi_stream_mode, strategy);
     effective_max_stream_id = kDefaultMaxPhysicalStreams - 1;
-    GELOGI("LoadBalance without stream count, using default 8 streams.");
+    GELOGI("%s without stream count, using default 8 streams.", StreamMergeStrategyName(strategy));
   } else if (!ParseStreamConfig(multi_stream_mode, effective_max_stream_id, strategy)) {
     return FAILED;
   }
 
-  GE_ASSERT_SUCCESS(RunMiniDAGStreamPassForComputGraph(graph, context, effective_max_stream_id, strategy),
+  std::string weighted_runtime_json_path;
+  if (strategy == minidag::StreamMergeStrategy::kWeightedLoadBalance) {
+    (void)GetContext().GetOption(kWeightedRuntimeJsonPath, weighted_runtime_json_path);
+    if (weighted_runtime_json_path.empty()) {
+      auto readable = GetContext().GetReadableName(kWeightedRuntimeJsonPath);
+      (void)REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char_t *>({"value", "parameter", "reason"}),
+                                      std::vector<const char_t *>({"", readable.c_str(),
+                                        "WeightedLoadBalance requires a runtime json path."}));
+      GELOGE(FAILED, "%s is empty, WeightedLoadBalance requires a runtime json path.", readable.c_str());
+      return FAILED;
+    }
+  }
+
+  GE_ASSERT_SUCCESS(RunMiniDAGStreamPassForComputGraph(graph, context, effective_max_stream_id, strategy,
+                                                       weighted_runtime_json_path),
                     "root graph RunMiniDAGStreamPass failed");
   for (const auto &sub_graph : graph->GetAllSubgraphs()) {
-    GE_ASSERT_SUCCESS(RunMiniDAGStreamPassForComputGraph(sub_graph, context, effective_max_stream_id, strategy),
+    GE_ASSERT_SUCCESS(RunMiniDAGStreamPassForComputGraph(sub_graph, context, effective_max_stream_id, strategy,
+                                                         weighted_runtime_json_path),
                       "sub graph RunMiniDAGStreamPass failed");
   }
 
