@@ -703,7 +703,7 @@ Status FusionConfigParser::CheckLastLayerFormatForPriorityPart(string type_elem,
               key_inner_string.size(), key_inner_string.capacity(), pass_name_set.size(), pass_name_set.bucket_count());
       std::cout << "hwx1072830: bucket_count is " << pass_name_set.bucket_count() << std::endl;
       string safe_key = std::string(key_inner_string); 
-      pass_name_set.insert(safe_key);
+      // pass_name_set.insert(safe_key);
       FE_LOGD("hwx1072830 after insert key_inner_string:[%s], string size:[%zu], string Capacity:[%zu], current set size is [%zu], bucket_count=[%zu].",
               safe_key.c_str(), safe_key.size(), safe_key.capacity(), pass_name_set.size(), pass_name_set.bucket_count());
       if (!StringUtils::IsInteger(value_inner_string)) {
