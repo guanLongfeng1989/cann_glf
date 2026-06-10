@@ -281,10 +281,18 @@ Status TensorTransUtils::HostTensorToDeviceGertTensor(ge::Allocator *allocator, 
   if (src_tensor_length <= 0U) {
     return SUCCESS;
   }
+  {
+    const int32_t *p = static_cast<const int32_t *>(src_tensor_addr);
+    GELOGI("[DEBUG-H2D] src_addr=%p src_val0=%d src_val1=%d", src_tensor_addr, p[0], p[1]);
+  }
   GE_ASSERT_RT_OK(aclrtMemcpy(dst_tensor.GetAddr(), dst_aligned_size, src_tensor_addr,
       src_tensor_length, ACL_MEMCPY_HOST_TO_DEVICE));
-  GELOGD("Call aclrtMemcpy success, dst_tensor %p, dst_aligned_size %zu, src_tensor_addr %p, src_tensor_length %zu",
-         dst_tensor.GetAddr(), dst_aligned_size, src_tensor_addr, src_tensor_length);
+  {
+    int32_t vals[2] = {};
+    aclrtMemcpy(vals, sizeof(vals), dst_tensor.GetAddr(), sizeof(vals), ACL_MEMCPY_DEVICE_TO_HOST);
+    GELOGI("[DEBUG-H2D] dst_addr=%p size=%zu val=[%d,%d]",
+           dst_tensor.GetAddr(), dst_aligned_size, vals[0], vals[1]);
+  }
   return SUCCESS;
 }
 
