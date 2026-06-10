@@ -121,7 +121,7 @@ class FusionConfigParser {
   FusionPriorityMap fusion_priority_map_;
   std::set<std::string> exceptional_pass_;
   std::vector<std::string> support_fusion_pass_vec_;
-  std::mutex parse_mutex_;
+  const std::mutex parse_mutex_;
 };
 }  // namespace fe
 #endif  // AIR_COMPILER_GRAPHCOMPILER_ENGINES_NNENG_FUSION_FUSION_CONFIG_MANAGER_FUSION_CONFIG_PARSER_H_
