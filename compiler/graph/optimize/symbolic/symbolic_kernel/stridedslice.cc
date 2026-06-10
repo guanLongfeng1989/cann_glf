@@ -589,5 +589,4 @@ static graphStatus StridedSliceSymbolicKernelCompute(gert::InferSymbolComputeCon
 }
 REGISTER_SYMBOLIC_KERNEL(StridedSlice, StridedSliceSymbolicKernelCompute);
 REGISTER_SYMBOLIC_KERNEL(StridedSliceD, StridedSliceSymbolicKernelCompute);
-REGISTER_SYMBOLIC_KERNEL(StridedSliceV2, StridedSliceSymbolicKernelCompute);
 }  // namespace ge
