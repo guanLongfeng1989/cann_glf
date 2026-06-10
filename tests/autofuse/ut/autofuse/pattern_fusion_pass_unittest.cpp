@@ -31,6 +31,8 @@
 #include "pattern_fusion/transpose_with_broadcast_eliminate_pass.h"
 #include "pattern_fusion/slice_forward_fusion_pass.h"
 #include "pattern_fusion/cast_remove_pass.h"
+#include "pattern_fusion/cast_reshape_cast_pass.h"
+#include "pattern_fusion/cascade_reshape_remove_pass.h"
 #include "pattern_fusion/pattern_fusion_utils.h"
 #include "pattern_fusion/redundant_control_edge_remove_pass.h"
 #include "utils/autofuse_utils.h"
@@ -238,6 +240,48 @@ TEST_F(PatternFusionPassTest, CastRemoveConsecutiveCastDtypesMatch) {
   EXPECT_TRUE(graph->FindNode("cast1") == nullptr);
   EXPECT_TRUE(graph->FindNode("cast2") == nullptr);
   EXPECT_EQ(graph->FindNode("relu")->GetInDataNodes().at(0)->GetName(), "Data");
+}
+
+TEST_F(PatternFusionPassTest, CastReshapeCastMatch) {
+  // 测试两个 Cast中间有个Reshape 不融合，首尾 dtype 匹配
+  // A(float) -> Cast1(float16) -> Cast2(float) -> B(float)
+  // Cast1输入是float，Cast2输出是float，匹配，两个都消除
+  auto data = OP_CFG("Data").TensorDesc(FORMAT_ND, DT_FLOAT, {2, 3}).InCnt(0).OutCnt(1).Build("Data");
+  auto cast1 = OP_CFG("Cast").TensorDesc(FORMAT_ND, DT_FLOAT16, {2, 3}).InCnt(1).OutCnt(1).Build("cast1");
+  auto reshape = OP_CFG("Reshape").TensorDesc(FORMAT_ND, DT_FLOAT16, {2, 3}).InCnt(1).OutCnt(1).Build("reshape");
+  auto cast2 = OP_CFG("Cast").TensorDesc(FORMAT_ND, DT_FLOAT, {2, 3}).InCnt(1).OutCnt(1).Build("cast2");
+  auto relu = OP_CFG("ReLU").TensorDesc(FORMAT_ND, DT_FLOAT, {2, 3}).InCnt(1).OutCnt(1).Build("relu");
+
+  DEF_GRAPH(test_graph) {
+    CHAIN(NODE(data)->NODE(cast1)->NODE(reshape)->NODE(cast2)->NODE(relu)->NODE("output_0", NETOUTPUT));
+  };
+
+  auto graph = ToComputeGraph(test_graph);
+  // cast1: float -> float16
+  // cast2: float16 -> float
+  // 这样cast1输入是float，cast2输出是float，匹配
+  auto cast1_node = graph->FindNode("cast1");
+  ASSERT_NE(cast1_node, nullptr);
+  cast1_node->GetOpDesc()->MutableInputDesc(0)->SetDataType(DT_FLOAT);
+  cast1_node->GetOpDesc()->MutableInputDesc(0)->SetOriginDataType(DT_FLOAT);
+  cast1_node->GetOpDesc()->MutableOutputDesc(0)->SetDataType(DT_FLOAT16);
+  cast1_node->GetOpDesc()->MutableOutputDesc(0)->SetOriginDataType(DT_FLOAT16);
+
+  auto reshape_node = graph->FindNode("reshape");
+  ASSERT_NE(reshape_node, nullptr);
+  reshape_node->GetOpDesc()->MutableInputDesc(0)->SetDataType(DT_FLOAT16);
+  reshape_node->GetOpDesc()->MutableInputDesc(0)->SetOriginDataType(DT_FLOAT16);
+  reshape_node->GetOpDesc()->MutableOutputDesc(0)->SetDataType(DT_FLOAT16);
+  reshape_node->GetOpDesc()->MutableOutputDesc(0)->SetOriginDataType(DT_FLOAT16);
+
+  auto cast2_node = graph->FindNode("cast2");
+  ASSERT_NE(cast2_node, nullptr);
+  cast2_node->GetOpDesc()->MutableInputDesc(0)->SetDataType(DT_FLOAT16);
+  cast2_node->GetOpDesc()->MutableInputDesc(0)->SetOriginDataType(DT_FLOAT16);
+  cast2_node->GetOpDesc()->MutableOutputDesc(0)->SetDataType(DT_FLOAT);
+  cast2_node->GetOpDesc()->MutableOutputDesc(0)->SetOriginDataType(DT_FLOAT);
+
+  EXPECT_EQ(CastReshapeCastPass().Run(graph), GRAPH_SUCCESS);
 }
 
 TEST_F(PatternFusionPassTest, TransposeWithBroadcastMultipleTranspose) {
