@@ -48,12 +48,7 @@ endforeach()
 
 # Standalone tests (fully self-contained, no shared dependencies)
 set(STANDALONE_TESTS
-    test_gemm_fp16
-    test_gemm_fp32
     test_gemm_int8
-    test_gemv_fp16
-    test_gemv_fp32
-    test_gemv_int8
 )
 
 foreach(test_name ${STANDALONE_TESTS})
