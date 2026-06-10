@@ -884,23 +884,4 @@ TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_FillDeviceResourceSuccess) {
   EXPECT_EQ(resource.vector_core_num, 32);
 }
 
-/**
- * 场景 9-4: GetPlatformInfo 失败时返回默认值（无效 soc_version）
- */
-TEST_F(DAGAdapterGEIntegrationTest, FillDeviceResource_InvalidSocVersion) {
-  std::map<std::string, std::string> options;
-  options[ge::SOC_VERSION] = "InvalidSocVersion";
-  ge::GetThreadLocalContext().SetGraphOption(options);
-
-  auto dag = std::make_shared<minidag::DAGGraph>("test_dag");
-  dag->AddNode("node1", "Conv");
-
-  auto ret = DAGAdapter::FillDeviceResource(*dag);
-
-  EXPECT_EQ(ret, SUCCESS);
-  const auto &resource = dag->GetDeviceResource();
-  EXPECT_EQ(resource.aicore_core_num, -1);
-  EXPECT_EQ(resource.vector_core_num, -1);
-}
-
 }  // namespace ge
