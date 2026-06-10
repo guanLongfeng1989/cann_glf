@@ -246,14 +246,12 @@ Status DAGAdapter::FillDeviceResource(minidag::DAGGraph &dag) {
     return SUCCESS;
   }
 
-  if (fe::PlatformInfoManager::GeInstance().InitializePlatformInfo() != 0U) {
-    GELOGW("Initialize platform info failed, DeviceResourceInfo will use default values -1.");
-    return SUCCESS;
-  }
   fe::PlatformInfo platform_info;
   fe::OptionalInfo optional_info;
-  if (fe::PlatformInfoManager::GeInstance().GetPlatformInfo(soc_version, platform_info, optional_info) != 0U) {
-    GELOGW("Failed to get platform info for soc_version %s, DeviceResourceInfo will use default values -1.", soc_version.c_str());
+  if (fe::PlatformInfoManager::GeInstance().InitializePlatformInfo() != 0U ||
+      fe::PlatformInfoManager::GeInstance().GetPlatformInfo(soc_version, platform_info, optional_info) != 0U) {
+    GELOGW("Failed to get platform info for soc_version %s, DeviceResourceInfo will use default values -1.",
+           soc_version.c_str());
     return SUCCESS;
   }
   resource.aicore_core_num = platform_info.soc_info.ai_core_cnt;
