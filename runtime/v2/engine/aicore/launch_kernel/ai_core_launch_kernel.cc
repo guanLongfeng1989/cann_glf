@@ -95,7 +95,8 @@ LaunchCommonInputs GetLaunchCommonInputs(KernelContext *context) {
   FE_ASSERT_NOTNULL(inputs.cfg_attrs);
   inputs.cfg = context->MutableInputPointer<aclrtLaunchKernelCfg>(static_cast<size_t>(InputCommon::kCfg));
   FE_ASSERT_NOTNULL(inputs.cfg);
-  inputs.schedule_mode = context->GetInputValue<uint32_t>(static_cast<uint32_t>(InputCommon::kScheduleMode));
+  // inputs.schedule_mode = context->GetInputValue<uint32_t>(static_cast<uint32_t>(InputCommon::kScheduleMode));
+  inputs.schedule_mode = 0U;
   inputs.local_mem_size = context->GetInputValue<uint32_t>(static_cast<uint32_t>(InputCommon::kLocalMemSize));
   inputs.with_handle_flag = context->GetInputValue<uint32_t>(static_cast<uint32_t>(InputCommon::kWithHandleFlag));
   return inputs;
