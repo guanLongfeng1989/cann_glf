@@ -91,8 +91,7 @@ static void CpuCompute(const unsigned short* A_h, const unsigned short* B_h,
 
 // ---- Section 2: ACLBLAS via JSON -> ATC -> OM -> aclopExecuteV2 ----
 static bool AclblasCompute(aclrtStream stream,
-                           void* dA, void* dB, void* dC,
-                           void* dAlphaF16, void* dBetaF16) {
+                           void* dA, void* dB, void* dC) {
     const char* jsonPath = "/tmp/aclblas_fp16_gemm_json/gemm_fp16.json";
     const char* omDir = "/tmp/aclblas_fp16_gemm_om";
 
@@ -153,60 +152,34 @@ static bool AclblasCompute(aclrtStream stream,
         std::cout << "  [ACLBLAS] aclopSetModelDir OK (" << omDir << ")" << std::endl;
     }
 
-    int64_t shapeA[2] = {M, K};
-    int64_t shapeB[2] = {K, N};
-    int64_t shapeC[2] = {M, N};
-    size_t bytesAB = M * K * sizeof(unsigned short);
-    size_t bytesC  = M * N * sizeof(unsigned short);
+    // ---- alpha/beta 设备内存分配（FP16） ----
+    unsigned short hAlpha = f32_to_f16(ALPHA);
+    unsigned short hBeta = f32_to_f16(BETA);
+    void* dAlpha = nullptr, *dBeta = nullptr;
+    ACL_CHECK(aclrtMalloc(&dAlpha, sizeof(unsigned short), ACL_MEM_MALLOC_NORMAL_ONLY), "malloc alpha");
+    ACL_CHECK(aclrtMemcpy(dAlpha, sizeof(unsigned short), &hAlpha, sizeof(unsigned short), ACL_MEMCPY_HOST_TO_DEVICE), "copy alpha");
+    ACL_CHECK(aclrtMalloc(&dBeta, sizeof(unsigned short), ACL_MEM_MALLOC_NORMAL_ONLY), "malloc beta");
+    ACL_CHECK(aclrtMemcpy(dBeta, sizeof(unsigned short), &hBeta, sizeof(unsigned short), ACL_MEMCPY_HOST_TO_DEVICE), "copy beta");
 
-    aclTensorDesc* descA = aclCreateTensorDesc(ACL_FLOAT16, 2, shapeA, ACL_FORMAT_ND);
-    aclTensorDesc* descB = aclCreateTensorDesc(ACL_FLOAT16, 2, shapeB, ACL_FORMAT_ND);
-    aclTensorDesc* descC = aclCreateTensorDesc(ACL_FLOAT16, 2, shapeC, ACL_FORMAT_ND);
-    aclTensorDesc* descAlpha = aclCreateTensorDesc(ACL_FLOAT16, 0, nullptr, ACL_FORMAT_ND);
-    aclTensorDesc* descBeta  = aclCreateTensorDesc(ACL_FLOAT16, 0, nullptr, ACL_FORMAT_ND);
+    std::cout << "  [ACLBLAS] Calling aclblasHgemm..." << std::endl;
+    aclError ret = aclblasHgemm(
+        TRANS_A ? ACL_TRANS_T : ACL_TRANS_N,
+        TRANS_B ? ACL_TRANS_T : ACL_TRANS_N,
+        ACL_TRANS_N,
+        M, N, K,
+        (const aclFloat16*)dAlpha, (const aclFloat16*)dA, -1,
+        (const aclFloat16*)dB, -1,
+        (const aclFloat16*)dBeta, (aclFloat16*)dC, -1,
+        ACL_COMPUTE_HIGH_PRECISION, stream);
 
-    if (!descA || !descB || !descC || !descAlpha || !descBeta) {
-        std::cerr << "[ACLBLAS] Failed to create tensor descriptions" << std::endl;
-        return false;
-    }
+    aclrtFree(dAlpha);
+    aclrtFree(dBeta);
 
-    aclDataBuffer* bufA = aclCreateDataBuffer(dA, bytesAB);
-    aclDataBuffer* bufB = aclCreateDataBuffer(dB, bytesAB);
-    aclDataBuffer* bufC = aclCreateDataBuffer(dC, bytesC);
-    aclDataBuffer* bufAlpha = aclCreateDataBuffer(dAlphaF16, sizeof(unsigned short));
-    aclDataBuffer* bufBeta  = aclCreateDataBuffer(dBetaF16, sizeof(unsigned short));
-
-    if (!bufA || !bufB || !bufC || !bufAlpha || !bufBeta) {
-        std::cerr << "[ACLBLAS] Failed to create data buffers" << std::endl;
-        return false;
-    }
-
-    aclTensorDesc* inputDescs[5] = {descA, descB, descC, descAlpha, descBeta};
-    aclDataBuffer* inputs[5]     = {bufA, bufB, bufC, bufAlpha, bufBeta};
-    aclTensorDesc* outputDescs[1] = {descC};
-    aclDataBuffer* outputs[1]     = {bufC};
-
-    aclopAttr* attr = aclopCreateAttr();
-    aclopSetAttrBool(attr, "transpose_a", TRANS_A ? 1 : 0);
-    aclopSetAttrBool(attr, "transpose_b", TRANS_B ? 1 : 0);
-
-    std::cout << "  [ACLBLAS] Calling aclopExecuteV2..." << std::endl;
-    aclError ret = aclopExecuteV2("GEMM", 5, inputDescs, inputs,
-                                  1, outputDescs, outputs, attr, stream);
     if (ret != ACL_SUCCESS) {
-        std::cerr << "  [ACLBLAS] aclopExecuteV2 FAILED: " << ret << std::endl;
+        std::cerr << "  [ACLBLAS] aclblasHgemm FAILED: " << ret << std::endl;
         return false;
     }
-    std::cout << "  [ACLBLAS] aclopExecuteV2 SUCCESS" << std::endl;
-
-    aclopDestroyAttr(attr);
-    aclDestroyDataBuffer(bufA); aclDestroyDataBuffer(bufB);
-    aclDestroyDataBuffer(bufC); aclDestroyDataBuffer(bufAlpha);
-    aclDestroyDataBuffer(bufBeta);
-    aclDestroyTensorDesc(descA); aclDestroyTensorDesc(descB);
-    aclDestroyTensorDesc(descC); aclDestroyTensorDesc(descAlpha);
-    aclDestroyTensorDesc(descBeta);
-
+    std::cout << "  [ACLBLAS] aclblasHgemm SUCCESS" << std::endl;
     return true;
 }
 
@@ -460,15 +433,6 @@ int main() {
     ACL_CHECK(aclrtMemcpy(dC, bytesMN, C_h.data(), bytesMN, ACL_MEMCPY_HOST_TO_DEVICE), "memcpy C");
     ACL_CHECK(aclrtMemset(dOut, bytesMN, 0, bytesMN), "memset Out");
 
-    void* dAlphaF16 = nullptr;
-    void* dBetaF16 = nullptr;
-    unsigned short hAlphaF16 = f32_to_f16(ALPHA);
-    unsigned short hBetaF16  = f32_to_f16(BETA);
-    ACL_CHECK(aclrtMalloc(&dAlphaF16, 2, ACL_MEM_MALLOC_NORMAL_ONLY), "malloc alpha_f16");
-    ACL_CHECK(aclrtMalloc(&dBetaF16,  2, ACL_MEM_MALLOC_NORMAL_ONLY), "malloc beta_f16");
-    ACL_CHECK(aclrtMemcpy(dAlphaF16, 2, &hAlphaF16, 2, ACL_MEMCPY_HOST_TO_DEVICE), "memcpy alpha_f16");
-    ACL_CHECK(aclrtMemcpy(dBetaF16,  2, &hBetaF16,  2, ACL_MEMCPY_HOST_TO_DEVICE), "memcpy beta_f16");
-
     // ---- ACLNN path FIRST ----
     std::cout << "\n[ACLNN] Running ACLNN composite GEMM..." << std::endl;
     bool aclnnOk = AclnnCompute(stream, dA, dB, dC, dOut);
@@ -490,7 +454,7 @@ int main() {
 
     // ---- ACLBLAS path ----
     std::cout << "\n[ACLBLAS] Running ACLBLAS GEMM..." << std::endl;
-    bool aclblasOk = AclblasCompute(stream, dA, dB, dC, dAlphaF16, dBetaF16);
+    bool aclblasOk = AclblasCompute(stream, dA, dB, dC);
     if (!aclblasOk) {
         std::cerr << "[ACLBLAS] Execution FAILED" << std::endl;
     } else {
@@ -551,8 +515,6 @@ int main() {
     aclrtFree(dB);
     aclrtFree(dC);
     aclrtFree(dOut);
-    aclrtFree(dAlphaF16);
-    aclrtFree(dBetaF16);
     aclrtDestroyStream(stream);
     aclrtResetDevice(0);
     aclFinalize();
