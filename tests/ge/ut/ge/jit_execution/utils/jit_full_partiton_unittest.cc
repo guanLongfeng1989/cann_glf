@@ -652,24 +652,24 @@ TEST_F(JitFullPartitionUT, unregistered_op_chain_each_xop_gets_own_ep) {
 }
 
 // 投机传播测试：满足阈值条件，应该触发投机传播减少EP数
-// data{-1,-1,-1,-1} → Abs×20 → XopZ_0(breakpoint) → Abs×3(output{-2}) → XopZ×3 → output
+// data{-1,-1,-1,-1} → Abs×30 → XopZ_0(breakpoint) → Abs×3(output{-2}) → XopZ×3 → output
 //
 // 符号推导过程(Round 1):
-// - Data, Abs_0~19: 推导成功 → inferred (21个已推导节点)
+// - Data, Abs_0~29: 推导成功 → inferred (31个已推导节点)
 // - XopZ_0: 无kernel + output{-2}，但所有输入有符号 → breakpoint → inferred
-// - Abs_20~22: 输入有SymbolicDescAttr(来自XopZ_0的breakpoint传播)，但output{-2}使UseStaticShapeIfWeCan失败
+// - Abs_30~32: 输入有SymbolicDescAttr(来自XopZ_0的breakpoint传播)，但output{-2}使UseStaticShapeIfWeCan失败
 //              → uninferred，WillBeGapAfterSplit=false (非值依赖+有注册InferSymbolShape) → 非gap节点
 //              → 阻塞PropagateGapNodes传播 (3个被阻塞的可推导节点)
-// - XopZ_1~3: 父节点Abs_22不在infered → ParentNodeInfered=false → 不传播 (3个gap节点)
+// - XopZ_1~3: 父节点Abs_32不在infered → ParentNodeInfered=false → 不传播 (3个gap节点)
 //
 // 投机传播判断:
-// - frontier = Abs_20 (阻塞了3个gap节点: XopZ_1~3，Abs_21~22会被PropagateGapNodes级联)
-// - CountReachableGapNodes(Abs_20) = 3 >= 1 ✓
-// - infered.size() / speculative_count = 22 / 1 = 22 >= 10 ✓
-// - 满足阈值，触发投机传播，拉入Abs_20
-// - 拉入后 PropagateGapNodes 传播 Abs_21~22 + XopZ_1~3
+// - frontier = Abs_30 (阻塞了3个gap节点: XopZ_1~3，Abs_31~32会被PropagateGapNodes级联)
+// - MinFrontiersToReachGap(Abs_30, remaining=3) = 3 (Abs_30→Abs_31→Abs_32→XopZ_1)
+// - remaining_budget = effective/10 - spec = 31/10 - 0 = 3
+// - 3 <= 3 ✓ 满足预算，触发投机传播，拉入Abs_30
+// - 后续轮次拉入Abs_31~32，PropagateGapNodes级联传播XopZ_1~3
 //
-// 预期结果: 1 EP (全部28节点)
+// 预期结果: 1 EP (全部39节点)
 TEST_F(JitFullPartitionUT, speculative_propagate_meets_threshold) {
   auto graph = std::unique_ptr<EsCGraphBuilder, void (*)(EsCGraphBuilder *)>(
       EsCreateGraphBuilder("graph"), EsDestroyGraphBuilder);
@@ -693,7 +693,7 @@ TEST_F(JitFullPartitionUT, speculative_propagate_meets_threshold) {
   };
 
   es::EsTensorHolder current(data);
-  for (int i = 0; i < 20; ++i) {
+  for (int i = 0; i < 30; ++i) {
     current = es::Abs(current);
   }
 
@@ -723,7 +723,7 @@ TEST_F(JitFullPartitionUT, speculative_propagate_meets_threshold) {
       op_desc->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
     } else if (op_desc->GetType() == "Abs") {
       auto name = node->GetName();
-      if (name == "Abs_20" || name == "Abs_21" || name == "Abs_22") {
+      if (name == "Abs_30" || name == "Abs_31" || name == "Abs_32") {
         op_desc->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
       }
     }
@@ -735,7 +735,7 @@ TEST_F(JitFullPartitionUT, speculative_propagate_meets_threshold) {
   td.SetOriginShape(GeShape({4, 5, 6, 7}));
   inputs.emplace_back(td);
 
-  FullPartition(computerGraph, inputs, {29});
+  FullPartition(computerGraph, inputs, {39});
 }
 
 // 投机传播测试：不满足阈值条件，不应该触发投机传播
