@@ -876,13 +876,6 @@ graphStatus LowerStridedSlice(const NodePtr &node) {
  	                  "Skip lowering node %s, as: Failed to get begin from input.", node->GetNamePtr());
  	   GE_ASSERT(!begin_list.empty());
 
- 	   // Get end from input 2 (not used in lowering but needed for validation)
- 	   std::vector<int64_t> end_list;
- 	   GE_WARN_ASSERT(AutofuseUtils::GetListIntFromInput(node, end_list, "end") == GRAPH_SUCCESS,
- 	                  "Skip lowering node %s, as: Failed to get end from input.", node->GetNamePtr());
- 	   GE_ASSERT_TRUE(begin_list.size() == end_list.size(),
- 	                  "begin size: %zu should equal to end size: %zu", begin_list.size(), end_list.size());
-
  	   // Get optional axes from input 3; default to [0, 1, 2, ...]
  	   std::vector<int64_t> axes_list;
  	   bool has_axes = (AutofuseUtils::GetListIntFromInput(node, axes_list, "axes") == GRAPH_SUCCESS && !axes_list.empty());
