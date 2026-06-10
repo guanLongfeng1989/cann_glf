@@ -1497,7 +1497,6 @@ TEST_F(UtestFusionPassExecutor, PythonPassPybindBridge_InterpreterInitialization
   ASSERT_NE(api->register_passes, nullptr);
   ASSERT_NE(api->reset_bridge_state, nullptr);
 
-  api->reset_bridge_state();
   ForgetNativeModuleForUt();
   const auto temp_python_path = temp_dir.FilePath("");
   const char *old_python_path = getenv("PYTHONPATH");
@@ -1509,6 +1508,7 @@ TEST_F(UtestFusionPassExecutor, PythonPassPybindBridge_InterpreterInitialization
   ScopedPythonPathForUt scoped_sys_path(temp_python_path);
   PythonFusionPassBridgeArtifactConfig config = {nullptr, native_module_path.c_str()};
   ASSERT_EQ(api->set_artifact_config(&config), SUCCESS);
+  api->reset_bridge_state();
 
   PythonFusionPassRegistrar registrar = {&RecordPythonPassFromDirectBridge};
   ASSERT_EQ(api->register_passes(&registrar), SUCCESS);
