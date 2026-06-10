@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -37,7 +37,7 @@ using namespace kernel;
 namespace kernel {
 extern ge::graphStatus AiCoreLaunchKernelV2(KernelContext *context);
 extern ge::graphStatus AiCoreLaunchMixKernelV2(KernelContext *context);
-}
+}  // namespace kernel
 namespace {
 using ComputeNodeDesc = RtKernelLaunchArgsEx::ComputeNodeDesc;
 using CustAICPUKernelPtr = std::shared_ptr<ge::OpKernelBin>;
@@ -47,8 +47,7 @@ struct FakeRuntimeGetFuncValue : AclRuntimeStubImpl {
     *funcHandle = reinterpret_cast<void *>(0x1600);
     return ACL_SUCCESS;
   }
-  aclError aclrtBinaryGetFunctionByEntry(aclrtBinHandle binHandle,
-                                         uint64_t funcEntry,
+  aclError aclrtBinaryGetFunctionByEntry(aclrtBinHandle binHandle, uint64_t funcEntry,
                                          aclrtFuncHandle *funcHandle) override {
     *funcHandle = reinterpret_cast<void *>(0x1600);
     return ACL_SUCCESS;
@@ -85,10 +84,11 @@ std::unique_ptr<uint8_t[]> CreateDefaultArgsInfoDesc(size_t input_num, size_t ou
   return args_info_desc_holder;
 }
 
-void CreateMixArgsInfo(ArgsInfosDesc::ArgsInfo *args_info, size_t input_num, size_t output_num, size_t idx0_start_index) {
+void CreateMixArgsInfo(ArgsInfosDesc::ArgsInfo *args_info, size_t input_num, size_t output_num,
+                       size_t idx0_start_index) {
   auto node_io_num = input_num + output_num;
-  args_info[0].Init(ArgsInfosDesc::ArgsInfo::ArgsInfoType::INPUT,
-    ArgsInfosDesc::ArgsInfo::ArgsInfoFormat::DIRECT_ADDR, idx0_start_index, 1U);
+  args_info[0].Init(ArgsInfosDesc::ArgsInfo::ArgsInfoType::INPUT, ArgsInfosDesc::ArgsInfo::ArgsInfoFormat::DIRECT_ADDR,
+                    idx0_start_index, 1U);
   for (size_t idx = 1U; idx < node_io_num; ++idx) {
     int32_t start_index = (idx < input_num) ? idx : (idx - input_num);
     auto arg_type = (idx < input_num) ? ArgsInfosDesc::ArgsInfo::ArgsInfoType::INPUT
@@ -117,7 +117,7 @@ std::unique_ptr<uint8_t[]> CreateMixArgsInfoDesc(size_t input_num, size_t output
   args_info_desc->Init(input_num, output_num, input_num, output_num);
   return args_info_desc_holder;
 }
-}
+}  // namespace
 class AiKernelLaunchST : public testing::Test {
  public:
   KernelRegistry &registry = KernelRegistry::GetInstance();
@@ -144,14 +144,14 @@ struct FakeMemBlock {
 };
 
 struct AiKernelLaunchContext {
-  AiKernelLaunchContext(size_t input_num, size_t output_num, uint64_t io_addr, const Shape &shape,
-                        bool is_mix, bool is_append_addr, size_t idx0_start_index)
+  AiKernelLaunchContext(size_t input_num, size_t output_num, uint64_t io_addr, const Shape &shape, bool is_mix,
+                        bool is_append_addr, size_t idx0_start_index)
       : io_num(input_num + output_num),
         output_num_(output_num),
         node_info("node"),
         block(stub_allocator, reinterpret_cast<void *>(stub_mem_hbm_addr), 100),
         tensor_addr(reinterpret_cast<void *>(io_addr)),
-        is_mix_vec(is_mix){
+        is_mix_vec(is_mix) {
     stream = reinterpret_cast<void *>(0x11);
     handle = reinterpret_cast<void *>(0x12);
     schem = 0;
@@ -189,8 +189,9 @@ struct AiKernelLaunchContext {
     auto io_arg_num = io_args_info.GetIoArgNum();
     if (io_arg_num > 2) {
       auto io_arg = io_args_info.GetIoArgByIndex(1);
-      gert::IoArgsInfo::IoArg tmp_io_arg = {io_arg->arg_offset, io_arg->start_index, io_arg->arg_num,
-          io_arg->is_input, false, io_arg->folded_first, io_arg->dyn_desc, io_arg->data_size};
+      gert::IoArgsInfo::IoArg tmp_io_arg = {
+          io_arg->arg_offset,   io_arg->start_index, io_arg->arg_num,  io_arg->is_input, false,
+          io_arg->folded_first, io_arg->dyn_desc,    io_arg->data_size};
       io_args_info.SetIoArgByIndex(1, tmp_io_arg);
     }
     work_space = ContinuousVector::Create<GertTensorData *>(0);
@@ -202,14 +203,13 @@ struct AiKernelLaunchContext {
     InitAicoreRegisterInfo();
   }
 
-  AiKernelLaunchContext(size_t input_num, size_t output_num, uint64_t io_addr, const Shape &shape,
-                        bool is_mix = false)
+  AiKernelLaunchContext(size_t input_num, size_t output_num, uint64_t io_addr, const Shape &shape, bool is_mix = false)
       : io_num(input_num + output_num),
         output_num_(output_num),
         node_info("node"),
         block(stub_allocator, reinterpret_cast<void *>(stub_mem_hbm_addr), 100),
         tensor_addr(reinterpret_cast<void *>(io_addr)),
-        is_mix_vec(is_mix){
+        is_mix_vec(is_mix) {
     stream = reinterpret_cast<void *>(0x11);
     handle = reinterpret_cast<void *>(0x12);
     schem = 0;
@@ -277,12 +277,12 @@ struct AiKernelLaunchContext {
     cfg.numAttrs = actual_cfg_num;
     dfx_arg = {true, true, 12345};
     ComputeNodeDesc node_desc = {.input_num = input_num,
-        .output_num = output_num,
-        .workspace_cap = 8,
-        .max_tiling_data = 128,
-        .need_shape_buffer = false,
-        .need_overflow = need_overflow,
-        .compiled_args_size = 0};
+                                 .output_num = output_num,
+                                 .workspace_cap = 8,
+                                 .max_tiling_data = 128,
+                                 .need_shape_buffer = false,
+                                 .need_overflow = need_overflow,
+                                 .compiled_args_size = 0};
     auto args_info_desc_holder = CreateDefaultArgsInfoDesc(input_num, output_num);
     auto args_info_desc = reinterpret_cast<ArgsInfosDesc *>(args_info_desc_holder.get());
     launch_args = RtKernelLaunchArgsEx::Create(node_desc, *args_info_desc);
@@ -327,18 +327,19 @@ struct AiKernelLaunchContext {
     cfg.numAttrs = actual_cfg_num;
     dfx_arg = {true, true, 12345};
     ComputeNodeDesc node_desc = {.input_num = input_num,
-        .output_num = output_num,
-        .workspace_cap = 8,
-        .max_tiling_data = 128,
-        .need_shape_buffer = need_shape_buffer,
-        .need_overflow = need_overflow,
-        .compiled_args_size = 0};
+                                 .output_num = output_num,
+                                 .workspace_cap = 8,
+                                 .max_tiling_data = 128,
+                                 .need_shape_buffer = need_shape_buffer,
+                                 .need_overflow = need_overflow,
+                                 .compiled_args_size = 0};
     auto args_info_desc_holder = CreateDefaultArgsInfoDesc(input_num, output_num);
     auto args_info_desc = reinterpret_cast<ArgsInfosDesc *>(args_info_desc_holder.get());
     launch_args = RtKernelLaunchArgsEx::Create(node_desc, *args_info_desc);
     auto launch_args_ex = reinterpret_cast<RtKernelLaunchArgsEx *>(launch_args.get());
     *launch_args_ex->GetArgsPointer<TensorAddress>(RtKernelLaunchArgsEx::ArgsType::kOverflowAddr) = overflow_addr;
-    *launch_args_ex->GetArgsPointer<TensorAddress>(RtKernelLaunchArgsEx::ArgsType::kShapeBufferAddr) = shape_buffer_addr;
+    *launch_args_ex->GetArgsPointer<TensorAddress>(RtKernelLaunchArgsEx::ArgsType::kShapeBufferAddr) =
+        shape_buffer_addr;
     work_space = ContinuousVector::Create<GertTensorData *>(0);
     clean_work_space = ContinuousVector::Create<GertTensorData *>(0);
     store_shape.MutableStorageShape() = shape;
@@ -450,7 +451,7 @@ struct AiKernelLaunchContext {
     context.value_holder[10].Set(reinterpret_cast<void *>(launch_args.get()), nullptr);
     context.value_holder[11].Set(reinterpret_cast<void *>(local_mem_size), nullptr);
     context.value_holder[12].Set(reinterpret_cast<void *>(dev_fun), nullptr);
-    context.value_holder[13].Set(reinterpret_cast<void *>(const_cast<char*>(kernel_name.c_str())), nullptr);
+    context.value_holder[13].Set(reinterpret_cast<void *>(const_cast<char *>(kernel_name.c_str())), nullptr);
     context.value_holder[14].Set(reinterpret_cast<void *>(0U), nullptr);
     context.value_holder[15].Set(reinterpret_cast<void *>(&aicore_kernel_handles_manager), nullptr);
   }
@@ -497,10 +498,12 @@ struct AiKernelLaunchContext {
 TEST_F(AiKernelLaunchST, test_ai_AiCoreLaunchKernelV2_run_success) {
   dlog_setlevel(GE_MODULE_NAME, DLOG_DEBUG, 0);
   AiKernelLaunchContext context(1, 1, 0x11, Shape({2, 2, 3}));
-  GertRuntimeStub runtime_stub(std::make_unique<RuntimeStubImpl>(), true, std::unique_ptr<AclRuntimeStubImpl>(new FakeRuntimeGetFuncValue()));
+  GertRuntimeStub runtime_stub(std::make_unique<RuntimeStubImpl>(), true,
+                               std::unique_ptr<AclRuntimeStubImpl>(new FakeRuntimeGetFuncValue()));
   ASSERT_NE(registry.FindKernelFuncs("LaunchKernelV2"), nullptr);
   ASSERT_EQ(kernel::AiCoreLaunchKernelV2(context.WithFlag()), ge::GRAPH_SUCCESS);
-  auto launch_args = runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
+  auto launch_args =
+      runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
   ASSERT_NE(launch_args, nullptr);
   ASSERT_EQ(launch_args->GetStream(), context.stream);
   auto io_addrs = reinterpret_cast<uint64_t *>(launch_args->GetArgBase());
@@ -510,10 +513,12 @@ TEST_F(AiKernelLaunchST, test_ai_AiCoreLaunchKernelV2_run_success) {
 
 TEST_F(AiKernelLaunchST, test_AiCoreLaunchMixKernelV2_run_success) {
   AiKernelLaunchContext context(1, 1, 0x11, Shape({2, 2, 3}), true);
-  GertRuntimeStub runtime_stub(std::make_unique<RuntimeStubImpl>(), true, std::unique_ptr<AclRuntimeStubImpl>(new FakeRuntimeGetFuncValue()));
+  GertRuntimeStub runtime_stub(std::make_unique<RuntimeStubImpl>(), true,
+                               std::unique_ptr<AclRuntimeStubImpl>(new FakeRuntimeGetFuncValue()));
   ASSERT_NE(registry.FindKernelFuncs("LaunchMixKernelV2"), nullptr);
   ASSERT_EQ(kernel::AiCoreLaunchMixKernelV2(context.WithFlag(15)), ge::GRAPH_SUCCESS);
-  auto launch_args = runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
+  auto launch_args =
+      runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
   ASSERT_NE(launch_args, nullptr);
   ASSERT_EQ(launch_args->GetStream(), context.stream);
   auto io_addrs = reinterpret_cast<uint64_t *>(launch_args->GetArgBase());
@@ -528,10 +533,12 @@ TEST_F(AiKernelLaunchST, test_AiCoreLaunchMixKernelV2_run_success) {
 
 TEST_F(AiKernelLaunchST, test_AiCoreLaunchMixKernelV2_run_success1) {
   AiKernelLaunchContext context(1, 1, 0x11, Shape({2, 2, 3}), true);
-  GertRuntimeStub runtime_stub(std::make_unique<RuntimeStubImpl>(), true, std::unique_ptr<AclRuntimeStubImpl>(new FakeRuntimeGetFuncValue()));
+  GertRuntimeStub runtime_stub(std::make_unique<RuntimeStubImpl>(), true,
+                               std::unique_ptr<AclRuntimeStubImpl>(new FakeRuntimeGetFuncValue()));
   ASSERT_NE(registry.FindKernelFuncs("LaunchMixKernelV2"), nullptr);
   ASSERT_EQ(kernel::AiCoreLaunchMixKernelV2(context.WithFlag(8)), ge::GRAPH_SUCCESS);
-  auto launch_args = runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
+  auto launch_args =
+      runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
   ASSERT_NE(launch_args, nullptr);
   ASSERT_EQ(launch_args->GetStream(), context.stream);
   auto io_addrs = reinterpret_cast<uint64_t *>(launch_args->GetArgBase());
@@ -540,9 +547,11 @@ TEST_F(AiKernelLaunchST, test_AiCoreLaunchMixKernelV2_run_success1) {
 
 TEST_F(AiKernelLaunchST, AiCoreLaunchKernelV2_need_overflow_success) {
   AiKernelLaunchContext context(1, 1, 0x11, Shape({2, 2, 3}), true, g_overflow_addr);
-  GertRuntimeStub runtime_stub(std::make_unique<RuntimeStubImpl>(), true, std::unique_ptr<AclRuntimeStubImpl>(new FakeRuntimeGetFuncValue()));
+  GertRuntimeStub runtime_stub(std::make_unique<RuntimeStubImpl>(), true,
+                               std::unique_ptr<AclRuntimeStubImpl>(new FakeRuntimeGetFuncValue()));
   ASSERT_EQ(kernel::AiCoreLaunchKernelV2(context.WithFlag()), ge::GRAPH_SUCCESS);
-  auto launch_args = runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
+  auto launch_args =
+      runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
   ASSERT_NE(launch_args, nullptr);
   auto args_host_buffer = reinterpret_cast<uint64_t *>(launch_args->GetArgBase());
   for (size_t i = 0U; i < context.io_num; ++i) {
@@ -551,11 +560,13 @@ TEST_F(AiKernelLaunchST, AiCoreLaunchKernelV2_need_overflow_success) {
 }
 
 TEST_F(AiKernelLaunchST, AiCoreLaunchKernelV2_need_overflow_and_workspaces_success) {
-  AiKernelLaunchContext context(4U, 2U, 0x11, Shape({2, 2, 3}),true, g_overflow_addr);
+  AiKernelLaunchContext context(4U, 2U, 0x11, Shape({2, 2, 3}), true, g_overflow_addr);
   context.WorkSpace(2U);
-  GertRuntimeStub runtime_stub(std::make_unique<RuntimeStubImpl>(), true, std::unique_ptr<AclRuntimeStubImpl>(new FakeRuntimeGetFuncValue()));
+  GertRuntimeStub runtime_stub(std::make_unique<RuntimeStubImpl>(), true,
+                               std::unique_ptr<AclRuntimeStubImpl>(new FakeRuntimeGetFuncValue()));
   ASSERT_EQ(kernel::AiCoreLaunchKernelV2(context.WithFlag()), ge::GRAPH_SUCCESS);
-  auto launch_args = runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
+  auto launch_args =
+      runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
   ASSERT_NE(launch_args, nullptr);
   auto args_host_buffer = reinterpret_cast<uint64_t *>(launch_args->GetArgBase());
   for (size_t i = 0U; i < context.io_num; ++i) {
@@ -576,13 +587,14 @@ TEST_F(AiKernelLaunchST, test_AiCoreLaunchKernelV2_input_check_faild) {
 TEST_F(AiKernelLaunchST, test_ai_AiCoreLaunchKernelV2_run_failed) {
   AiKernelLaunchContext context(1, 1, 0x11, Shape({2, 2, 3}));
   struct FakeRuntime : AclRuntimeStubImpl {
-    aclError aclrtLaunchKernelWithHostArgs(aclrtFuncHandle funcHandle, uint32_t numBlocks,
-            aclrtStream stream, aclrtLaunchKernelCfg *cfg, void *hostArgs, size_t argsSize,
-            aclrtPlaceHolderInfo *placeHolderArray, size_t placeHolderNum) {
+    aclError aclrtLaunchKernelWithHostArgs(aclrtFuncHandle funcHandle, uint32_t numBlocks, aclrtStream stream,
+                                           aclrtLaunchKernelCfg *cfg, void *hostArgs, size_t argsSize,
+                                           aclrtPlaceHolderInfo *placeHolderArray, size_t placeHolderNum) {
       return 0x01;
     }
   };
-  GertRuntimeStub stub(std::make_unique<RuntimeStubImpl>(), true, std::unique_ptr<AclRuntimeStubImpl>(new FakeRuntime()));
+  GertRuntimeStub stub(std::make_unique<RuntimeStubImpl>(), true,
+                       std::unique_ptr<AclRuntimeStubImpl>(new FakeRuntime()));
   ASSERT_EQ(registry.FindKernelFuncs("LaunchKernelV2")->run_func(context.WithFlag()), 0x01);
 }
 
@@ -594,13 +606,14 @@ TEST_F(AiKernelLaunchST, test_LaunchKernelV2_para_check_failed) {
 TEST_F(AiKernelLaunchST, test_AiCoreLaunchKernelV2_run_failed) {
   AiKernelLaunchContext context(1, 1, 0x11, Shape({2, 2, 3}));
   struct FakeRuntime : AclRuntimeStubImpl {
-    aclError aclrtLaunchKernelWithHostArgs(aclrtFuncHandle funcHandle, uint32_t numBlocks,
-            aclrtStream stream, aclrtLaunchKernelCfg *cfg, void *hostArgs, size_t argsSize,
-            aclrtPlaceHolderInfo *placeHolderArray, size_t placeHolderNum) {
+    aclError aclrtLaunchKernelWithHostArgs(aclrtFuncHandle funcHandle, uint32_t numBlocks, aclrtStream stream,
+                                           aclrtLaunchKernelCfg *cfg, void *hostArgs, size_t argsSize,
+                                           aclrtPlaceHolderInfo *placeHolderArray, size_t placeHolderNum) {
       return 0x01;
     }
   };
-  GertRuntimeStub stub(std::make_unique<RuntimeStubImpl>(), true, std::unique_ptr<AclRuntimeStubImpl>(new FakeRuntime()));
+  GertRuntimeStub stub(std::make_unique<RuntimeStubImpl>(), true,
+                       std::unique_ptr<AclRuntimeStubImpl>(new FakeRuntime()));
   ASSERT_EQ(registry.FindKernelFuncs("LaunchKernelV2")->run_func(context.WithFlag()), 0x01);
 }
 
@@ -609,7 +622,8 @@ TEST_F(AiKernelLaunchST, test_AiCoreLaunchKernelV2_run_success) {
   context.WorkSpace(2);
   GertRuntimeStub runtime_stub;
   ASSERT_EQ(registry.FindKernelFuncs("LaunchKernelV2")->run_func(context.WithFlag()), ge::GRAPH_SUCCESS);
-  auto launch_args = runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
+  auto launch_args =
+      runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
   ASSERT_NE(launch_args, nullptr);
   ASSERT_EQ(launch_args->GetStream(), context.stream);
   auto io_addrs = reinterpret_cast<uint64_t *>(launch_args->GetArgBase());
@@ -627,25 +641,26 @@ TEST_F(AiKernelLaunchST, test_AtomicLaunchKernelV2_para_check_failed) {
 TEST_F(AiKernelLaunchST, test_AtomicLaunchKernelV2_para_check_run_faild) {
   AiKernelLaunchContext context(1, 1, 0x11, Shape({2, 2, 3}));
   struct FakeRuntime : AclRuntimeStubImpl {
-    aclError aclrtLaunchKernelWithHostArgs(aclrtFuncHandle funcHandle, uint32_t numBlocks,
-            aclrtStream stream, aclrtLaunchKernelCfg *cfg, void *hostArgs, size_t argsSize,
-            aclrtPlaceHolderInfo *placeHolderArray, size_t placeHolderNum) {
+    aclError aclrtLaunchKernelWithHostArgs(aclrtFuncHandle funcHandle, uint32_t numBlocks, aclrtStream stream,
+                                           aclrtLaunchKernelCfg *cfg, void *hostArgs, size_t argsSize,
+                                           aclrtPlaceHolderInfo *placeHolderArray, size_t placeHolderNum) {
       return ACL_SUCCESS;
     }
   };
-  GertRuntimeStub stub(std::make_unique<RuntimeStubImpl>(), true, std::unique_ptr<AclRuntimeStubImpl>(new FakeRuntime()));
-  ASSERT_NE(registry.FindKernelFuncs("AtomicLaunchKernelV2")->run_func(context.WithAtomicFlag()),
-            ge::GRAPH_SUCCESS);
+  GertRuntimeStub stub(std::make_unique<RuntimeStubImpl>(), true,
+                       std::unique_ptr<AclRuntimeStubImpl>(new FakeRuntime()));
+  ASSERT_NE(registry.FindKernelFuncs("AtomicLaunchKernelV2")->run_func(context.WithAtomicFlag()), ge::GRAPH_SUCCESS);
 }
 
 TEST_F(AiKernelLaunchST, test_AtomicLaunchKernelV2_run_success) {
   AiKernelLaunchContext context(1, 1, 0x11, Shape({2, 2, 3}));
   context.CleanWorkSpace(2);
   GertRuntimeStub runtime_stub;
-  ASSERT_EQ(registry.FindKernelFuncs("AtomicLaunchKernelV2")
-                ->run_func(context.CleanWorkspaceIndex({}).WithAtomicFlag()),
-            ge::GRAPH_SUCCESS);
-  auto launch_args = runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
+  ASSERT_EQ(
+      registry.FindKernelFuncs("AtomicLaunchKernelV2")->run_func(context.CleanWorkspaceIndex({}).WithAtomicFlag()),
+      ge::GRAPH_SUCCESS);
+  auto launch_args =
+      runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
   ASSERT_NE(launch_args, nullptr);
   ASSERT_EQ(launch_args->GetStream(), context.stream);
   ASSERT_EQ(launch_args->GetArgSize(), 88);
@@ -658,10 +673,11 @@ TEST_F(AiKernelLaunchST, AtomicLaunchKernelV2_need_overflow_and_workspaces_succe
   AiKernelLaunchContext context(3, 2, 0x11, Shape({2, 2, 3}), true, g_overflow_addr);
   context.CleanWorkSpace(2);
   GertRuntimeStub runtime_stub;
-  ASSERT_EQ(registry.FindKernelFuncs("AtomicLaunchKernelV2")
-                ->run_func(context.CleanWorkspaceIndex({0}).WithAtomicFlag()),
-            ge::GRAPH_SUCCESS);
-  auto launch_args = runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
+  ASSERT_EQ(
+      registry.FindKernelFuncs("AtomicLaunchKernelV2")->run_func(context.CleanWorkspaceIndex({0}).WithAtomicFlag()),
+      ge::GRAPH_SUCCESS);
+  auto launch_args =
+      runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
   ASSERT_NE(launch_args, nullptr);
   auto args_host_buffer = reinterpret_cast<uint64_t *>(launch_args->GetArgBase());
   for (size_t i = 0U; i < context.output_num_; ++i) {
@@ -676,10 +692,11 @@ TEST_F(AiKernelLaunchST, test_AtomicLaunchKernelV2_with_clean_workspace_run_succ
   AiKernelLaunchContext context(2, 1, 0x11, Shape({2, 2, 3}));
   context.CleanWorkSpace(2);
   GertRuntimeStub runtime_stub;
-  ASSERT_EQ(registry.FindKernelFuncs("AtomicLaunchKernelV2")
-                ->run_func(context.CleanWorkspaceIndex({0}).WithAtomicFlag()),
-            ge::GRAPH_SUCCESS);
-  auto launch_args = runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
+  ASSERT_EQ(
+      registry.FindKernelFuncs("AtomicLaunchKernelV2")->run_func(context.CleanWorkspaceIndex({0}).WithAtomicFlag()),
+      ge::GRAPH_SUCCESS);
+  auto launch_args =
+      runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
   ASSERT_NE(launch_args, nullptr);
   ASSERT_EQ(launch_args->GetStream(), context.stream);
   ASSERT_EQ(launch_args->GetArgSize(), 96);
@@ -696,10 +713,11 @@ TEST_F(AiKernelLaunchST, test_AtomicLaunchKernelV2_with_profiling_filler) {
   AiKernelLaunchContext context(2, 1, 0x11, Shape({2, 2, 3}));
   context.CleanWorkSpace(2);
   GertRuntimeStub runtime_stub;
-  ASSERT_EQ(registry.FindKernelFuncs("AtomicLaunchKernelV2")
-                ->run_func(context.CleanWorkspaceIndex({0}).WithAtomicFlag()),
-            ge::GRAPH_SUCCESS);
-  auto launch_args = runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
+  ASSERT_EQ(
+      registry.FindKernelFuncs("AtomicLaunchKernelV2")->run_func(context.CleanWorkspaceIndex({0}).WithAtomicFlag()),
+      ge::GRAPH_SUCCESS);
+  auto launch_args =
+      runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
   ASSERT_NE(launch_args, nullptr);
   ASSERT_EQ(launch_args->GetStream(), context.stream);
   ASSERT_EQ(launch_args->GetArgSize(), 96);
@@ -709,8 +727,8 @@ TEST_F(AiKernelLaunchST, test_AtomicLaunchKernelV2_with_profiling_filler) {
 
   ProfNodeAdditionInfo info{};
   CannProfilingInfoWrapper wrapper(&info);
-  ASSERT_EQ(registry.FindKernelFuncs("AtomicLaunchKernelV2")
-                ->profiling_info_filler(context.WithAtomicFlag(), wrapper), ge::SUCCESS);
+  ASSERT_EQ(registry.FindKernelFuncs("AtomicLaunchKernelV2")->profiling_info_filler(context.WithAtomicFlag(), wrapper),
+            ge::SUCCESS);
 }
 
 TEST_F(AiKernelLaunchST, test_ffts_task_launch) {
@@ -723,32 +741,37 @@ TEST_F(AiKernelLaunchST, test_ffts_task_launch) {
   run_context.value_holder[0].Set(stream, nullptr);
   run_context.value_holder[1].Set(&task_info, nullptr);
   ASSERT_EQ(registry.FindKernelFuncs("LaunchFFTSPlusTask")->run_func(run_context), ge::GRAPH_SUCCESS);
-  delete [] sqe_ctx;
+  delete[] sqe_ctx;
 }
 
 TEST_F(AiKernelLaunchST, AiCoreLaunchKernelV2_Success_EnableLiteExeption) {
   ge::DumpStub::GetInstance().Clear();
   AiKernelLaunchContext context(2, 1, 0x11, Shape({2, 2, 3}));
   context.WorkSpace(2);
-  GertRuntimeStub runtime_stub(std::make_unique<RuntimeStubImpl>(), true, std::unique_ptr<AclRuntimeStubImpl>(new FakeRuntimeGetFuncValue()));
+  GertRuntimeStub runtime_stub(std::make_unique<RuntimeStubImpl>(), true,
+                               std::unique_ptr<AclRuntimeStubImpl>(new FakeRuntimeGetFuncValue()));
   ASSERT_NE(registry.FindKernelFuncs("LaunchKernelV2"), nullptr);
   ASSERT_EQ(kernel::AiCoreLaunchKernelV2(context.WithFlag()), ge::GRAPH_SUCCESS);
-  auto launch_args = runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
+  auto launch_args =
+      runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
   ASSERT_NE(launch_args, nullptr);
   ASSERT_EQ(launch_args->GetStream(), context.stream);
   auto io_addrs = reinterpret_cast<uint64_t *>(launch_args->GetArgBase());
   ASSERT_EQ(io_addrs[0], 0x11);
   EXPECT_EQ(DumpStub::GetInstance().GetUnits().size(), 8);
-  EXPECT_EQ(DumpStub::GetInstance().GetUnits()[7][0], 8); // 2 + dy_desc(1) + input size(2) + output size(1) + ws size(2)
-  EXPECT_EQ(DumpStub::GetInstance().GetUnits()[7][1], 6); // input size(1) + output size(1)
+  EXPECT_EQ(DumpStub::GetInstance().GetUnits()[7][0],
+            8);  // 2 + dy_desc(1) + input size(2) + output size(1) + ws size(2)
+  EXPECT_EQ(DumpStub::GetInstance().GetUnits()[7][1], 6);  // input size(1) + output size(1)
 }
 
 TEST_F(AiKernelLaunchST, test_AiCoreLaunchMixKernelV2_run_mix_success) {
   AiKernelLaunchContext context(2, 1, 0x11, Shape({2, 2, 3}), true, true, 0xFFFFU);
-  GertRuntimeStub runtime_stub(std::make_unique<RuntimeStubImpl>(), true, std::unique_ptr<AclRuntimeStubImpl>(new FakeRuntimeGetFuncValue()));
+  GertRuntimeStub runtime_stub(std::make_unique<RuntimeStubImpl>(), true,
+                               std::unique_ptr<AclRuntimeStubImpl>(new FakeRuntimeGetFuncValue()));
   ASSERT_NE(registry.FindKernelFuncs("LaunchMixKernelV2"), nullptr);
   ASSERT_EQ(kernel::AiCoreLaunchMixKernelV2(context.WithFlag(15)), ge::GRAPH_SUCCESS);
-  auto launch_args = runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
+  auto launch_args =
+      runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
   ASSERT_NE(launch_args, nullptr);
   ASSERT_EQ(launch_args->GetStream(), context.stream);
   auto ret = registry.FindKernelFuncs("LaunchMixKernelV2")->trace_printer(context.WithFlag());
@@ -760,10 +783,12 @@ TEST_F(AiKernelLaunchST, test_AiCoreLaunchMixKernelV2_run_mix_success) {
 
 TEST_F(AiKernelLaunchST, test_AiCoreLaunchMixKernelV2_run_mix_fail) {
   AiKernelLaunchContext context(3, 1, 0x11, Shape({2, 2, 3}), true, true, -1);
-  GertRuntimeStub runtime_stub(std::make_unique<RuntimeStubImpl>(), true, std::unique_ptr<AclRuntimeStubImpl>(new FakeRuntimeGetFuncValue()));
+  GertRuntimeStub runtime_stub(std::make_unique<RuntimeStubImpl>(), true,
+                               std::unique_ptr<AclRuntimeStubImpl>(new FakeRuntimeGetFuncValue()));
   ASSERT_NE(registry.FindKernelFuncs("LaunchMixKernelV2"), nullptr);
   ASSERT_EQ(kernel::AiCoreLaunchMixKernelV2(context.WithFlag(15)), ge::GRAPH_SUCCESS);
-  auto launch_args = runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
+  auto launch_args =
+      runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
   ASSERT_NE(launch_args, nullptr);
   ASSERT_EQ(launch_args->GetStream(), context.stream);
   auto ret = registry.FindKernelFuncs("LaunchMixKernelV2")->trace_printer(context.WithFlag());
@@ -787,9 +812,11 @@ TEST_F(AiKernelLaunchST, test_LaunchAicpuCustKernel_success) {
 
 TEST_F(AiKernelLaunchST, AiCoreLaunchKernelV2_need_shapebuffer_success) {
   AiKernelLaunchContext context(1, 1, 0x11, Shape({2, 2, 3}), true, g_overflow_addr, true, g_shape_buffer_addr);
-  GertRuntimeStub runtime_stub(std::make_unique<RuntimeStubImpl>(), true, std::unique_ptr<AclRuntimeStubImpl>(new FakeRuntimeGetFuncValue()));
+  GertRuntimeStub runtime_stub(std::make_unique<RuntimeStubImpl>(), true,
+                               std::unique_ptr<AclRuntimeStubImpl>(new FakeRuntimeGetFuncValue()));
   ASSERT_EQ(kernel::AiCoreLaunchKernelV2(context.WithFlag()), ge::GRAPH_SUCCESS);
-  auto launch_args = runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
+  auto launch_args =
+      runtime_stub.GetAclRuntimeStub().PopCpuLaunchArgsByKernelName("cpu_new_args_launch_with_place_holder");
   ASSERT_NE(launch_args, nullptr);
   auto args_host_buffer = reinterpret_cast<uint64_t *>(launch_args->GetArgBase());
   for (size_t i = 0U; i < context.io_num; ++i) {
