@@ -83,7 +83,7 @@ static void CpuCompute(const float* A_h, const float* B_h,
 // ---- Section 2: ACLBLAS via JSON -> ATC -> OM -> aclopExecuteV2 ----
 static bool AclblasCompute(aclrtStream stream,
                            void* dA, void* dB, void* dC,
-                           void* /*dOut*/, void* dAlpha, void* dBeta) {
+                           void* dAlpha, void* dBeta) {
     const char* jsonPath = "/tmp/aclblas_fp32_gemm_json/gemm_fp32.json";
     const char* omDir = "/tmp/aclblas_fp32_gemm_om";
     const char* omModelDir = "/tmp/aclblas_fp32_gemm_om/op_models";
@@ -155,6 +155,11 @@ static bool AclblasCompute(aclrtStream stream,
 
     if (!descA || !descB || !descC || !descAlpha || !descBeta) {
         std::cerr << "[ACLBLAS] Failed to create tensor descriptions" << std::endl;
+        if (descA) aclDestroyTensorDesc(descA);
+        if (descB) aclDestroyTensorDesc(descB);
+        if (descC) aclDestroyTensorDesc(descC);
+        if (descAlpha) aclDestroyTensorDesc(descAlpha);
+        if (descBeta) aclDestroyTensorDesc(descBeta);
         return false;
     }
 
@@ -164,6 +169,17 @@ static bool AclblasCompute(aclrtStream stream,
     aclDataBuffer* bufC = aclCreateDataBuffer(dC, bytesC);
     aclDataBuffer* bufAlpha = aclCreateDataBuffer(dAlpha, sizeof(float));
     aclDataBuffer* bufBeta  = aclCreateDataBuffer(dBeta,  sizeof(float));
+
+    if (!bufA || !bufB || !bufC || !bufAlpha || !bufBeta) {
+        std::cerr << "[ACLBLAS] Failed to create data buffers" << std::endl;
+        aclDestroyDataBuffer(bufA); aclDestroyDataBuffer(bufB);
+        aclDestroyDataBuffer(bufC); aclDestroyDataBuffer(bufAlpha);
+        aclDestroyDataBuffer(bufBeta);
+        aclDestroyTensorDesc(descA); aclDestroyTensorDesc(descB);
+        aclDestroyTensorDesc(descC); aclDestroyTensorDesc(descAlpha);
+        aclDestroyTensorDesc(descBeta);
+        return false;
+    }
 
     // Inputs: A, B, C, alpha, beta (order must match JSON)
     aclTensorDesc* inputDescs[5] = {descA, descB, descC, descAlpha, descBeta};
@@ -432,7 +448,7 @@ int main() {
     // Note: ACLBLAS GEMM via aclopExecuteV2 writes output in-place to dC
     // (the third input tensor is both the C operand and the output)
     std::cout << "\n[ACLBLAS] Running ACLBLAS GEMM..." << std::endl;
-    bool aclblasOk = AclblasCompute(stream, dA, dB, dC, dOut, dAlpha, dBeta);
+    bool aclblasOk = AclblasCompute(stream, dA, dB, dC, dAlpha, dBeta);
     if (!aclblasOk) {
         std::cerr << "[ACLBLAS] Execution FAILED" << std::endl;
     } else {
