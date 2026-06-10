@@ -310,8 +310,6 @@ Python 层会自动创建 ES `GraphBuilder`、图输入、图输出和 pattern c
 
 自动融合子系统（`compiler/graph/optimize/autofuse/`）包含完整的子目录结构：`ascendc/`（AscendC 算子融合）、`ascir/`、`att/`、`codegen/`、`compiler/`、`optimize/` 等，表明它不仅做融合决策，还涉及融合后算子的代码生成——这是一条从算子分类到代码生成的完整路径。
 
-Post process 删除无效轴时会刷新 AscGraph graph/node/tensor 的轴 id。若融合区域包含 Reduce，前置保存的 reduce 原始轴和 repeats 也必须按相同无效轴集合删除并连续化，确保 optimized fallback 能按当前轴 id 还原 Broadcast view。
-
 ## 4. 引擎分区
 
 ### 4.1 引擎分区的必要性
