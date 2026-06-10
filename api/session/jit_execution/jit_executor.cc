@@ -19,6 +19,7 @@
 #include "graph/load/model_manager/model_manager.h"
 #include "graph/optimize/symbolic/infer_symbolic_shape/symbolic_infer_util.h"
 #include "graph/utils/op_type_utils.h"
+#include "formats/utils/formats_trans_utils.h"
 #include "acl/acl_rt.h"
 
 #define JIT_ASSERT(exp, tsk, ...)              \
@@ -261,6 +262,21 @@ Status JitExecutor::RunWithCallback(UserGraphExecution &&task) {
     GE_ASSERT_SUCCESS(ProcessAndExecuteGraphAsync(task, stream_, *inputs, *outputs, ep));
     JIT_ASSERT_RT_OK(aclrtSynchronizeStream(stream_), task);
     for (size_t i = 0U; i < ge_tensors.size(); ++i) {
+      const auto &rt_tensor = (*outputs)[i];
+      GELOGI("[DEBUG-SHAPE] EP[%ld] out[%zu] rt_shape=%s", ep->GetId(), i,
+             formats::GertShapeToString(rt_tensor.GetStorageShape()).c_str());
+
+      const auto *p = rt_tensor.GetData<int64_t>();
+      if (p != nullptr) {
+        std::string data_str;
+        int64_t n = rt_tensor.GetShapeSize();
+        for (int64_t j = 0; j < n && j < 16; ++j) {
+          if (j > 0) data_str += ",";
+          data_str += std::to_string(p[j]);
+        }
+        GELOGI("[DEBUG-DATA] EP[%ld] out[%zu] data=[%s]", ep->GetId(), i, data_str.c_str());
+      }
+    
       JIT_ASSERT_SUCCESS(TensorTransUtils::TransRtTensorToGeTensor((*outputs)[i], ge_tensors[i]), task);
     }
     JIT_ASSERT_SUCCESS(order_.NextPoint(*ep, ge_tensors, ep), task);
