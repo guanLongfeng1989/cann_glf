@@ -29,13 +29,50 @@ foreach(test_name ${TEST_NAMES})
         ${CMAKE_CURRENT_SOURCE_DIR}/src/${test_name}.cpp
         ${SHARED_SRCS}
     )
+
     target_include_directories(${test_name} PRIVATE
         ${CANN_INC}
         ${CMAKE_CURRENT_SOURCE_DIR}
         ${CMAKE_CURRENT_SOURCE_DIR}/../aclblas_aclnn_migration
     )
+
     target_link_directories(${test_name} PRIVATE ${CANN_LIB})
     target_link_libraries(${test_name} PRIVATE
-        ascendcl acl_cblas acl_op_executor nnopbase opapi opapi_nn
+        ascendcl
+        acl_cblas
+        acl_op_executor
+        nnopbase
+        opapi
+        opapi_nn
+    )
+endforeach()
+
+# Standalone tests (fully self-contained, no shared dependencies)
+set(STANDALONE_TESTS
+    test_gemm_fp16
+    test_gemm_fp32
+    test_gemm_int8
+    test_gemv_fp16
+    test_gemv_fp32
+    test_gemv_int8
+)
+
+foreach(test_name ${STANDALONE_TESTS})
+    add_executable(${test_name}
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/${test_name}.cpp
+    )
+
+    target_include_directories(${test_name} PRIVATE
+        ${CANN_INC}
+    )
+
+    target_link_directories(${test_name} PRIVATE ${CANN_LIB})
+    target_link_libraries(${test_name} PRIVATE
+        ascendcl
+        acl_cblas
+        acl_op_executor
+        nnopbase
+        opapi
+        opapi_nn
     )
 endforeach()
