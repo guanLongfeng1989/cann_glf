@@ -209,19 +209,23 @@ AclnnCompute(stream, dA, dx, dy, dOut):
 每个 GEMM 用例的 JSON 示例：
 
 ```json
-{
-  "model": "test_model",
-  "inputs": [
-    {"name": "A", "shape": [64, 96], "dtype": "FLOAT16"},
-    {"name": "B", "shape": [96, 128], "dtype": "FLOAT16"},
-    {"name": "C", "shape": [64, 128], "dtype": "FLOAT16"}
-  ],
-  "outputs": [
-    {"name": "Out", "shape": [64, 128], "dtype": "FLOAT16"}
-  ],
+[{
   "op": "GEMM",
-  "attrs": {"alpha": 1, "beta": 2, "transA": "N", "transB": "N"}
-}
+  "input_desc": [
+    {"format": "ND", "shape": [64, 96], "type": "float16"},
+    {"format": "ND", "shape": [96, 128], "type": "float16"},
+    {"format": "ND", "shape": [64, 128], "type": "float16"},
+    {"format": "ND", "shape": [], "type": "float16"},
+    {"format": "ND", "shape": [], "type": "float16"}
+  ],
+  "output_desc": [
+    {"format": "ND", "shape": [64, 128], "type": "float16"}
+  ],
+  "attr": [
+    {"name": "transpose_a", "type": "bool", "value": false},
+    {"name": "transpose_b", "type": "bool", "value": false}
+  ]
+}]
 ```
 
 **aclnn 组合算子调用流程**：
@@ -250,8 +254,9 @@ main()
 ├── CpuCompute(A, B, C, cpu_out)
 ├── AclblasCompute(stream, dA, dB, dC, d_aclblas_out)
 │   ├── 创建 JSON 文件
-│   ├── 调用 atc 转换为 .om
-│   ├── aclmdlSetFileName 加载模型
+│   ├── 调用 atc --singleop 转换为 .om
+│   ├── aclopSetModelDir 加载模型目录
+│   ├── aclopExecuteV2 执行算子
 │   ├── 执行推理
 │   └── D2H 回拷
 ├── AclnnCompute(stream, dA, dB, dC, d_aclnn_out)
