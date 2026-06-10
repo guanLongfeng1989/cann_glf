@@ -22,7 +22,9 @@
 #include "opt_info/ge_opt_info.h"
 
 #include <stdbool.h>
+#include <cinttypes>
 #include <deque>
+#include <queue>
 #include <stack>
 #include <unordered_set>
 
@@ -118,9 +120,8 @@ void DeleteNodesWithoutParentNode(std::vector<NodePtr> &infered_nodes) {
 // 值依赖输入需要 SymbolicValue，能提供的源节点只有：
 //   a. Const/Constant — GetInputConstData 获取常量值
 //   b. 注册了 REGISTER_SYMBOLIC_KERNEL 的计算算子 — 内核可产出 SymbolicValue
-bool IsValueDepOnGapSource(const OpDescPtr &op_desc,
-                           const gert::OpImplKernelRegistry::OpImplFunctionsV2 &func,
-                           const InDataAnchorPtr &in_anchor, size_t instance_index) {
+bool IsValueDepOnDeadendSource(const OpDescPtr &op_desc, const gert::OpImplKernelRegistry::OpImplFunctionsV2 &func,
+                               const InDataAnchorPtr &in_anchor, size_t instance_index) {
   size_t ir_index = 0;
   bool has_ir = (OpDescUtils::GetInputIrIndexByInstanceIndex(op_desc, instance_index, ir_index) == SUCCESS);
   if (!has_ir || !func.IsInputDataDependency(ir_index)) {
@@ -149,8 +150,8 @@ bool HasUnsuppliableInput(const NodePtr &node, const OpDescPtr &op_desc,
       invalid_index_num++;
       continue;
     }
-    if (IsValueDepOnGapSource(op_desc, func, in_anchor, i - invalid_index_num)) {
-      GELOGD("[%s][%s] value-dep input[%zu] will be gap after split.",
+    if (IsValueDepOnDeadendSource(op_desc, func, in_anchor, i - invalid_index_num)) {
+      GELOGD("[%s][%s] value-dep input[%zu] will be deadend after split.",
              node->GetName().c_str(), node->GetType().c_str(), i);
       return true;
     }
@@ -158,36 +159,45 @@ bool HasUnsuppliableInput(const NodePtr &node, const OpDescPtr &op_desc,
   return false;
 }
 
-// 检查条件2: 无计算/符号推导内核 且 所有输出 OriginShape 未知（{-2}）。
-// 此类算子走 UseStaticShapeIfWeCan 兜底必然失败 → 断图也无法推导。
-bool NoKernelAndAllOutputsUnknown(const NodePtr &node, const OpDescPtr &op_desc) {
-  bool has_compute = (SymbolicKernelFactory::GetInstance().Create(op_desc->GetType()) != nullptr);
-  auto infer_funcs = gert::OpImplInferSymbolShapeRegistry::GetInstance()
-                         .GetOpImpl(op_desc->GetType().c_str());
-  bool has_infer = (infer_funcs != nullptr && infer_funcs->infer_symbol_shape != nullptr);
+// 检查: 无符号化计算/推导回调。
+// 调用方已确保所有输出都是动态 shape，此处只需判断是否无回调。
+bool HasNoSymbolicCallback(const OpDescPtr &op_desc) {
+  const bool has_compute = (SymbolicKernelFactory::GetInstance().Create(op_desc->GetType()) != nullptr);
+  const auto infer_funcs = gert::OpImplInferSymbolShapeRegistry::GetInstance()
+                               .GetOpImpl(op_desc->GetType().c_str());
+  const bool has_infer = (infer_funcs != nullptr && infer_funcs->infer_symbol_shape != nullptr);
   if (!has_compute && !has_infer) {
-    for (size_t i = 0; i < op_desc->GetAllOutputsDescPtr().size(); ++i) {
-      if (!op_desc->GetOutputDesc(i).GetOriginShape().IsUnknownShape()) {
-        return false;
-      }
-    }
-    GELOGD("[%s][%s] no kernel + all outputs unknown, will be gap after split.",
-           node->GetName().c_str(), node->GetType().c_str());
+    GELOGD("[%s][%s] no kernel + all outputs dynamic, will be deadend after split.",
+           op_desc->GetName().c_str(), op_desc->GetType().c_str());
     return true;
   }
   return false;
 }
 
-// 判断节点在断图后是否仍然无法推导。两个条件任一满足即为 true：
-//   1. 存在值依赖输入，其源节点无法提供 SymbolicValue
-//   2. 无计算/符号推导内核 且 所有输出 OriginShape 未知
-bool WillBeGapAfterSplit(const NodePtr &node) {
-  auto op_desc = node->GetOpDesc();
+// 判断节点在断图后是否仍然无法推导。
+// 优先检查：如果有任意输出是静态 shape（已初始化且非未知），则不是 deadend。
+// 否则检查：
+//   1. 无计算/符号推导内核 且 所有输出 OriginShape 未初始化或未知（动态shape）
+//   2. 存在值依赖输入，其源节点无法提供 SymbolicValue
+bool WillBeDeadendAfterSplit(const NodePtr &node) {
+  const auto op_desc = node->GetOpDesc();
   if (op_desc == nullptr || OpTypeUtils::IsGraphOutputNode(op_desc->GetType())) {
     return false;
   }
 
-  auto space_registry = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry();
+  // 优先判断：有静态 shape 输出的算子不是 deadend
+  for (size_t i = 0; i < op_desc->GetAllOutputsDescPtr().size(); ++i) {
+    const auto &output_desc = op_desc->GetOutputDesc(i);
+    if (output_desc.IsOriginShapeInitialized() && !output_desc.GetOriginShape().IsUnknownShape()) {
+      return false;
+    }
+  }
+
+  if (HasNoSymbolicCallback(op_desc)) {
+    return true;
+  }
+
+  const auto space_registry = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry();
   if (space_registry != nullptr) {
     const auto *func = space_registry->GetOpImpl(op_desc->GetType().c_str());
     if (func != nullptr && HasUnsuppliableInput(node, op_desc, *func)) {
@@ -195,11 +205,11 @@ bool WillBeGapAfterSplit(const NodePtr &node) {
     }
   }
 
-  return NoKernelAndAllOutputsUnknown(node, op_desc);
+  return false;
 }
 
 void ClassifyNodes(const ComputeGraphPtr &graph, std::vector<NodePtr> &infered_nodes,
-                   std::vector<NodePtr> &uninfered_nodes, std::unordered_set<NodePtr> &gap_set,
+                   std::vector<NodePtr> &uninfered_nodes, std::unordered_set<NodePtr> &deadend_set,
                    std::vector<NodePtr> &net_output_nodes) {
   for (auto &node : graph->GetDirectNode()) {
     if (OpTypeUtils::IsGraphOutputNode(node->GetType())) {
@@ -208,8 +218,8 @@ void ClassifyNodes(const ComputeGraphPtr &graph, std::vector<NodePtr> &infered_n
     }
     if (IsUnInferredNode(node)) {
       uninfered_nodes.push_back(node);
-      if (WillBeGapAfterSplit(node)) {
-        gap_set.insert(node);
+      if (WillBeDeadendAfterSplit(node)) {
+        deadend_set.insert(node);
       }
     } else {
       infered_nodes.push_back(node);
@@ -235,47 +245,76 @@ bool IsControlFlowNode(const NodePtr &node) {
   return strcmp(type, "If") == 0 || strcmp(type, "Case") == 0 || strcmp(type, "While") == 0;
 }
 
-// 0-1 BFS: 计算从 start 到任一可达 gap 节点路径上最少需要经过多少个 frontier 节点。
-// gap 节点在 Phase A 无条件拉入（代价 0），frontier 节点需要消耗投机预算（代价 1）。
-// remaining_budget: 剩余可用预算，cost 超过此值时剪枝，避免遍历过深。
-// 返回值：路径上 frontier 节点总数（含 start 自身），-1 表示无可达 gap 或超出预算。
-int MinFrontiersToReachGap(const NodePtr &start, const std::vector<NodePtr> &uninfered_nodes,
-                           const std::unordered_set<NodePtr> &gap_set, int64_t remaining_budget) {
-  if (remaining_budget <= 0) { return -1; }
-  std::unordered_set<NodePtr> visited;
-  std::deque<std::pair<NodePtr, int>> dq;
-  int start_cost = (gap_set.count(start) > 0) ? 0 : 1;
-  if (start_cost > remaining_budget) { return -1; }
-  dq.push_back({start, start_cost});
-  while (!dq.empty()) {
-    auto [node, cost] = dq.front();
-    dq.pop_front();
-    if (visited.count(node) > 0) { continue; }
-    visited.insert(node);
+// 收集从 start 出发通过 blocked-only 路径可达的所有 blocked 节点（整段）。
+// 通过不动点迭代过滤掉父节点不满足条件的节点，确保拉入后所有父节点都在 inferred 中。
+// 最终检查：拉入段后必须至少解锁一个 deadend，否则无收益，返回空。
+// max_chain_length: 允许的 blocked 链最大长度，超出时提前剪枝。
+// 返回值：可拉入的 blocked 节点列表，空表示无可拉入段或无收益。
+std::vector<NodePtr> CollectBlockedSegment(const NodePtr &start, const std::vector<NodePtr> &uninfered_nodes,
+                                           const std::unordered_set<NodePtr> &deadend_set,
+                                           int64_t max_chain_length) {
+  if (max_chain_length <= 0) { return {}; }
+  std::unordered_set<NodePtr> segment;
+  std::queue<NodePtr> q;
+  q.push(start);
+  while (!q.empty() && static_cast<int64_t>(segment.size()) < max_chain_length) {
+    const auto node = q.front();
+    q.pop();
+    if (segment.count(node) > 0) { continue; }
     if (std::find(uninfered_nodes.begin(), uninfered_nodes.end(), node) == uninfered_nodes.end()) { continue; }
-    if (gap_set.count(node) > 0) {
-      GELOGI("[%s][%s] can unlock gap [%s][%s], %d frontiers needed.",
-             start->GetNamePtr(), start->GetTypePtr(),
-             node->GetNamePtr(), node->GetTypePtr(), cost);
-      return cost;
-    }
+    if (deadend_set.count(node) > 0) { continue; }
+    segment.insert(node);
     for (const auto &out_node : node->GetOutDataNodes()) {
-      if (visited.count(out_node) > 0) { continue; }
-      int edge_cost = (gap_set.count(out_node) > 0) ? 0 : 1;
-      int new_cost = cost + edge_cost;
-      if (new_cost > remaining_budget) { continue; }
-      if (edge_cost == 0) {
-        dq.push_front({out_node, new_cost});
+      if (segment.count(out_node) == 0) { q.push(out_node); }
+    }
+  }
+  // 不动点迭代：移除父节点不在 inferred 且不在 segment 中的节点
+  bool changed = true;
+  while (changed) {
+    changed = false;
+    for (auto it = segment.begin(); it != segment.end();) {
+      bool parents_ok = true;
+      for (const auto &parent : (*it)->GetInDataNodes()) {
+        if (std::find(uninfered_nodes.begin(), uninfered_nodes.end(), parent) != uninfered_nodes.end() &&
+            segment.count(parent) == 0) {
+          parents_ok = false;
+          break;
+        }
+      }
+      if (!parents_ok) {
+        it = segment.erase(it);
+        changed = true;
       } else {
-        dq.push_back({out_node, new_cost});
+        ++it;
       }
     }
   }
-  return -1;
+  // 收益检查：拉入段后必须至少解锁一个 deadend（所有父节点都在 inferred 或段内）
+  bool unlocks_deadend = false;
+  for (const auto &seg_node : segment) {
+    for (const auto &out_node : seg_node->GetOutDataNodes()) {
+      if (deadend_set.count(out_node) == 0) { continue; }
+      bool all_parents_ready = true;
+      for (const auto &parent : out_node->GetInDataNodes()) {
+        if (std::find(uninfered_nodes.begin(), uninfered_nodes.end(), parent) != uninfered_nodes.end() &&
+            segment.count(parent) == 0) {
+          all_parents_ready = false;
+          break;
+        }
+      }
+      if (all_parents_ready) {
+        unlocks_deadend = true;
+        break;
+      }
+    }
+    if (unlocks_deadend) { break; }
+  }
+  if (!unlocks_deadend) { return {}; }
+  return std::vector<NodePtr>(segment.begin(), segment.end());
 }
 
 // ============================================================================
-// PropagateGapAndSpeculate — 将 uninferred 节点尽可能合并到当前 EP，减少 EP 数量
+// PropagateDeadendAndPullBlocked — 将 uninferred 节点尽可能合并到当前 EP，减少 EP 数量
 // ============================================================================
 //
 // 背景：JIT 增量编译的"剥洋葱"模型
@@ -284,58 +323,55 @@ int MinFrontiersToReachGap(const NodePtr &start, const std::vector<NodePtr> &uni
 //   因此目标是让每轮尽可能多地拉入节点，减少 EP 数量。
 //
 // 两类 uninferred 节点
-//   gap 节点：无论多少轮、无论上游给什么符号，永远无法推导成功。
-//            例如无 kernel 注册且所有输出 shape 未知的自定义算子。
-//            这类节点留在 uninferred 中毫无意义，应当无条件拉入当前 EP。
-//            （由 gap_set 标识，在分类阶段通过 WillBeGapAfterSplit 预计算）
+//   deadend 节点：无论多少轮、无论上游给什么符号，永远无法推导成功。
+//                例如无 kernel 注册且所有输出 shape 未知的自定义算子。
+//                这类节点留在 uninferred 中毫无意义，应当无条件拉入当前 EP。
+//                （由 deadend_set 标识，在分类阶段通过 WillBeDeadendAfterSplit 预计算）
 //
-//   frontier 节点：本可以推导成功，但因上游 gap 节点阻断了符号传播而暂时失败。
-//                  例如 Abs 算子有推导内核，但其输入来自 gap 节点导致缺少符号。
-//                  拉入当前 EP 的代价是失去符号优化机会（微秒级），
-//                  收益是可能解锁下游 gap 节点，减少 EP 数。
-//                  因此需要"投机"——在已推导节点足够多时才拉入。
+//   blocked 节点：本可以推导成功，但因上游 deadend 节点阻断了符号传播而暂时失败。
+//                 例如 Abs 算子有推导内核，但其输入来自 deadend 节点导致缺少符号。
+//                 拉入当前 EP 的代价是失去符号优化机会（微秒级），
+//                 收益是可能解锁下游 deadend 节点，减少 EP 数。
 //
-// 示意拓扑（线性链）
-//   inferred:  Data → Abs×N → XopZ_0(breakpoint)
-//   uninferred: Abs_A(frontier) → XopZ_B(gap) → XopZ_C(gap) → output
+// 段（Segment）模型
+//   uninferred 节点按 "blocked 链 + deadend 链" 分成独立的段：
+//     inferred: op1 → op2 → ... → opN
+//     uninferred: b1→b2→b3→d1 | b4→b5→d2→d3→d4 | b6→b7→...
+//                 ── 段 1 ──   ──── 段 2 ──────   ── 段 3 ──
+//   每段独立评估，不跨段累计。Phase B 一次拉入整段 blocked 节点，
+//   随后 Phase A 级联传播该段下游的 deadend 节点。
 //
-//   Abs_A 是 frontier：它本可推导但因 XopZ_0 是 breakpoint 缺少符号。
-//   如果拉入 Abs_A，XopZ_B/C 的父节点就都在 inferred 中，可以被级联拉入。
-//   这样一轮就完成全部节点，不用等到下一轮。
+// 切片比例约束
+//   每段 blocked 链长度不得超过 inferred 有效节点数的 1/kMinInferredRatio。
+//   即：blocked_chain_length <= effective_inferred / kMinInferredRatio
+//   目的是避免拉入过多 blocked 节点导致切出的 EP 太小、失去符号优化收益。
+//   effective_inferred 在传播前固定，传播过程中不变化。
 //
-// 算法：Phase A（gap 传播） + Phase B（投机拉入）交替迭代直到收敛
+// 算法：Phase A（deadend 传播） + Phase B（blocked 整段拉入）交替迭代直到收敛
+//
+//   max_chain_length = CountEffectiveNodes(infered) / kMinInferredRatio
 //
 //   while (本轮有变化):
 //     遍历 uninfered_nodes（拓扑序）:
 //
-//       Phase A — 传播 gap 节点（无条件，无预算限制）
-//         如果 node 是 gap 节点 且 所有父节点已在 inferred 中
-//           → 拉入 inferred
-//         gap 之间的级联：gap_A → gap_B，拉入 gap_A 后 gap_B 随即满足父节点条件，
-//         在同一轮遍历中被级联拉入（拓扑序保证 gap_A 先于 gap_B 被访问）。
+//       Phase A — deadend 无条件传播
+//         如果 node 是 deadend 且所有父节点已在 inferred 中 → 拉入
+//         deadend 之间级联传播（拓扑序保证先访问的 deadend 先被拉入）。
 //
-//       Phase B — 投机拉入 frontier 节点（有预算限制）
-//         如果 node 不是 gap 且 不是控制流节点:
-//           计算剩余预算: remaining = effective_size / ratio - speculative_count
-//           条件 1: remaining > 0（还有可用预算）
-//           条件 2: MinFrontiersToReachGap(node, remaining) > 0
-//                   0-1 BFS 搜索可达 gap，frontier 代价 1、gap 代价 0，
-//                   cost 超过 remaining 时剪枝，避免遍历过深。
-//                   返回路径上最少 frontier 数，保证预算够覆盖整条路径。
-//           → 拉入 inferred, spec_count++
-//
-// 预算设计
-//   ratio=10 意味着：inferred 节点每多 10 个，才允许多投机拉入 1 个 frontier。
-//   图越大、已推导节点越多 → 越有底气投机 → 自动缩放，无需手动调参。
-//   极端场景：ratio=∞ 时 Phase B 永不触发，退化为纯 gap 传播。
+//       Phase B — blocked 整段拉入（切片比例约束）
+//         如果 node 不是 deadend 且不是控制流节点:
+//           CollectBlockedSegment: 收集从 node 出发通过 blocked-only 路径
+//           可达的所有 blocked 节点，通过不动点迭代确保段内所有节点的
+//           父节点都在 inferred 或段内。
+//           如果段大小 <= max_chain_length → 整段拉入 inferred
+//           下一轮 Phase A 自动级联传播段下游的 deadend。
 //
 // 复杂度
 //   - uninfered_nodes 远小于全图（大部分节点已推导成功）
-//   - gap_set 为 unordered_set，O(1) 查表
-//   - MinFrontiersToReachGap 使用 0-1 BFS + 预算剪枝，实际遍历节点数极少
+//   - deadend_set 为 unordered_set，O(1) 查表
+//   - CollectBlockedSegment 使用 BFS + 不动点迭代，受 max_chain_length 剪枝
 //   - 每轮遍历 O(|uninferred|)，通常 1-3 轮收敛
-// 统计 infered_nodes 中有效计算节点的数量，排除 data/const/variable/netoutput
-// 这类非计算节点不影响符号推导质量，不应参与投机预算评估
+
 size_t CountEffectiveNodes(const std::vector<NodePtr> &infered_nodes) {
   size_t count = 0;
   for (const auto &node : infered_nodes) {
@@ -347,42 +383,43 @@ size_t CountEffectiveNodes(const std::vector<NodePtr> &infered_nodes) {
   return count;
 }
 
-void PropagateGapAndSpeculate(std::vector<NodePtr> &uninfered_nodes,
-                              std::vector<NodePtr> &infered_nodes,
-                              const std::unordered_set<NodePtr> &gap_set) {
-  constexpr int64_t kSpeculativeMaxRatio = 10;
-  size_t speculative_count = 0;
+void PropagateDeadendAndPullBlocked(std::vector<NodePtr> &uninfered_nodes,
+                                    std::vector<NodePtr> &infered_nodes,
+                                    const std::unordered_set<NodePtr> &deadend_set) {
+  constexpr int64_t kMinInferredRatio = 10;
+  const int64_t max_chain_length = static_cast<int64_t>(CountEffectiveNodes(infered_nodes)) / kMinInferredRatio;
   while (true) {
     bool changed = false;
     for (auto it = uninfered_nodes.begin(); it != uninfered_nodes.end();) {
       auto &node = *it;
-      if (!ParentNodeInfered(node, infered_nodes)) { ++it; continue; }
+      if (IsControlFlowNode(node) || !ParentNodeInfered(node, infered_nodes)) { ++it; continue; }
 
-      // Phase A: 传播确定 gap 节点（无预算限制，级联传播）
-      if (gap_set.count(node) > 0) {
-        GELOGD("[%s][%s] is gap-dependent, moved to inferred nodes.",
-               node->GetNamePtr(), node->GetTypePtr());
+      // Phase A: deadend 无条件传播（级联传播）
+      if (deadend_set.count(node) > 0) {
+        GELOGD("[%s][%s] is deadend, moved to inferred nodes.", node->GetNamePtr(), node->GetTypePtr());
         infered_nodes.push_back(node);
         it = uninfered_nodes.erase(it);
         changed = true;
         continue;
       }
 
-      // Phase B: 投机拉入 frontier 节点以解锁下游 gap（精确预算检查）
-      if (!IsControlFlowNode(node)) {
-        auto effective_size = CountEffectiveNodes(infered_nodes);
-        int64_t total_budget = static_cast<int64_t>(effective_size) / kSpeculativeMaxRatio;
-        int64_t remaining_budget = total_budget - static_cast<int64_t>(speculative_count);
-        int min_frontiers = MinFrontiersToReachGap(node, uninfered_nodes, gap_set, remaining_budget);
-        if (min_frontiers > 0) {
-          GELOGI("[%s][%s] speculatively pulled to inferred, min_frontiers=%d to reach gap.",
-                 node->GetNamePtr(), node->GetTypePtr(), min_frontiers);
-          infered_nodes.push_back(node);
-          it = uninfered_nodes.erase(it);
-          speculative_count++;
-          changed = true;
-          continue;
+      // Phase B: blocked 整段拉入（切片比例约束）
+      const auto segment = CollectBlockedSegment(node, uninfered_nodes, deadend_set, max_chain_length);
+      if (!segment.empty()) {
+        std::unordered_set<NodePtr> segment_set(segment.begin(), segment.end());
+        GELOGI("[%s][%s] blocked segment pulled to inferred, %" PRIu64 " blocked nodes in segment.",
+               node->GetNamePtr(), node->GetTypePtr(), static_cast<uint64_t>(segment.size()));
+        for (auto seg_it = uninfered_nodes.begin(); seg_it != uninfered_nodes.end();) {
+          if (segment_set.count(*seg_it) > 0) {
+            infered_nodes.push_back(*seg_it);
+            seg_it = uninfered_nodes.erase(seg_it);
+          } else {
+            ++seg_it;
+          }
         }
+        changed = true;
+        it = uninfered_nodes.begin();
+        continue;
       }
       ++it;
     }
@@ -430,11 +467,11 @@ Status JitInferUtils::InferGraphAndGetInferredNodes(const ComputeGraphPtr &graph
   SymbolicShapeInference symbolic_shape_inference;
   GE_ASSERT_SUCCESS(symbolic_shape_inference.Infer(graph));
   std::vector<NodePtr> uninfered_nodes;
-  std::unordered_set<NodePtr> gap_set;
+  std::unordered_set<NodePtr> deadend_set;
   std::vector<NodePtr> net_output_nodes;
-  ClassifyNodes(graph, infered_nodes, uninfered_nodes, gap_set, net_output_nodes);
+  ClassifyNodes(graph, infered_nodes, uninfered_nodes, deadend_set, net_output_nodes);
 
-  PropagateGapAndSpeculate(uninfered_nodes, infered_nodes, gap_set);
+  PropagateDeadendAndPullBlocked(uninfered_nodes, infered_nodes, deadend_set);
 
   AssignNetOutputNodes(net_output_nodes, infered_nodes, uninfered_nodes);
 

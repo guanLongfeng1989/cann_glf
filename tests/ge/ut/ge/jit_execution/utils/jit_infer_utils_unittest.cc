@@ -615,9 +615,9 @@ TEST_F(JitInferUtilsUT, graphContainsConstNodeWithControlEdge2) {
   ASSERT_EQ(infered_nodes, nodes);
 }
 
-// 验证 PropagateGapNodes: 值依赖输入来自无kernel的非Const源节点 → gap传播
-// data → Xop_A(gap, 无kernel) → Reshape(data=input, shape=Xop_A_out) → output
-TEST_F(JitInferUtilsUT, value_dep_gap_propagation) {
+// 验证 Phase A deadend 传播: 值依赖输入来自无kernel的非Const源节点 → deadend传播
+// data → Xop_A(deadend, 无kernel) → Reshape(data=input, shape=Xop_A_out) → output
+TEST_F(JitInferUtilsUT, value_dep_deadend_propagation) {
   auto graph = std::unique_ptr<EsCGraphBuilder, void (*)(EsCGraphBuilder *)>(
       EsCreateGraphBuilder("graph"), EsDestroyGraphBuilder);
 
@@ -664,11 +664,11 @@ TEST_F(JitInferUtilsUT, value_dep_gap_propagation) {
 
   std::vector<NodePtr> infered_nodes;
   ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(cg, inputs, infered_nodes), SUCCESS);
-  ASSERT_GE(infered_nodes.size(), 3);  // data + XopA(gap) + Reshape(propagated)
+  ASSERT_GE(infered_nodes.size(), 3);  // data + XopA(deadend) + Reshape(propagated)
 }
 
-// 验证 NoKernelAndAllOutputsUnknown: Xop无kernel且全部输出{-2} → gap传播
-// data → Xop0(gap) → Xop1(gap) → Xop2(gap) → output
+// 验证 HasNoSymbolicCallback: Xop无kernel且全部输出{-2} → deadend传播
+// data → Xop0(deadend) → Xop1(deadend) → Xop2(deadend) → output
 TEST_F(JitInferUtilsUT, no_kernel_all_outputs_unknown) {
   auto graph = std::unique_ptr<EsCGraphBuilder, void (*)(EsCGraphBuilder *)>(
       EsCreateGraphBuilder("graph"), EsDestroyGraphBuilder);
@@ -713,8 +713,8 @@ TEST_F(JitInferUtilsUT, no_kernel_all_outputs_unknown) {
   ASSERT_GE(infered_nodes.size(), 4);  // data + 3 Xop(propagated)
 }
 
-// 验证 IsValueDepOnGapSource: 值依赖输入来自有kernel的源 → 不传播
-// Reshape的shape输入源(Relu)无kernel → IsValueDepOnGapSource需准确判断
+// 验证 IsValueDepOnDeadendSource: 值依赖输入来自有kernel的源 → 不传播
+// Reshape的shape输入源(Relu)无kernel → IsValueDepOnDeadendSource需准确判断
 TEST_F(JitInferUtilsUT, value_dep_from_const_no_propagation) {
   auto graph = std::unique_ptr<EsCGraphBuilder, void (*)(EsCGraphBuilder *)>(
       EsCreateGraphBuilder("graph"), EsDestroyGraphBuilder);
