@@ -67,6 +67,7 @@ target_include_directories(fusion_pass PRIVATE
 
 target_compile_options(fusion_pass PRIVATE
         -g
+        -O0
         -Wfloat-equal
         -Werror
         -fno-common
