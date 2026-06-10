@@ -2258,7 +2258,7 @@ int32_t main_impl(int32_t argc, char* argv[]) {
   if (LoadRawOptionsForAtc(raw_options) != SUCCESS) {
     return static_cast<int32_t>(CheckRet(-1));
   }
-  ret = (CheckGlobalOptionsBeforeRun() == SUCCESS) ? RunAtcByMode(raw_options) : FAILED;
+  ret = (CheckGlobalOptionsBeforeRun() == SUCCESS && RunAtcByMode(raw_options) == SUCCESS) ? SUCCESS : FAILED;
 
   // Tbe may print ... whitout Enter when some op compile slow, here atc add "...\n" to display better at last
   std::cout << "..." << std::endl;
