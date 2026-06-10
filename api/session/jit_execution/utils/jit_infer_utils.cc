@@ -22,6 +22,7 @@
 #include "opt_info/ge_opt_info.h"
 
 #include <stdbool.h>
+#include <deque>
 #include <stack>
 #include <unordered_set>
 
@@ -47,13 +48,16 @@ bool IsUnInferredNode(const NodePtr &node) {
   }
   // 算子的任何一个输出有符号，说明推导成功，需要切到ep中执行
   if (valid_output) {
-    GELOGD("[%s][%s] is inferred successfully.", op_desc->GetNamePtr(), op_desc->GetTypePtr());
+    const auto &type = op_desc->GetType();
+    if (!OpTypeUtils::IsDataNode(type) && !OpTypeUtils::IsConstNode(type) &&
+        !OpTypeUtils::IsVariableNode(type)) {
+      GELOGD("[%s][%s] is inferred successfully.", op_desc->GetNamePtr(), op_desc->GetTypePtr());
+    }
     return false;
   }
   for (size_t i = 0U; i < op_desc->GetAllInputsDescPtr().size(); ++i) {
     // 存在空输入，说明是受上游算子影响，切到下一张图
     if (op_desc->GetInputDesc(i).GetAttrsGroup<SymbolicDescAttr>() == nullptr) {
-      GELOGD("[%s][%s] is added to un-inferred nodes.", node->GetNamePtr(), node->GetTypePtr());
       return true;
     }
   }
@@ -205,22 +209,43 @@ bool IsControlFlowNode(const NodePtr &node) {
   return strcmp(type, "If") == 0 || strcmp(type, "Case") == 0 || strcmp(type, "While") == 0;
 }
 
-// DFS 检查从 start 出发沿 uninferred 节点是否可达任一 gap 节点，找到第一个即返回。
-bool HasReachableGapNodes(const NodePtr &start, const std::vector<NodePtr> &uninfered_nodes,
-                          const std::unordered_set<NodePtr> &gap_set) {
+// 0-1 BFS: 计算从 start 到任一可达 gap 节点路径上最少需要经过多少个 frontier 节点。
+// gap 节点在 Phase A 无条件拉入（代价 0），frontier 节点需要消耗投机预算（代价 1）。
+// remaining_budget: 剩余可用预算，cost 超过此值时剪枝，避免遍历过深。
+// 返回值：路径上 frontier 节点总数（含 start 自身），-1 表示无可达 gap 或超出预算。
+int MinFrontiersToReachGap(const NodePtr &start, const std::vector<NodePtr> &uninfered_nodes,
+                           const std::unordered_set<NodePtr> &gap_set, int64_t remaining_budget) {
+  if (remaining_budget <= 0) { return -1; }
   std::unordered_set<NodePtr> visited;
-  std::stack<NodePtr> stack;
-  stack.push(start);
-  while (!stack.empty()) {
-    auto node = stack.top();
-    stack.pop();
+  std::deque<std::pair<NodePtr, int>> dq;
+  int start_cost = (gap_set.count(start) > 0) ? 0 : 1;
+  if (start_cost > remaining_budget) { return -1; }
+  dq.push_back({start, start_cost});
+  while (!dq.empty()) {
+    auto [node, cost] = dq.front();
+    dq.pop_front();
     if (visited.count(node) > 0) { continue; }
-    if (std::find(uninfered_nodes.begin(), uninfered_nodes.end(), node) == uninfered_nodes.end()) { continue; }
-    if (gap_set.count(node) > 0) { return true; }
     visited.insert(node);
-    for (const auto &out_node : node->GetOutDataNodes()) { stack.push(out_node); }
+    if (std::find(uninfered_nodes.begin(), uninfered_nodes.end(), node) == uninfered_nodes.end()) { continue; }
+    if (gap_set.count(node) > 0) {
+      GELOGI("[%s][%s] can unlock gap [%s][%s], %d frontiers needed.",
+             start->GetNamePtr(), start->GetTypePtr(),
+             node->GetNamePtr(), node->GetTypePtr(), cost);
+      return cost;
+    }
+    for (const auto &out_node : node->GetOutDataNodes()) {
+      if (visited.count(out_node) > 0) { continue; }
+      int edge_cost = (gap_set.count(out_node) > 0) ? 0 : 1;
+      int new_cost = cost + edge_cost;
+      if (new_cost > remaining_budget) { continue; }
+      if (edge_cost == 0) {
+        dq.push_front({out_node, new_cost});
+      } else {
+        dq.push_back({out_node, new_cost});
+      }
+    }
   }
-  return false;
+  return -1;
 }
 
 // ============================================================================
@@ -263,14 +288,15 @@ bool HasReachableGapNodes(const NodePtr &start, const std::vector<NodePtr> &unin
 //         gap 之间的级联：gap_A → gap_B，拉入 gap_A 后 gap_B 随即满足父节点条件，
 //         在同一轮遍历中被级联拉入（拓扑序保证 gap_A 先于 gap_B 被访问）。
 //
-//       Phase B — 投机拉入 frontier 节点（有预算限制，每轮至多一个）
-//         如果 node 不是 gap 且 不是控制流节点 且 本轮尚未拉过 frontier:
-//           条件 1: 预算充足 → infered.size() / max(1, spec_count) >= ratio(10)
-//                   意为"已推导的节点数至少是已投机拉入数的 10 倍"
-//           条件 2: 下游存在 gap 节点 → HasReachableGapNodes(node) == true
-//                   意为"拉入这个节点确实能解锁 gap，不是无效投机"
+//       Phase B — 投机拉入 frontier 节点（有预算限制）
+//         如果 node 不是 gap 且 不是控制流节点:
+//           计算剩余预算: remaining = effective_size / ratio - speculative_count
+//           条件 1: remaining > 0（还有可用预算）
+//           条件 2: MinFrontiersToReachGap(node, remaining) > 0
+//                   0-1 BFS 搜索可达 gap，frontier 代价 1、gap 代价 0，
+//                   cost 超过 remaining 时剪枝，避免遍历过深。
+//                   返回路径上最少 frontier 数，保证预算够覆盖整条路径。
 //           → 拉入 inferred, spec_count++
-//         每轮只拉一个 frontier，让下一轮 Phase A 有机会传播刚解锁的 gap。
 //
 // 预算设计
 //   ratio=10 意味着：inferred 节点每多 10 个，才允许多投机拉入 1 个 frontier。
@@ -280,7 +306,7 @@ bool HasReachableGapNodes(const NodePtr &start, const std::vector<NodePtr> &unin
 // 复杂度
 //   - uninfered_nodes 远小于全图（大部分节点已推导成功）
 //   - gap_set 为 unordered_set，O(1) 查表
-//   - HasReachableGapNodes 找到第一个 gap 立即返回
+//   - MinFrontiersToReachGap 使用 0-1 BFS + 预算剪枝，实际遍历节点数极少
 //   - 每轮遍历 O(|uninferred|)，通常 1-3 轮收敛
 // 统计 infered_nodes 中有效计算节点的数量，排除 data/const/variable/netoutput
 // 这类非计算节点不影响符号推导质量，不应参与投机预算评估
@@ -303,7 +329,6 @@ void PropagateGapAndSpeculate(std::vector<NodePtr> &uninfered_nodes,
   size_t speculative_count = 0;
   while (true) {
     bool changed = false;
-    bool frontier_pulled = false;
     for (auto it = uninfered_nodes.begin(); it != uninfered_nodes.end();) {
       auto &node = *it;
       if (!ParentNodeInfered(node, infered_nodes)) { ++it; continue; }
@@ -318,18 +343,18 @@ void PropagateGapAndSpeculate(std::vector<NodePtr> &uninfered_nodes,
         continue;
       }
 
-      // Phase B: 投机拉入一个 frontier 节点以解锁更多 gap（有预算限制）
-      if (!frontier_pulled && !IsControlFlowNode(node)) {
-        auto denom = std::max(static_cast<size_t>(1), speculative_count);
+      // Phase B: 投机拉入 frontier 节点以解锁下游 gap（精确预算检查）
+      if (!IsControlFlowNode(node)) {
         auto effective_size = CountEffectiveNodes(infered_nodes);
-        if (static_cast<int64_t>(effective_size / denom) >= kSpeculativeMaxRatio &&
-            HasReachableGapNodes(node, uninfered_nodes, gap_set)) {
-          GELOGI("[%s][%s] speculatively pulled to inferred, unlocks downstream gap nodes.",
-                 node->GetNamePtr(), node->GetTypePtr());
+        int64_t total_budget = static_cast<int64_t>(effective_size) / kSpeculativeMaxRatio;
+        int64_t remaining_budget = total_budget - static_cast<int64_t>(speculative_count);
+        int min_frontiers = MinFrontiersToReachGap(node, uninfered_nodes, gap_set, remaining_budget);
+        if (min_frontiers > 0) {
+          GELOGI("[%s][%s] speculatively pulled to inferred, min_frontiers=%d to reach gap.",
+                 node->GetNamePtr(), node->GetTypePtr(), min_frontiers);
           infered_nodes.push_back(node);
           it = uninfered_nodes.erase(it);
           speculative_count++;
-          frontier_pulled = true;
           changed = true;
           continue;
         }
@@ -343,8 +368,8 @@ void PropagateGapAndSpeculate(std::vector<NodePtr> &uninfered_nodes,
 
 Status JitInferUtils::InferSymbolForGraph(const ComputeGraphPtr &graph, const std::vector<GeTensor> &inputs,
                                           std::vector<NodePtr> &infered_nodes) {
-  PrepareBeforeInferSymbol(graph, inputs);
-  InferGraphAndGetInferredNodes(graph, inputs, infered_nodes);
+  GE_ASSERT_SUCCESS(PrepareBeforeInferSymbol(graph, inputs));
+  GE_ASSERT_SUCCESS(InferGraphAndGetInferredNodes(graph, inputs, infered_nodes));
   return SUCCESS;
 }
 
