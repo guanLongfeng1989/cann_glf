@@ -29,6 +29,8 @@
 #include "framework/generator/ge_generator.h"
 #include "framework/omg/omg.h"
 #include "framework/omg/parser/parser_factory.h"
+#include "atc_flags.h"
+#include "atc_option_map.h"
 #include "cmd_flag_info.h"
 #include "base/err_msg.h"
 #include "base/err_mgr.h"
@@ -111,88 +113,9 @@ void SetRegOptionNameMap(json &option_name_map) {
   }
 }
 
-std::map<std::string, std::string> BuildAtcGeOptionToCliNameMap() {
-  std::map<std::string, std::string> option_name_map;
-  option_name_map.emplace(ge::ir_option::INPUT_FORMAT, "--input_format");
-  option_name_map.emplace(ge::ir_option::INPUT_SHAPE, "--input_shape");
-  option_name_map.emplace(ge::INPUT_SHAPE, "--input_shape");
-  option_name_map.emplace(ge::INPUT_SHAPE_RANGE, "--input_shape_range");
-  option_name_map.emplace(ge::ir_option::OP_NAME_MAP, "--op_name_map");
-  option_name_map.emplace("target", "--target");
-  option_name_map.emplace("check_report", "--check_report");
-  option_name_map.emplace(ge::ir_option::IS_INPUT_ADJUST_HW_LAYOUT, "--is_input_adjust_hw_layout");
-  option_name_map.emplace(ge::ir_option::IS_OUTPUT_ADJUST_HW_LAYOUT, "--is_output_adjust_hw_layout");
-  option_name_map.emplace(ge::ir_option::ENABLE_SCOPE_FUSION_PASSES, "--enable_scope_fusion_passes");
-  option_name_map.emplace(ge::ir_option::DYNAMIC_BATCH_SIZE, "--dynamic_batch_size");
-  option_name_map.emplace(ge::ir_option::DYNAMIC_IMAGE_SIZE, "--dynamic_image_size");
-  option_name_map.emplace(ge::ir_option::DYNAMIC_DIMS, "--dynamic_dims");
-  option_name_map.emplace(ge::OP_PRECISION_MODE, "--op_precision_mode");
-  option_name_map.emplace(ge::PRECISION_MODE, "--precision_mode");
-  option_name_map.emplace(ge::SOC_VERSION, "--soc_version");
-  option_name_map.emplace(ge::VIRTUAL_TYPE, "--virtual_type");
-  option_name_map.emplace(ge::CORE_TYPE, "--core_type");
-  option_name_map.emplace(ge::AICORE_NUM, "--aicore_num");
-  option_name_map.emplace(ge::OP_SELECT_IMPL_MODE, "--op_select_implmode");
-  option_name_map.emplace(ge::OPTYPELIST_FOR_IMPLMODE, "--optypelist_for_implmode");
-  option_name_map.emplace(ge::OP_DEBUG_LEVEL, "--op_debug_level");
-  option_name_map.emplace(ge::DEBUG_DIR, "--debug_dir");
-  option_name_map.emplace(ge::OP_COMPILER_CACHE_DIR, "--op_compiler_cache_dir");
-  option_name_map.emplace(ge::OP_COMPILER_CACHE_MODE, "--op_compiler_cache_mode");
-  option_name_map.emplace(ge::MDL_BANK_PATH_FLAG, "--mdl_bank_path");
-  option_name_map.emplace(ge::OP_BANK_PATH_FLAG, "--op_bank_path");
-  option_name_map.emplace(ge::DISPLAY_MODEL_INFO, "--display_model_info");
-  option_name_map.emplace(ge::TUNE_DEVICE_IDS, "--device_id");
-  option_name_map.emplace(ge::MODIFY_MIXLIST, "--modify_mixlist");
-  option_name_map.emplace(ge::ENABLE_SMALL_CHANNEL, "--enable_small_channel");
-  option_name_map.emplace(ge::ENABLE_SPARSE_MATRIX_WEIGHT, "--sparsity");
-  option_name_map.emplace(ge::ATOMIC_CLEAN_POLICY, "--atomic_clean_policy");
-  option_name_map.emplace(ge::EXTERNAL_WEIGHT, "--external_weight");
-  option_name_map.emplace(ge::DETERMINISTIC, "--deterministic");
-  option_name_map.emplace("ge.deterministicLevel", "--deterministic_level");
-  option_name_map.emplace(ge::CUSTOMIZE_DTYPES, "--customize_dtypes");
-  option_name_map.emplace("keep_dtype", "--keep_dtype");
-  option_name_map.emplace("compress_weight_conf", "--compress_weight_conf");
-  option_name_map.emplace(ge::FRAMEWORK_TYPE, "--framework");
-  option_name_map.emplace(ge::CALIBRATION_CONF_FILE, "--cal_conf");
-  option_name_map.emplace(ge::OUTPUT_NODE_NAME, "--out_nodes");
-  option_name_map.emplace(ge::INSERT_OP_FILE, "--insert_op_conf");
-  option_name_map.emplace(ge::PRECISION_MODE_V2, "--precision_mode_v2");
-  option_name_map.emplace(ge::ALLOW_HF32, "--allow_hf32");
-  option_name_map.emplace(ge::OUTPUT_DATATYPE, "--output_type");
-  option_name_map.emplace(ge::INPUT_FP16_NODES, "--input_fp16_nodes");
-  option_name_map.emplace(ge::OPTION_EXEC_DISABLE_REUSED_MEMORY, "--disable_reuse_memory");
-  option_name_map.emplace(ge::AUTO_TUNE_MODE, "--auto_tune_mode");
-  option_name_map.emplace(ge::BUFFER_OPTIMIZE, "--buffer_optimize");
-  option_name_map.emplace(ge::FUSION_SWITCH_FILE, "--fusion_switch_file");
-  option_name_map.emplace(ge::COMPRESSION_OPTIMIZE_CONF, "--compression_optimize_conf");
-  option_name_map.emplace(ge::OP_DEBUG_CONFIG, "--op_debug_config");
-  option_name_map.emplace(ge::ENABLE_COMPRESS_WEIGHT, "--enable_compress_weight");
-  option_name_map.emplace(ge::ENABLE_ATTR_COMPRESSION, "--enable_attr_compression");
-  option_name_map.emplace(ge::ENABLE_SINGLE_STREAM, "--enable_single_stream");
-  option_name_map.emplace(ge::AC_PARALLEL_ENABLE, "--ac_parallel_enable");
-  option_name_map.emplace(ge::TILING_SCHEDULE_OPTIMIZE, "--tiling_schedule_optimize");
-  option_name_map.emplace("log", "--log");
-  option_name_map.emplace("dump_mode", "--dump_mode");
-  option_name_map.emplace(ge::STATUS_CHECK, "--status_check");
-  option_name_map.emplace(ge::SAVE_ORIGINAL_MODEL, "--save_original_model");
-  option_name_map.emplace(ge::SHAPE_GENERALIZED_BUILD_MODE, "--shape_generalized_build_mode");
-  option_name_map.emplace(ge::OPTION_HOST_ENV_OS, "--host_env_os");
-  option_name_map.emplace(ge::OPTION_HOST_ENV_CPU, "--host_env_cpu");
-  option_name_map.emplace(ge::QUANT_DUMPABLE, "--quant_dumpable");
-  option_name_map.emplace("ge.is_weight_clip", "--is_weight_clip");
-  option_name_map.emplace(ge::CLUSTER_CONFIG, "--cluster_config");
-  option_name_map.emplace(ge::HCCL_SUB_COMM_CONFIG, "--hccl_sub_comm_config");
-  option_name_map.emplace(ge::OO_LEVEL, "--oo_level");
-  option_name_map.emplace(ge::INPUT_HINT_SHAPE, "--input_hint_shape");
-  option_name_map.emplace(ge::JIT_COMPILE, "--jit_compile");
-  option_name_map.emplace(ge::OPTIMIZATION_SWITCH, "--optimization_switch");
-  option_name_map.emplace(ge::OPTION_STATIC_MODEL_OPS_LOWER_LIMIT, "--static_model_ops_lower_limit");
-  return option_name_map;
-}
-
 void SetOptionNameMap(std::map<std::string, std::string> &options) {
   json option_name_map;
-  const auto cli_name_map = BuildAtcGeOptionToCliNameMap();
+  const auto cli_name_map = ge::BuildAtcGeOptionToCliNameMap();
   for (const auto &option_name : cli_name_map) {
     option_name_map.emplace(option_name.first, option_name.second);
   }
@@ -200,267 +123,6 @@ void SetOptionNameMap(std::map<std::string, std::string> &options) {
   options.emplace(ge::OPTION_NAME_MAP, option_name_map.dump());
 }
 }  // namespace
-
-DEFINE_string(model, "", "The model file.");
-DEFINE_string(output, "", "The output file path&name.");
-DEFINE_int32(framework, -1, "Framework type(0:Caffe; 1:MindSpore; 3:Tensorflow; 5:Onnx).");
-DEFINE_string(weight, "", "Optional; weight file. Required when framework is Caffe.");
-
-DEFINE_string(input_shape, "",
-"Optional; shape of input data. Required when framework is caffe "
-"or TensorFLow or MindSpore or Onnx. "
-"Format: \"input_name1:n1,c1,h1,w1;input_name2:n2,c2,h2,w2\""
-" or \"input_name1:n1~n2,c1,h1,w1;input_name2:n3~n4,c2,h2,w2\"");
-DEFINE_string(input_hint_shape, "", "Optional; shape hint of input data."
-"Format: \"index1:[n1,c1,h1,w1];index2:[n2,c2,h2,w2]\"");
-DEFINE_string(input_shape_range, "",
-"Deprecated; input_shape_range is deprecated and will be removed in future version. "
-"please use input_shape instead. "
-"shape range of input data. Required when framework is caffe "
-"or TensorFLow or Onnx. "
-"Format: \"input_name1:[n1~n2,c1,h1,w1];input_name2:[n2~n3,c2,h2,w2]\"");
-DEFINE_bool(help, false, "show this help message");
-DEFINE_string(cal_conf, "", "Optional; the calibration config file.");
-
-DEFINE_string(insert_op_conf, "", "Optional; the config file to insert new op, for example AIPP op.");
-DEFINE_string(op_name_map, "", "Optional; custom op name mapping file.");
-
-DEFINE_string(target, "", "Optional; mini.");
-
-DEFINE_string(om, "", "The model file to be converted to json.");
-DEFINE_string(json, "", "The output json file path&name which is converted from a model.");
-DEFINE_int32(mode, 0,
-"Optional; run mode, 0(default): model => framework model; 1: "
-"framework model => json; 3: only pre-check; 5: txt => json;"
-"30: convert original graph to execute-om for nano(offline model)");
-
-DEFINE_string(out_nodes, "",
-"Optional; output nodes designated by users."
-"Format: \"node_name1:0;node_name1:1;node_name2:0\"");
-
-DEFINE_string(op_precision_mode, "", "Optional; operator precision mode configuration file path.");
-
-DEFINE_string(allow_hf32, "", "Optional; enable hf32. false: disable; true: enable.");
-
-DEFINE_string(precision_mode, "",
-              "Optional; precision mode."
-              "Support force_fp16, force_fp32, cube_fp16in_fp32out, allow_mix_precision, allow_fp32_to_fp16, "
-              "must_keep_origin_dtype, allow_mix_precision_fp16, allow_mix_precision_bf16, allow_fp32_to_bf16.");
-
-DEFINE_string(precision_mode_v2, "",
-              "Optional; precision mode v2."
-              "Support fp16, origin, cube_fp16in_fp32out, mixed_float16, mixed_bfloat16, "
-              "cube_hif8, mixed_hif8.");
-
-DEFINE_string(modify_mixlist, "", "Optional; operator mixed precision configuration file path.");
-
-DEFINE_string(keep_dtype, "",
-"Optional; config file to specify the precision used by the operator during compilation.");
-
-DEFINE_string(input_format, "",
-"Optional; input_format, format of input data, NCHW;NHWC."
-"Format:\"NHWC\"");
-
-DEFINE_string(check_report, "check_result.json", "Optional; the pre-checking report file.");
-
-DEFINE_string(input_fp16_nodes, "",
-"Optional; input node datatype is fp16 and format is NC1HWC0."
-"Format:\"node_name1;node_name2\"");
-
-DEFINE_string(is_output_adjust_hw_layout, "",
-"Optional; Net output node's datatype is fp16 and format is "
-"NC1HWC0, or not."
-"Format:\"false,true,false,true\"");
-
-DEFINE_string(is_input_adjust_hw_layout, "",
-"Optional; Intput node's datatype is fp16 and format is "
-"NC1HWC0, or not."
-"Format:\"false,true,false,true\"");
-
-DEFINE_string(output_type, "",
-"Optional; output type! "
-"Support FP32,FP16,INT8,INT16,UINT16,UINT8,INT32,INT64,UINT32,UINT64,DOUBLE.");
-
-DEFINE_string(op_select_implmode, "",
-"Optional; op select implmode! "
-"Support high_precision, high_performance, "
-"high_precision_for_all, high_performance_for_all.");
-
-DEFINE_string(optypelist_for_implmode, "",
-"Optional; Nodes need use implmode selected in op_select_implmode "
-"Format:\"node_name1,node_name2\"");
-
-DEFINE_string(singleop, "", "Optional; If set, generate single op model with the given json file.");
-
-DEFINE_int32(disable_reuse_memory, 0, "Optional; If set to 1, disable reuse memory when generating if.");
-
-DEFINE_string(auto_tune_mode, "", "Optional; Set tune mode.");
-
-DEFINE_string(jit_compile, "1",
-"Optional; set jit compile mode. "
-"0: use binary first; 1(default): compile online; "
-"2: compile online for static shape and use binary for dynamic shape.");
-
-DEFINE_string(optimization_switch, "",
-"Optional; set graph optimization pass switch. "
-"Format: \"pass_name1:on;pass_name2:off\".");
-
-DEFINE_string(static_model_ops_lower_limit, "",
-"Optional; set the lower limit of static subgraph op count in dynamic shape partition. "
-"The value must be an integer greater than or equal to -1.");
-
-DEFINE_string(raw_ge_options, "",
-"Optional; raw GE options json file path. Only \"compile options\" will be parsed.");
-
-DEFINE_bool(raw_ge_options_ignore_unsupported, false,
-"Optional; ignore unsupported raw GE options. false(default): report error; true: ignore unsupported options.");
-
-DEFINE_string(soc_version, "", "The soc version.");
-DEFINE_int32(virtual_type, 0, "Optional; enable virtualization. 0(default): disable; 1: enable");
-
-DEFINE_string(core_type, "AiCore", "Optional; If set to VectorCore, only use vector core.");
-
-DEFINE_string(aicore_num, "", "Optional; Set aicore num.");
-
-DEFINE_string(buffer_optimize, "l2_optimize", "Optional; buffer optimize");
-
-DEFINE_string(fusion_switch_file, "", "Optional; Set fusion switch file path.");
-
-DEFINE_string(compression_optimize_conf, "", "Optional; Set compression optimize conf path.");
-
-DEFINE_string(customize_dtypes, "", "Optional; Set customize dtypes path.");
-
-DEFINE_string(op_debug_config, "", "Optional; switch for op debug config such as Operator memory detection");
-
-DEFINE_string(save_original_model, "", "Optional; enable output original offline model. false(default)");
-
-DEFINE_string(dynamic_batch_size, "",
-"Optional; If set, generate dynamic multi batch model. "
-"Different batch sizes are split by ','."
-"dynamic_batch_size, dynamic_image_size and dynamic_dims can only be set one.");
-
-DEFINE_string(dynamic_image_size, "",
-"Optional; If set, generate dynamic multi image size model."
-"Different groups of image size are split by ';',"
-"while different dimensions of each group are split by ','."
-"dynamic_batch_size, dynamic_image_size and dynamic_dims can only be set one.");
-
-DEFINE_string(dynamic_dims, "",
-"Optional; If set, generate dynamic input size model. "
-"Different groups of size are split by ';', while different dimensions of each group are split by ','."
-"dynamic_batch_size, dynamic_image_size and dynamic_dims can only be set one.");
-
-DEFINE_string(enable_small_channel, "0", "Optional; If set to 1, small channel is enabled.");
-
-DEFINE_string(enable_compress_weight, "false",
-"Optional; enable compress weight. true: enable; false(default): disable");
-
-DEFINE_string(enable_attr_compression, "true",
-           "Optional; Enable or disable attribute compression in model saving. "
-           "Values: true (default, enabled) or false (disabled).");
-
-DEFINE_string(compress_weight_conf, "", "Optional; the config file to compress weight.");
-
-DEFINE_int32(sparsity, 0, "Optional; enable structured sparse. 0(default): disable; 1: enable");
-
-DEFINE_string(enable_single_stream, "", "Optional; enable single stream. true: enable; false(default): disable");
-
-DEFINE_string(ac_parallel_enable, "0",
-"Optional; enable engines such as Aicpu to parallel with other engines in dynamic shape graphs. "
-"1: enable; 0(default): disable");
-
-DEFINE_string(tiling_schedule_optimize, "0",
-"Optional; enable tiling schedule optimize. 1: enable; 0(default): disable");
-
-DEFINE_string(log, "null", "Optional; generate atc log. Support debug, info, warning, error, null.");
-
-DEFINE_string(dump_mode, "0", "Optional; generate infershape json,only support 1, 0.");
-
-DEFINE_int32(op_debug_level, 0, "Optional; configure debug level of compiler. 0(default): close debug; "
-"1: open TBE compiler, export ccec file and TBE instruction mapping file; 2: open ccec compiler; "
-"3: disable debug, and keep generating kernel file (.o and .json); 4: disable debug, "
-"keep generation kernel file (.o and .json) and generate the operator CCE file (.cce) "
-"and the UB fusion computing description file (.json)");
-DEFINE_string(enable_scope_fusion_passes, "", "Optional; validate the non-general scope fusion pass,"
-"multiple names can be set and separated by ','.");
-DEFINE_string(debug_dir, "", "Optional; the path to save the intermediate files of operator compilation.");
-
-// status_check should default be empty, or will cause unknown error
-DEFINE_string(status_check, "0", "Optional; switch for status check such as overflow.");
-
-DEFINE_string(op_compiler_cache_dir, "", "Optional; the path to cache operator compilation files.");
-
-DEFINE_string(op_compiler_cache_mode, "disable", "Optional; choose the operator compiler cache mode.");
-
-DEFINE_string(mdl_bank_path, "", "Optional; model bank path");
-
-DEFINE_string(op_bank_path, "", "Optional; op bank path");
-
-DEFINE_string(display_model_info, "0", "Optional; display model info");
-
-DEFINE_string(device_id, "0", "Optional; user device id");
-
-DEFINE_string(shape_generalized_build_mode, "shape_precise", "Optional; "
-"For selecting the mode of shape generalization when build graph. "
-"shape_generalized: Shape will be generalized during graph build. "
-"shape_precise: Shape will not be generalized, use precise shape. "
-"Default is shape_precise.");
-
-DEFINE_string(atomic_clean_policy, "0",
-"Optional; "
-"For selecting the atomic op clean memory policy. "
-"0: centralized clean. "
-"1: separate clean. "
-"Default is 0.");
-
-DEFINE_string(external_weight, "0",
-"Optional; "
-"For converting const to file constant, and saving weight to file. "
-"0: save weight in om. "
-"1: save weight in file. "
-"2: save all weights in one file. "
-"Default is 0.");
-
-DEFINE_string(deterministic, "0",
-"Optional; "
-"For deterministic calculation"
-"0: deterministic off. "
-"1: deterministic on. "
-"Default is 0.");
-
-DEFINE_string(deterministic_level, "0",
-"Optional; "
-"For deterministic and strong consistency calculation"
-"0: deterministic off. "
-"1: deterministic on. "
-"2: strong consistency on. "
-"Default is 0.");
-
-DEFINE_string(host_env_os, "",
-"Optional;"
-"OS type of the target execution environment");
-
-DEFINE_string(host_env_cpu, "",
-"Optional;"
-"CPU type of the target execution environment");
-
-DEFINE_string(cluster_config, "",
-"Optional;"
-"target execute logic device info to generate hccl tasks.");
-
-DEFINE_string(hccl_sub_comm_config, "",
-"Optional;"
-"HCCL sub-communication configuration file path.");
-
-DEFINE_string(quant_dumpable, "",
-"Optional;"
-"Ensure that the input and output of quant nodes can be dumped. 1: enable; 0(default): disable.");
-
-DEFINE_string(is_weight_clip, "1",
-"Optional;"
-"Ensure weight is finite by cliped when its datatype is floating-point data. 1(default): enable; 0: disable.");
-
-DEFINE_string(oo_level, "O3", "Optional; The optimization level of the graph optimizer");
 
 const std::unordered_set<std::string> kOm2UnsuppotedFlag = {
     "input_hint_shape",
@@ -2118,25 +1780,7 @@ static Status AppendOptimizationOptions(std::map<std::string, std::string> &opti
   return SUCCESS;
 }
 
-Status GenerateOmModel(const std::map<std::string, std::string> &raw_options) {
-  if (!CheckInputFormat()) {
-    GELOGE(FAILED, "[Check][InputFormat]failed.");
-    return FAILED;
-  }
-  SetDefaultHostEnvOsAndHostEnvCpu(FLAGS_host_env_os, FLAGS_host_env_cpu);
-  Status ret = GFlagUtils::CheckFlags();
-  GE_CHK_BOOL_EXEC(ret == SUCCESS, return FAILED,
-                   "[Check][Flags] failed! Please check whether some atc params that include semicolons[;] use double "
-                   "quotation marks (\") to enclose each argument such as out_nodes, input_shape, dynamic_image_size");
-
-#if !defined(__ANDROID__) && !defined(ANDROID)
-  GE_ASSERT_GRAPH_SUCCESS(OpLibRegistry::GetInstance().PreProcessForCustomOp());
-  // Load custom operator Library
-  LoadCustomOpLib(true);
-  SaveCustomCaffeProtoPath();
-#endif
-
-  std::map<std::string, std::string> options;
+void SetAtcBasicOptions(std::map<std::string, std::string> &options) {
   options.insert(std::pair<std::string, std::string>(std::string(OPTION_GRAPH_RUN_MODE), "0"));
   options.insert(std::pair<std::string, std::string>(std::string(FRAMEWORK_TYPE), std::to_string(FLAGS_framework)));
   options.insert(std::pair<std::string, std::string>(std::string(STREAM_NUM), std::to_string(1)));
@@ -2157,7 +1801,9 @@ Status GenerateOmModel(const std::map<std::string, std::string> &raw_options) {
   if (!FLAGS_output_type.empty()) {
     options.insert(std::pair<std::string, std::string>(std::string(OUTPUT_DATATYPE), FLAGS_output_type));
   }
+}
 
+void SetAtcTargetOptions(std::map<std::string, std::string> &options) {
   options.insert(std::pair<std::string, std::string>(std::string(OP_SELECT_IMPL_MODE), FLAGS_op_select_implmode));
   options.insert(std::pair<std::string, std::string>(std::string(OPTYPELIST_FOR_IMPLMODE),
                                                      FLAGS_optypelist_for_implmode));
@@ -2171,44 +1817,34 @@ Status GenerateOmModel(const std::map<std::string, std::string> &raw_options) {
                                                      std::to_string(FLAGS_disable_reuse_memory)));
 
   options.insert(std::pair<std::string, std::string>(std::string(SOC_VERSION), FLAGS_soc_version));
-
   options.insert(std::pair<std::string, std::string>(std::string(VIRTUAL_TYPE), std::to_string(FLAGS_virtual_type)));
-
   options.insert(std::pair<std::string, std::string>(std::string(CORE_TYPE), FLAGS_core_type));
-
   options.insert(std::pair<std::string, std::string>(std::string(AICORE_NUM), FLAGS_aicore_num));
+}
 
+void SetAtcTuningOptions(std::map<std::string, std::string> &options) {
   options.insert(std::pair<std::string, std::string>(std::string(BUFFER_OPTIMIZE), FLAGS_buffer_optimize));
-
   options.insert(std::pair<std::string, std::string>(std::string(ENABLE_SMALL_CHANNEL), FLAGS_enable_small_channel));
-
   options.insert(std::pair<std::string, std::string>(std::string(FUSION_SWITCH_FILE), FLAGS_fusion_switch_file));
-
   options.insert(std::pair<std::string, std::string>(std::string(ge::COMPRESSION_OPTIMIZE_CONF),
                                                      FLAGS_compression_optimize_conf));
-
   options.insert(std::pair<std::string, std::string>(std::string(ge::CUSTOMIZE_DTYPES),
                                                      FLAGS_customize_dtypes));
-
   options.insert(std::pair<std::string, std::string>(std::string(OP_DEBUG_CONFIG), FLAGS_op_debug_config));
-
   options.insert(std::pair<std::string, std::string>(
       std::string(ENABLE_COMPRESS_WEIGHT),
       (FLAGS_enable_compress_weight == "true") ? kEnableCompressWeightTrue : kEnableCompressWeightFalse));
-
   options.insert(std::pair<std::string, std::string>(std::string(ENABLE_SPARSE_MATRIX_WEIGHT),
                                                      std::to_string(FLAGS_sparsity)));
-
   options.insert(std::pair<std::string, std::string>(std::string(ENABLE_SINGLE_STREAM),
                                                      FLAGS_enable_single_stream));
-
   options.insert(std::pair<std::string, std::string>(std::string(AC_PARALLEL_ENABLE), FLAGS_ac_parallel_enable));
-
   options.insert(std::pair<std::string, std::string>(std::string(TILING_SCHEDULE_OPTIMIZE),
                                                      FLAGS_tiling_schedule_optimize));
-
   options.insert(std::pair<std::string, std::string>(std::string(QUANT_DUMPABLE), FLAGS_quant_dumpable));
+}
 
+void SetAtcDebugOptions(std::map<std::string, std::string> &options) {
   std::string lower_value = FLAGS_enable_attr_compression;
   std::transform(lower_value.begin(), lower_value.end(), lower_value.begin(), ::tolower);
   options.insert(std::pair<std::string, std::string>(std::string(ENABLE_ATTR_COMPRESSION), lower_value));
@@ -2225,9 +1861,10 @@ Status GenerateOmModel(const std::map<std::string, std::string> &raw_options) {
 
   options.insert(std::pair<std::string, std::string>(std::string(OP_COMPILER_CACHE_MODE),
                                                      FLAGS_op_compiler_cache_mode));
+}
 
+void SetAtcSaveAndBankOptions(std::map<std::string, std::string> &options) {
   SetDynamicInputSizeOptions();
-
   if (!FLAGS_save_original_model.empty()) {
     options.insert(std::pair<std::string, std::string>(std::string(SAVE_ORIGINAL_MODEL),
                                                        FLAGS_save_original_model));
@@ -2237,15 +1874,13 @@ Status GenerateOmModel(const std::map<std::string, std::string> &raw_options) {
 
   options.insert(std::pair<std::string, std::string>(std::string(OP_DEBUG_LEVEL),
                                                      std::to_string(FLAGS_op_debug_level)));
-
   options.insert(std::pair<std::string, std::string>(std::string(MDL_BANK_PATH_FLAG), FLAGS_mdl_bank_path));
-
   options.insert(std::pair<std::string, std::string>(std::string(OP_BANK_PATH_FLAG), FLAGS_op_bank_path));
-
   options.insert(std::pair<std::string, std::string>(std::string(DISPLAY_MODEL_INFO), FLAGS_display_model_info));
-
   options.insert(std::pair<std::string, std::string>(std::string(MODIFY_MIXLIST), FLAGS_modify_mixlist));
+}
 
+void SetAtcEnvironmentOptions(std::map<std::string, std::string> &options) {
   options.insert(std::pair<std::string, std::string>(std::string(SHAPE_GENERALIZED_BUILD_MODE),
                                                      FLAGS_shape_generalized_build_mode));
   options.insert(std::pair<std::string, std::string>(std::string(ATOMIC_CLEAN_POLICY), FLAGS_atomic_clean_policy));
@@ -2260,7 +1895,9 @@ Status GenerateOmModel(const std::map<std::string, std::string> &raw_options) {
   if (!FLAGS_input_hint_shape.empty()) {
     options.insert(std::pair<std::string, std::string>(std::string(INPUT_HINT_SHAPE), FLAGS_input_hint_shape));
   }
+}
 
+void SetAtcJitOptions(std::map<std::string, std::string> &options) {
   options.insert(std::pair<std::string, std::string>(ge::JIT_COMPILE, FLAGS_jit_compile));
   if (!FLAGS_optimization_switch.empty()) {
     options.insert(std::pair<std::string, std::string>(ge::OPTIMIZATION_SWITCH, FLAGS_optimization_switch));
@@ -2269,43 +1906,69 @@ Status GenerateOmModel(const std::map<std::string, std::string> &raw_options) {
     options.insert(std::pair<std::string, std::string>(ge::OPTION_STATIC_MODEL_OPS_LOWER_LIMIT,
                                                        FLAGS_static_model_ops_lower_limit));
   }
+}
+
+Status PrepareAtcOptions(const std::map<std::string, std::string> &raw_options,
+                         std::map<std::string, std::string> &options) {
+  SetAtcBasicOptions(options);
+  SetAtcTargetOptions(options);
+  SetAtcTuningOptions(options);
+  SetAtcDebugOptions(options);
+  SetAtcSaveAndBankOptions(options);
+  SetAtcEnvironmentOptions(options);
+  SetAtcJitOptions(options);
   MergeRawGeOptions(raw_options, options);
 
   GE_ASSERT_SUCCESS(AppendOptimizationOptions(options), "Add optimization option failed");
-
-  // set enable scope fusion passes
   SetEnableScopeFusionPasses(FLAGS_enable_scope_fusion_passes);
-
-  // set single graph compile thread option
   SetSingleCompileThread(options);
-
   SetBuildGraphModeOffline(options);
-
   SetOptionNameMap(options);
-
-  // print atc option map
   PrintOptionMap(options, "atc option");
+  return SUCCESS;
+}
 
-  // When the ATC module is transferred to a model, the suffix ".om" is automatically added to the model name
-  // For Nano the suffix is ".exeom"
+void AppendOutputFileSuffix() {
   const auto it = kFilePrefixMap.find(static_cast<RunMode>(FLAGS_mode));
   if (it == kFilePrefixMap.end()) {
     FLAGS_output += kFilePreffix;
   } else {
     FLAGS_output += it->second;
   }
+}
 
-  ret = GenerateModel(options, FLAGS_output);
-  if (ret != SUCCESS) {
-    return FAILED;
-  }
-
+Status MaybeDisplayModelInfo() {
   if (FLAGS_display_model_info == "1") {
     GELOGI("need to display model info.");
     return ConvertOm(ModelHelper::GetOutputFileName().c_str(), "", false);
   }
-
   return SUCCESS;
+}
+
+Status PrepareOmGeneration() {
+  if (!CheckInputFormat()) {
+    GELOGE(FAILED, "[Check][InputFormat]failed.");
+    return FAILED;
+  }
+  SetDefaultHostEnvOsAndHostEnvCpu(FLAGS_host_env_os, FLAGS_host_env_cpu);
+  GE_CHK_BOOL_EXEC(GFlagUtils::CheckFlags() == SUCCESS, return FAILED,
+                   "[Check][Flags] failed! Please check whether some atc params that include semicolons[;] use double "
+                   "quotation marks (\") to enclose each argument such as out_nodes, input_shape, dynamic_image_size");
+#if !defined(__ANDROID__) && !defined(ANDROID)
+  GE_ASSERT_GRAPH_SUCCESS(OpLibRegistry::GetInstance().PreProcessForCustomOp());
+  LoadCustomOpLib(true);
+  SaveCustomCaffeProtoPath();
+#endif
+  return SUCCESS;
+}
+
+Status GenerateOmModel(const std::map<std::string, std::string> &raw_options) {
+  GE_ASSERT_SUCCESS(PrepareOmGeneration(), "[Prepare][OmGeneration]failed.");
+  std::map<std::string, std::string> options;
+  GE_ASSERT_SUCCESS(PrepareAtcOptions(raw_options, options), "[Prepare][AtcOptions]failed.");
+  AppendOutputFileSuffix();
+  GE_CHK_BOOL_EXEC(GenerateModel(options, FLAGS_output) == SUCCESS, return FAILED, "[Generate][Model]failed.");
+  return MaybeDisplayModelInfo();
 }
 
 Status ConvertModelToJson() {
@@ -2500,6 +2163,84 @@ Status UpdateCheckReportPath() {
   }
   return SUCCESS;
 }
+
+Status LoadRawOptionsForAtc(std::map<std::string, std::string> &raw_options) {
+  GetRawAppliedFlagNames().clear();
+  GetRawAppliedFlagOptions().clear();
+  GE_ASSERT_SUCCESS(LoadRawGeOptions(raw_options), "[Load][RawGeOptions]failed.");
+  GE_ASSERT_SUCCESS(ApplyRawGeOptionsToFlags(raw_options), "[Apply][RawGeOptionsToFlags]failed.");
+  return SUCCESS;
+}
+
+Status CheckDeprecatedAutoTuneMode() {
+  if (FLAGS_auto_tune_mode.empty()) {
+    return SUCCESS;
+  }
+  std::string reason("The Auto Tune function has been deprecated. Please use the AOE tool for tuning.");
+  REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char *>({"parameter", "value", "reason"}),
+                            std::vector<const char *>({"--auto_tune_mode", FLAGS_auto_tune_mode.c_str(),
+                                                       reason.c_str()}));
+  GELOGE(FAILED, "[Check][Parameter]%s", reason.c_str());
+  return FAILED;
+}
+
+Status CheckInputHintShapeUnsupported() {
+  if (FLAGS_input_hint_shape.empty()) {
+    return SUCCESS;
+  }
+  const std::string reason = "Option[input_hint_shape: " + FLAGS_input_hint_shape +
+                             "] is not supported in ATC. Please do not set it.";
+  REPORT_PREDEFINED_ERR_MSG("E10055", std::vector({"reason"}), std::vector({reason.c_str()}));
+  GELOGE(FAILED, "[Check][Param] %s", reason.c_str());
+  return FAILED;
+}
+
+Status CheckGlobalOptionsBeforeRun() {
+  GE_ASSERT_SUCCESS(CheckDeprecatedAutoTuneMode(), "[Check][AutoTuneMode]failed.");
+  GE_ASSERT_SUCCESS(CheckInputHintShapeUnsupported(), "[Check][InputHintShape]failed.");
+  return SUCCESS;
+}
+
+bool IsGenerateOmMode() {
+  return (FLAGS_mode == static_cast<int32_t>(RunMode::GEN_OM_MODEL)) ||
+         (FLAGS_mode == static_cast<int32_t>(RunMode::GEN_EXE_OM)) ||
+         (FLAGS_mode == static_cast<int32_t>(RunMode::ONLY_PRE_CHECK)) ||
+         (FLAGS_mode == static_cast<int32_t>(RunMode::GEN_EXE_OM_FOR_NANO)) ||
+         (FLAGS_mode == static_cast<int32_t>(RunMode::GEN_OM2_MODEL));
+}
+
+Status ReportInvalidRunMode() {
+  REPORT_PREDEFINED_ERR_MSG(
+      "E10001", std::vector<const char *>({"parameter", "value", "reason"}),
+      std::vector<const char *>({"--mode", std::to_string(FLAGS_mode).c_str(), kModeSupport}));
+  GELOGE(PARAM_INVALID, "[Check][Parameter]Invalid value for --mode[%d], %s.", FLAGS_mode, kModeSupport);
+  return FAILED;
+}
+
+Status RunAtcByMode(const std::map<std::string, std::string> &raw_options) {
+  if (!FLAGS_singleop.empty()) {
+    return CheckAndRunSingleOp();
+  }
+  GE_CHK_BOOL_EXEC(GFlagUtils::CheckWeightAndFrameWork() && GFlagUtils::CheckSocVersionAndRunmode(), return FAILED,
+                   "[Check][WeightFrameworkRunmode]failed.");
+  GE_ASSERT_SUCCESS(UpdateCheckReportPath(), "[Update][CheckReportPath]failed.");
+  if (IsGenerateOmMode()) {
+    return GenerateOmModel(raw_options);
+  }
+  if (FLAGS_mode == static_cast<int32_t>(RunMode::MODEL_TO_JSON)) {
+    GE_ASSERT_SUCCESS(ConvertModelToJson(), "[Convert][ModelToJson]ATC ConvertJson execute failed!!");
+    return SUCCESS;
+  }
+  if (FLAGS_mode == RunMode::PBTXT_TO_JSON) {
+    GE_ASSERT_SUCCESS(ConvertPbtxtToJson(), "[Convert][PbtxtToJson]ATC convert pbtxt to json execute failed!!");
+    return SUCCESS;
+  }
+  if (FLAGS_mode == RunMode::DISPLAY_OM_INFO) {
+    GE_ASSERT_SUCCESS(DisplayModelInfo(), "[Display][ModelInfo]ATC DisplayModelInfo failed!!");
+    return SUCCESS;
+  }
+  return ReportInvalidRunMode();
+}
 }
 
 int32_t main_impl(int32_t argc, char* argv[]) {
@@ -2514,64 +2255,10 @@ int32_t main_impl(int32_t argc, char* argv[]) {
     return static_cast<int32_t>(CheckRet(-1));
   }
   std::map<std::string, std::string> raw_options;
-  GetRawAppliedFlagNames().clear();
-  GetRawAppliedFlagOptions().clear();
-  if ((LoadRawGeOptions(raw_options) != SUCCESS) || (ApplyRawGeOptionsToFlags(raw_options) != SUCCESS)) {
+  if (LoadRawOptionsForAtc(raw_options) != SUCCESS) {
     return static_cast<int32_t>(CheckRet(-1));
   }
-  do {
-    if (!FLAGS_auto_tune_mode.empty()) {
-      std::string reason("The Auto Tune function has been deprecated. Please use the AOE tool for tuning.");
-      REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char *>({"parameter", "value", "reason"}),
-                                std::vector<const char *>({"--auto_tune_mode", FLAGS_auto_tune_mode.c_str(), reason.c_str()}));
-      GELOGE(FAILED, "[Check][Parameter]%s", reason.c_str());
-      ret = FAILED;
-      break;
-    }
-    if (!FLAGS_input_hint_shape.empty()) {
-      const std::string reason = "Option[input_hint_shape: " +
-        FLAGS_input_hint_shape + "] is not supported in ATC. Please do not set it.";
-      REPORT_PREDEFINED_ERR_MSG("E10055", std::vector({"reason"}), std::vector({reason.c_str()}));
-      GELOGE(FAILED, "[Check][Param] %s", reason.c_str());
-      ret = FAILED;
-      break;
-    }
-    if (!FLAGS_singleop.empty()) {
-      ret = CheckAndRunSingleOp();
-      break;
-    }
-    if ((!GFlagUtils::CheckWeightAndFrameWork()) || (!GFlagUtils::CheckSocVersionAndRunmode())) {
-      ret = FAILED;
-      break;
-    }
-    GE_IF_BOOL_EXEC(UpdateCheckReportPath() != SUCCESS, ret = FAILED;
-                    break);
-    // default mode(mode:0), Open source model to model
-    if (FLAGS_mode == (static_cast<int32_t>(RunMode::GEN_OM_MODEL)) ||
-        FLAGS_mode == (static_cast<int32_t>(RunMode::GEN_EXE_OM)) ||
-        FLAGS_mode == (static_cast<int32_t>(RunMode::ONLY_PRE_CHECK)) ||
-        FLAGS_mode == (static_cast<int32_t>(RunMode::GEN_EXE_OM_FOR_NANO)) ||
-        FLAGS_mode == (static_cast<int32_t>(RunMode::GEN_OM2_MODEL))) {
-      GE_IF_BOOL_EXEC(GenerateOmModel(raw_options) != SUCCESS, ret = FAILED;
-          break);
-    } else if (FLAGS_mode == static_cast<int32_t>(RunMode::MODEL_TO_JSON)) {  // Mode 1, transfer model to JSON
-      GE_CHK_BOOL_EXEC(ConvertModelToJson() == SUCCESS, ret = FAILED;
-          break, "[Convert][ModelToJson]ATC ConvertJson execute failed!!");
-    } else if (FLAGS_mode == RunMode::PBTXT_TO_JSON) {
-      GE_CHK_BOOL_EXEC(ConvertPbtxtToJson() == SUCCESS, ret = FAILED;
-          break, "[Convert][PbtxtToJson]ATC convert pbtxt to json execute failed!!");
-    } else if (FLAGS_mode == RunMode::DISPLAY_OM_INFO) {
-      GE_CHK_BOOL_EXEC(DisplayModelInfo() == SUCCESS, ret = FAILED;
-          break, "[Display][ModelInfo]ATC DisplayModelInfo failed!!");
-    } else {
-      REPORT_PREDEFINED_ERR_MSG(
-          "E10001", std::vector<const char *>({"parameter", "value", "reason"}),
-          std::vector<const char *>({"--mode", std::to_string(FLAGS_mode).c_str(), kModeSupport}));
-      GELOGE(PARAM_INVALID, "[Check][Parameter]Invalid value for --mode[%d], %s.", FLAGS_mode, kModeSupport);
-      ret = FAILED;
-      break;
-    }
-  } while (false);
+  ret = (CheckGlobalOptionsBeforeRun() == SUCCESS) ? RunAtcByMode(raw_options) : FAILED;
 
   // Tbe may print ... whitout Enter when some op compile slow, here atc add "...\n" to display better at last
   std::cout << "..." << std::endl;

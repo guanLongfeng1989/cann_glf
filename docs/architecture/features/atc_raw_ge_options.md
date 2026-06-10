@@ -41,7 +41,7 @@ graph > session > global
 
 raw option 支持性以 ATC 已支持的 GE option 为准：
 
-- `api/atc/main_impl.cc` 中 `BuildAtcGeOptionToCliNameMap()` 维护的 GE option key
+- `api/atc/atc_option_map.cc` 中 `BuildAtcGeOptionToCliNameMap()` 维护的 GE option key
 - `OptionRegistry::GetVisibleOptions(OoEntryPoint::kAtc)` 注册的 ATC 可见优化项
 
 `--raw_ge_options_ignore_unsupported=false` 时，raw 文件中出现不支持 option 会失败；为 `true` 时，不支持项会被跳过，其他支持项继续生效。
