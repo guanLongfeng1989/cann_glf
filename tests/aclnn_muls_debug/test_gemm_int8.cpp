@@ -88,7 +88,6 @@ static bool AclblasCompute(aclrtStream stream,
                            void* dAlpha, void* dBeta) {
     const char* jsonPath = "/tmp/aclblas_int8_gemm_json/gemm_int8.json";
     const char* omDir = "/tmp/aclblas_int8_gemm_om";
-    const char* omModelDir = "/tmp/aclblas_int8_gemm_om/op_models";
 
     // Step 2a: Write JSON
     std::ofstream ofs(jsonPath);
@@ -98,7 +97,7 @@ static bool AclblasCompute(aclrtStream stream,
     }
     ofs << "[" << std::endl;
     ofs << "  {" << std::endl;
-    ofs << "    \"op\": \"S8GEMM\"," << std::endl;
+    ofs << "    \"op\": \"GEMM\"," << std::endl;
     ofs << "    \"input_desc\": [" << std::endl;
     ofs << "      { \"format\": \"ND\", \"shape\": [" << M << ", " << K << "], \"type\": \"int8\" }," << std::endl;
     ofs << "      { \"format\": \"ND\", \"shape\": [" << K << ", " << N << "], \"type\": \"int8\" }," << std::endl;
@@ -138,8 +137,18 @@ static bool AclblasCompute(aclrtStream stream,
     std::cout << "  [ACLBLAS] ATC compilation succeeded" << std::endl;
 
     // Step 2c: Load OM model directory
-    ACL_CHECK(aclopSetModelDir(omModelDir), "aclopSetModelDir");
-    std::cout << "  [ACLBLAS] aclopSetModelDir OK (" << omModelDir << ")" << std::endl;
+    aclError setDirRet = aclopSetModelDir(omDir);
+    if (setDirRet != ACL_SUCCESS) {
+        std::cerr << "  [WARN] aclopSetModelDir(" << omDir << ") failed: " << setDirRet << std::endl;
+        aclError setDirRet2 = aclopSetModelDir(omDir);
+        if (setDirRet2 != ACL_SUCCESS) {
+            std::cerr << "  [ERROR] aclopSetModelDir also failed: " << setDirRet2 << std::endl;
+            return false;
+        }
+        std::cout << "  [ACLBLAS] aclopSetModelDir OK (retry)" << std::endl;
+    } else {
+        std::cout << "  [ACLBLAS] aclopSetModelDir OK (" << omDir << ")" << std::endl;
+    }
 
     // Step 2d: Prepare tensor descriptions
     int64_t shapeA[2] = {M, K};
@@ -196,7 +205,7 @@ static bool AclblasCompute(aclrtStream stream,
     aclopSetAttrBool(attr, "transpose_b", TRANS_B ? 1 : 0);
 
     std::cout << "  [ACLBLAS] Calling aclopExecuteV2..." << std::endl;
-    aclError ret = aclopExecuteV2("S8GEMM", 5, inputDescs, inputs,
+    aclError ret = aclopExecuteV2("GEMM", 5, inputDescs, inputs,
                                   1, outputDescs, outputs, attr, stream);
     if (ret != ACL_SUCCESS) {
         std::cerr << "  [ACLBLAS] aclopExecuteV2 FAILED: " << ret << std::endl;

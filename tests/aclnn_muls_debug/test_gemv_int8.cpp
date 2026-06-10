@@ -3,12 +3,15 @@
  * @brief Standalone GEMV INT8 precision test: CPU vs ACLBLAS vs ACLNN
  *
  * Tests: y_out = alpha * A * x + beta * y  (INT8 input -> INT32 output)
- * Parameters: M=128, N=64, alpha=1 (INT32), beta=2 (INT32)
+ * Parameters: M=64, N=64, alpha=2 (INT32), beta=2 (INT32)
  * Tolerance: 0 (exact integer match)
+ *
+ * ACLBLAS path: GEMV is represented as S8GEMM with column matrices
+ *   A{M,N} * x{N,1} -> y{M,1}  (vectors treated as single-column matrices)
  *
  * Three compute paths:
  *   1. CpuCompute()       - CPU golden reference in int32_t arithmetic
- *   2. AclblasCompute()   - JSON -> atc --singleop -> OM -> aclopExecuteV2
+ *   2. AclblasCompute()   - JSON -> atc --singleop -> OM -> aclopExecuteV2 (S8GEMM)
  *   3. AclnnCompute()     - aclnnQuantMatmulV5 + aclnnMuls(beta) + aclnnAdd
  *
  * Final: 3-way comparison (CPU vs ACLBLAS, CPU vs ACLNN, ACLBLAS vs ACLNN)
@@ -82,7 +85,6 @@ static bool AclblasCompute(aclrtStream stream,
                            void* dAlpha, void* dBeta) {
     const char* jsonPath = "/tmp/aclblas_int8_gemv_json/gemv_int8.json";
     const char* omDir = "/tmp/aclblas_int8_gemv_om";
-    const char* omModelDir = "/tmp/aclblas_int8_gemv_om/op_models";
 
     // Step 2a: Write JSON
     std::ofstream ofs(jsonPath);
@@ -92,19 +94,20 @@ static bool AclblasCompute(aclrtStream stream,
     }
     ofs << "[" << std::endl;
     ofs << "  {" << std::endl;
-    ofs << "    \"op\": \"GEMV\"," << std::endl;
+    ofs << "    \"op\": \"GEMM\"," << std::endl;
     ofs << "    \"input_desc\": [" << std::endl;
     ofs << "      { \"format\": \"ND\", \"shape\": [" << M << ", " << N << "], \"type\": \"int8\" }," << std::endl;
-    ofs << "      { \"format\": \"ND\", \"shape\": [" << N << "], \"type\": \"int8\" }," << std::endl;
-    ofs << "      { \"format\": \"ND\", \"shape\": [" << M << "], \"type\": \"int32\" }," << std::endl;
+    ofs << "      { \"format\": \"ND\", \"shape\": [" << N << ", 1], \"type\": \"int8\" }," << std::endl;
+    ofs << "      { \"format\": \"ND\", \"shape\": [" << M << ", 1], \"type\": \"int32\" }," << std::endl;
     ofs << "      { \"format\": \"ND\", \"shape\": [], \"type\": \"int32\" }," << std::endl;
     ofs << "      { \"format\": \"ND\", \"shape\": [], \"type\": \"int32\" }" << std::endl;
     ofs << "    ]," << std::endl;
     ofs << "    \"output_desc\": [" << std::endl;
-    ofs << "      { \"format\": \"ND\", \"shape\": [" << M << "], \"type\": \"int32\" }" << std::endl;
+    ofs << "      { \"format\": \"ND\", \"shape\": [" << M << ", 1], \"type\": \"int32\" }" << std::endl;
     ofs << "    ]," << std::endl;
     ofs << "    \"attr\": [" << std::endl;
-    ofs << "      { \"name\": \"transpose\", \"type\": \"bool\", \"value\": false }" << std::endl;
+    ofs << "      { \"name\": \"transpose_a\", \"type\": \"bool\", \"value\": false }," << std::endl;
+    ofs << "      { \"name\": \"transpose_b\", \"type\": \"bool\", \"value\": false }" << std::endl;
     ofs << "    ]" << std::endl;
     ofs << "  }" << std::endl;
     ofs << "]" << std::endl;
@@ -131,21 +134,21 @@ static bool AclblasCompute(aclrtStream stream,
     std::cout << "  [ACLBLAS] ATC compilation succeeded" << std::endl;
 
     // Step 2c: Load OM model directory
-    ACL_CHECK(aclopSetModelDir(omModelDir), "aclopSetModelDir");
-    std::cout << "  [ACLBLAS] aclopSetModelDir OK (" << omModelDir << ")" << std::endl;
+    ACL_CHECK(aclopSetModelDir(omDir), "aclopSetModelDir");
+    std::cout << "  [ACLBLAS] aclopSetModelDir OK (" << omDir << ")" << std::endl;
 
-    // Step 2d: Prepare tensor descriptions
+    // Step 2d: Prepare tensor descriptions (2D column matrices)
     int64_t shapeA[2] = {M, N};
-    int64_t shapeX[1] = {N};
-    int64_t shapeY[1] = {M};
+    int64_t shapeX[2] = {N, 1};
+    int64_t shapeY[2] = {M, 1};
 
     size_t bytesA = M * N * sizeof(int8_t);
     size_t bytesX = N * sizeof(int8_t);
     size_t bytesY = M * sizeof(int32_t);
 
     aclTensorDesc* descA = aclCreateTensorDesc(ACL_INT8, 2, shapeA, ACL_FORMAT_ND);
-    aclTensorDesc* descX = aclCreateTensorDesc(ACL_INT8, 1, shapeX, ACL_FORMAT_ND);
-    aclTensorDesc* descY = aclCreateTensorDesc(ACL_INT32, 1, shapeY, ACL_FORMAT_ND);
+    aclTensorDesc* descX = aclCreateTensorDesc(ACL_INT8, 2, shapeX, ACL_FORMAT_ND);
+    aclTensorDesc* descY = aclCreateTensorDesc(ACL_INT32, 2, shapeY, ACL_FORMAT_ND);
     aclTensorDesc* descAlpha = aclCreateTensorDesc(ACL_INT32, 0, nullptr, ACL_FORMAT_ND);
     aclTensorDesc* descBeta  = aclCreateTensorDesc(ACL_INT32, 0, nullptr, ACL_FORMAT_ND);
 
@@ -185,10 +188,11 @@ static bool AclblasCompute(aclrtStream stream,
 
     // Step 2f: Set attributes and execute
     aclopAttr* attr = aclopCreateAttr();
-    aclopSetAttrBool(attr, "transpose", TRANS_A ? 1 : 0);
+    aclopSetAttrBool(attr, "transpose_a", TRANS_A ? 1 : 0);
+    aclopSetAttrBool(attr, "transpose_b", 0);
 
     std::cout << "  [ACLBLAS] Calling aclopExecuteV2..." << std::endl;
-    aclError ret = aclopExecuteV2("GEMV", 5, inputDescs, inputs,
+    aclError ret = aclopExecuteV2("GEMM", 5, inputDescs, inputs,
                                   1, outputDescs, outputs, attr, stream);
     if (ret != ACL_SUCCESS) {
         std::cerr << "  [ACLBLAS] aclopExecuteV2 FAILED: " << ret << std::endl;
@@ -514,26 +518,7 @@ int main() {
     ACL_CHECK(aclrtMemcpy(dBeta, sizeof(int32_t), &BETA, sizeof(int32_t),
                           ACL_MEMCPY_HOST_TO_DEVICE), "memcpy beta");
 
-    // ---- ACLNN path FIRST ----
-    std::cout << "\n[ACLNN] Running ACLNN composite GEMV..." << std::endl;
-    bool aclnnOk = AclnnCompute(stream, dA, dx, dy, dOut);
-    if (!aclnnOk) {
-        std::cerr << "[ACLNN] Execution FAILED" << std::endl;
-    } else {
-        aclrtSynchronizeStream(stream);
-    }
-    std::vector<int32_t> y_aclnn_h(M, 0);
-    if (aclnnOk) {
-        ACL_CHECK(aclrtMemcpy(y_aclnn_h.data(), bytesY, dOut, bytesY,
-                              ACL_MEMCPY_DEVICE_TO_HOST), "copy ACLNN result");
-        std::cout << "  [ACLNN] Result copied back to host" << std::endl;
-    }
-
-    // Reset device buffers for ACLBLAS path
-    ACL_CHECK(aclrtMemcpy(dy, bytesY, y_h.data(), bytesY, ACL_MEMCPY_HOST_TO_DEVICE), "reset dy for ACLBLAS");
-    ACL_CHECK(aclrtMemset(dOut, bytesY, 0, bytesY), "reset dOut for ACLBLAS");
-
-    // ---- ACLBLAS path ----
+    // ---- ACLBLAS path FIRST ----
     // Note: ACLBLAS GEMV via aclopExecuteV2 writes output in-place to dy
     // (the third input tensor is both the y operand and the output)
     std::cout << "\n[ACLBLAS] Running ACLBLAS GEMV (aclblasS8gemv)..." << std::endl;
@@ -548,6 +533,25 @@ int main() {
         ACL_CHECK(aclrtMemcpy(y_blas_h.data(), bytesY, dy, bytesY,
                               ACL_MEMCPY_DEVICE_TO_HOST), "copy ACLBLAS result");
         std::cout << "  [ACLBLAS] Result copied back to host" << std::endl;
+    }
+
+    // Reset device buffers for ACLNN path
+    ACL_CHECK(aclrtMemcpy(dy, bytesY, y_h.data(), bytesY, ACL_MEMCPY_HOST_TO_DEVICE), "reset dy for ACLNN");
+    ACL_CHECK(aclrtMemset(dOut, bytesY, 0, bytesY), "reset dOut for ACLNN");
+
+    // ---- ACLNN path ----
+    std::cout << "\n[ACLNN] Running ACLNN composite GEMV..." << std::endl;
+    bool aclnnOk = AclnnCompute(stream, dA, dx, dy, dOut);
+    if (!aclnnOk) {
+        std::cerr << "[ACLNN] Execution FAILED" << std::endl;
+    } else {
+        aclrtSynchronizeStream(stream);
+    }
+    std::vector<int32_t> y_aclnn_h(M, 0);
+    if (aclnnOk) {
+        ACL_CHECK(aclrtMemcpy(y_aclnn_h.data(), bytesY, dOut, bytesY,
+                              ACL_MEMCPY_DEVICE_TO_HOST), "copy ACLNN result");
+        std::cout << "  [ACLNN] Result copied back to host" << std::endl;
     }
 
     // ---- Comparison ----

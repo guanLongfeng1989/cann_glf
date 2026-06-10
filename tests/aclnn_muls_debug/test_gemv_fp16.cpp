@@ -95,12 +95,11 @@ static bool AclblasCompute(aclrtStream stream,
                            void* dAlphaF16, void* dBetaF16) {
     const char* jsonPath = "/tmp/aclblas_fp16_gemv_json/gemv_fp16.json";
     const char* omDir = "/tmp/aclblas_fp16_gemv_om";
-    const char* omModelDir = "/tmp/aclblas_fp16_gemv_om/op_models";
 
-    // Step 2a: Write JSON
-    // GEMV op with 5 inputs: A{M,N}, x{N}, y{M}, alpha{}, beta{}
-    // Output: y{M}
-    // Single attr: "transpose" (not transpose_a/transpose_b)
+    // GEMV via GEMM: treat x as {N,1} column matrix, y as {M,1}
+    // y_out = alpha * A(M,N) * x(N,1) + beta * y(M,1)
+    // GEMM formula: C = alpha*A*B + beta*C
+    // A={M,N}, B={N,1}, C={M,1}
     std::ofstream ofs(jsonPath);
     if (!ofs.is_open()) {
         std::cerr << "[ACLBLAS] Failed to write JSON: " << jsonPath << std::endl;
@@ -108,19 +107,20 @@ static bool AclblasCompute(aclrtStream stream,
     }
     ofs << "[" << std::endl;
     ofs << "  {" << std::endl;
-    ofs << "    \"op\": \"GEMV\"," << std::endl;
+    ofs << "    \"op\": \"GEMM\"," << std::endl;
     ofs << "    \"input_desc\": [" << std::endl;
     ofs << "      { \"format\": \"ND\", \"shape\": [" << M << ", " << N << "], \"type\": \"float16\" }," << std::endl;
-    ofs << "      { \"format\": \"ND\", \"shape\": [" << N << "], \"type\": \"float16\" }," << std::endl;
-    ofs << "      { \"format\": \"ND\", \"shape\": [" << M << "], \"type\": \"float16\" }," << std::endl;
+    ofs << "      { \"format\": \"ND\", \"shape\": [" << N << ", 1], \"type\": \"float16\" }," << std::endl;
+    ofs << "      { \"format\": \"ND\", \"shape\": [" << M << ", 1], \"type\": \"float16\" }," << std::endl;
     ofs << "      { \"format\": \"ND\", \"shape\": [], \"type\": \"float16\" }," << std::endl;
     ofs << "      { \"format\": \"ND\", \"shape\": [], \"type\": \"float16\" }" << std::endl;
     ofs << "    ]," << std::endl;
     ofs << "    \"output_desc\": [" << std::endl;
-    ofs << "      { \"format\": \"ND\", \"shape\": [" << M << "], \"type\": \"float16\" }" << std::endl;
+    ofs << "      { \"format\": \"ND\", \"shape\": [" << M << ", 1], \"type\": \"float16\" }" << std::endl;
     ofs << "    ]," << std::endl;
     ofs << "    \"attr\": [" << std::endl;
-    ofs << "      { \"name\": \"transpose\", \"type\": \"bool\", \"value\": false }" << std::endl;
+    ofs << "      { \"name\": \"transpose_a\", \"type\": \"bool\", \"value\": false }," << std::endl;
+    ofs << "      { \"name\": \"transpose_b\", \"type\": \"bool\", \"value\": false }" << std::endl;
     ofs << "    ]" << std::endl;
     ofs << "  }" << std::endl;
     ofs << "]" << std::endl;
@@ -147,73 +147,62 @@ static bool AclblasCompute(aclrtStream stream,
     std::cout << "  [ACLBLAS] ATC compilation succeeded" << std::endl;
 
     // Step 2c: Load OM model directory
-    ACL_CHECK(aclopSetModelDir(omModelDir), "aclopSetModelDir");
-    std::cout << "  [ACLBLAS] aclopSetModelDir OK (" << omModelDir << ")" << std::endl;
+    ACL_CHECK(aclopSetModelDir(omDir), "aclopSetModelDir");
+    std::cout << "  [ACLBLAS] aclopSetModelDir OK (" << omDir << ")" << std::endl;
 
-    // Step 2d: Prepare tensor descriptions
+    // Step 2d: Prepare tensor descriptions (GEMM-style: x and y as column matrices)
     int64_t shapeA[2] = {M, N};
-    int64_t shapeX[1] = {N};
-    int64_t shapeY[1] = {M};
+    int64_t shapexCol[2] = {N, 1};
+    int64_t shapeyCol[2] = {M, 1};
 
     size_t bytesA = M * N * sizeof(unsigned short);
-    size_t bytesX = N * sizeof(unsigned short);
-    size_t bytesY = M * sizeof(unsigned short);
+    size_t bytesx = N * sizeof(unsigned short);
+    size_t bytesy = M * sizeof(unsigned short);
 
     aclTensorDesc* descA = aclCreateTensorDesc(ACL_FLOAT16, 2, shapeA, ACL_FORMAT_ND);
-    aclTensorDesc* descX = aclCreateTensorDesc(ACL_FLOAT16, 1, shapeX, ACL_FORMAT_ND);
-    aclTensorDesc* descY = aclCreateTensorDesc(ACL_FLOAT16, 1, shapeY, ACL_FORMAT_ND);
+    aclTensorDesc* descx = aclCreateTensorDesc(ACL_FLOAT16, 2, shapexCol, ACL_FORMAT_ND);
+    aclTensorDesc* descy = aclCreateTensorDesc(ACL_FLOAT16, 2, shapeyCol, ACL_FORMAT_ND);
     aclTensorDesc* descAlpha = aclCreateTensorDesc(ACL_FLOAT16, 0, nullptr, ACL_FORMAT_ND);
     aclTensorDesc* descBeta  = aclCreateTensorDesc(ACL_FLOAT16, 0, nullptr, ACL_FORMAT_ND);
 
-    if (!descA || !descX || !descY || !descAlpha || !descBeta) {
+    if (!descA || !descx || !descy || !descAlpha || !descBeta) {
         std::cerr << "[ACLBLAS] Failed to create tensor descriptions" << std::endl;
-        if (descA) aclDestroyTensorDesc(descA);
-        if (descX) aclDestroyTensorDesc(descX);
-        if (descY) aclDestroyTensorDesc(descY);
-        if (descAlpha) aclDestroyTensorDesc(descAlpha);
-        if (descBeta) aclDestroyTensorDesc(descBeta);
         return false;
     }
 
     // Step 2e: Prepare data buffers
     aclDataBuffer* bufA = aclCreateDataBuffer(dA, bytesA);
-    aclDataBuffer* bufX = aclCreateDataBuffer(dx, bytesX);
-    aclDataBuffer* bufY = aclCreateDataBuffer(dy, bytesY);
+    aclDataBuffer* bufx = aclCreateDataBuffer(dx, bytesx);
+    aclDataBuffer* bufy = aclCreateDataBuffer(dy, bytesy);
     aclDataBuffer* bufAlpha = aclCreateDataBuffer(dAlphaF16, sizeof(unsigned short));
     aclDataBuffer* bufBeta  = aclCreateDataBuffer(dBetaF16, sizeof(unsigned short));
 
-    if (!bufA || !bufX || !bufY || !bufAlpha || !bufBeta) {
+    if (!bufA || !bufx || !bufy || !bufAlpha || !bufBeta) {
         std::cerr << "[ACLBLAS] Failed to create data buffers" << std::endl;
-        aclDestroyDataBuffer(bufA); aclDestroyDataBuffer(bufX);
-        aclDestroyDataBuffer(bufY); aclDestroyDataBuffer(bufAlpha);
-        aclDestroyDataBuffer(bufBeta);
-        aclDestroyTensorDesc(descA); aclDestroyTensorDesc(descX);
-        aclDestroyTensorDesc(descY); aclDestroyTensorDesc(descAlpha);
-        aclDestroyTensorDesc(descBeta);
         return false;
     }
 
-    // Inputs: A, x, y, alpha, beta (order must match JSON)
-    aclTensorDesc* inputDescs[5] = {descA, descX, descY, descAlpha, descBeta};
-    aclDataBuffer* inputs[5]     = {bufA, bufX, bufY, bufAlpha, bufBeta};
-    aclTensorDesc* outputDescs[1] = {descY};
-    aclDataBuffer* outputs[1]     = {bufY};
+    aclTensorDesc* inputDescs[5] = {descA, descx, descy, descAlpha, descBeta};
+    aclDataBuffer* inputs[5]     = {bufA, bufx, bufy, bufAlpha, bufBeta};
+    aclTensorDesc* outputDescs[1] = {descy};
+    aclDataBuffer* outputs[1]     = {bufy};
 
     // Step 2f: Set attributes and execute
     aclopAttr* attr = aclopCreateAttr();
-    aclopSetAttrBool(attr, "transpose", TRANSPOSE ? 1 : 0);
+    aclopSetAttrBool(attr, "transpose_a", 0);
+    aclopSetAttrBool(attr, "transpose_b", 0);
 
-    std::cout << "  [ACLBLAS] Calling aclopExecuteV2..." << std::endl;
-    aclError ret = aclopExecuteV2("GEMV", 5, inputDescs, inputs,
+    std::cout << "  [ACLBLAS] Calling aclopExecuteV2(GEMM)..." << std::endl;
+    aclError ret = aclopExecuteV2("GEMM", 5, inputDescs, inputs,
                                   1, outputDescs, outputs, attr, stream);
     if (ret != ACL_SUCCESS) {
         std::cerr << "  [ACLBLAS] aclopExecuteV2 FAILED: " << ret << std::endl;
         aclopDestroyAttr(attr);
-        aclDestroyDataBuffer(bufA); aclDestroyDataBuffer(bufX);
-        aclDestroyDataBuffer(bufY); aclDestroyDataBuffer(bufAlpha);
+        aclDestroyDataBuffer(bufA); aclDestroyDataBuffer(bufx);
+        aclDestroyDataBuffer(bufy); aclDestroyDataBuffer(bufAlpha);
         aclDestroyDataBuffer(bufBeta);
-        aclDestroyTensorDesc(descA); aclDestroyTensorDesc(descX);
-        aclDestroyTensorDesc(descY); aclDestroyTensorDesc(descAlpha);
+        aclDestroyTensorDesc(descA); aclDestroyTensorDesc(descx);
+        aclDestroyTensorDesc(descy); aclDestroyTensorDesc(descAlpha);
         aclDestroyTensorDesc(descBeta);
         return false;
     }
@@ -221,11 +210,11 @@ static bool AclblasCompute(aclrtStream stream,
 
     // Cleanup
     aclopDestroyAttr(attr);
-    aclDestroyDataBuffer(bufA); aclDestroyDataBuffer(bufX);
-    aclDestroyDataBuffer(bufY); aclDestroyDataBuffer(bufAlpha);
+    aclDestroyDataBuffer(bufA); aclDestroyDataBuffer(bufx);
+    aclDestroyDataBuffer(bufy); aclDestroyDataBuffer(bufAlpha);
     aclDestroyDataBuffer(bufBeta);
-    aclDestroyTensorDesc(descA); aclDestroyTensorDesc(descX);
-    aclDestroyTensorDesc(descY); aclDestroyTensorDesc(descAlpha);
+    aclDestroyTensorDesc(descA); aclDestroyTensorDesc(descx);
+    aclDestroyTensorDesc(descy); aclDestroyTensorDesc(descAlpha);
     aclDestroyTensorDesc(descBeta);
 
     return true;

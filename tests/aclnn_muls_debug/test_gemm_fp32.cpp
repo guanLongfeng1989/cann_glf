@@ -86,7 +86,6 @@ static bool AclblasCompute(aclrtStream stream,
                            void* dAlpha, void* dBeta) {
     const char* jsonPath = "/tmp/aclblas_fp32_gemm_json/gemm_fp32.json";
     const char* omDir = "/tmp/aclblas_fp32_gemm_om";
-    const char* omModelDir = "/tmp/aclblas_fp32_gemm_om/op_models";
 
     // Step 2a: Write JSON
     std::ofstream ofs(jsonPath);
@@ -135,17 +134,17 @@ static bool AclblasCompute(aclrtStream stream,
     std::cout << "  [ACLBLAS] ATC compilation succeeded" << std::endl;
 
     // Step 2c: Load OM model directory
-    aclError setDirRet = aclopSetModelDir(omModelDir);
+    aclError setDirRet = aclopSetModelDir(omDir);
     if (setDirRet != ACL_SUCCESS) {
-        std::cerr << "  [WARN] aclopSetModelDir(" << omModelDir << ") failed: " << setDirRet << std::endl;
-        aclError setDirRet2 = aclopSetModelDir(omModelDir);
+        std::cerr << "  [WARN] aclopSetModelDir(" << omDir << ") failed: " << setDirRet << std::endl;
+        aclError setDirRet2 = aclopSetModelDir(omDir);
         if (setDirRet2 != ACL_SUCCESS) {
             std::cerr << "  [ERROR] aclopSetModelDir also failed: " << setDirRet2 << std::endl;
             return false;
         }
         std::cout << "  [ACLBLAS] aclopSetModelDir OK (retry)" << std::endl;
     } else {
-        std::cout << "  [ACLBLAS] aclopSetModelDir OK (" << omModelDir << ")" << std::endl;
+        std::cout << "  [ACLBLAS] aclopSetModelDir OK (" << omDir << ")" << std::endl;
     }
 
     // Step 2d: Prepare tensor descriptions
