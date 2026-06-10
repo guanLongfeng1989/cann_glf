@@ -81,12 +81,11 @@ static void CpuCompute(const float* A_h, const float* B_h,
 }
 
 // ---- Section 2: ACLBLAS via JSON -> ATC -> OM -> aclopExecuteV2 ----
-static bool AclblasCompute(aclrtStream stream,
-                           void* dA, void* dB, void* dC) {
+static bool PrepareGemmOM() {
     const char* jsonPath = "/tmp/aclblas_fp32_gemm_json/gemm_fp32.json";
     const char* omDir = "/tmp/aclblas_fp32_gemm_om";
 
-    // Step 2a: Write JSON
+    // Write JSON
     std::ofstream ofs(jsonPath);
     if (!ofs.is_open()) {
         std::cerr << "[ACLBLAS] Failed to write JSON: " << jsonPath << std::endl;
@@ -112,41 +111,39 @@ static bool AclblasCompute(aclrtStream stream,
     ofs << "  }" << std::endl;
     ofs << "]" << std::endl;
     ofs.close();
-    std::cout << "  [ACLBLAS] JSON written to " << jsonPath << std::endl;
+    std::cout << "  [OM] JSON written to " << jsonPath << std::endl;
 
-    // Step 2b: Compile OM via ATC
-    {
-        std::stringstream cmd;
-        cmd << "rm -rf " << omDir << " && mkdir -p " << omDir;
-        std::system(cmd.str().c_str());
-    }
+    // Compile OM via ATC
+    std::stringstream cmd;
+    cmd << "rm -rf " << omDir << " && mkdir -p " << omDir;
+    std::system(cmd.str().c_str());
+
     std::stringstream atcCmd;
     atcCmd << "atc --singleop=" << jsonPath
            << " --soc_version=Ascend910B3"
+           << " --op_select_implmode=high_precision"
+           << " --precision_mode=must_keep_origin_dtype"
            << " --output=" << omDir << " 2>&1";
-    std::cout << "  [ACLBLAS] Running: " << atcCmd.str() << std::endl;
+    std::cout << "  [OM] Running: " << atcCmd.str() << std::endl;
     int atcRet = std::system(atcCmd.str().c_str());
     if (atcRet != 0) {
-        std::cerr << "  [ACLBLAS] ATC compilation failed with exit code: " << atcRet << std::endl;
+        std::cerr << "  [OM] ATC compilation failed: " << atcRet << std::endl;
         return false;
     }
-    std::cout << "  [ACLBLAS] ATC compilation succeeded" << std::endl;
+    std::cout << "  [OM] ATC compilation succeeded" << std::endl;
 
-    // Step 2c: Load OM model directory
+    // Load OM model directory
     aclError setDirRet = aclopSetModelDir(omDir);
     if (setDirRet != ACL_SUCCESS) {
-        std::cerr << "  [WARN] aclopSetModelDir(" << omDir << ") failed: " << setDirRet << std::endl;
-        aclError setDirRet2 = aclopSetModelDir(omDir);
-        if (setDirRet2 != ACL_SUCCESS) {
-            std::cerr << "  [ERROR] aclopSetModelDir also failed: " << setDirRet2 << std::endl;
-            return false;
-        }
-        std::cout << "  [ACLBLAS] aclopSetModelDir OK (retry)" << std::endl;
-    } else {
-        std::cout << "  [ACLBLAS] aclopSetModelDir OK (" << omDir << ")" << std::endl;
+        std::cerr << "  [OM] aclopSetModelDir failed: " << setDirRet << std::endl;
+        return false;
     }
+    std::cout << "  [OM] aclopSetModelDir OK (" << omDir << ")" << std::endl;
+    return true;
+}
 
-    // ---- alpha/beta 设备内存分配（FP32） ----
+static bool AclblasCompute(aclrtStream stream,
+                           void* dA, void* dB, void* dC) {
     float hAlpha = ALPHA;
     float hBeta = BETA;
     void* dAlpha = nullptr, *dBeta = nullptr;
@@ -174,6 +171,78 @@ static bool AclblasCompute(aclrtStream stream,
         return false;
     }
     std::cout << "  [ACLBLAS] aclblasGemmEx SUCCESS" << std::endl;
+    return true;
+}
+
+// ---- Section 2b: Direct aclopExecuteV2 (bypass aclblasGemmEx wrapper) ----
+static bool AclopDirectCompute(aclrtStream stream,
+                                void* dA, void* dB, void* dC) {
+    // Create tensor descriptors matching the JSON
+    int64_t shapeA[2] = {M, K};
+    int64_t shapeB[2] = {K, N};
+    int64_t shapeC[2] = {M, N};
+
+    aclTensorDesc* descA = aclCreateTensorDesc(ACL_FLOAT, 2, shapeA, ACL_FORMAT_ND);
+    aclTensorDesc* descB = aclCreateTensorDesc(ACL_FLOAT, 2, shapeB, ACL_FORMAT_ND);
+    aclTensorDesc* descC = aclCreateTensorDesc(ACL_FLOAT, 2, shapeC, ACL_FORMAT_ND);
+    aclTensorDesc* descScalar = aclCreateTensorDesc(ACL_FLOAT, 0, nullptr, ACL_FORMAT_ND);
+
+    if (!descA || !descB || !descC || !descScalar) {
+        std::cerr << "  [ACLOP] Failed to create tensor descriptors" << std::endl;
+        return false;
+    }
+
+    aclTensorDesc* inputDescs[5] = {descA, descB, descC, descScalar, descScalar};
+    aclTensorDesc* outputDescs[1] = {descC};
+
+    size_t lenA = aclGetTensorDescSize(descA);
+    size_t lenB = aclGetTensorDescSize(descB);
+    size_t lenC = aclGetTensorDescSize(descC);
+    std::cout << "  [ACLOP] descA size=" << lenA << " descB size=" << lenB << " descC size=" << lenC << std::endl;
+
+    float hAlpha = ALPHA;
+    float hBeta = BETA;
+    void* dAlpha = nullptr, *dBeta = nullptr;
+    ACL_CHECK(aclrtMalloc(&dAlpha, sizeof(float), ACL_MEM_MALLOC_NORMAL_ONLY), "malloc alpha");
+    ACL_CHECK(aclrtMemcpy(dAlpha, sizeof(float), &hAlpha, sizeof(float), ACL_MEMCPY_HOST_TO_DEVICE), "copy alpha");
+    ACL_CHECK(aclrtMalloc(&dBeta, sizeof(float), ACL_MEM_MALLOC_NORMAL_ONLY), "malloc beta");
+    ACL_CHECK(aclrtMemcpy(dBeta, sizeof(float), &hBeta, sizeof(float), ACL_MEMCPY_HOST_TO_DEVICE), "copy beta");
+
+    aclDataBuffer* dataA = aclCreateDataBuffer(const_cast<void*>(dA), lenA);
+    aclDataBuffer* dataB = aclCreateDataBuffer(const_cast<void*>(dB), lenB);
+    aclDataBuffer* dataC = aclCreateDataBuffer(dC, lenC);
+    aclDataBuffer* dataAlpha = aclCreateDataBuffer(const_cast<void*>(dAlpha), 4);
+    aclDataBuffer* dataBeta = aclCreateDataBuffer(const_cast<void*>(dBeta), 4);
+
+    aclDataBuffer* devInputs[5] = {dataA, dataB, dataC, dataAlpha, dataBeta};
+    aclDataBuffer* devOutputs[1] = {dataC};
+
+    aclopAttr* attr = aclopCreateAttr();
+    aclopSetAttrBool(attr, "transpose_a", 0);
+    aclopSetAttrBool(attr, "transpose_b", 0);
+
+    std::cout << "  [ACLOP] Calling aclopExecuteV2 directly..." << std::endl;
+    aclError ret = aclopExecuteV2("GEMM", 5, inputDescs, devInputs,
+                                  1, outputDescs, devOutputs, attr, stream);
+
+    aclopDestroyAttr(attr);
+    aclDestroyDataBuffer(dataA);
+    aclDestroyDataBuffer(dataB);
+    aclDestroyDataBuffer(dataC);
+    aclDestroyDataBuffer(dataAlpha);
+    aclDestroyDataBuffer(dataBeta);
+    aclDestroyTensorDesc(descA);
+    aclDestroyTensorDesc(descB);
+    aclDestroyTensorDesc(descC);
+    aclDestroyTensorDesc(descScalar);
+    aclrtFree(dAlpha);
+    aclrtFree(dBeta);
+
+    if (ret != ACL_SUCCESS) {
+        std::cerr << "  [ACLOP] aclopExecuteV2 FAILED: " << ret << std::endl;
+        return false;
+    }
+    std::cout << "  [ACLOP] aclopExecuteV2 SUCCESS" << std::endl;
     return true;
 }
 
@@ -373,8 +442,13 @@ int main() {
     aclrtStream stream = nullptr;
     ACL_CHECK(aclrtCreateStream(&stream), "aclrtCreateStream");
 
-    // 2. Create JSON directory
+    // 2. Prepare OM for GEMM
     std::system("mkdir -p /tmp/aclblas_fp32_gemm_json");
+    bool omOk = PrepareGemmOM();
+    if (!omOk) {
+        std::cerr << "[FATAL] OM preparation failed" << std::endl;
+        return 1;
+    }
 
     // 3. Generate deterministic test data (seed=42, range [-1.0, 1.0])
     srand(42);
@@ -462,8 +536,6 @@ int main() {
     ACL_CHECK(aclrtMemset(dOut, bytesMN, 0, bytesMN), "reset dOut for ACLBLAS");
 
     // ---- ACLBLAS path ----
-    // Note: ACLBLAS GEMM via aclopExecuteV2 writes output in-place to dC
-    // (the third input tensor is both the C operand and the output)
     std::cout << "\n[ACLBLAS] Running ACLBLAS GEMM..." << std::endl;
     bool aclblasOk = AclblasCompute(stream, dA, dB, dC);
     if (!aclblasOk) {
@@ -476,6 +548,24 @@ int main() {
         ACL_CHECK(aclrtMemcpy(C_blas_h.data(), bytesMN, dC, bytesMN,
                               ACL_MEMCPY_DEVICE_TO_HOST), "copy ACLBLAS result");
         std::cout << "  [ACLBLAS] Result copied back to host" << std::endl;
+    }
+
+    // Reset for aclopExecuteV2 direct path
+    ACL_CHECK(aclrtMemcpy(dC, bytesMN, C_h.data(), bytesMN, ACL_MEMCPY_HOST_TO_DEVICE), "reset dC for ACLOP");
+
+    // ---- Direct aclopExecuteV2 path (bypass aclblasGemmEx wrapper) ----
+    std::cout << "\n[ACLOP] Running direct aclopExecuteV2 GEMM..." << std::endl;
+    bool aclopOk = AclopDirectCompute(stream, dA, dB, dC);
+    if (!aclopOk) {
+        std::cerr << "[ACLOP] Execution FAILED" << std::endl;
+    } else {
+        aclrtSynchronizeStream(stream);
+    }
+    std::vector<float> C_aclop_h(M * N, 0);
+    if (aclopOk) {
+        ACL_CHECK(aclrtMemcpy(C_aclop_h.data(), bytesMN, dC, bytesMN,
+                              ACL_MEMCPY_DEVICE_TO_HOST), "copy ACLOP result");
+        std::cout << "  [ACLOP] Result copied back to host" << std::endl;
     }
 
     // ---- Comparison ----
@@ -514,6 +604,27 @@ int main() {
         if (!ok) passAll = false;
     } else {
         std::cout << "  [ACLBLAS vs ACLNN] SKIP (one or both failed)" << std::endl;
+        passAll = false;
+    }
+
+    // Compare CPU vs ACLOP (direct aclopExecuteV2)
+    if (aclopOk) {
+        bool ok = CompareResults(C_aclop_h.data(), C_cpu_golden.data(),
+                                 M * N, TOLERANCE, &maxErr, "CPU vs ACLOP");
+        if (!ok) passAll = false;
+    } else {
+        std::cout << "  [CPU vs ACLOP] SKIP (ACLOP failed)" << std::endl;
+        passAll = false;
+    }
+
+    // Compare ACLBLAS vs ACLOP
+    if (aclblasOk && aclopOk) {
+        bool ok = CompareFP32Buffers(C_blas_h.data(), C_aclop_h.data(),
+                                     M * N, TOLERANCE, &maxErr,
+                                     "ACLBLAS vs ACLOP");
+        if (!ok) passAll = false;
+    } else {
+        std::cout << "  [ACLBLAS vs ACLOP] SKIP (one or both failed)" << std::endl;
         passAll = false;
     }
 

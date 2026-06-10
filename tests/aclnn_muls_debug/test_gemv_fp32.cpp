@@ -74,18 +74,12 @@ static void CpuCompute(const float* A_h, const float* x_h,
     }
 }
 
-// ---- Section 2: ACLBLAS via JSON -> ATC -> OM -> aclopExecuteV2 ----
-static bool AclblasCompute(aclrtStream stream,
-                           void* dA, void* dx, void* dy) {
+// ---- Section 2: ACLBLAS via JSON -> ATC -> OM -> aclblasGemvEx ----
+static bool PrepareGemvOM() {
     const char* jsonPath = "/tmp/aclblas_fp32_gemv_json/gemv_fp32.json";
     const char* omDir = "/tmp/aclblas_fp32_gemv_om";
 
-    // GEMV via GEMM: treat x as {N,1} column matrix, y as {M,1}
-    // y_out = alpha * A(M,N) * x(N,1) + beta * y(M,1)
-    // GEMM formula: C = alpha*A*B + beta*C
-    // A={M,N}, B={N,1}, C={M,1}
-
-    // Step 2a: Write JSON
+    // GEMV via GEMM: A(M,N) * x(N,1) + y(M,1)
     std::ofstream ofs(jsonPath);
     if (!ofs.is_open()) {
         std::cerr << "[ACLBLAS] Failed to write JSON: " << jsonPath << std::endl;
@@ -111,42 +105,37 @@ static bool AclblasCompute(aclrtStream stream,
     ofs << "  }" << std::endl;
     ofs << "]" << std::endl;
     ofs.close();
-    std::cout << "  [ACLBLAS] JSON written to " << jsonPath << std::endl;
+    std::cout << "  [OM] JSON written to " << jsonPath << std::endl;
 
-    // Step 2b: Compile OM via ATC
-    {
-        std::stringstream cmd;
-        cmd << "rm -rf " << omDir << " && mkdir -p " << omDir;
-        std::system(cmd.str().c_str());
-    }
+    std::stringstream cmd;
+    cmd << "rm -rf " << omDir << " && mkdir -p " << omDir;
+    std::system(cmd.str().c_str());
+
     std::stringstream atcCmd;
     atcCmd << "atc --singleop=" << jsonPath
            << " --soc_version=Ascend910B3"
+           << " --op_select_implmode=high_precision"
+           << " --precision_mode=must_keep_origin_dtype"
            << " --output=" << omDir << " 2>&1";
-    std::cout << "  [ACLBLAS] Running: " << atcCmd.str() << std::endl;
+    std::cout << "  [OM] Running: " << atcCmd.str() << std::endl;
     int atcRet = std::system(atcCmd.str().c_str());
     if (atcRet != 0) {
-        std::cerr << "  [ACLBLAS] ATC compilation failed with exit code: "
-                  << atcRet << std::endl;
+        std::cerr << "  [OM] ATC compilation failed: " << atcRet << std::endl;
         return false;
     }
-    std::cout << "  [ACLBLAS] ATC compilation succeeded" << std::endl;
+    std::cout << "  [OM] ATC compilation succeeded" << std::endl;
 
-    // Step 2c: Load OM model directory
     aclError setDirRet = aclopSetModelDir(omDir);
     if (setDirRet != ACL_SUCCESS) {
-        std::cerr << "  [WARN] aclopSetModelDir(" << omDir << ") failed: " << setDirRet << std::endl;
-        aclError setDirRet2 = aclopSetModelDir(omDir);
-        if (setDirRet2 != ACL_SUCCESS) {
-            std::cerr << "  [ERROR] aclopSetModelDir also failed: " << setDirRet2 << std::endl;
-            return false;
-        }
-        std::cout << "  [ACLBLAS] aclopSetModelDir OK (retry)" << std::endl;
-    } else {
-        std::cout << "  [ACLBLAS] aclopSetModelDir OK (" << omDir << ")" << std::endl;
+        std::cerr << "  [OM] aclopSetModelDir failed: " << setDirRet << std::endl;
+        return false;
     }
+    std::cout << "  [OM] aclopSetModelDir OK (" << omDir << ")" << std::endl;
+    return true;
+}
 
-    // alpha/beta 使用设备内存（FP32）
+static bool AclblasCompute(aclrtStream stream,
+                           void* dA, void* dx, void* dy) {
     float hAlpha = ALPHA;
     float hBeta = BETA;
     void* dAlpha = nullptr, *dBeta = nullptr;
@@ -386,8 +375,13 @@ int main() {
     aclrtStream stream = nullptr;
     ACL_CHECK(aclrtCreateStream(&stream), "aclrtCreateStream");
 
-    // 2. Create JSON directory
+    // 2. Prepare OM for GEMV
     std::system("mkdir -p /tmp/aclblas_fp32_gemv_json");
+    bool omOk = PrepareGemvOM();
+    if (!omOk) {
+        std::cerr << "[FATAL] OM preparation failed" << std::endl;
+        return 1;
+    }
 
     // 3. Generate deterministic test data (seed=42, range [-1.0, 1.0])
     srand(42);
