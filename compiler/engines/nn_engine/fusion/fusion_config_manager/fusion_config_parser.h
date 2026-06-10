@@ -15,6 +15,7 @@
 #include <map>
 #include <unordered_set>
 #include <set>
+#include <mutex>
 #include "common/util/json_util.h"
 #include "common/string_utils.h"
 #include "register/graph_optimizer/graph_fusion/fusion_pass_manager/fusion_pass_registry.h"
@@ -120,6 +121,7 @@ class FusionConfigParser {
   FusionPriorityMap fusion_priority_map_;
   std::set<std::string> exceptional_pass_;
   std::vector<std::string> support_fusion_pass_vec_;
+  std::mutex parse_mutex_;
 };
 }  // namespace fe
 #endif  // AIR_COMPILER_GRAPHCOMPILER_ENGINES_NNENG_FUSION_FUSION_CONFIG_MANAGER_FUSION_CONFIG_PARSER_H_
