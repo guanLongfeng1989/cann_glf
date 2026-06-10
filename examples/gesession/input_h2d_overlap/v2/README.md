@@ -61,16 +61,23 @@ bash scripts/run_rungraph_with_stream_async.sh
 H2D_OVERLAP_OPTION=0 bash scripts/run_rungraph_with_stream_async.sh
 ```
 
+需要采集 profiling 时显式开启：
+
+```bash
+H2D_OVERLAP_PROFILING=1 bash scripts/run_rungraph_async.sh
+```
+
 ## 关键点
 
 样例默认设置：
 
 ```text
 ge.compile.inputH2DOverlap=auto
-ge.exec.profilingMode=1
+ge.exec.profilingMode=0
 ```
 
 `ge.compile.inputH2DOverlap` 是本特性的编译期开关。编译期从静态图里的 `Data` 节点、feature map/sub-mem 布局和 first consumer wait point 中筛选可 planned 的输入，生成 `_ge_input_h2d_overlap_plan`。
+Profiling 默认关闭；脚本传入 `H2D_OVERLAP_PROFILING=1` 或可执行文件传入 `--profiling 1` 时，样例才设置 `ge.exec.profilingMode=1` 和 `ge.exec.profilingOptions`。
 
 样例不设置 `ge.exec.hostInputIndexes`。该 option 属于既有 host-input 随路拷贝链路，不是 H2D overlap plan 的准入条件。样例通过 tensor placement 表达本次执行的输入位置。
 
