@@ -82,11 +82,6 @@ Status CopyHostInputToDeviceAfterSlice(std::vector<gert::Tensor> *inputs, std::v
   MemBlock *mem_block_to_keep = nullptr;
   for (size_t i = 0U; i < inputs->size(); i++) {
     if ((*inputs)[i].GetPlacement() == gert::TensorPlacement::kOnHost) {
-      {
-        const int32_t *p = static_cast<const int32_t *>((*inputs)[i].GetAddr());
-        GELOGI("[DEBUG-H2D-IN] in[%zu] host_addr=%p placement=%d val=[%d,%d]", i,
-               (*inputs)[i].GetAddr(), static_cast<int>((*inputs)[i].GetPlacement()), p[0], p[1]);
-      }
       GE_ASSERT_SUCCESS(TensorTransUtils::HostTensorToDeviceGertTensor(
           device_allocator.get(), (*inputs)[i].GetAddr(), (*inputs)[i].GetSize(), (*inputs)[i], mem_block_to_keep));
       GE_ASSERT_NOTNULL(mem_block_to_keep);
@@ -301,6 +296,19 @@ Status JitExecutor::RunWithCallback(UserGraphExecution &&task) {
     if (ep != nullptr) {
       std::swap(inputs, outputs);
       GE_ASSERT_SUCCESS(CopyHostInputToDeviceAfterSlice(inputs, input_mem_block, device_allocator_));
+      for (size_t i = 0U; i < inputs->size(); ++i) {
+        int32_t raw[2] = {-1, -1};
+        if (static_cast<int>((*inputs)[i].GetDataType()) == 3) {
+          if ((*inputs)[i].GetPlacement() == gert::TensorPlacement::kOnHost) {
+            raw[0] = (*inputs)[i].GetData<int32_t>()[0];
+            raw[1] = (*inputs)[i].GetData<int32_t>()[1];
+          } else {
+            aclrtMemcpy(raw, sizeof(raw), (*inputs)[i].GetAddr(), sizeof(raw), ACL_MEMCPY_DEVICE_TO_HOST);
+          }
+        }
+        GELOGI("[DEBUG-SWAP] EP[%ld] in[%zu] placement=%d addr=%p val=[%d,%d]", ep->GetId(),
+               i, static_cast<int>((*inputs)[i].GetPlacement()), (*inputs)[i].GetAddr(), raw[0], raw[1]);
+      }
     }
   }
   JIT_ASSERT_RT_OK(aclrtSynchronizeStream(stream_), task);
