@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -112,8 +112,7 @@ TEST_F(PrunerUT, Prune_IgnoreNode_ModifyDevice) {
   bool changed = false;
   ASSERT_EQ(bg::Pruner().PruneFromNodes({launch_node}, changed), ge::GRAPH_SUCCESS);
   ASSERT_FALSE(changed);
-  ASSERT_EQ(ExeGraphSummaryChecker(graph.get()).StrictDirectNodeTypes({{"Data", 2}, {"LaunchKernelV2", 1}}),
-            "success");
+  ASSERT_EQ(ExeGraphSummaryChecker(graph.get()).StrictDirectNodeTypes({{"Data", 2}, {"LaunchKernelV2", 1}}), "success");
 }
 /*
  *   FreeMemory
@@ -166,10 +165,9 @@ TEST_F(PrunerUT, Prune_DoNotDelete_WhenAllocOutInUse) {
   bool changed = false;
   ASSERT_EQ(bg::Pruner().PruneFromNodes({alloc_node}, changed), ge::GRAPH_SUCCESS);
   ASSERT_FALSE(changed);
-  ASSERT_EQ(
-      ExeGraphSummaryChecker(graph.get())
-          .StrictDirectNodeTypes({{"Data", 2}, {"AllocMemory", 1}, {"FreeMemory", 1}, {"LaunchKernelV2", 1}}),
-      "success");
+  ASSERT_EQ(ExeGraphSummaryChecker(graph.get())
+                .StrictDirectNodeTypes({{"Data", 2}, {"AllocMemory", 1}, {"FreeMemory", 1}, {"LaunchKernelV2", 1}}),
+            "success");
 }
 /*
  *   CalcTensorSizeFromShape

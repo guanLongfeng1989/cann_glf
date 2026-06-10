@@ -29,39 +29,35 @@ using namespace fusion;
 // |o>-----------------------------------
 // 融合说明：本例识别上图中左边的split的属性num_split是否等于1,来判断是否可删除该节点
 class MatmulAddFusionPass : public PatternFusionPass {
-  //重写构造函数，使能const值匹配能力与ir属性及其值匹配能力
-public:
-	explicit MatmulAddFusionPass()
-	: PatternFusionPass(PatternMatcherConfigBuilder().EnableConstValueMatch().EnableIrAttrMatch().Build()) {}
+  // 重写构造函数，使能const值匹配能力与ir属性及其值匹配能力
+ public:
+  explicit MatmulAddFusionPass()
+      : PatternFusionPass(PatternMatcherConfigBuilder().EnableConstValueMatch().EnableIrAttrMatch().Build()) {}
+
  protected:
-	std::vector<PatternUniqPtr> Patterns() override {
-	  std::cout << "Define pattern for MatmulAddFusionPass in matcher config sample" << std::endl;
-		std::vector<PatternUniqPtr> patterns;
-		auto graph_builder = es::EsGraphBuilder("pattern");
-	  auto [x, y] = graph_builder.CreateInputs<2>();
-	  auto z = graph_builder.CreateConst(
-	    std::vector<float>{0.1f, 0.1f, 0.1f, 0.1f},
-	    std::vector<int64_t>{2,2}
-	  );
-	  auto matmul = es::MatMul(x, y, nullptr, false, false);
-	  auto add = es::Add(matmul, z);
-	  auto graph = graph_builder.BuildAndReset({add});
-	  auto pattern = std::make_unique<Pattern>(std::move(*graph));
-		patterns.emplace_back(std::move(pattern));
-	  return patterns;
-	}
+  std::vector<PatternUniqPtr> Patterns() override {
+    std::cout << "Define pattern for MatmulAddFusionPass in matcher config sample" << std::endl;
+    std::vector<PatternUniqPtr> patterns;
+    auto graph_builder = es::EsGraphBuilder("pattern");
+    auto [x, y] = graph_builder.CreateInputs<2>();
+    auto z = graph_builder.CreateConst(std::vector<float>{0.1f, 0.1f, 0.1f, 0.1f}, std::vector<int64_t>{2, 2});
+    auto matmul = es::MatMul(x, y, nullptr, false, false);
+    auto add = es::Add(matmul, z);
+    auto graph = graph_builder.BuildAndReset({add});
+    auto pattern = std::make_unique<Pattern>(std::move(*graph));
+    patterns.emplace_back(std::move(pattern));
+    return patterns;
+  }
   GraphUniqPtr Replacement(const std::unique_ptr<MatchResult> &match_result) override {
-	  std::cout << "Define replacement for MatmulAddFusionPass in matcher config sample" << std::endl;
-	  auto replace_graph_builder = es::EsGraphBuilder("replacement");
-	  auto [r_a, r_b] = replace_graph_builder.CreateInputs<2>();
-	  auto r_c = replace_graph_builder.CreateConst(
-      std::vector<float>{0.1f, 0.1f, 0.1f, 0.1f},
-      std::vector<int64_t>{2,2}
-    );
-	  auto alpha_const = replace_graph_builder.CreateScalar(1);
-	  auto beta_const = replace_graph_builder.CreateScalar(1);
-	  auto gemm = es::GEMM(r_a, r_b, r_c, alpha_const, beta_const);
-	  return replace_graph_builder.BuildAndReset({gemm});
-	}
+    std::cout << "Define replacement for MatmulAddFusionPass in matcher config sample" << std::endl;
+    auto replace_graph_builder = es::EsGraphBuilder("replacement");
+    auto [r_a, r_b] = replace_graph_builder.CreateInputs<2>();
+    auto r_c =
+        replace_graph_builder.CreateConst(std::vector<float>{0.1f, 0.1f, 0.1f, 0.1f}, std::vector<int64_t>{2, 2});
+    auto alpha_const = replace_graph_builder.CreateScalar(1);
+    auto beta_const = replace_graph_builder.CreateScalar(1);
+    auto gemm = es::GEMM(r_a, r_b, r_c, alpha_const, beta_const);
+    return replace_graph_builder.BuildAndReset({gemm});
+  }
 };
 REG_FUSION_PASS(MatmulAddFusionPass).Stage(CustomPassStage::kBeforeInferShape);
