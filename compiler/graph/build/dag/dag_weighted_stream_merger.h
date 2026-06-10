@@ -560,6 +560,8 @@ class WeightedStreamMerger {
       node_force_serial_.assign(topo_nodes_.size(), false);
       node_bottom_ranks_.assign(topo_nodes_.size(), 0.0);
 
+      size_t runtime_hit_count = 0UL;
+      size_t runtime_miss_count = 0UL;
       for (size_t node_index = 0UL; node_index < topo_nodes_.size(); ++node_index) {
         const auto &node = topo_nodes_[node_index];
         const auto iter = runtime_map.find(node->GetName());
@@ -571,17 +573,23 @@ class WeightedStreamMerger {
           node_aiv_cores_[node_index] = fallback_info.aiv_cores;
           node_aic_cores_[node_index] = fallback_info.aic_cores;
           node_force_serial_[node_index] = fallback_info.force_serial;
-          MINIDAG_LOG_WARN(
-              "Weighted runtime json misses node: %s, fallback task_type=%s, duration=0, AIV=0, AIC=0.",
-              node->GetName().c_str(), fallback_info.task_type.c_str());
+          ++runtime_miss_count;
           continue;
         }
+        ++runtime_hit_count;
         node_durations_[node_index] = iter->second.duration;
         node_origin_stream_hints_[node_index] =
             (iter->second.current_stream_id >= 0) ? iter->second.current_stream_id : node_to_unit_[node_index];
         node_aiv_cores_[node_index] = iter->second.aiv_cores;
         node_aic_cores_[node_index] = iter->second.aic_cores;
         node_force_serial_[node_index] = iter->second.force_serial;
+      }
+      if (runtime_miss_count > 0UL) {
+        MINIDAG_LOG_WARN("Weighted runtime json task match summary: hit=%zu, miss=%zu.",
+                         runtime_hit_count, runtime_miss_count);
+      } else {
+        MINIDAG_LOG_INFO("Weighted runtime json task match summary: hit=%zu, miss=%zu.",
+                         runtime_hit_count, runtime_miss_count);
       }
 
       ComputeBottomRanks();
