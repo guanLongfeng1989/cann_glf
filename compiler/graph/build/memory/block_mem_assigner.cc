@@ -4178,6 +4178,7 @@ Status BlockMemAssigner::AssignMemoryWithReuse(std::vector<int64_t> &ranges) {
   // init global flags
   std::string ge_disable_reuse_mem;
   (void)ge::GetContext().GetOption(OPTION_EXEC_DISABLE_REUSED_MEMORY, ge_disable_reuse_mem);
+  ge_disable_reuse_mem = "1";
   GEEVENT("Reuse memory %s, memory_priority_mode is %s.", ge_disable_reuse_mem == "1" ? "close" : "open",
           memory_priority_mode_ ? "true" : "false");
   is_ge_reuse_mem_ = (ge_disable_reuse_mem != "1");
