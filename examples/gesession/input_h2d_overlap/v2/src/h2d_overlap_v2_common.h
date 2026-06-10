@@ -27,7 +27,7 @@ constexpr uint32_t kHostInputCount = 4U;
 struct SampleOptions {
   int64_t dim = kDefaultDim;
   std::string overlap_option = "auto";
-  bool enable_profiling = true;
+  bool enable_profiling = false;
   std::string profiling_output = "./profiling";
 };
 
