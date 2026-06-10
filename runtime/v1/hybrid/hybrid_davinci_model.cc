@@ -35,11 +35,12 @@ class HybridDavinciModel::Impl {
         kValidValues = {"", kParallelModeMultiStreams, kParallelModeSerial, kParallelModeSingleStream};
     std::string parallel_mode;
     (void) GetContext().GetOption(OPTION_EXEC_DYNAMIC_GRAPH_PARALLEL_MODE, parallel_mode);
+    parallel_mode = kParallelModeSerial;
     GE_CHK_BOOL_RET_STATUS(kValidValues.count(parallel_mode) > 0, PARAM_INVALID,
                            "Option %s is invalid, value = [%s]",
                            OPTION_EXEC_DYNAMIC_GRAPH_PARALLEL_MODE, parallel_mode.c_str());
     use_default_stream_ = (parallel_mode == kParallelModeSingleStream);
-    GELOGI("Option %s = [%s]", OPTION_EXEC_DYNAMIC_GRAPH_PARALLEL_MODE, parallel_mode.c_str());
+    GELOGI("Option %s = [%s] (hardcoded to serial)", OPTION_EXEC_DYNAMIC_GRAPH_PARALLEL_MODE, parallel_mode.c_str());
     return ge::SUCCESS;
   }
 

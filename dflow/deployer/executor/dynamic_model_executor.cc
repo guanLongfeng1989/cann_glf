@@ -74,8 +74,9 @@ Status DynamicModelExecutor::Initialize() {
   if (!is_host_) {
     std::string parallel_mode;
     (void) GetContext().GetOption(OPTION_EXEC_DYNAMIC_GRAPH_PARALLEL_MODE, parallel_mode);
+    parallel_mode = kParallelModeSerial;
     exec_with_mutex_ = (parallel_mode == kParallelModeSerial);
-    GELOGI("%s = [%s]", OPTION_EXEC_DYNAMIC_GRAPH_PARALLEL_MODE, parallel_mode.c_str());
+    GELOGI("%s = [%s] (hardcoded to serial)", OPTION_EXEC_DYNAMIC_GRAPH_PARALLEL_MODE, parallel_mode.c_str());
   }
   HeterogeneousProfiler::Instance().InitHeterogeneousPoriler();
   return SUCCESS;

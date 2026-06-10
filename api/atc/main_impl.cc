@@ -255,7 +255,7 @@ DEFINE_string(optypelist_for_implmode, "",
 
 DEFINE_string(singleop, "", "Optional; If set, generate single op model with the given json file.");
 
-DEFINE_int32(disable_reuse_memory, 0, "Optional; If set to 1, disable reuse memory when generating if.");
+DEFINE_int32(disable_reuse_memory, 1, "Optional; If set to 1, disable reuse memory when generating if.");
 
 DEFINE_string(auto_tune_mode, "", "Optional; Set tune mode.");
 
