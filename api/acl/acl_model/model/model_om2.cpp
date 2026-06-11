@@ -177,7 +177,7 @@ bool HasInputTensorDesc(const aclmdlDataset* const input) {
     return false;
 }
 
-aclError CreateOm2OutputTensorDescIfNeeded(aclmdlDataset* const output) {
+aclError CreateOm2OutputTensorDescIfNeeded(const aclmdlDataset* const output) {
     for (auto& blob : output->blobs) {
         if (blob.tensorDesc == nullptr) {
             blob.tensorDesc = aclCreateTensorDescImplOm2(ACL_DT_UNDEFINED, 0, nullptr, ACL_FORMAT_UNDEFINED);

@@ -40,7 +40,7 @@ aclError GetCurGearIndex(const aclmdlDesc* const modelDesc, const std::vector<ui
 aclError GetCurOuputShapeInfo(const aclmdlDesc* const modelDesc, const size_t index,
                               const size_t curGearIndex, aclmdlIODims* const dims);
 
-aclError GetModelOutputShapeInfoHelp(aclmdlDesc* const modelDesc,
+aclError GetModelOutputShapeInfoHelp(const aclmdlDesc* const modelDesc,
                                      std::vector<std::string>& geDynamicOutputShape);
 
 bool TransConvertTensorNameToLegal(const aclmdlDesc* const modelDesc, std::string& tensorName);
