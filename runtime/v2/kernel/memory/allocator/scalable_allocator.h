@@ -12,6 +12,7 @@
 #define H5CF96432_BE55_46BE_B9E1_8F7A5C662D50
 
 #include <memory>
+#include <mutex>
 #include "runtime/mem_allocator.h"
 #include "kernel/memory/allocator/scalable_config.h"
 #include "kernel/memory/device/device_allocator.h"
@@ -144,6 +145,7 @@ class VISIBILITY_EXPORT ScalableAllocator : public MemoryPool {
   size_t set_try_count_{10U};
   size_t new_va_size_{0U};
   bool is_fix_sized_{false};
+  std::mutex allocator_mutex_;
 };
 }
 

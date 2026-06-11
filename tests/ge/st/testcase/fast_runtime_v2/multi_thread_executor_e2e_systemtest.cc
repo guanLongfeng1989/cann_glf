@@ -72,7 +72,7 @@ const std::string DynamicRnnv3StubName = "DynamicRNNV3StubBin";
 const std::string AddStubName = "AddStubBin";
 const std::string MulStubName = "MulStubBin";
 const std::string ReduceSumStubName = "ReduceSumStubBin";
-const size_t kThreadNum = kLeastThreadNumber + 1;
+const size_t kThreadNum = 4;
 
 void TaskParallelScheduleBy(const TaskProducerType &producer_type) {
   auto graph = ShareGraph::LstmpGraph();

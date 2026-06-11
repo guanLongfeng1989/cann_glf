@@ -15,6 +15,8 @@
 #include <array>
 #include <vector>
 #include <list>
+#include <mutex>
+#include <set>
 #include "common/checker.h"
 namespace gert {
 /**
@@ -38,10 +40,12 @@ class BaseRefObjectPool {
   }
 
   std::set<T *> GetFreeElements() {
+    const std::lock_guard<std::mutex> lock(spinlock_);
     return {free_.begin(), free_.end()};
   }
 
   std::vector<T *> GetAllElements() {
+    const std::lock_guard<std::mutex> lock(spinlock_);
     std::vector<T *> ret;
     ret.reserve(ExtendSize * holder_.size());
     for (auto &segment : holder_) {
@@ -54,6 +58,7 @@ class BaseRefObjectPool {
   }
 
  protected:
+  std::mutex spinlock_;
   std::list<std::array<uint8_t, sizeof(T) * ExtendSize>> holder_;
   std::vector<T *> free_;
 };
@@ -63,22 +68,32 @@ class RefObjectPool : public BaseRefObjectPool<T, ExtendSize> {
  public:
   template <typename... Args>
   T *Acquire(Args &&...args) {
-    if (this->free_.empty()) {
-      Extend();
+    {
+      const std::lock_guard<std::mutex> lock(this->spinlock_);
+      if (!this->free_.empty()) {
+        auto element = this->free_.back();
+        this->free_.pop_back();
+        new (element) T(args...);
+        return element;
+      }
     }
+    Extend();
+    const std::lock_guard<std::mutex> lock(this->spinlock_);
     GE_ASSERT_TRUE(!this->free_.empty());
-    auto element = *(this->free_.rbegin());
+    auto element = this->free_.back();
     this->free_.pop_back();
     new (element) T(args...);
     return element;
   }
   void Release(T *element) {
     element->~T();
+    const std::lock_guard<std::mutex> lock(this->spinlock_);
     this->free_.push_back(element);
   }
 
  private:
   void Extend() {
+    const std::lock_guard<std::mutex> lock(this->spinlock_);
     this->holder_.push_back({});
     auto new_place = reinterpret_cast<T *>(&(this->holder_.rbegin()->at(0)));
     for (size_t i = 0U; i < ExtendSize; ++i) {
@@ -93,21 +108,31 @@ class NoDestructRefObjectPool : public BaseRefObjectPool<T, ExtendSize> {
  public:
   template <typename... Args>
   T *Acquire(Args &&...args) {
-    if (this->free_.empty()) {
-      Extend();
+    {
+      const std::lock_guard<std::mutex> lock(this->spinlock_);
+      if (!this->free_.empty()) {
+        auto element = this->free_.back();
+        this->free_.pop_back();
+        GE_ASSERT_SUCCESS(element->ReInit(args...));
+        return element;
+      }
     }
+    Extend();
+    const std::lock_guard<std::mutex> lock(this->spinlock_);
     GE_ASSERT_TRUE(!this->free_.empty());
-    auto element = *(this->free_.rbegin());
+    auto element = this->free_.back();
     this->free_.pop_back();
     GE_ASSERT_SUCCESS(element->ReInit(args...));
     return element;
   }
   void Release(T *element) {
+    const std::lock_guard<std::mutex> lock(this->spinlock_);
     this->free_.push_back(element);
   }
 
  private:
   void Extend() {
+    const std::lock_guard<std::mutex> lock(this->spinlock_);
     this->holder_.push_back({});
     auto new_place = reinterpret_cast<T *>(&(this->holder_.rbegin()->at(0)));
     for (size_t i = 0U; i < ExtendSize; ++i) {
