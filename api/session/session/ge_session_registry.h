@@ -19,9 +19,9 @@ namespace ge {
 class GeSessionRegistry {
  public:
   using FinalizeFunc = std::function<void()>;
-  using ImplPtr = void*;
+  using ImplPtr = void *;
 
-  static GeSessionRegistry& Instance() {
+  static GeSessionRegistry &Instance() {
     static GeSessionRegistry instance;
     return instance;
   }
@@ -47,7 +47,7 @@ class GeSessionRegistry {
   // GEFinalizeV2 中调用：遍历所有 Impl，执行 Finalize 并清理
   void FinalizeAllSessions() {
     std::lock_guard<std::mutex> lock(mutex_);
-    for (auto& pair : impls_) {
+    for (auto &pair : impls_) {
       if (pair.second) {
         pair.second();
       }
@@ -58,8 +58,8 @@ class GeSessionRegistry {
  private:
   GeSessionRegistry() = default;
   ~GeSessionRegistry() = default;
-  GeSessionRegistry(const GeSessionRegistry&) = delete;
-  GeSessionRegistry& operator=(const GeSessionRegistry&) = delete;
+  GeSessionRegistry(const GeSessionRegistry &) = delete;
+  GeSessionRegistry &operator=(const GeSessionRegistry &) = delete;
 
   std::map<ImplPtr, FinalizeFunc> impls_;
   std::mutex mutex_;

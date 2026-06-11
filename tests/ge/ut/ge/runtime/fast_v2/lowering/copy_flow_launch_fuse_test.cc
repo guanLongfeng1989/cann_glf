@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -36,7 +36,8 @@ namespace {
 bool IsFreeMemoryNode(const ge::FastNode *node) {
   return strcmp(node->GetTypePtr(), "FreeMemory") == 0;
 }
-void CheckFreeMemoryInControlEdge(const ge::ExecuteGraph *graph, const std::string &launch_type, size_t free_node_size) {
+void CheckFreeMemoryInControlEdge(const ge::ExecuteGraph *graph, const std::string &launch_type,
+                                  size_t free_node_size) {
   auto free_nodes = graph->GetAllNodes(IsFreeMemoryNode);
   EXPECT_EQ(free_nodes.size(), free_node_size);
   for (const auto node : free_nodes) {
@@ -615,7 +616,7 @@ TEST_F(CopyFlowLaunchFuseUT, TestLaunchKernelV2_2LaunchKernel) {
                 {"Tiling", TilingContext::kOutputScheduleMode},
                 {"InnerData", 0},
                 {"Tiling", static_cast<size_t>(kernel::TilingExOutputIndex::kRtArg)},
-                {"InnerData", 0}, 
+                {"InnerData", 0},
                 {"Tiling", TilingContext::kOutputTilingKey},
                 {"InnerData", 0},
                 {"InnerData", 0},
@@ -647,7 +648,7 @@ TEST_F(CopyFlowLaunchFuseUT, TestLaunchKernelV2_2LaunchKernel) {
                 {"AllocBatchHbm", 0},
                 {"CopyFlowLaunch", 1},
                 {"LaunchKernelV2", 0},
-}),
+            }),
             "success");
   CheckFreeMemoryInControlEdge(graph.get(), "LaunchKernelV2", 3);
 }
@@ -962,7 +963,8 @@ TEST_F(CopyFlowLaunchFuseUT, TestLaunchKernelV2_1H1D_H2D) {
 
   auto copy_flow_launch_nodes = ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CopyFlowLaunch");
   ASSERT_EQ(copy_flow_launch_nodes.size(), 1UL);
-  const auto in_edge = copy_flow_launch_nodes[0]->GetInDataEdgeByIndex(static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kRtArg));
+  const auto in_edge =
+      copy_flow_launch_nodes[0]->GetInDataEdgeByIndex(static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kRtArg));
   ASSERT_NE(in_edge, nullptr);
   const auto src_node = in_edge->src;
   ASSERT_NE(src_node, nullptr);
@@ -1030,38 +1032,38 @@ TEST_F(CopyFlowLaunchFuseUT, TestLaunchKernelV2_2LaunchKernel_H2D) {
   auto graph = frame->GetExecuteGraph();
   ASSERT_NE(graph, nullptr);
 
-EXPECT_EQ(ExeGraphSummaryChecker(graph.get())
-                 .StrictDirectNodeTypes({{"AllocBatchHbm", 2},
-                                         {"CalcTensorSizeFromStorage", 2},
-                                         {"Const", 4},
-                                         {"MakeSureTensorAtDevice", 1},
-                                         {"CopyH2D", 1},
-                                         {"Data", 16},
-                                         {"FreeMemory", 2},
-                                         {"InnerData", 30},
-                                         {"LaunchKernelV2", 2},
-                                         {"SplitTensor", 2},
-                                         {"Tiling", 2},
-                                         {"NetOutput", 1}}),
-             "success");
+  EXPECT_EQ(ExeGraphSummaryChecker(graph.get())
+                .StrictDirectNodeTypes({{"AllocBatchHbm", 2},
+                                        {"CalcTensorSizeFromStorage", 2},
+                                        {"Const", 4},
+                                        {"MakeSureTensorAtDevice", 1},
+                                        {"CopyH2D", 1},
+                                        {"Data", 16},
+                                        {"FreeMemory", 2},
+                                        {"InnerData", 30},
+                                        {"LaunchKernelV2", 2},
+                                        {"SplitTensor", 2},
+                                        {"Tiling", 2},
+                                        {"NetOutput", 1}}),
+            "success");
 
   bool changed = false;
   EXPECT_EQ(CopyFlowLaunchFuse().Run(graph.get(), changed), ge::GRAPH_SUCCESS);
   EXPECT_EQ(changed, true);
   ASSERT_NE(graph, nullptr);
-EXPECT_EQ(ExeGraphSummaryChecker(graph.get())
-                  .StrictDirectNodeTypes({{"AllocBatchHbm", 2},
-                                          {"CalcTensorSizeFromStorage", 2},
-                                          {"Const", 8},
-                                          {"CopyFlowLaunch", 2},
-                                          {"Data", 16},
-                                          {"FreeMemory", 3},
-                                          {"InnerData", 30},
-                                          {"LaunchKernelV2", 2},
-                                          {"SplitTensor", 2},
-                                          {"Tiling", 2},
-                                          {"NetOutput", 1}}),
-              "success");
+  EXPECT_EQ(ExeGraphSummaryChecker(graph.get())
+                .StrictDirectNodeTypes({{"AllocBatchHbm", 2},
+                                        {"CalcTensorSizeFromStorage", 2},
+                                        {"Const", 8},
+                                        {"CopyFlowLaunch", 2},
+                                        {"Data", 16},
+                                        {"FreeMemory", 3},
+                                        {"InnerData", 30},
+                                        {"LaunchKernelV2", 2},
+                                        {"SplitTensor", 2},
+                                        {"Tiling", 2},
+                                        {"NetOutput", 1}}),
+            "success");
 
   auto copy_flow_launch_nodes = ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CopyFlowLaunch");
   for (auto &node : copy_flow_launch_nodes) {
@@ -1118,8 +1120,8 @@ EXPECT_EQ(ExeGraphSummaryChecker(graph.get())
                 {"AllocBatchHbm", 0},
                 {"CopyFlowLaunch", 1},
                 {"LaunchKernelV2", 0},
-}),
-             "success");
+            }),
+            "success");
   CheckFreeMemoryInControlEdge(graph.get(), "LaunchKernelV2", 3);
 }
 /*
@@ -1162,21 +1164,21 @@ TEST_F(CopyFlowLaunchFuseUT, TestLaunchKernelV2_1H1D_MEMCHECK) {
   auto graph = frame->GetExecuteGraph();
   ASSERT_NE(graph, nullptr);
 
-EXPECT_EQ(ExeGraphSummaryChecker(graph.get())
-                 .StrictDirectNodeTypes({{"AllocBatchHbm", 1},
-                                         {"CalcTensorSizeFromStorage", 1},
-                                         {"Const", 3},
-                                         {"MakeSureTensorAtDevice", 1},
-                                         {"Data", 8},
-                                         {"FreeMemory", 1},
-                                         {"InnerData", 15},
-                                         {"LaunchKernelV2", 1},
-                                         {"SplitTensor", 1},
-                                         {"Tiling", 1},
-                                         {"TilingAppendDfxInfo", 1},
-                                         {"TilingAppendWorkspace", 1},
-                                         {"NetOutput", 1}}),
-             "success");
+  EXPECT_EQ(ExeGraphSummaryChecker(graph.get())
+                .StrictDirectNodeTypes({{"AllocBatchHbm", 1},
+                                        {"CalcTensorSizeFromStorage", 1},
+                                        {"Const", 3},
+                                        {"MakeSureTensorAtDevice", 1},
+                                        {"Data", 8},
+                                        {"FreeMemory", 1},
+                                        {"InnerData", 15},
+                                        {"LaunchKernelV2", 1},
+                                        {"SplitTensor", 1},
+                                        {"Tiling", 1},
+                                        {"TilingAppendDfxInfo", 1},
+                                        {"TilingAppendWorkspace", 1},
+                                        {"NetOutput", 1}}),
+            "success");
 
   bool changed = false;
   EXPECT_EQ(CopyFlowLaunchFuse().Run(graph.get(), changed), ge::GRAPH_SUCCESS);
