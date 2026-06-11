@@ -22,7 +22,7 @@
 #include "common/profiling/command_handle.h"
 #include "common/data_flow/queue/heterogeneous_exchange_service.h"
 #include "common/ge_inner_attrs.h"
-#include "common/string_util.h"
+#include "common/framework_string_util.h"
 #include "graph/ge_local_context.h"
 #include "graph/ge_context.h"
 #include "executor/cpu_sched_event_dispatcher.h"

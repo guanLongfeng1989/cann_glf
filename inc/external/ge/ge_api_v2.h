@@ -63,7 +63,6 @@
 #include "ge/ge_graph_compile_summary.h"
 #include "ge/ge_ir_build.h"
 #include "graph/graph.h"
-#include "graph/tensor.h"
 #include "ge/ge_allocator.h"
 #include "exe_graph/runtime/tensor.h"
 namespace ge {

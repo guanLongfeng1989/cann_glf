@@ -8,9 +8,21 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef INC_COMMON_GE_COMMON_DEBUG_LOG_H_
-#define INC_COMMON_GE_COMMON_DEBUG_LOG_H_
-#include "common/ge_common/debug/ge_log.h"
-#include "common/ge_common/ge_string_util.h"
-#include "graph_metadef/common/ge_common/util.h"
-#endif  // INC_COMMON_GE_COMMON_DEBUG_LOG_H_
+#ifndef INC_FRAMEWORK_COMMON_STRING_UTIL_H_
+#define INC_FRAMEWORK_COMMON_STRING_UTIL_H_
+#include "common/ge_common/string_util.h"
+namespace ge {
+template<typename Iterator>
+static std::string StrJoin(Iterator begin, Iterator end, const std::string &separator) {
+  if (begin == end) {
+    return "";
+  }
+  std::stringstream str_stream;
+  str_stream << *begin;
+  for (Iterator it = std::next(begin); it != end; ++it) {
+    str_stream << separator << *it;
+  }
+  return str_stream.str();
+}
+}
+#endif  // INC_FRAMEWORK_COMMON_STRING_UTIL_H_

@@ -29,7 +29,7 @@
 #include "graph_metadef/common/plugin/plugin_manager.h"
 #include "base/err_msg.h"
 #include "framework/common/debug/ge_log.h"
-#include "framework/common/string_util.h"
+#include "framework/common/framework_string_util.h"
 #include "framework/common/util.h"
 #include "framework/omg/parser/parser_inner_ctx.h"
 #include "graph/utils/type_utils_inner.h"

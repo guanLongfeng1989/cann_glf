@@ -13,7 +13,7 @@
 #include "register/optimization_option_registry.h"
 #include "ge_common/ge_common_api_types.h"
 #include "framework/common/debug/ge_log.h"
-#include "common/ge_common/ge_string_util.h"
+#include "common/ge_common/string_util.h"
 
 namespace {
 bool ThresholdCheckerFunc(const std::string &opt_value, std::string &reason) {

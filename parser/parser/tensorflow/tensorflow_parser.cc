@@ -60,7 +60,7 @@
 #include "parser/common/auto_mapping_subgraph_io_index_func.h"
 #include "graph/def_types.h"
 #include "common/checker.h"
-#include "common/string_util.h"
+#include "common/framework_string_util.h"
 #include "common/op_registration_tbe.h"
 #include "graph/custom_op_factory.h"
 #include "graph/opsproto_manager.h"

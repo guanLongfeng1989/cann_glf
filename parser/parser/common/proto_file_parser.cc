@@ -18,7 +18,7 @@
 #include <random>
 #include <sys/types.h>
 #include <unistd.h>
-#include "common/string_util.h"
+#include "common/framework_string_util.h"
 #include "common/util.h"
 #include "parser/common/acl_graph_parser_util.h"
 #include "ge/ge_api_types.h"
