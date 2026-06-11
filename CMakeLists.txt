@@ -249,11 +249,6 @@ if (BUILD_METADEF)
     add_subdirectory(${GE_METADEF_DIR})
 endif()
 
-if (ENABLE_GE_COV)
-    set(COVERAGE_COMPILER_FLAGS "-g --coverage -fprofile-arcs -fPIC -O0 -ftest-coverage")
-    set(CMAKE_CXX_FLAGS "${COVERAGE_COMPILER_FLAGS}")
-endif()
-
 add_subdirectory(base)
 add_subdirectory(api)
 add_subdirectory(runtime)
