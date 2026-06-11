@@ -14,7 +14,7 @@
 #include <unordered_map>
 
 #include "common/file_constant_utils/file_constant_utils.h"
-#include "common/ge_common/ge_string_util.h"
+#include "common/ge_common/string_util.h"
 #include "common/om2/codegen/om2_codegen_utils.h"
 #include "common/om2/codegen/om2_model_utils.h"
 #include "graph/debug/ge_attr_define.h"
