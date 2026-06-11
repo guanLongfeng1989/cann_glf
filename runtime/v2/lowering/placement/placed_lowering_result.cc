@@ -93,6 +93,8 @@ ge::graphStatus DeviceHbmToHost(const ge::Node *node, LoweringGlobalData &global
   const auto op_desc = node->GetOpDescBarePtr();
   GE_ASSERT_NOTNULL(op_desc);
   const int64_t src_logic_stream_id = op_desc->GetStreamId();
+  GELOGI("[DEBUG-DATA-DEP-LOWERING] node=%s out_idx=%d src_stream_id=%ld", node->GetName().c_str(),
+         output_index, src_logic_stream_id);
   auto src_stream = global_data.GetStreamById(src_logic_stream_id);
   const auto sync_stream_key = "SyncStream_" + node->GetName();
   auto builder = [&src_stream]()->bg::ValueHolderPtr {

@@ -274,9 +274,9 @@ ge::graphStatus CompatibleInferShape(KernelContext *context) {
       if (ret == ge::GRAPH_SUCCESS && tensor != nullptr) {
         int32_t raw[2] = {-1, -1};
         if (tensor->GetTensorDesc().GetDataType() == ge::DT_INT32 &&
-            static_cast<size_t>(tensor->GetSize()) >= 2 * sizeof(int32_t)) {
-          raw[0] = reinterpret_cast<const int32_t *>(tensor->GetData())[0];
-          raw[1] = reinterpret_cast<const int32_t *>(tensor->GetData())[1];
+            tensor->GetData().size() >= 2 * sizeof(int32_t)) {
+          raw[0] = reinterpret_cast<const int32_t *>(tensor->GetData().GetData())[0];
+          raw[1] = reinterpret_cast<const int32_t *>(tensor->GetData().GetData())[1];
         }
         GELOGI("[DEBUG-V2-CONVERTED] op=%s depends_idx=%zu ge_data=[%d,%d] ge_dtype=%d",
                op_desc->GetName().c_str(), index, raw[0], raw[1],

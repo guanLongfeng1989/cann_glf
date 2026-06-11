@@ -18,6 +18,7 @@
 namespace gert {
 ge::graphStatus SyncStream(KernelContext *context) {
   auto stream = context->GetInputValue<rtStream_t>(0);
+  GELOGI("[DEBUG-SYNC-STREAM] stream=%p", stream);
   return DoRtStreamSyncWithTimeout(stream);
 }
 REGISTER_KERNEL(SyncStream).RunFunc(SyncStream);
