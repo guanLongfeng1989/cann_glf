@@ -19,7 +19,7 @@
 #include "register/kernel_registry_impl.h"
 #include "runtime/rt_ffts_plus_define.h"
 #include "runtime/rt_ffts_plus.h"
-#include "common/math/math_util.h"
+#include "common/math/ge_math_util.h"
 #include "common/sgt_slice_type.h"
 #include "exe_graph/runtime/tensor.h"
 #include "engine/ffts_plus/converter/ffts_plus_proto_transfer.h"

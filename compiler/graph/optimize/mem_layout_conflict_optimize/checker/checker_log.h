@@ -13,7 +13,7 @@
 
 #include <sstream>
 #include "graph/small_vector.h"
-#include "common/ge_common/debug/log.h"
+#include "common/ge_common/debug/ge_common_log.h"
 #include "checker.h"
 
 namespace ge {
