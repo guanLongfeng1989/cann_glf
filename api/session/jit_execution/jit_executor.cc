@@ -438,23 +438,6 @@ Status JitExecutor::ProcessAndExecuteGraphAsync(UserGraphExecution &task, const 
   GuardedExecutionPoint *gep = nullptr;
   std::vector<gert::Tensor> compile_inputs;
   GE_ASSERT_SUCCESS(BuildCompileInputs(inputs, ep->GetSlicedGraph(), compile_inputs));
-  for (size_t i = 0U; i < compile_inputs.size(); ++i) {
-    int32_t raw[2] = {-1, -1};
-    if (static_cast<int>(compile_inputs[i].GetDataType()) == 3) {
-      if (compile_inputs[i].GetPlacement() == gert::TensorPlacement::kOnHost) {
-        raw[0] = compile_inputs[i].GetData<int32_t>()[0];
-        raw[1] = compile_inputs[i].GetData<int32_t>()[1];
-      } else {
-        aclrtMemcpy(raw, sizeof(raw), compile_inputs[i].GetAddr(), sizeof(raw), ACL_MEMCPY_DEVICE_TO_HOST);
-      }
-    }
-    GELOGI("[DEBUG-COMPILE-INPUT] EP[%ld] in[%zu] rt_shape=%s rt_dtype=%d placement=%d addr=%p data=[%d,%d]",
-           ep->GetId(), i,
-           formats::GertShapeToString(compile_inputs[i].GetStorageShape()).c_str(),
-           static_cast<int>(compile_inputs[i].GetDataType()),
-           static_cast<int>(compile_inputs[i].GetPlacement()),
-           compile_inputs[i].GetAddr(), raw[0], raw[1]);
-  }
   uint32_t guarded_ep_instance_id;
   {
     std::lock_guard<std::mutex> locker(mutex_);
@@ -465,6 +448,21 @@ Status JitExecutor::ProcessAndExecuteGraphAsync(UserGraphExecution &task, const 
       gep->GetCompiledGraphId(), gep->Compiled(), ep->GetId(), task.user_graph_id, task.session_id);
 
     // 需要value
+    for (size_t i = 0U; i < compile_inputs.size(); ++i) {
+      int32_t raw[2] = {-1, -1};
+      if (static_cast<int>(compile_inputs[i].GetDataType()) == 3) {
+        if (compile_inputs[i].GetPlacement() == gert::TensorPlacement::kOnHost) {
+          raw[0] = compile_inputs[i].GetData<int32_t>()[0];
+          raw[1] = compile_inputs[i].GetData<int32_t>()[1];
+        } else {
+          aclrtMemcpy(raw, sizeof(raw), compile_inputs[i].GetAddr(), sizeof(raw), ACL_MEMCPY_DEVICE_TO_HOST);
+        }
+      }
+      GELOGI("[DEBUG-COMPILE-INPUT] EP[%ld] in[%zu] rt_shape=%s rt_dtype=%d placement=%d addr=%p data=[%d,%d]",
+             ep->GetId(), i, formats::GertShapeToString(compile_inputs[i].GetStorageShape()).c_str(),
+             static_cast<int>(compile_inputs[i].GetDataType()), static_cast<int>(compile_inputs[i].GetPlacement()),
+             compile_inputs[i].GetAddr(), raw[0], raw[1]);
+    }
     JIT_ASSERT_SUCCESS(CompileAndLoad(compile_inputs, gep, guarded_ep_instance_id, stream, task.load_options, task.session_id),
       task);
   }

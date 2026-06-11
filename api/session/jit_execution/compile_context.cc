@@ -13,6 +13,7 @@
 #include "common/memory/tensor_trans_utils.h"
 #include "graph/optimize/symbolic/infer_symbolic_shape/symbolic_infer_util.h"
 #include "graph/utils/tensor_adapter.h"
+#include "acl/acl_rt.h"
 
 #include <op_type_utils.h>
 
@@ -25,6 +26,25 @@ Status CompileContext::Compile(uint32_t graph_id, const ComputeGraphPtr &graph, 
   GELOGI("[Session: ][AddGraph] success to add slice graph id: %ld, session_id: %llu", graph_id, session_id);
   std::vector<Tensor> inputs_to_ge;
   inputs_to_ge.reserve(inputs.size());
+
+  for (size_t i = 0U; i < inputs.size(); ++i) {
+    int32_t raw[2] = {-1, -1};
+    if (static_cast<int>(inputs[i].GetDataType()) == DT_INT32) {
+      if (inputs[i].GetPlacement() == gert::TensorPlacement::kOnHost) {
+        raw[0] = inputs[i].GetData<int32_t>()[0];
+        raw[1] = inputs[i].GetData<int32_t>()[1];
+      } else {
+        (void)aclrtMemcpy(raw, sizeof(raw), inputs[i].GetAddr(), sizeof(raw), ACL_MEMCPY_DEVICE_TO_HOST);
+      }
+    }
+    GELOGI("[DEBUG-COMPILE-INPUTS] graph_id=%u in[%zu] rt_shape=%s rt_dtype=%d placement=%d addr=%p data=[%d,%d]",
+           graph_id, i,
+           formats::GertShapeToString(inputs[i].GetStorageShape()).c_str(),
+           static_cast<int>(inputs[i].GetDataType()),
+           static_cast<int>(inputs[i].GetPlacement()),
+           inputs[i].GetAddr(), raw[0], raw[1]);
+  }
+
   for (size_t i = 0; i < inputs.size(); i++) {
     const auto &gert_tensor = inputs[i];
     Tensor tensor;
@@ -33,8 +53,17 @@ Status CompileContext::Compile(uint32_t graph_id, const ComputeGraphPtr &graph, 
       GELOGD("Trans gert_tensor[%u] to tensor with host data success.", i);
     } else {
       auto ge_tensor = TensorTransUtils::TransRtTensorToGeTensor(gert_tensor);
-      ge_tensor.ClearData();
-      ge_tensor.MutableTensorDesc().SetPlacement(kPlacementEnd);
+      if (gert_tensor.GetAddr() != nullptr && gert_tensor.GetSize() > 0U) {
+        std::vector<uint8_t> host_data(gert_tensor.GetSize());
+        GE_ASSERT_RT_OK(aclrtMemcpy(host_data.data(), gert_tensor.GetSize(),
+                                    gert_tensor.GetAddr(), gert_tensor.GetSize(),
+                                    ACL_MEMCPY_DEVICE_TO_HOST));
+        ge_tensor.SetData(std::move(host_data));
+        ge_tensor.MutableTensorDesc().SetPlacement(kPlacementHost);
+      } else {
+        ge_tensor.ClearData();
+        ge_tensor.MutableTensorDesc().SetPlacement(kPlacementEnd);
+      }
       tensor = TensorAdapter::AsTensor(ge_tensor);
     }
     inputs_to_ge.emplace_back(tensor);
