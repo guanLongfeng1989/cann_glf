@@ -92,13 +92,30 @@ Status NodeDoneCallback::PrepareConstInputs(const NodeItem &node_item) const {
     if (graph_context_->is_host_cpu) {
       (void)ge_tensor->SetData(static_cast<const uint8_t *>(output_tensor->GetData()), tensor_size);
     } else {
+      int32_t dev_raw[2] = {-1, -1};
+      if (ge_tensor_desc->GetDataType() == ge::DT_INT32 && tensor_size >= static_cast<int64_t>(2 * sizeof(int32_t))) {
+        GE_CHK_RT_RET(aclrtMemcpy(dev_raw, sizeof(dev_raw), output_tensor->GetAddr(), sizeof(dev_raw),
+                                  ACL_MEMCPY_DEVICE_TO_HOST));
+      }
+      GELOGI("[DEBUG-D2H-BEFORE] node=%s(%s) output_idx=%d dev_addr=%p size=%ld shape=[%s] dev_data=[%d,%d]",
+             node_item.NodeName().c_str(), node_item.NodeType().c_str(), output_idx,
+             output_tensor->GetAddr(), tensor_size, ge_tensor_desc->GetShape().ToString().c_str(),
+             dev_raw[0], dev_raw[1]);
+
       std::vector<uint8_t> host_buffer(static_cast<size_t>(tensor_size));
-      GELOGD("[%s] To cache output[%d] to host, size = %zu", node_item.NodeName().c_str(),
-             output_idx, output_tensor->GetSize());
       if (tensor_size > 0) {
         GE_CHK_RT_RET(aclrtMemcpy(host_buffer.data(), static_cast<uint64_t>(tensor_size),
             output_tensor->GetData(), static_cast<uint64_t>(tensor_size), ACL_MEMCPY_DEVICE_TO_HOST));
       }
+
+      int32_t host_raw[2] = {-1, -1};
+      if (ge_tensor_desc->GetDataType() == ge::DT_INT32 && tensor_size >= static_cast<int64_t>(2 * sizeof(int32_t))) {
+        host_raw[0] = reinterpret_cast<const int32_t *>(host_buffer.data())[0];
+        host_raw[1] = reinterpret_cast<const int32_t *>(host_buffer.data())[1];
+      }
+      GELOGI("[DEBUG-D2H-AFTER] node=%s(%s) output_idx=%d host_data=[%d,%d]",
+             node_item.NodeName().c_str(), node_item.NodeType().c_str(), output_idx,
+             host_raw[0], host_raw[1]);
       (void)ge_tensor->SetData(std::move(host_buffer));
     }
     int32_t raw[2] = {-1, -1};
