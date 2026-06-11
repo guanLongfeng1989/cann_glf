@@ -256,7 +256,7 @@ TEST_F(CacheMemoryAllocatorTest, test_allocate_mem_block_try_recycle_other_then_
   ge::AclRuntimeStub::Reset();
 }
 
-TEST_F(CacheMemoryAllocatorTest, test_single_stream_l2_cross_thread_free_reused_by_owner_thread) {
+TEST_F(CacheMemoryAllocatorTest, test_single_stream_l2_free_thread_return_reused_by_memory_thread) {
   CachingMemAllocator allocator(0, RT_MEMORY_HBM);
   SingleStreamL2Allocator l2_allocator(&allocator);
   auto mem_block = l2_allocator.Malloc(1024UL);
@@ -311,7 +311,7 @@ TEST_F(CacheMemoryAllocatorTest, test_single_stream_l2_cross_thread_free_reused_
   ASSERT_EQ(ge::GRAPH_SUCCESS, allocator.Finalize());
 }
 
-TEST_F(CacheMemoryAllocatorTest, test_single_stream_l2_flushes_thread_cache_before_oom_retry) {
+TEST_F(CacheMemoryAllocatorTest, test_single_stream_l2_flushes_return_cache_before_oom_retry) {
   static uint8_t malloc_count = 0U;
   malloc_count = 0U;
   class MockAclRuntime : public ge::AclRuntimeStub {
@@ -347,6 +347,20 @@ TEST_F(CacheMemoryAllocatorTest, test_single_stream_l2_flushes_thread_cache_befo
 
   ASSERT_EQ(ge::GRAPH_SUCCESS, allocator.Finalize());
   ge::AclRuntimeStub::Reset();
+}
+
+TEST_F(CacheMemoryAllocatorTest, test_single_stream_l2_finalize_flushes_return_cache) {
+  CachingMemAllocator allocator(0, RT_MEMORY_HBM);
+  SingleStreamL2Allocator l2_allocator(&allocator);
+  auto cached_block = l2_allocator.Malloc(1024UL);
+  ASSERT_NE(cached_block, nullptr);
+
+  std::thread free_thread([&]() {
+    cached_block->Free(0);
+  });
+  free_thread.join();
+
+  ASSERT_EQ(ge::GRAPH_SUCCESS, allocator.Finalize());
 }
 }  // namespace memory
 }  // namespace gert
