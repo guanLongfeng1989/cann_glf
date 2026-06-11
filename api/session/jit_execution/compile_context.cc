@@ -40,6 +40,21 @@ Status CompileContext::Compile(uint32_t graph_id, const ComputeGraphPtr &graph, 
     inputs_to_ge.emplace_back(tensor);
   }
   GE_ASSERT_TRUE(inputs_to_ge.size() == inputs.size());
+  for (size_t i = 0U; i < inputs_to_ge.size(); ++i) {
+    auto &desc = inputs_to_ge[i].GetTensorDesc();
+    int32_t raw[2] = {-1, -1};
+    if (desc.GetDataType() == DT_INT32 && inputs_to_ge[i].GetSize() >= sizeof(int32_t) * 2) {
+      raw[0] = reinterpret_cast<const int32_t *>(inputs_to_ge[i].GetData().GetData())[0];
+      raw[1] = reinterpret_cast<const int32_t *>(inputs_to_ge[i].GetData().GetData())[1];
+    }
+    std::string shape_str;
+    for (size_t d = 0U; d < desc.GetShape().GetDimNum(); ++d) {
+      if (d > 0U) shape_str += ",";
+      shape_str += std::to_string(desc.GetShape().GetDim(d));
+    }
+    GELOGI("[DEBUG-COMPILE-GEINPUT] graph_id=%u in[%zu] shape=[%s] dtype=%d data=[%d,%d]",
+           graph_id, i, shape_str.c_str(), static_cast<int>(desc.GetDataType()), raw[0], raw[1]);
+  }
   GE_ASSERT_SUCCESS(graph_manager_.CompileGraph(graph_id, session_id, inputs_to_ge), "graph id: %ld, session_id: %llu",
     graph_id, session_id);
   return SUCCESS;

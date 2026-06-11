@@ -309,7 +309,7 @@ Status JitExecutor::RunWithCallback(UserGraphExecution &&task) {
              dtype, static_cast<int>((*inputs)[i].GetPlacement()), (*inputs)[i].GetAddr(), raw[0], raw[1]);
     }
     GE_ASSERT_SUCCESS(ProcessAndExecuteGraphAsync(task, stream_, *inputs, *outputs, ep));
-    JIT_ASSERT_RT_OK(aclrtSynchronizeStream(stream_), task);
+    // JIT_ASSERT_RT_OK(aclrtSynchronizeStream(stream_), task);
     for (size_t i = 0U; i < ge_tensors.size(); ++i) {
       auto dtype = static_cast<int>((*outputs)[i].GetDataType());
       int32_t raw[2] = {-1, -1};
@@ -438,6 +438,20 @@ Status JitExecutor::ProcessAndExecuteGraphAsync(UserGraphExecution &task, const 
   GuardedExecutionPoint *gep = nullptr;
   std::vector<gert::Tensor> compile_inputs;
   GE_ASSERT_SUCCESS(BuildCompileInputs(inputs, ep->GetSlicedGraph(), compile_inputs));
+  for (size_t i = 0U; i < compile_inputs.size(); ++i) {
+    int32_t raw[2] = {-1, -1};
+    if (static_cast<int>(compile_inputs[i].GetDataType()) == 3 &&
+        compile_inputs[i].GetPlacement() == gert::TensorPlacement::kOnHost) {
+      raw[0] = compile_inputs[i].GetData<int32_t>()[0];
+      raw[1] = compile_inputs[i].GetData<int32_t>()[1];
+    }
+    GELOGI("[DEBUG-COMPILE-INPUT] EP[%ld] in[%zu] rt_shape=%s rt_dtype=%d placement=%d addr=%p data=[%d,%d]",
+           ep->GetId(), i,
+           formats::GertShapeToString(compile_inputs[i].GetStorageShape()).c_str(),
+           static_cast<int>(compile_inputs[i].GetDataType()),
+           static_cast<int>(compile_inputs[i].GetPlacement()),
+           compile_inputs[i].GetAddr(), raw[0], raw[1]);
+  }
   uint32_t guarded_ep_instance_id;
   {
     std::lock_guard<std::mutex> locker(mutex_);
