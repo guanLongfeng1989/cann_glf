@@ -7,9 +7,11 @@
  *   2. ACLBLAS   - aclblasGemmEx (single op: C = alpha*A*B + beta*C)
  *   3. ACLNN     - aclnnMatmul + aclnnMuls + aclnnAdd (composite ops)
  *
- * Timing breakdown:
- *   - End-to-end: total time from start to result copy back
- *   - Per-phase:  individual kernel execution times
+ * Resource allocation strategy:
+ *   - Device data buffers (A, B, C, Out): allocated ONCE, reused
+ *   - ACLBLAS alpha/beta device scalars: allocated ONCE, reused
+ *   - ACLNN workspace: allocated ONCE, reused
+ *   - ACLNN tensors/scalars/executors: created per iteration (API requirement)
  *
  * Parameters: M=N=K=64, alpha=2.0, beta=2.0, FP32
  */
@@ -40,8 +42,6 @@ static const int N = 64;
 static const int K = 64;
 static const float ALPHA = 2.0f;
 static const float BETA = 2.0f;
-static const bool TRANS_A = false;
-static const bool TRANS_B = false;
 static const int WARMUP_ITERS = 5;
 static const int TEST_ITERS = 20;
 
@@ -60,17 +60,7 @@ static double ElapsedMs(TimePoint start, TimePoint end) {
         if (ret != ACL_SUCCESS) {                                         \
             std::cerr << "[ACL ERROR] " << msg << ": " << ret             \
                       << " at " << __FILE__ << ":" << __LINE__ << std::endl; \
-            return false;                                                 \
-        }                                                                 \
-    } while (0)
-
-#define ACLNN_CHECK(call, msg)                                            \
-    do {                                                                  \
-        aclnnStatus st = (call);                                          \
-        if (st != OK) {                                                   \
-            std::cerr << "[ACLNN ERROR] " << msg << ": " << st            \
-                      << " at " << __FILE__ << ":" << __LINE__ << std::endl; \
-            return false;                                                 \
+            return 1;                                                     \
         }                                                                 \
     } while (0)
 
@@ -88,7 +78,7 @@ static void CpuCompute(const float* A_h, const float* B_h,
     }
 }
 
-// ---- Section 2: ACLBLAS via JSON -> ATC -> OM -> aclopExecuteV2 ----
+// ---- Section 2: Prepare OM ----
 static bool PrepareGemmOM() {
     const char* jsonPath = "/tmp/aclblas_perf_gemm_json/gemm_perf.json";
     const char* omDir = "/tmp/aclblas_perf_gemm_om";
@@ -145,84 +135,9 @@ static bool PrepareGemmOM() {
     return true;
 }
 
-// ACLBLAS compute with timing
-struct AclblasTimings {
-    double total_ms;      // End-to-end
-    double h2d_ms;        // Host to device copy (alpha/beta)
-    double kernel_ms;     // aclblasGemmEx execution
-    double sync_ms;       // Stream synchronize
-};
-
-static bool AclblasCompute(aclrtStream stream, void* dA, void* dB, void* dC,
-                           AclblasTimings* timing) {
-    TimePoint t_start, t_h2d_start, t_h2d_end, t_kernel_start, t_kernel_end, t_sync_end;
-
-    t_start = Clock::now();
-
-    float hAlpha = ALPHA;
-    float hBeta = BETA;
-    void* dAlpha = nullptr, *dBeta = nullptr;
-
-    t_h2d_start = Clock::now();
-    ACL_CHECK(aclrtMalloc(&dAlpha, sizeof(float), ACL_MEM_MALLOC_NORMAL_ONLY), "malloc alpha");
-    ACL_CHECK(aclrtMemcpy(dAlpha, sizeof(float), &hAlpha, sizeof(float), ACL_MEMCPY_HOST_TO_DEVICE), "copy alpha");
-    ACL_CHECK(aclrtMalloc(&dBeta, sizeof(float), ACL_MEM_MALLOC_NORMAL_ONLY), "malloc beta");
-    ACL_CHECK(aclrtMemcpy(dBeta, sizeof(float), &hBeta, sizeof(float), ACL_MEMCPY_HOST_TO_DEVICE), "copy beta");
-    t_h2d_end = Clock::now();
-
-    t_kernel_start = Clock::now();
-    aclError ret = aclblasGemmEx(
-        TRANS_A ? ACL_TRANS_T : ACL_TRANS_N,
-        TRANS_B ? ACL_TRANS_T : ACL_TRANS_N,
-        ACL_TRANS_N,
-        M, N, K,
-        dAlpha, dA, -1, ACL_FLOAT,
-        dB, -1, ACL_FLOAT,
-        dBeta, dC, -1, ACL_FLOAT,
-        ACL_COMPUTE_HIGH_PRECISION, stream);
-    t_kernel_end = Clock::now();
-
-    aclrtFree(dAlpha);
-    aclrtFree(dBeta);
-
-    if (ret != ACL_SUCCESS) {
-        std::cerr << "  [ACLBLAS] aclblasGemmEx FAILED: " << ret << std::endl;
-        return false;
-    }
-
-    ACL_CHECK(aclrtSynchronizeStream(stream), "sync stream");
-    t_sync_end = Clock::now();
-
-    timing->h2d_ms = ElapsedMs(t_h2d_start, t_h2d_end);
-    timing->kernel_ms = ElapsedMs(t_kernel_start, t_kernel_end);
-    timing->sync_ms = ElapsedMs(t_kernel_end, t_sync_end);
-    timing->total_ms = ElapsedMs(t_start, t_sync_end);
-
-    return true;
-}
-
-// ---- Section 3: ACLNN composite compute with timing ----
-struct AclnnTimings {
-    double total_ms;
-    double getws_ms;      // GetWorkspaceSize for all ops
-    double malloc_ws_ms;  // Malloc workspace
-    double matmul_ms;
-    double muls_alpha_ms;
-    double muls_beta_ms;
-    double add_ms;
-    double sync_ms;
-};
-
-static bool AclnnCompute(aclrtStream stream, void* dA, void* dB, void* dC, void* dOut,
-                         AclnnTimings* timing) {
-    TimePoint t_start, t_getws_start, t_getws_end, t_malloc_start, t_malloc_end;
-    TimePoint t_matmul_start, t_matmul_end;
-    TimePoint t_muls_alpha_start, t_muls_alpha_end;
-    TimePoint t_muls_beta_start, t_muls_beta_end;
-    TimePoint t_add_start, t_add_end, t_sync_end;
-
-    t_start = Clock::now();
-
+// ---- ACLNN helper: one full iteration (create tensors -> GetWS -> Execute -> cleanup) ----
+static bool AclnnOneIter(aclrtStream stream, void* dA, void* dB, void* dC, void* dOut,
+                         void* workspace) {
     int64_t shapeA[2] = {M, K};
     int64_t shapeB[2] = {K, N};
     int64_t shapeOut[2] = {M, N};
@@ -230,123 +145,44 @@ static bool AclnnCompute(aclrtStream stream, void* dA, void* dB, void* dC, void*
     int64_t strideB[2] = {N, 1};
     int64_t strideOut[2] = {N, 1};
 
-    aclTensor *tensorA = nullptr, *tensorB = nullptr, *tensorC = nullptr, *tensorOut = nullptr;
-    aclScalar *sAlpha = nullptr, *sBeta = nullptr, *sOne = nullptr;
-    aclOpExecutor *execMatmul = nullptr, *execMulsAlpha = nullptr;
-    aclOpExecutor *execMulsBeta = nullptr, *execAdd = nullptr;
-    uint64_t wsMatmul = 0, wsMulsAlpha = 0, wsMulsBeta = 0, wsAdd = 0;
-    uint64_t maxWs = 0;
-    void* workspace = nullptr;
-    bool ok = false;
+    aclTensor* tA = aclCreateTensor(shapeA, 2, ACL_FLOAT, strideA, 0, ACL_FORMAT_ND, shapeA, 2, dA);
+    aclTensor* tB = aclCreateTensor(shapeB, 2, ACL_FLOAT, strideB, 0, ACL_FORMAT_ND, shapeB, 2, dB);
+    aclTensor* tC = aclCreateTensor(shapeOut, 2, ACL_FLOAT, strideOut, 0, ACL_FORMAT_ND, shapeOut, 2, dC);
+    aclTensor* tO = aclCreateTensor(shapeOut, 2, ACL_FLOAT, strideOut, 0, ACL_FORMAT_ND, shapeOut, 2, dOut);
+    float aV = ALPHA, bV = BETA, oV = 1.0f;
+    aclScalar* sA = aclCreateScalar(&aV, ACL_FLOAT);
+    aclScalar* sB = aclCreateScalar(&bV, ACL_FLOAT);
+    aclScalar* sO = aclCreateScalar(&oV, ACL_FLOAT);
 
-    do {
-        tensorA = aclCreateTensor(shapeA, 2, ACL_FLOAT, strideA, 0,
-                                   ACL_FORMAT_ND, shapeA, 2, dA);
-        tensorB = aclCreateTensor(shapeB, 2, ACL_FLOAT, strideB, 0,
-                                   ACL_FORMAT_ND, shapeB, 2, dB);
-        tensorC = aclCreateTensor(shapeOut, 2, ACL_FLOAT, strideOut, 0,
-                                   ACL_FORMAT_ND, shapeOut, 2, dC);
-        tensorOut = aclCreateTensor(shapeOut, 2, ACL_FLOAT, strideOut, 0,
-                                     ACL_FORMAT_ND, shapeOut, 2, dOut);
+    aclOpExecutor *e1 = nullptr, *e2 = nullptr, *e3 = nullptr, *e4 = nullptr;
+    uint64_t w1 = 0, w2 = 0, w3 = 0, w4 = 0;
 
-        if (!tensorA || !tensorB || !tensorC || !tensorOut) {
-            std::cerr << "[ACLNN] Failed to create tensors" << std::endl;
-            break;
-        }
+    aclnnStatus st;
+    st = aclnnMatmulGetWorkspaceSize(tA, tB, tO, 0, &w1, &e1);
+    if (st != OK) { std::cerr << "[ACLNN] matmul GetWS failed: " << st << std::endl; return false; }
+    st = aclnnMulsGetWorkspaceSize(tO, sA, tO, &w2, &e2);
+    if (st != OK) { std::cerr << "[ACLNN] muls(alpha) GetWS failed: " << st << std::endl; return false; }
+    st = aclnnMulsGetWorkspaceSize(tC, sB, tC, &w3, &e3);
+    if (st != OK) { std::cerr << "[ACLNN] muls(beta) GetWS failed: " << st << std::endl; return false; }
+    st = aclnnAddGetWorkspaceSize(tO, tC, sO, tO, &w4, &e4);
+    if (st != OK) { std::cerr << "[ACLNN] add GetWS failed: " << st << std::endl; return false; }
 
-        float alphaVal = ALPHA; float betaVal = BETA; float oneVal = 1.0f;
-        sAlpha = aclCreateScalar(&alphaVal, ACL_FLOAT);
-        sBeta  = aclCreateScalar(&betaVal, ACL_FLOAT);
-        sOne   = aclCreateScalar(&oneVal, ACL_FLOAT);
+    st = aclnnMatmul(workspace, w1, e1, stream);
+    if (st != OK) { std::cerr << "[ACLNN] matmul failed: " << st << std::endl; return false; }
+    st = aclnnMuls(workspace, w2, e2, stream);
+    if (st != OK) { std::cerr << "[ACLNN] muls(alpha) failed: " << st << std::endl; return false; }
+    st = aclnnMuls(workspace, w3, e3, stream);
+    if (st != OK) { std::cerr << "[ACLNN] muls(beta) failed: " << st << std::endl; return false; }
+    st = aclnnAdd(workspace, w4, e4, stream);
+    if (st != OK) { std::cerr << "[ACLNN] add failed: " << st << std::endl; return false; }
 
-        if (!sAlpha || !sBeta || !sOne) {
-            std::cerr << "[ACLNN] Failed to create scalars" << std::endl;
-            break;
-        }
+    aclDestroyAclOpExecutor(e1); aclDestroyAclOpExecutor(e2);
+    aclDestroyAclOpExecutor(e3); aclDestroyAclOpExecutor(e4);
+    aclDestroyTensor(tA); aclDestroyTensor(tB);
+    aclDestroyTensor(tC); aclDestroyTensor(tO);
+    aclDestroyScalar(sA); aclDestroyScalar(sB); aclDestroyScalar(sO);
 
-        // Phase 1: GetWorkspaceSize
-        t_getws_start = Clock::now();
-        aclnnStatus st;
-        st = aclnnMatmulGetWorkspaceSize(tensorA, tensorB, tensorOut, 0, &wsMatmul, &execMatmul);
-        if (st != OK || !execMatmul) { std::cerr << "[ACLNN] matmul GetWS failed: " << st << std::endl; break; }
-
-        st = aclnnMulsGetWorkspaceSize(tensorOut, sAlpha, tensorOut, &wsMulsAlpha, &execMulsAlpha);
-        if (st != OK || !execMulsAlpha) { std::cerr << "[ACLNN] muls(alpha) GetWS failed: " << st << std::endl; break; }
-
-        st = aclnnMulsGetWorkspaceSize(tensorC, sBeta, tensorC, &wsMulsBeta, &execMulsBeta);
-        if (st != OK || !execMulsBeta) { std::cerr << "[ACLNN] muls(beta) GetWS failed: " << st << std::endl; break; }
-
-        st = aclnnAddGetWorkspaceSize(tensorOut, tensorC, sOne, tensorOut, &wsAdd, &execAdd);
-        if (st != OK || !execAdd) { std::cerr << "[ACLNN] add GetWS failed: " << st << std::endl; break; }
-        t_getws_end = Clock::now();
-
-        // Phase 2: Malloc workspace
-        t_malloc_start = Clock::now();
-        maxWs = wsMatmul;
-        if (wsMulsAlpha > maxWs) maxWs = wsMulsAlpha;
-        if (wsMulsBeta  > maxWs) maxWs = wsMulsBeta;
-        if (wsAdd       > maxWs) maxWs = wsAdd;
-
-        if (maxWs > 0) {
-            aclError ret = aclrtMalloc(&workspace, maxWs, ACL_MEM_MALLOC_HUGE_FIRST);
-            if (ret != ACL_SUCCESS) {
-                std::cerr << "[ACLNN] malloc workspace failed: " << ret << std::endl;
-                break;
-            }
-        }
-        t_malloc_end = Clock::now();
-
-        // Phase 3: Execute kernels
-        t_matmul_start = Clock::now();
-        st = aclnnMatmul(workspace, wsMatmul, execMatmul, stream);
-        t_matmul_end = Clock::now();
-        if (st != OK) { std::cerr << "[ACLNN] matmul failed: " << st << std::endl; break; }
-
-        t_muls_alpha_start = Clock::now();
-        st = aclnnMuls(workspace, wsMulsAlpha, execMulsAlpha, stream);
-        t_muls_alpha_end = Clock::now();
-        if (st != OK) { std::cerr << "[ACLNN] muls(alpha) failed: " << st << std::endl; break; }
-
-        t_muls_beta_start = Clock::now();
-        st = aclnnMuls(workspace, wsMulsBeta, execMulsBeta, stream);
-        t_muls_beta_end = Clock::now();
-        if (st != OK) { std::cerr << "[ACLNN] muls(beta) failed: " << st << std::endl; break; }
-
-        t_add_start = Clock::now();
-        st = aclnnAdd(workspace, wsAdd, execAdd, stream);
-        t_add_end = Clock::now();
-        if (st != OK) { std::cerr << "[ACLNN] add failed: " << st << std::endl; break; }
-
-        ACL_CHECK(aclrtSynchronizeStream(stream), "sync stream");
-        t_sync_end = Clock::now();
-
-        // Fill timings
-        timing->getws_ms = ElapsedMs(t_getws_start, t_getws_end);
-        timing->malloc_ws_ms = ElapsedMs(t_malloc_start, t_malloc_end);
-        timing->matmul_ms = ElapsedMs(t_matmul_start, t_matmul_end);
-        timing->muls_alpha_ms = ElapsedMs(t_muls_alpha_start, t_muls_alpha_end);
-        timing->muls_beta_ms = ElapsedMs(t_muls_beta_start, t_muls_beta_end);
-        timing->add_ms = ElapsedMs(t_add_start, t_add_end);
-        timing->sync_ms = ElapsedMs(t_add_end, t_sync_end);
-        timing->total_ms = ElapsedMs(t_start, t_sync_end);
-
-        ok = true;
-    } while (0);
-
-    if (workspace) aclrtFree(workspace);
-    if (execMatmul) aclDestroyAclOpExecutor(execMatmul);
-    if (execMulsAlpha) aclDestroyAclOpExecutor(execMulsAlpha);
-    if (execMulsBeta) aclDestroyAclOpExecutor(execMulsBeta);
-    if (execAdd) aclDestroyAclOpExecutor(execAdd);
-    if (tensorA) aclDestroyTensor(tensorA);
-    if (tensorB) aclDestroyTensor(tensorB);
-    if (tensorC) aclDestroyTensor(tensorC);
-    if (tensorOut) aclDestroyTensor(tensorOut);
-    if (sAlpha) aclDestroyScalar(sAlpha);
-    if (sBeta) aclDestroyScalar(sBeta);
-    if (sOne) aclDestroyScalar(sOne);
-
-    return ok;
+    return true;
 }
 
 // ---- main() ----
@@ -366,8 +202,7 @@ int main() {
     ACL_CHECK(aclrtCreateStream(&stream), "aclrtCreateStream");
 
     // 2. Prepare OM for GEMM
-    bool omOk = PrepareGemmOM();
-    if (!omOk) {
+    if (!PrepareGemmOM()) {
         std::cerr << "[FATAL] OM preparation failed" << std::endl;
         return 1;
     }
@@ -382,7 +217,11 @@ int main() {
     for (int i = 0; i < K * N; i++) B_h[i] = (rand() % 2001 - 1000) / 1000.0f;
     for (int i = 0; i < M * N; i++) C_h[i] = (rand() % 2001 - 1000) / 1000.0f;
 
-    // 4. Allocate device memory
+    // 4. CPU golden reference
+    std::vector<float> C_cpu(M * N);
+    CpuCompute(A_h.data(), B_h.data(), C_h.data(), C_cpu.data());
+
+    // 5. Allocate device memory (ONCE, reused across all iterations)
     size_t bytesAB = M * K * sizeof(float);
     size_t bytesMN = M * N * sizeof(float);
     void *dA = nullptr, *dB = nullptr, *dC = nullptr, *dOut = nullptr;
@@ -399,21 +238,14 @@ int main() {
     // CPU Performance Test
     // ========================================
     std::cout << "\n[CPU] Running CPU GEMM..." << std::endl;
-    std::vector<float> C_cpu(M * N);
-
-    // Warmup
-    for (int i = 0; i < WARMUP_ITERS; i++) {
+    for (int i = 0; i < WARMUP_ITERS; i++)
         CpuCompute(A_h.data(), B_h.data(), C_h.data(), C_cpu.data());
-    }
 
-    // Test
     double cpu_total_ms = 0.0;
-    TimePoint cpu_start, cpu_end;
     for (int i = 0; i < TEST_ITERS; i++) {
-        cpu_start = Clock::now();
+        TimePoint t0 = Clock::now();
         CpuCompute(A_h.data(), B_h.data(), C_h.data(), C_cpu.data());
-        cpu_end = Clock::now();
-        cpu_total_ms += ElapsedMs(cpu_start, cpu_end);
+        cpu_total_ms += ElapsedMs(t0, Clock::now());
     }
     double cpu_avg_ms = cpu_total_ms / TEST_ITERS;
 
@@ -421,30 +253,48 @@ int main() {
     // ACLBLAS Performance Test
     // ========================================
     std::cout << "\n[ACLBLAS] Running ACLBLAS GEMM..." << std::endl;
-    AclblasTimings blas_timing;
-    double blas_total_ms = 0.0, blas_h2d_ms = 0.0, blas_kernel_ms = 0.0, blas_sync_ms = 0.0;
+
+    // Pre-allocate alpha/beta on device (ONCE, reused)
+    float hAlpha = ALPHA, hBeta = BETA;
+    void *dAlpha = nullptr, *dBeta = nullptr;
+    ACL_CHECK(aclrtMalloc(&dAlpha, sizeof(float), ACL_MEM_MALLOC_NORMAL_ONLY), "malloc alpha");
+    ACL_CHECK(aclrtMemcpy(dAlpha, sizeof(float), &hAlpha, sizeof(float), ACL_MEMCPY_HOST_TO_DEVICE), "copy alpha");
+    ACL_CHECK(aclrtMalloc(&dBeta, sizeof(float), ACL_MEM_MALLOC_NORMAL_ONLY), "malloc beta");
+    ACL_CHECK(aclrtMemcpy(dBeta, sizeof(float), &hBeta, sizeof(float), ACL_MEMCPY_HOST_TO_DEVICE), "copy beta");
+
+    double blas_total_ms = 0.0, blas_kernel_ms = 0.0, blas_sync_ms = 0.0;
 
     // Warmup
     for (int i = 0; i < WARMUP_ITERS; i++) {
         ACL_CHECK(aclrtMemcpy(dC, bytesMN, C_h.data(), bytesMN, ACL_MEMCPY_HOST_TO_DEVICE), "reset dC");
-        AclblasCompute(stream, dA, dB, dC, &blas_timing);
+        aclblasGemmEx(ACL_TRANS_N, ACL_TRANS_N, ACL_TRANS_N,
+                      M, N, K, dAlpha, dA, -1, ACL_FLOAT, dB, -1, ACL_FLOAT,
+                      dBeta, dC, -1, ACL_FLOAT, ACL_COMPUTE_HIGH_PRECISION, stream);
+        aclrtSynchronizeStream(stream);
     }
 
     // Test
     for (int i = 0; i < TEST_ITERS; i++) {
         ACL_CHECK(aclrtMemcpy(dC, bytesMN, C_h.data(), bytesMN, ACL_MEMCPY_HOST_TO_DEVICE), "reset dC");
-        bool ok = AclblasCompute(stream, dA, dB, dC, &blas_timing);
-        if (!ok) {
-            std::cerr << "[ACLBLAS] Iteration " << i << " failed" << std::endl;
+
+        TimePoint t_start = Clock::now();
+        aclError ret = aclblasGemmEx(ACL_TRANS_N, ACL_TRANS_N, ACL_TRANS_N,
+                                     M, N, K, dAlpha, dA, -1, ACL_FLOAT, dB, -1, ACL_FLOAT,
+                                     dBeta, dC, -1, ACL_FLOAT, ACL_COMPUTE_HIGH_PRECISION, stream);
+        TimePoint t_kernel_end = Clock::now();
+        ACL_CHECK(aclrtSynchronizeStream(stream), "sync stream");
+        TimePoint t_end = Clock::now();
+
+        if (ret != ACL_SUCCESS) {
+            std::cerr << "[ACLBLAS] Iteration " << i << " failed: " << ret << std::endl;
             return 1;
         }
-        blas_total_ms += blas_timing.total_ms;
-        blas_h2d_ms += blas_timing.h2d_ms;
-        blas_kernel_ms += blas_timing.kernel_ms;
-        blas_sync_ms += blas_timing.sync_ms;
+        blas_total_ms += ElapsedMs(t_start, t_end);
+        blas_kernel_ms += ElapsedMs(t_start, t_kernel_end);
+        blas_sync_ms += ElapsedMs(t_kernel_end, t_end);
     }
 
-    // Verify ACLBLAS precision (last iteration result)
+    // Verify ACLBLAS precision
     std::vector<float> C_blas_h(M * N);
     ACL_CHECK(aclrtMemcpy(C_blas_h.data(), bytesMN, dC, bytesMN, ACL_MEMCPY_DEVICE_TO_HOST), "copy ACLBLAS result");
     float blas_max_err = 0.0f;
@@ -453,11 +303,10 @@ int main() {
         if (err > blas_max_err) blas_max_err = err;
     }
     bool blas_prec_ok = (blas_max_err <= 2e-2f);
-    std::cout << "  [ACLBLAS] Precision check: max_err=" << blas_max_err
+    std::cout << "  [ACLBLAS] Precision: max_err=" << blas_max_err
               << " " << (blas_prec_ok ? "PASS" : "FAIL") << std::endl;
 
     double blas_avg_total_ms = blas_total_ms / TEST_ITERS;
-    double blas_avg_h2d_ms = blas_h2d_ms / TEST_ITERS;
     double blas_avg_kernel_ms = blas_kernel_ms / TEST_ITERS;
     double blas_avg_sync_ms = blas_sync_ms / TEST_ITERS;
 
@@ -465,37 +314,134 @@ int main() {
     // ACLNN Performance Test
     // ========================================
     std::cout << "\n[ACLNN] Running ACLNN composite GEMM..." << std::endl;
-    AclnnTimings nn_timing;
-    double nn_total_ms = 0.0, nn_getws_ms = 0.0, nn_malloc_ws_ms = 0.0;
-    double nn_matmul_ms = 0.0, nn_muls_alpha_ms = 0.0, nn_muls_beta_ms = 0.0, nn_add_ms = 0.0, nn_sync_ms = 0.0;
+
+    // Probe workspace size (allocate once, reuse)
+    uint64_t maxWs = 0;
+    {
+        int64_t sA_[2] = {M, K}, sB_[2] = {K, N}, sO_[2] = {M, N};
+        int64_t stA_[2] = {K, 1}, stB_[2] = {N, 1}, stO_[2] = {N, 1};
+        aclTensor* tA = aclCreateTensor(sA_, 2, ACL_FLOAT, stA_, 0, ACL_FORMAT_ND, sA_, 2, dA);
+        aclTensor* tB = aclCreateTensor(sB_, 2, ACL_FLOAT, stB_, 0, ACL_FORMAT_ND, sB_, 2, dB);
+        aclTensor* tC = aclCreateTensor(sO_, 2, ACL_FLOAT, stO_, 0, ACL_FORMAT_ND, sO_, 2, dC);
+        aclTensor* tO = aclCreateTensor(sO_, 2, ACL_FLOAT, stO_, 0, ACL_FORMAT_ND, sO_, 2, dOut);
+        float aV = ALPHA, bV = BETA, oV = 1.0f;
+        aclScalar* sA = aclCreateScalar(&aV, ACL_FLOAT);
+        aclScalar* sB = aclCreateScalar(&bV, ACL_FLOAT);
+        aclScalar* sO = aclCreateScalar(&oV, ACL_FLOAT);
+
+        aclOpExecutor *e1 = nullptr, *e2 = nullptr, *e3 = nullptr, *e4 = nullptr;
+        uint64_t w1 = 0, w2 = 0, w3 = 0, w4 = 0;
+        aclnnMatmulGetWorkspaceSize(tA, tB, tO, 0, &w1, &e1);
+        aclnnMulsGetWorkspaceSize(tO, sA, tO, &w2, &e2);
+        aclnnMulsGetWorkspaceSize(tC, sB, tC, &w3, &e3);
+        aclnnAddGetWorkspaceSize(tO, tC, sO, tO, &w4, &e4);
+
+        if (e1) aclDestroyAclOpExecutor(e1);
+        if (e2) aclDestroyAclOpExecutor(e2);
+        if (e3) aclDestroyAclOpExecutor(e3);
+        if (e4) aclDestroyAclOpExecutor(e4);
+        aclDestroyTensor(tA); aclDestroyTensor(tB);
+        aclDestroyTensor(tC); aclDestroyTensor(tO);
+        aclDestroyScalar(sA); aclDestroyScalar(sB); aclDestroyScalar(sO);
+
+        maxWs = w1;
+        if (w2 > maxWs) maxWs = w2;
+        if (w3 > maxWs) maxWs = w3;
+        if (w4 > maxWs) maxWs = w4;
+    }
+
+    void* nn_workspace = nullptr;
+    uint64_t allocWs = (maxWs > 0) ? maxWs : 1;
+    ACL_CHECK(aclrtMalloc(&nn_workspace, allocWs, ACL_MEM_MALLOC_HUGE_FIRST), "malloc workspace");
+    std::cout << "  [ACLNN] Workspace: " << maxWs << " bytes (allocated once, reused)" << std::endl;
+
+    double nn_total_ms = 0.0, nn_getws_ms = 0.0, nn_exec_ms = 0.0, nn_sync_ms = 0.0;
+    double nn_matmul_ms = 0.0, nn_muls_alpha_ms = 0.0, nn_muls_beta_ms = 0.0, nn_add_ms = 0.0;
 
     // Warmup
     for (int i = 0; i < WARMUP_ITERS; i++) {
         ACL_CHECK(aclrtMemcpy(dC, bytesMN, C_h.data(), bytesMN, ACL_MEMCPY_HOST_TO_DEVICE), "reset dC");
         ACL_CHECK(aclrtMemset(dOut, bytesMN, 0, bytesMN), "reset dOut");
-        AclnnCompute(stream, dA, dB, dC, dOut, &nn_timing);
+        if (!AclnnOneIter(stream, dA, dB, dC, dOut, nn_workspace)) return 1;
+        aclrtSynchronizeStream(stream);
     }
 
-    // Test
+    // Test (with per-phase timing)
     for (int i = 0; i < TEST_ITERS; i++) {
         ACL_CHECK(aclrtMemcpy(dC, bytesMN, C_h.data(), bytesMN, ACL_MEMCPY_HOST_TO_DEVICE), "reset dC");
         ACL_CHECK(aclrtMemset(dOut, bytesMN, 0, bytesMN), "reset dOut");
-        bool ok = AclnnCompute(stream, dA, dB, dC, dOut, &nn_timing);
-        if (!ok) {
-            std::cerr << "[ACLNN] Iteration " << i << " failed" << std::endl;
-            return 1;
-        }
-        nn_total_ms += nn_timing.total_ms;
-        nn_getws_ms += nn_timing.getws_ms;
-        nn_malloc_ws_ms += nn_timing.malloc_ws_ms;
-        nn_matmul_ms += nn_timing.matmul_ms;
-        nn_muls_alpha_ms += nn_timing.muls_alpha_ms;
-        nn_muls_beta_ms += nn_timing.muls_beta_ms;
-        nn_add_ms += nn_timing.add_ms;
-        nn_sync_ms += nn_timing.sync_ms;
+
+        TimePoint t_start = Clock::now();
+
+        // Create tensors/scalars (required by ACLNN API each iteration)
+        int64_t shapeA_[2] = {M, K}, shapeB_[2] = {K, N}, shapeOut_[2] = {M, N};
+        int64_t strideA_[2] = {K, 1}, strideB_[2] = {N, 1}, strideOut_[2] = {N, 1};
+
+        aclTensor* tA = aclCreateTensor(shapeA_, 2, ACL_FLOAT, strideA_, 0, ACL_FORMAT_ND, shapeA_, 2, dA);
+        aclTensor* tB = aclCreateTensor(shapeB_, 2, ACL_FLOAT, strideB_, 0, ACL_FORMAT_ND, shapeB_, 2, dB);
+        aclTensor* tC = aclCreateTensor(shapeOut_, 2, ACL_FLOAT, strideOut_, 0, ACL_FORMAT_ND, shapeOut_, 2, dC);
+        aclTensor* tO = aclCreateTensor(shapeOut_, 2, ACL_FLOAT, strideOut_, 0, ACL_FORMAT_ND, shapeOut_, 2, dOut);
+        float aV = ALPHA, bV = BETA, oV = 1.0f;
+        aclScalar* sA = aclCreateScalar(&aV, ACL_FLOAT);
+        aclScalar* sB = aclCreateScalar(&bV, ACL_FLOAT);
+        aclScalar* sO = aclCreateScalar(&oV, ACL_FLOAT);
+
+        // GetWorkspaceSize
+        TimePoint t_getws_start = Clock::now();
+        aclOpExecutor *e1 = nullptr, *e2 = nullptr, *e3 = nullptr, *e4 = nullptr;
+        uint64_t w1 = 0, w2 = 0, w3 = 0, w4 = 0;
+
+        aclnnStatus st;
+        st = aclnnMatmulGetWorkspaceSize(tA, tB, tO, 0, &w1, &e1);
+        if (st != OK) { std::cerr << "[ACLNN] matmul GetWS failed" << std::endl; return 1; }
+        st = aclnnMulsGetWorkspaceSize(tO, sA, tO, &w2, &e2);
+        if (st != OK) { std::cerr << "[ACLNN] muls(alpha) GetWS failed" << std::endl; return 1; }
+        st = aclnnMulsGetWorkspaceSize(tC, sB, tC, &w3, &e3);
+        if (st != OK) { std::cerr << "[ACLNN] muls(beta) GetWS failed" << std::endl; return 1; }
+        st = aclnnAddGetWorkspaceSize(tO, tC, sO, tO, &w4, &e4);
+        if (st != OK) { std::cerr << "[ACLNN] add GetWS failed" << std::endl; return 1; }
+        TimePoint t_getws_end = Clock::now();
+
+        // Execute kernels
+        TimePoint t1 = Clock::now();
+        st = aclnnMatmul(nn_workspace, w1, e1, stream);
+        TimePoint t2 = Clock::now();
+        if (st != OK) { std::cerr << "[ACLNN] matmul failed" << std::endl; return 1; }
+
+        st = aclnnMuls(nn_workspace, w2, e2, stream);
+        TimePoint t3 = Clock::now();
+        if (st != OK) { std::cerr << "[ACLNN] muls(alpha) failed" << std::endl; return 1; }
+
+        st = aclnnMuls(nn_workspace, w3, e3, stream);
+        TimePoint t4 = Clock::now();
+        if (st != OK) { std::cerr << "[ACLNN] muls(beta) failed" << std::endl; return 1; }
+
+        st = aclnnAdd(nn_workspace, w4, e4, stream);
+        TimePoint t5 = Clock::now();
+        if (st != OK) { std::cerr << "[ACLNN] add failed" << std::endl; return 1; }
+
+        // Cleanup per-iteration resources
+        aclDestroyAclOpExecutor(e1); aclDestroyAclOpExecutor(e2);
+        aclDestroyAclOpExecutor(e3); aclDestroyAclOpExecutor(e4);
+        aclDestroyTensor(tA); aclDestroyTensor(tB);
+        aclDestroyTensor(tC); aclDestroyTensor(tO);
+        aclDestroyScalar(sA); aclDestroyScalar(sB); aclDestroyScalar(sO);
+
+        TimePoint t_sync_start = Clock::now();
+        ACL_CHECK(aclrtSynchronizeStream(stream), "sync stream");
+        TimePoint t_end = Clock::now();
+
+        nn_total_ms += ElapsedMs(t_start, t_end);
+        nn_getws_ms += ElapsedMs(t_getws_start, t_getws_end);
+        nn_matmul_ms += ElapsedMs(t1, t2);
+        nn_muls_alpha_ms += ElapsedMs(t2, t3);
+        nn_muls_beta_ms += ElapsedMs(t3, t4);
+        nn_add_ms += ElapsedMs(t4, t5);
+        nn_exec_ms += ElapsedMs(t1, t5);
+        nn_sync_ms += ElapsedMs(t_sync_start, t_end);
     }
 
-    // Verify ACLNN precision (last iteration result)
+    // Verify ACLNN precision
     std::vector<float> C_nn_h(M * N);
     ACL_CHECK(aclrtMemcpy(C_nn_h.data(), bytesMN, dOut, bytesMN, ACL_MEMCPY_DEVICE_TO_HOST), "copy ACLNN result");
     float nn_max_err = 0.0f;
@@ -504,20 +450,20 @@ int main() {
         if (err > nn_max_err) nn_max_err = err;
     }
     bool nn_prec_ok = (nn_max_err <= 2e-2f);
-    std::cout << "  [ACLNN] Precision check: max_err=" << nn_max_err
+    std::cout << "  [ACLNN] Precision: max_err=" << nn_max_err
               << " " << (nn_prec_ok ? "PASS" : "FAIL") << std::endl;
 
-    // Verify ACLBLAS vs ACLNN consistency
-    float blas_nn_max_err = 0.0f;
+    // ACLBLAS vs ACLNN consistency
+    float blas_nn_err = 0.0f;
     for (int i = 0; i < M * N; i++) {
         float err = std::fabs(C_blas_h[i] - C_nn_h[i]);
-        if (err > blas_nn_max_err) blas_nn_max_err = err;
+        if (err > blas_nn_err) blas_nn_err = err;
     }
-    std::cout << "  [ACLBLAS vs ACLNN] max_err=" << blas_nn_max_err << std::endl;
+    std::cout << "  [ACLBLAS vs ACLNN] max_err=" << blas_nn_err << std::endl;
 
     double nn_avg_total_ms = nn_total_ms / TEST_ITERS;
     double nn_avg_getws_ms = nn_getws_ms / TEST_ITERS;
-    double nn_avg_malloc_ws_ms = nn_malloc_ws_ms / TEST_ITERS;
+    double nn_avg_exec_ms = nn_exec_ms / TEST_ITERS;
     double nn_avg_matmul_ms = nn_matmul_ms / TEST_ITERS;
     double nn_avg_muls_alpha_ms = nn_muls_alpha_ms / TEST_ITERS;
     double nn_avg_muls_beta_ms = nn_muls_beta_ms / TEST_ITERS;
@@ -534,7 +480,7 @@ int main() {
               << " " << (blas_prec_ok ? "PASS" : "FAIL") << std::endl;
     std::cout << "  CPU vs ACLNN:   max_err=" << nn_max_err
               << " " << (nn_prec_ok ? "PASS" : "FAIL") << std::endl;
-    std::cout << "  ACLBLAS vs ACLNN: max_err=" << blas_nn_max_err << std::endl;
+    std::cout << "  ACLBLAS vs ACLNN: max_err=" << blas_nn_err << std::endl;
 
     if (!blas_prec_ok || !nn_prec_ok) {
         std::cout << "\n  *** Precision check FAILED, performance results are unreliable ***" << std::endl;
@@ -550,19 +496,18 @@ int main() {
     std::cout << "\n[2] ACLBLAS (aclblasGemmEx)" << std::endl;
     std::cout << "    End-to-end: " << blas_avg_total_ms << " ms" << std::endl;
     std::cout << "    Breakdown:" << std::endl;
-    std::cout << "      H2D (alpha/beta): " << blas_avg_h2d_ms << " ms" << std::endl;
-    std::cout << "      Kernel:           " << blas_avg_kernel_ms << " ms" << std::endl;
-    std::cout << "      Sync:             " << blas_avg_sync_ms << " ms" << std::endl;
+    std::cout << "      Kernel:  " << blas_avg_kernel_ms << " ms" << std::endl;
+    std::cout << "      Sync:    " << blas_avg_sync_ms << " ms" << std::endl;
 
     std::cout << "\n[3] ACLNN (Matmul + Muls + Add)" << std::endl;
     std::cout << "    End-to-end: " << nn_avg_total_ms << " ms" << std::endl;
     std::cout << "    Breakdown:" << std::endl;
     std::cout << "      GetWorkspaceSize: " << nn_avg_getws_ms << " ms" << std::endl;
-    std::cout << "      Malloc workspace: " << nn_avg_malloc_ws_ms << " ms" << std::endl;
-    std::cout << "      Matmul kernel:    " << nn_avg_matmul_ms << " ms" << std::endl;
-    std::cout << "      Muls(alpha):      " << nn_avg_muls_alpha_ms << " ms" << std::endl;
-    std::cout << "      Muls(beta):       " << nn_avg_muls_beta_ms << " ms" << std::endl;
-    std::cout << "      Add:              " << nn_avg_add_ms << " ms" << std::endl;
+    std::cout << "      Kernel total:     " << nn_avg_exec_ms << " ms" << std::endl;
+    std::cout << "        Matmul:         " << nn_avg_matmul_ms << " ms" << std::endl;
+    std::cout << "        Muls(alpha):    " << nn_avg_muls_alpha_ms << " ms" << std::endl;
+    std::cout << "        Muls(beta):     " << nn_avg_muls_beta_ms << " ms" << std::endl;
+    std::cout << "        Add:            " << nn_avg_add_ms << " ms" << std::endl;
     std::cout << "      Sync:             " << nn_avg_sync_ms << " ms" << std::endl;
 
     std::cout << "\n========================================" << std::endl;
@@ -575,6 +520,9 @@ int main() {
     std::cout << "========================================" << std::endl;
 
     // Cleanup
+    aclrtFree(nn_workspace);
+    aclrtFree(dAlpha);
+    aclrtFree(dBeta);
     aclrtFree(dA);
     aclrtFree(dB);
     aclrtFree(dC);
