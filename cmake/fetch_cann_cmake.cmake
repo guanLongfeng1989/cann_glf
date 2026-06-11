@@ -30,7 +30,7 @@ if(NOT PROJECT_SOURCE_DIR)
             message("[thirdparty]11111111111111111111111")
             FetchContent_Declare(
                 cann-cmake
-                GIT_REPOSITORY https://gitcode.com/gcw_UQE6G7Ro/cmake_7052.git
+                GIT_REPOSITORY https://gitcode.com/gcw_UQE6G7Ro/cmake_7105.git
                 GIT_TAG        ${CANN_CMAKE_TAG}
                 GIT_SHALLOW    TRUE
             )
