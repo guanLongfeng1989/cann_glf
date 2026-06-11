@@ -16,7 +16,7 @@
 #include "graph/gnode.h"
 #include "graph/tensor.h"
 #include "graph/ascend_string.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "common/checker.h"
 #include "ge_common/ge_common_api_types.h"
 #include "ge/eager_style_graph_builder/c/esb_funcs.h"

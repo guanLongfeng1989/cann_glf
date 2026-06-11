@@ -14,7 +14,7 @@
 #include "faker/kernel_run_context_facker.h"
 #include "register/kernel_registry.h"
 #include "kernel/tiling_cache.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "kernel/memory/caching_mem_allocator.h"
 #include "common/tiling_fwk_data_helper.h"
 #include "common/op_tiling/tiling_dfx.h"

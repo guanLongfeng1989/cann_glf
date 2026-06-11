@@ -13,7 +13,7 @@
 
 #include "graph/def_types.h"
 #include "graph/load/model_manager/task_info/task_info_factory.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "proto/task.pb.h"
 
 #include <map>
