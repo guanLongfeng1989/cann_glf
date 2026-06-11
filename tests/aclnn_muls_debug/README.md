@@ -127,6 +127,7 @@ OVERALL: PASS
 
 ## 性能测试结果
 
+因为实际使用和技术方案等差异，性能仅供参考。aclblas采用等事编译+执行的方式，需要先通过atc模型转换得到om文件，执行时加载；这部分耗时未统计在内，这部分时间是xx秒甚至x分钟级别。
 ### GEMM FP32 性能对比（M=N=K=512, avg 20 iterations）
 
 **精度校验（性能测试基础上）：**
@@ -170,7 +171,6 @@ OVERALL: PASS
 - ACLNN 的 `GetWorkspaceSize` 占总耗时 44.9%，与 kernel 执行耗时相当
 - ACLNN 采用两段式调用（GetWorkspaceSize → Execute），每次调用需在 CPU 侧完成算子选择、tiling 计算、executor 构建，这是 API 设计带来的固有开销
 - ACLBLAS 单次 GEMM op 即完成 `alpha*A*B + beta*C`，无需多次 API 调用
-- **ACLNN 的性能优势体现在图模式（整网编译）场景**：用 GE/ATC 将多个 ACLNN op 编排为整图 OM，所有 op 的 tiling 和调度在编译时完成，运行时仅一次图提交，不存在逐个 GetWS 的开销
 
 ## 关键发现：FP32 精度问题的根因与修复
 
