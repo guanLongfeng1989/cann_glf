@@ -9,7 +9,7 @@
  */
 
 #include "tf_optimizer_tensorflow_util.h"
-#include "util/log.h"
+#include "util/aicpu_log.h"
 #include "error_code/error_code.h"
 #include "util/util.h"
 

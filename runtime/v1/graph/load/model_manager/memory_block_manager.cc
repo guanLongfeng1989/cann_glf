@@ -10,7 +10,7 @@
 
 #include "memory_block_manager.h"
 #include "common/checker.h"
-#include "ge_common/debug/log.h"
+#include "ge_common/debug/ge_common_log.h"
 #include "runtime/rt.h"
 #include "graph/manager/mem_manager.h"
 #include "acl/acl_rt.h"

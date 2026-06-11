@@ -15,7 +15,7 @@
 #include "common/plugin/ge_make_unique_util.h"
 #include "graph/node.h"
 #include "common/debug/ge_log.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "common/checker.h"
 
 namespace gert {

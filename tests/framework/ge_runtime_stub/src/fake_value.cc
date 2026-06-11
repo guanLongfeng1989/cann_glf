@@ -13,7 +13,7 @@
 #include <random>
 #include "array_ops.h"
 #include "graph/ge_tensor.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 
 namespace gert {
 namespace {

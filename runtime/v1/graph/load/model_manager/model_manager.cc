@@ -32,7 +32,7 @@
 #include "graph/load/model_manager/davinci_model.h"
 #include "common/profiling_definitions.h"
 #include "common/proto_util/proto_util.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "graph/ge_global_options.h"
 #include "common/checker.h"
 #include "framework/runtime/rt_session.h"
