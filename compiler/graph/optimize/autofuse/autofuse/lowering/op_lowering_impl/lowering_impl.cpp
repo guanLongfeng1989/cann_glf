@@ -1871,6 +1871,23 @@ REGISTER_LOWERING(Pack) {
   vector<Expression> dims;
   GE_WARN_ASSERT(loop::GetBufferShape(node->GetInDataAnchor(0), dims) == GRAPH_SUCCESS,
                  "Skip lowering node %s, as: Failed to get input shape.", node->GetNamePtr());
+  bool all_inputs_scalar = dims.empty();
+  std::vector<InDataAnchorPtr> inputs;
+  for (const auto &in_anchor : node->GetAllInDataAnchors()) {
+    GE_ASSERT_NOTNULL(in_anchor);
+    inputs.emplace_back(in_anchor);
+    if (in_anchor->GetIdx() == 0) {
+      continue;
+    }
+    std::vector<Expression> input_dims;
+    LOWERING_WARN_RECORD_REASON(loop::GetBufferShape(in_anchor, input_dims) == GRAPH_SUCCESS,
+                                node, "Failed to get input symbol shape.");
+    all_inputs_scalar = all_inputs_scalar && input_dims.empty();
+  }
+  if (all_inputs_scalar) {
+    GELOGI("Skip lowering node %s, as all inputs are scalar.", node->GetNamePtr());
+    return GRAPH_SUCCESS;
+  }               
   const auto dim_num = static_cast<int64_t>(dims.size());
   // 1. dim_num = 0, 实际为首轴concat，支持
   // 2. 非尾轴concat，支持
@@ -2506,6 +2523,32 @@ REGISTER_LOWERING(Log1p) {
   output = loop::Where(loop::Ne(input_add_one, one), output, x);
   output = loop::Where(loop::Ne(input_add_one, inf), output, input_mid);
   loop::Store(node->GetOutDataAnchor(0), output);
+  return GRAPH_SUCCESS;
+}
+
+REGISTER_LOWERING(Swish) {
+  GE_WARN_ASSERT(node->GetAllInDataAnchorsSize() == 1U, "Input size is not 1.");
+  auto x_anchor = node->GetInDataAnchor(0);
+  GE_ASSERT_NOTNULL(x_anchor);
+  auto src = x_anchor->GetPeerOutAnchor();
+  GE_ASSERT_NOTNULL(src);
+  std::vector<Expression> dims;
+  GE_WARN_ASSERT(loop::GetBufferShape(src, dims) == GRAPH_SUCCESS,
+                 "Failed to get 0th-input symbol shape.");
+  auto desc = src->GetOwnerNode()->GetOpDesc()->GetOutputDescPtr(src->GetIdx());
+  GE_WARN_ASSERT(desc != nullptr, "Input opdesc is nullptr.");
+  auto dtype = desc->GetDataType();
+
+  float32_t scale = 1.0f;
+  (void)AttrUtils::GetFloat(node->GetOpDesc(), "scale", scale);
+
+  auto x = loop::Load(x_anchor);
+  auto sigmoid_input = x;
+  if (!IsClose(scale, 1.0f)) {
+    auto scale_var = ScalarBroadcast2Size(ToPrecString(scale, 7), dtype, dims.size());
+    sigmoid_input = loop::Mul(x, scale_var);
+  }
+  loop::Store(node->GetOutDataAnchor(0), loop::Mul(x, loop::Sigmoid(sigmoid_input)));
   return GRAPH_SUCCESS;
 }
 }
