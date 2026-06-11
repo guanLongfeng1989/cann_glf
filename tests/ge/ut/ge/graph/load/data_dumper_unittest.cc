@@ -1325,6 +1325,8 @@ TEST_F(UtestDataDumper, DumpOpWithAdump_StreamNull_Fail) {
   DataDumper::InnerDumpInfo dump_info;
   dump_info.op = op_desc;
   dump_info.stream = nullptr;  // 故意为空
+  dump_info.is_task = false;
+  dump_info.output_anchor_index = 0;
   dump_info.is_raw_address = false;
   dump_info.args = 0x1000;
   Status ret = dumper.DumpOpWithAdump(dump_info);
