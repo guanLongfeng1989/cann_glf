@@ -58,7 +58,7 @@ ge::ConstGraphPtr BuildGraphWithControlEdge() {
 }  // namespace
 
 class DagStreamAllocatorPassTest : public testing::Test {
-protected:
+ protected:
   void SetUp() {}
   void TearDown() {}
 };
