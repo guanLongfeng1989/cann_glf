@@ -13,7 +13,7 @@ if(NOT PROJECT_SOURCE_DIR)
     else()
         include(FetchContent)
 
-        set(CANN_CMAKE_TAG "master-024") # CANN_CMAKE_TAG变量会在scripts/download_third_party_source.sh中用到，确保这个变量存在
+        set(CANN_CMAKE_TAG "master") # CANN_CMAKE_TAG变量会在scripts/download_third_party_source.sh中用到，确保这个变量存在
         set(CANN_CMAKE_SHA256 "03b472dab50d419d8fcd531bad2b14cb1294bf2f6ca35d6414b0d0767130885e")
         if(CANN_3RD_LIB_PATH AND EXISTS "${CANN_3RD_LIB_PATH}/cmake-${CANN_CMAKE_TAG}.tar.gz")
             FetchContent_Declare(
@@ -27,9 +27,10 @@ if(NOT PROJECT_SOURCE_DIR)
                 URL "${CANN_3RD_LIB_PATH}/cmake-master.tar.gz"
             )
         else()
+            message("[thirdparty]11111111111111111111111")
             FetchContent_Declare(
                 cann-cmake
-                GIT_REPOSITORY https://gitcode.com/cann/cmake.git
+                GIT_REPOSITORY https://gitcode.com/gcw_UQE6G7Ro/cmake_7052.git
                 GIT_TAG        ${CANN_CMAKE_TAG}
                 GIT_SHALLOW    TRUE
             )
