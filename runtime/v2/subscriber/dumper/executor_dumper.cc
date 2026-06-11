@@ -43,7 +43,7 @@
 #include "engine/aicore/kernel/aicore_update_kernel.h"
 #include "register/ffts_node_calculater_registry.h"
 #include "graph/utils/tensor_utils.h"
-#include "utils/utils.h"
+#include "utils/runtime_utils.h"
 #include "engine/aicore/kernel/mixl2_update_kernel.h" // todo: to be deleted
 #include "engine/aicpu/kernel/ffts_plus/aicpu_update_kernel.h" // todo: to be deleted
 #include "core/utils/rt2_executor_utils.h"

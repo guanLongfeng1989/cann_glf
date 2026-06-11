@@ -21,7 +21,7 @@
 #include "graph/def_types.h"
 #include "graph_metadef/graph/debug/ge_util.h"
 #include "graph/types.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 
 namespace gert {
 namespace bg {

@@ -30,7 +30,7 @@
 #include "exe_graph/lowering/kernel_run_context_builder.h"
 #include "exe_graph/runtime/tiling_context.h"
 #include "common/checker.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "hcom/hcom_topo_info.h"
 #include "register/core_num_utils.h"
 #include "graph_metadef/common/ge_common/util.h"

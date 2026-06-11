@@ -128,7 +128,7 @@
 #include "common/memory/tensor_trans_utils.h"
 #include "engines/manager/engine_manager/dnnengine_manager.h"
 #include "framework/executor/ge_executor.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "graph/build/model_cache.h"
 #include "generator/ge_generator.h"
 #include "graph/passes/memory_optimize/concat_notask_pass.h"

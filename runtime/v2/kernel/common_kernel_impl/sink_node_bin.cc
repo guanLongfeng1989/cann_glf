@@ -12,7 +12,7 @@
 #include <list>
 #include "graph/ge_error_codes.h"
 #include "register/kernel_registry.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "runtime/kernel.h"
 #include "kernel/kernel_log.h"
 #include "runtime/rt_ffts_plus.h"

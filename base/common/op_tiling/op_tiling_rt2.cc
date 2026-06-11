@@ -26,7 +26,7 @@
 #include "graph/utils/graph_utils.h"
 #include "graph/utils/node_utils_ex.h"
 #include "graph/utils/node_utils_ex.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "graph_metadef/graph/debug/ge_util.h"
 #include "graph/debug/ge_op_types.h"
 #include "graph/debug/ge_attr_define.h"
