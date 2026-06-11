@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <cstdlib>
 #include <set>
 
 #include "graph/build/stream/dag_stream_allocator_pass.h"
@@ -26,7 +27,7 @@ namespace {
 constexpr int32_t kMaxStreamLimit = 64;
 constexpr int32_t kDefaultMaxPhysicalStreams = 8;
 constexpr const char *kAutoMultistreamParallelMode = "ge.autoMultistreamParallelMode";
-constexpr const char *kWeightedRuntimeJsonPath = "ge.autoMultistreamWeightedRuntimeJsonPath";
+constexpr const char *kMinidagRuntimeJsonEnv = "MINIDAG_RUNTIME_JSON";
 
 const char *StreamMergeStrategyName(const minidag::StreamMergeStrategy strategy) {
   switch (strategy) {
@@ -160,13 +161,15 @@ Status RunMiniDAGStreamPass(const ConstGraphPtr &graph, StreamPassContext &conte
 
   std::string weighted_runtime_json_path;
   if (strategy == minidag::StreamMergeStrategy::kWeightedLoadBalance) {
-    (void)GetContext().GetOption(kWeightedRuntimeJsonPath, weighted_runtime_json_path);
+    const auto runtime_json_env = std::getenv(kMinidagRuntimeJsonEnv);
+    if (runtime_json_env != nullptr) {
+      weighted_runtime_json_path = runtime_json_env;
+    }
     if (weighted_runtime_json_path.empty()) {
-      auto readable = GetContext().GetReadableName(kWeightedRuntimeJsonPath);
       (void)REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char_t *>({"value", "parameter", "reason"}),
-                                      std::vector<const char_t *>({"", readable.c_str(),
-                                        "WeightedLoadBalance requires a runtime json path."}));
-      GELOGE(FAILED, "%s is empty, WeightedLoadBalance requires a runtime json path.", readable.c_str());
+                                      std::vector<const char_t *>({"", kMinidagRuntimeJsonEnv,
+                                        "WeightedLoadBalance requires a runtime json path from environment."}));
+      GELOGE(FAILED, "%s is empty, WeightedLoadBalance requires a runtime json path.", kMinidagRuntimeJsonEnv);
       return FAILED;
     }
   }
