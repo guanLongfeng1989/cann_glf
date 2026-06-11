@@ -171,18 +171,6 @@ uint64_t GetInputH2DOverlapRatioLimitBytes(const uint64_t total_bytes, const uin
   return ((total_bytes / 100U) * ratio_percent) + (((total_bytes % 100U) * ratio_percent) / 100U);
 }
 
-int64_t GetInputH2DOverlapFirstConsumerTopoIndex(const InputH2DOverlapCopyGroupPlan &group_plan) {
-  int64_t first_consumer_topo_index = -1;
-  for (const auto &group : group_plan.groups) {
-    for (const auto &wait_point : group.wait_points) {
-      if ((first_consumer_topo_index < 0) || (wait_point.consumer_topo_index < first_consumer_topo_index)) {
-        first_consumer_topo_index = wait_point.consumer_topo_index;
-      }
-    }
-  }
-  return first_consumer_topo_index;
-}
-
 int64_t GetInputH2DOverlapCopyGroupFirstConsumerTopoIndex(const InputH2DOverlapCopyGroup &group) {
   int64_t first_consumer_topo_index = -1;
   for (const auto &wait_point : group.wait_points) {
@@ -290,13 +278,6 @@ bool IsInputH2DOverlapPlanAdmittedByPolicy(const InputH2DOverlapOption option,
            " exceeds %" PRIu64 "%% of planned total bytes:%" PRIu64 ". Keep original input copy path.",
            graph_name.c_str(), first_group_bytes, kInputH2DOverlapMaxAutoFirstGroupBytesRatioPercent,
            planned_total_bytes);
-    return false;
-  }
-  const int64_t first_consumer_topo_index = GetInputH2DOverlapFirstConsumerTopoIndex(group_plan);
-  if (first_consumer_topo_index < kInputH2DOverlapMinAutoFirstConsumerTopoIndex) {
-    GELOGI("[InputH2DOverlap] auto policy rejects graph:%s because first consumer topo index:%" PRId64
-           " is less than %" PRId64 ". Keep original input copy path.",
-           graph_name.c_str(), first_consumer_topo_index, kInputH2DOverlapMinAutoFirstConsumerTopoIndex);
     return false;
   }
   return true;
