@@ -37,9 +37,9 @@
 #include "aclnnop/aclnn_add.h"
 
 // ---- Constants ----
-static const int M = 64;
-static const int N = 64;
-static const int K = 64;
+static const int M = 512;
+static const int N = 512;
+static const int K = 512;
 static const float ALPHA = 2.0f;
 static const float BETA = 2.0f;
 static const int WARMUP_ITERS = 5;

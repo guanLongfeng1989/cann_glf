@@ -54,7 +54,7 @@ GEMM FP32 测试额外包含 **ACLOP** 路径（直接调用 `aclopExecuteV2`）
 
 | 用例 | 说明 | 数据类型 | Shape | 迭代次数 |
 |------|------|----------|-------|----------|
-| test_gemm_perf | CPU/ACLBLAS/ACLNN 三路耗时对比 | FP32 | M=N=K=64 | Warmup 5 + Test 20 |
+| test_gemm_perf | CPU/ACLBLAS/ACLNN 三路耗时对比 | FP32 | M=N=K=512 | Warmup 5 + Test 20 |
 
 性能测试在每次迭代结束后进行精度校验，确保耗时数据基于正确结果。
 
@@ -127,44 +127,50 @@ OVERALL: PASS
 
 ## 性能测试结果
 
-### GEMM FP32 性能对比（M=N=K=64, avg 20 iterations）
+### GEMM FP32 性能对比（M=N=K=512, avg 20 iterations）
 
 **精度校验（性能测试基础上）：**
 
 | 对比项 | max_err | 结果 |
 |--------|---------|------|
-| CPU vs ACLBLAS | 7.63e-06 | PASS |
-| CPU vs ACLNN | 7.63e-06 | PASS |
+| CPU vs ACLBLAS | 7.63e-05 | PASS |
+| CPU vs ACLNN | 7.63e-05 | PASS |
 | ACLBLAS vs ACLNN | 0 | 完全一致 |
 
 **端到端耗时：**
 
-| 方案 | 端到端耗时 | vs CPU |
-|------|-----------|--------|
-| CPU | 0.351 ms | 1.0x |
-| ACLBLAS | 0.116 ms | 0.33x |
-| ACLNN | 0.067 ms | 0.19x |
+| 方案 | 端到端耗时 | 说明 |
+|------|-----------|------|
+| CPU | 779.6 ms | 参考基线 |
+| ACLBLAS | 0.44 ms | 单次 GEMM op 完成 alpha*A*B + beta*C |
+| ACLNN | 1.02 ms | 4 次 GetWS + 4 次 Execute 串联 |
 
 **ACLBLAS 阶段分解：**
 
-| 阶段 | 耗时 |
-|------|------|
-| H2D (alpha/beta) | 0.043 ms |
-| Kernel (aclblasGemmEx) | 0.053 ms |
-| Sync | 0.020 ms |
+| 阶段 | 耗时 | 占比 |
+|------|------|------|
+| Kernel (aclblasGemmEx) | 0.397 ms | 90.3% |
+| Sync | 0.043 ms | 9.7% |
 
 **ACLNN 阶段分解：**
 
-| 阶段 | 耗时 |
-|------|------|
-| GetWorkspaceSize | 0.017 ms |
-| Matmul kernel | 0.012 ms |
-| Muls(alpha) | 0.008 ms |
-| Muls(beta) | 0.007 ms |
-| Add | 0.007 ms |
-| Sync | 0.013 ms |
+| 阶段 | 耗时 | 占比 |
+|------|------|------|
+| GetWorkspaceSize (4次) | 0.459 ms | 44.9% |
+| Kernel total (4次) | 0.501 ms | 49.0% |
+| &emsp;Matmul | 0.143 ms | 14.0% |
+| &emsp;Muls(alpha) | 0.122 ms | 11.9% |
+| &emsp;Muls(beta) | 0.120 ms | 11.7% |
+| &emsp;Add | 0.116 ms | 11.4% |
+| Sync | 0.044 ms | 4.3% |
 
-**小结：** ACLNN 端到端耗时约为 ACLBLAS 的 0.58x。在小 shape（64x64）场景下，ACLNN 的 Matmul kernel 单次耗时更短，且 Muls/Add 等 element-wise 操作开销很小。ACLBLAS 的 alpha/beta 通过 device scalar 传递，额外引入了 H2D 拷贝开销。
+**性能分析：**
+
+- ACLNN 端到端耗时约为 ACLBLAS 的 **2.3x**
+- ACLNN 的 `GetWorkspaceSize` 占总耗时 44.9%，与 kernel 执行耗时相当
+- ACLNN 采用两段式调用（GetWorkspaceSize → Execute），每次调用需在 CPU 侧完成算子选择、tiling 计算、executor 构建，这是 API 设计带来的固有开销
+- ACLBLAS 单次 GEMM op 即完成 `alpha*A*B + beta*C`，无需多次 API 调用
+- **ACLNN 的性能优势体现在图模式（整网编译）场景**：用 GE/ATC 将多个 ACLNN op 编排为整图 OM，所有 op 的 tiling 和调度在编译时完成，运行时仅一次图提交，不存在逐个 GetWS 的开销
 
 ## 关键发现：FP32 精度问题的根因与修复
 
