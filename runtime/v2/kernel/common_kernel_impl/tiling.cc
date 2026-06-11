@@ -11,7 +11,7 @@
 #include "tiling.h"
 #include "register/kernel_registry.h"
 #include "base/registry/op_impl_space_registry_v2.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "graph/args_format_desc.h"
 #include "common/checker.h"
 #include "engine/node_converter_utils.h"

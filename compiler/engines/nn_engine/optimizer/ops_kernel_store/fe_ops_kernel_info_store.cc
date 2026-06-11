@@ -9,7 +9,7 @@
  */
 
 #include "ops_kernel_store/fe_ops_kernel_info_store.h"
-#include <utils/tensor_utils.h>
+#include <utils/runtime_tensor_utils.h>
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>

@@ -16,7 +16,7 @@
 #include "common/ge_common/debug/ge_log.h"
 #include "common/om2/codegen/om2_aicpu_ext_info_handler.h"
 #include "graph/debug/ge_attr_define.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 
 namespace ge {
 namespace {

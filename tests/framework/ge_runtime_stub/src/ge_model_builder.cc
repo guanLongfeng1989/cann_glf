@@ -12,7 +12,7 @@
 #include "faker/aicpu_taskdef_faker.h"
 #include "faker/aicore_taskdef_faker.h"
 #include "faker/dvpp_taskdef_faker.h"
-#include "utils/tensor_utils.h"
+#include "utils/runtime_tensor_utils.h"
 #include "common/debug/log.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/custom_op_factory.h"

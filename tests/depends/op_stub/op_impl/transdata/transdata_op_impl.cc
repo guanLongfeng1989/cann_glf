@@ -13,7 +13,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "register/op_impl_registry.h"
 
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "common/table_driven.h"
 #include "trans_data_positive_source_tc_1010.h"
 #include "trans_data_negative_target_tc_201.h"

@@ -10,7 +10,7 @@
 
 #include "exe_graph/lowering/shape_utils.h"
 #include "graph/utils/type_utils.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "graph/utils/tensor_utils_ex.h"
 #include "common/checker.h"
 

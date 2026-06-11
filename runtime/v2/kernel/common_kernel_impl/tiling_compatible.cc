@@ -18,7 +18,7 @@
 #include "register/op_tiling/op_tiling_utils.h"
 #include "common/checker.h"
 #include "compatible_utils.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 
 namespace gert {
 namespace kernel {
