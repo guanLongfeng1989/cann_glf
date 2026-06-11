@@ -309,7 +309,7 @@ Status JitExecutor::RunWithCallback(UserGraphExecution &&task) {
              dtype, static_cast<int>((*inputs)[i].GetPlacement()), (*inputs)[i].GetAddr(), raw[0], raw[1]);
     }
     GE_ASSERT_SUCCESS(ProcessAndExecuteGraphAsync(task, stream_, *inputs, *outputs, ep));
-    // JIT_ASSERT_RT_OK(aclrtSynchronizeStream(stream_), task);
+    JIT_ASSERT_RT_OK(aclrtSynchronizeStream(stream_), task);
     for (size_t i = 0U; i < ge_tensors.size(); ++i) {
       auto dtype = static_cast<int>((*outputs)[i].GetDataType());
       int32_t raw[2] = {-1, -1};
