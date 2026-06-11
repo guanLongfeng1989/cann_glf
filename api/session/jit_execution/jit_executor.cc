@@ -146,13 +146,13 @@ void DumpSymbolicShapeInfo(const ComputeGraphPtr &graph, int64_t ep_id) {
         if (symbolic_value->size() > 1) {
           (void)(*symbolic_value)[1].GetConstValue(v1);
         }
-        GELOGI("[DEBUG-SymbolicShape] EP[%ld] node=%s type=%s out_shape=%s out_value=[%d, %d]",
+        GELOGI("[DEBUG2-SymbolicShape] EP[%ld] node=%s type=%s out_shape=%s out_value=[%d, %d]",
                ep_id, node->GetNamePtr(), node->GetTypePtr(),
                SymbolicInferUtil::VectorExpressionToStr(
                    attr->symbolic_tensor.GetOriginSymbolShape().GetDims()).c_str(),
                v0, v1);
       } else {
-        GELOGI("[DEBUG-SymbolicShape] EP[%ld] node=%s type=%s out_shape=%s",
+        GELOGI("[DEBUG2-SymbolicShape] EP[%ld] node=%s type=%s out_shape=%s",
                ep_id, node->GetNamePtr(), node->GetTypePtr(),
                SymbolicInferUtil::VectorExpressionToStr(
                    attr->symbolic_tensor.GetOriginSymbolShape().GetDims()).c_str());
