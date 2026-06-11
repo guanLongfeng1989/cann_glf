@@ -258,14 +258,31 @@ ge::graphStatus CompatibleInferShape(KernelContext *context) {
 
   std::vector<ge::GeTensorPtr> tensor_holder;
   if (!op_desc->GetOpInferDepends().empty()) {
-    auto callback = [&context, &tensor_holder](const ge::ConstNodePtr &node, const size_t index,
+    auto callback = [&context, &tensor_holder, &op_desc](const ge::ConstNodePtr &node, const size_t index,
                                                ge::GeTensorPtr &tensor) {
       (void) node;
       auto infer_shape_context = reinterpret_cast<InferShapeContext *>(context);
       auto input_start_pos = static_cast<size_t>(CompatibleInferShapeOrRangeInputIndex::kInputNum);
       auto shape_tensor = infer_shape_context->GetInputTensor(index + input_start_pos);
       GE_CHECK_NOTNULL(shape_tensor);
-      return KernelCompatibleUtils::ConvertRTTensorToGeTensor(shape_tensor, tensor, tensor_holder);
+      auto placement = static_cast<int>(shape_tensor->GetTensorData().GetPlacement());
+      GELOGI("[DEBUG-V2-DEPEND] op=%s depends_idx=%zu placement=%d addr=%p dtype=%d size=%zu",
+             op_desc->GetName().c_str(), index, placement,
+             shape_tensor->GetAddr(), static_cast<int>(shape_tensor->GetDataType()),
+             shape_tensor->GetSize());
+      auto ret = KernelCompatibleUtils::ConvertRTTensorToGeTensor(shape_tensor, tensor, tensor_holder);
+      if (ret == ge::GRAPH_SUCCESS && tensor != nullptr) {
+        int32_t raw[2] = {-1, -1};
+        if (tensor->GetTensorDesc().GetDataType() == ge::DT_INT32 &&
+            static_cast<size_t>(tensor->GetSize()) >= 2 * sizeof(int32_t)) {
+          raw[0] = reinterpret_cast<const int32_t *>(tensor->GetData())[0];
+          raw[1] = reinterpret_cast<const int32_t *>(tensor->GetData())[1];
+        }
+        GELOGI("[DEBUG-V2-CONVERTED] op=%s depends_idx=%zu ge_data=[%d,%d] ge_dtype=%d",
+               op_desc->GetName().c_str(), index, raw[0], raw[1],
+               static_cast<int>(tensor->GetTensorDesc().GetDataType()));
+      }
+      return ret;
     };
     ge::OpDescUtils::SetCallbackGetConstInputFuncToOperator(*op, callback);
   }
