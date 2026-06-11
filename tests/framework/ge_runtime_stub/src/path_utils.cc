@@ -10,7 +10,7 @@
 
 #include "common/path_utils.h"
 #include <fstream>
-#include "ge_common/ge_string_util.h"
+#include "ge_common/string_util.h"
 #include "mmpa/mmpa_api.h"
 #include "framework/common/debug/ge_log.h"
 #include "base/err_msg.h"

@@ -20,7 +20,7 @@
 #include <set>
 #include "common/op_so_store/op_so_store_utils.h"
 #include "common/plugin/plugin_manager.h"
-#include "common/ge_common/ge_string_util.h"
+#include "common/ge_common/string_util.h"
 #include "graph/debug/ge_attr_define.h"
 #include "common/op_tiling/op_tiling_rt2.h"
 #include "common/checker.h"

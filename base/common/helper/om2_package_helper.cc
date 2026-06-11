@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "common/ge_common/ge_string_util.h"
+#include "common/ge_common/string_util.h"
 #include "framework/common/helper/om2_package_helper.h"
 #include "framework/common/helper/model_save_helper_factory.h"
 #include "common/file_constant_utils/file_constant_utils.h"

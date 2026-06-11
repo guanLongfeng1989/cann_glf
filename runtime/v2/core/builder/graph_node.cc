@@ -13,7 +13,7 @@
 #include "graph/utils/fast_node_utils.h"
 #include "common/checker.h"
 #include "core/utils/rt2_executor_utils.h"
-#include "utils/utils.h"
+#include "utils/runtime_utils.h"
 
 namespace gert {
 namespace {

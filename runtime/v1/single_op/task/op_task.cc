@@ -15,7 +15,7 @@
 #include "common/dump/dump_manager.h"
 #include "common/profiling/profiling_manager.h"
 #include "formats/formats.h"
-#include "common/math/math_util.h"
+#include "common/math/ge_math_util.h"
 #include "common/runtime_api_wrapper.h"
 #include "common/utils/executor_utils.h"
 #include "common/op_tiling/op_tiling_rt2.h"

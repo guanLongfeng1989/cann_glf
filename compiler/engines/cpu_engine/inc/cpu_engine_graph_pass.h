@@ -8,9 +8,17 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef INC_COMMON_GE_COMMON_DEBUG_LOG_H_
-#define INC_COMMON_GE_COMMON_DEBUG_LOG_H_
-#include "common/ge_common/debug/ge_log.h"
-#include "common/ge_common/ge_string_util.h"
-#include "graph_metadef/common/ge_common/util.h"
-#endif  // INC_COMMON_GE_COMMON_DEBUG_LOG_H_
+#ifndef INC_GRAPH_OPTIMIZER_GRAPH_PASS_H
+#define INC_GRAPH_OPTIMIZER_GRAPH_PASS_H
+
+#include "cpu_engine_pass.h"
+#include "graph/compute_graph.h"
+
+namespace aicpu {
+class GraphPass : public Pass<ge::ComputeGraph> {
+ public:
+  virtual Status Run(ge::ComputeGraph &graph) override = 0;
+};
+}  // namespace aicpu
+
+#endif  // INC_GRAPH_OPTIMIZER_GRAPH_PASS_H

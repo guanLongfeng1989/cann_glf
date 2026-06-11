@@ -15,7 +15,7 @@
 #include "mmpa/mmpa_api.h"
 #include "graph/ge_local_context.h"
 #include "ge/ge_api_types.h"
-#include "common/math/math_util.h"
+#include "common/math/ge_math_util.h"
 #include "graph/option/optimization_option_info.h"
 #include "register/optimization_option_registry.h"
 #include "register/pass_option_utils.h"

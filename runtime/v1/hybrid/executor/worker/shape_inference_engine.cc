@@ -13,7 +13,7 @@
 #include "graph/shape_refiner.h"
 #include "graph/utils/node_utils.h"
 #include "graph/utils/tensor_utils.h"
-#include "common/math/math_util.h"
+#include "common/math/ge_math_util.h"
 #include "common/profiling/profiling_properties.h"
 #include "common/profiling/profiling_manager.h"
 #include "common/profiling_definitions.h"

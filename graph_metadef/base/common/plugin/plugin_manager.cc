@@ -25,7 +25,7 @@
 #include "graph_metadef/common/ge_common/util.h"
 #include "graph/def_types.h"
 #include "graph_metadef/graph/utils/file_utils.h"
-#include "common/ge_common/ge_string_util.h"
+#include "common/ge_common/string_util.h"
 
 namespace ge {
 namespace {

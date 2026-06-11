@@ -10,7 +10,7 @@
 
 #include "graph/option/optimization_option.h"
 #include "framework/common/debug/ge_log.h"
-#include "common/ge_common/ge_string_util.h"
+#include "common/ge_common/string_util.h"
 #include "common/checker.h"
 #include "graph/ge_local_context.h"
 

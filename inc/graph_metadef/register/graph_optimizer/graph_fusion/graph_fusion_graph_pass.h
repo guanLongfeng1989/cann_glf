@@ -11,7 +11,7 @@
 #ifndef INC_REGISTER_GRAPH_OPTIMIZER_GRAPH_PASS_H_
 #define INC_REGISTER_GRAPH_OPTIMIZER_GRAPH_PASS_H_
 
-#include "register/graph_optimizer/graph_fusion/pass.h"
+#include "register/graph_optimizer/graph_fusion/graph_fusion_pass.h"
 
 namespace fe {
 

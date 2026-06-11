@@ -29,7 +29,7 @@ limitations under the License.
 #include <atomic>
 #include "graph/utils/graph_utils.h"
 #include "util/constant.h"
-#include "util/log.h"
+#include "util/aicpu_log.h"
 #include "util/tf_util.h"
 #include "error_code/error_code.h"
 #include "tf_optimizer_tensorflow_util.h"
