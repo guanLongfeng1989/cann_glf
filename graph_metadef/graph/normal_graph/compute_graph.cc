@@ -24,7 +24,7 @@
 #include "graph/utils/op_desc_utils.h"
 #include "graph/utils/constant_utils.h"
 #include "graph/utils/tensor_utils.h"
-#include "common/ge_common/ge_string_util.h"
+#include "common/ge_common/string_util.h"
 #include "common/ge_common/ge_types.h"
 #include "graph/utils/tensor_utils.h"
 #include "common/util/mem_utils.h"

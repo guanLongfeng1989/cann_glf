@@ -25,7 +25,7 @@
 #include "mmpa/mmpa_api.h"
 #include "common/debug/memory_dumper.h"
 #include "graph/utils/tensor_utils.h"
-#include "framework/common/string_util.h"
+#include "framework/common/framework_string_util.h"
 #include "runtime/subscriber/global_dumper.h"
 #include "runtime/subscriber/built_in_subscriber_definitions.h"
 #include "framework/common/util.h"
