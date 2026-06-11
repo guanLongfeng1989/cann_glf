@@ -146,7 +146,7 @@ void SingleStreamL2Allocator::PushLocal(ge::MemBlock *block, SpanLayerId layer_i
     return;
   }
   if (layer_id > kMaxCachedLayer) {
-    l1_allocator_->Free(block);
+    block->Free();
     return;
   }
   auto &free_list = free_lists_[layer_id];
@@ -175,7 +175,7 @@ void SingleStreamL2Allocator::FlushLayer(SpanLayerId layer_id) {
   }
   auto &free_list = free_lists_[layer_id];
   for (auto *block : free_list) {
-    l1_allocator_->Free(block);
+    block->Free();
   }
   free_list.clear();
 }

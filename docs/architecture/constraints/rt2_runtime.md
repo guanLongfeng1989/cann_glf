@@ -45,7 +45,7 @@
 
 **具体原则：**
 
-- 新增kernel实现时，需要支持多线程调用。内存相关kernel（alloc/free）的底层分配器（SingleStreamL2Allocator + CachingMemAllocator + ScalableAllocator）已支持多线程并发，但 Alloc 类 kernel 仍默认标记 `ConcurrentCriticalSectionKey(kKernelUseMemory)` 并运行在 Memory 线程上；Free 类节点可由调度层识别后分流到 Free 线程，降低高频释放对 Memory 线程的阻塞。
+- 新增kernel实现时，需要支持多线程调用。当前 RT2 内存调度模型中，Alloc 类 kernel 仍默认标记 `ConcurrentCriticalSectionKey(kKernelUseMemory)` 并运行在 Memory 线程上；Free 类节点可由调度层识别后分流到 Free 线程。`SingleStreamL2Allocator` 通过 allocator-owned return queue 支持 Free 线程低成本归还，Memory 线程在后续 Alloc/OOM/Finalize 路径 drain 或 flush 缓存；flush 到 L1 时必须保持 `MemBlock::Free()` 释放语义，避免破坏底层 `ScalableAllocator` 的引用计数和 split span 合并状态。
 
 ---
 

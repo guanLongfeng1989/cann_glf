@@ -69,8 +69,8 @@
 
 - **代码位置：** `runtime/v2/kernel/memory/allocator/scalable_allocator.h`
 - **并发机制：** ScalableAllocator 内部使用 `allocator_mutex_`（std::mutex）保护所有 Alloc/Free/Recycle/Finalize 操作。每个 SpanLayer 额外有独立 mutex 保护其 free_link_。ObjectAllocator（span 元数据池）也有 mutex 保护。
-- **上层缓存减少竞争：** L2 层的 ThreadCache（per-thread 缓存）减少了到达 ScalableAllocator 的请求频率，使得全局 mutex 竞争较低。
-- **跨线程 Free：** 通过 ThreadCache 的 TransferQueue（spinlock 保护的 vector）实现跨线程 Free，owner 线程在下次 Alloc 时 drain；当 CachingMemAllocator 进入 OOM 重试回收路径时，会先定向 flush 对应 allocator 的所有 ThreadCache，再执行底层 MemoryPool 回收，确保 per-thread cache 中的空闲块也参与 OOM 回收。
+- **上层缓存减少竞争：** `SingleStreamL2Allocator` 持有 allocator-owned return queue 和按 layer 划分的本地 free list。Free 线程只把已释放的 `ge::MemBlock` 放入该 allocator 的 return queue，Memory 线程在后续 Alloc 时 drain 到本地 free list 并优先复用，减少进入 ScalableAllocator 全局 mutex 的频率。
+- **跨线程 Free：** 跨线程 Free 的缓存生命周期必须归属 `SingleStreamL2Allocator`，不能依赖线程本地对象生命周期。`CachingMemAllocator` 进入 OOM 重试、Finalize 或析构前，需要通过 `SingleStreamL2Allocator::FlushAllocatorCaches` 定向 flush 对应 L1 allocator 关联的 return queue/free list。L2 缓存向 L1 归还 `ge::MemBlock` 时必须调用 `MemBlock::Free()`，不能直接调用 L1 allocator 的 `Free` 接口，避免绕过 `MemBlock` 引用计数和 new VA/ref span 释放语义。
 
 ## 约束2：ActiveMemoryAllocator/ExpandableActiveMemoryAllocator/PhysicalMemoryAllocator支持多线程
 
@@ -90,7 +90,7 @@
 ## 约束2：内存释放时序
 
 - **顺序：** 先流同步 → 再释放内存 → 最后销毁device
-- **代码关联：** `caching_mem_allocator.cc`，`AllocateWithTryRecycle`方法确保同步后先 flush ThreadCache，再释放底层内存池缓存
+- **代码关联：** `caching_mem_allocator.cc`，`AllocateWithTryRecycle`方法确保同步后先 flush `SingleStreamL2Allocator` 的 allocator-owned return queue/free list，再释放底层内存池缓存
 
 ## 约束3：虚拟内存兼容性设计
 
