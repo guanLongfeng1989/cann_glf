@@ -14,6 +14,7 @@
 #include "graph/optimize/symbolic/infer_symbolic_shape/symbolic_infer_util.h"
 #include "graph/utils/tensor_adapter.h"
 #include "acl/acl_rt.h"
+#include "formats/utils/formats_trans_utils.h"
 
 #include <op_type_utils.h>
 
