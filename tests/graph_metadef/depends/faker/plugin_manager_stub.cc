@@ -21,7 +21,7 @@
 #include <sys/stat.h>
 
 #include "common/checker.h"
-#include "common/ge_common/debug/log.h"
+#include "common/ge_common/debug/ge_common_log.h"
 #include "graph_metadef/common/ge_common/util.h"
 #include "graph/def_types.h"
 #include "graph_metadef/graph/utils/file_utils.h"

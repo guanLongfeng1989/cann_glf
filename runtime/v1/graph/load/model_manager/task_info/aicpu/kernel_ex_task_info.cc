@@ -11,7 +11,7 @@
 #include "graph/load/model_manager/task_info/aicpu/kernel_ex_task_info.h"
 #include "acl/acl_rt.h"
 #include "common/checker.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "graph/load/model_manager/davinci_model.h"
 #include "graph/load/model_manager/model_manager.h"
 #include "graph/load/model_manager/model_utils.h"

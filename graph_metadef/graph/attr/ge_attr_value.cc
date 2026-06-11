@@ -24,7 +24,7 @@
 #include "graph/utils/tensor_utils.h"
 #include "graph/serialization/attr_serializer_registry.h"
 #include "graph/utils/graph_utils.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 
 static std::string GetOverflowDescribeOfListint(const std::string &name, const size_t &index, const int64_t &value) {
   std::string reason = "When obtaining the attribute of " + name + ", the list_value[" + std::to_string(index) +

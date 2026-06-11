@@ -9,7 +9,7 @@
  */
 
 #include "faker/gert_tensor_data_faker.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 
 namespace gert {
 GertTensorDataFaker &GertTensorDataFaker::Shape(std::initializer_list<int64_t> shape) {

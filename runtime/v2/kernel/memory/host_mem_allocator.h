@@ -15,7 +15,7 @@
 #include <iostream>
 #include "exe_graph/runtime/tensor_data.h"
 #include "exe_graph/runtime/gert_mem_allocator.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "runtime/mem_allocator.h"
 #include "ge/ge_allocator.h"
 #include "single_stream_l2_allocator.h"

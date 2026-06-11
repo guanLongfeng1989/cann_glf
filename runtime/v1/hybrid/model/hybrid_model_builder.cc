@@ -27,7 +27,7 @@
 #include "graph/manager/trans_var_data_utils.h"
 #include "graph/manager/mem_manager.h"
 #include "graph/utils/graph_utils.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "graph/utils/tensor_utils_ex.h"
 #include "graph/unfold/graph_unfolder.h"
 #include "hybrid/common/npu_memory_allocator.h"

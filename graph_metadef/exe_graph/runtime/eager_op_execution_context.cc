@@ -15,7 +15,7 @@
 #include "exe_graph/runtime/gert_mem_allocator.h"
 #include "common/checker.h"
 #include "graph/operator_factory.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "graph/op_desc.h"
 
 namespace gert {

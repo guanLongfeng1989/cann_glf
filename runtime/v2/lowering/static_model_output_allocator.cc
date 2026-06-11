@@ -20,7 +20,7 @@
 #include "graph_builder/bg_memory.h"
 #include "engine/node_converter_utils.h"
 #include "graph_builder/bg_variable.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "graph/utils/op_type_utils.h"
 
 namespace gert {

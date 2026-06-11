@@ -13,7 +13,7 @@
 #include "graph/args_format_desc.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/utils/attr_utils.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "common/checker.h"
 #include "register/op_tiling/op_tiling_constants.h"
 #include "exe_graph/runtime/tiling_data.h"
