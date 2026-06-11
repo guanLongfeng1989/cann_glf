@@ -21,27 +21,18 @@ namespace ge {
 class DAGAdapter {
  public:
   static graphStatus ToGEStatus(minidag::graphStatus status);
-  static graphStatus FromGEGraph(const ConstGraphPtr &ge_graph,
-                                      std::shared_ptr<minidag::DAGGraph> &dag);
-  static graphStatus RefreshStreamIdsToGE(
-      const minidag::DAGGraph &dag,
-      const ConstGraphPtr &ge_graph,
-      StreamPassContext &context);
+  static graphStatus FromGEGraph(const ConstGraphPtr &ge_graph, std::shared_ptr<minidag::DAGGraph> &dag);
+  static graphStatus RefreshStreamIdsToGE(const minidag::DAGGraph &dag, const ConstGraphPtr &ge_graph,
+                                          StreamPassContext &context);
   DAGAdapter() = delete;
 
  private:
   static graphStatus ConvertNodes(const ConstGraphPtr &ge_graph, minidag::DAGGraph &dag);
   static graphStatus ConvertEdges(const ConstGraphPtr &ge_graph, minidag::DAGGraph &dag);
-  static graphStatus ConvertDataEdgesForNode(
-      const GNode &gnode,
-      const std::shared_ptr<minidag::DAGNode> &src_node,
-      minidag::DAGGraph &dag,
-      int64_t &edge_count);
-  static graphStatus ConvertControlEdgesForNode(
-      const GNode &gnode,
-      const std::shared_ptr<minidag::DAGNode> &src_node,
-      minidag::DAGGraph &dag,
-      int64_t &edge_count);
+  static graphStatus ConvertDataEdgesForNode(const GNode &gnode, const std::shared_ptr<minidag::DAGNode> &src_node,
+                                             minidag::DAGGraph &dag, int64_t &edge_count);
+  static graphStatus ConvertControlEdgesForNode(const GNode &gnode, const std::shared_ptr<minidag::DAGNode> &src_node,
+                                                minidag::DAGGraph &dag, int64_t &edge_count);
   static Status FillDeviceResource(minidag::DAGGraph &dag);
 };
 }  // namespace ge
