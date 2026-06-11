@@ -12,6 +12,7 @@ set(TEST_NAMES
     test_gemm_fp16
     test_gemm_fp32
     test_gemm_int8
+    test_gemm_perf
     test_gemv_fp16
     test_gemv_fp32
     test_gemv_int8

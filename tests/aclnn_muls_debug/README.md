@@ -15,13 +15,16 @@ cd tests/aclnn_muls_debug/build
 cmake .. -DCMAKE_BUILD_TYPE=Release
 make -j8
 
-# 运行全部测试
+# 运行精度测试
 ./test_gemm_fp32
 ./test_gemv_fp32
 ./test_gemm_fp16
 ./test_gemv_fp16
 ./test_gemm_int8
 ./test_gemv_int8
+
+# 运行性能测试
+./test_gemm_perf
 ```
 
 ## 用例说明
@@ -46,6 +49,14 @@ GEMM FP32 测试额外包含 **ACLOP** 路径（直接调用 `aclopExecuteV2`）
 | test_gemv_fp16 | y = alpha*A*x + beta*y | FP16 | M=128,N=64 | 2.0 | 2.0 | 0.02 |
 | test_gemm_int8 | C = alpha*A*B + beta*C | INT8→INT32 | M=N=K=64 | 2.0 | 2.0 | 0 (精确匹配) |
 | test_gemv_int8 | y = alpha*A*x + beta*y | INT8→INT32 | M=N=64 | 2.0 | 2.0 | 0 (精确匹配) |
+
+### 性能测试
+
+| 用例 | 说明 | 数据类型 | Shape | 迭代次数 |
+|------|------|----------|-------|----------|
+| test_gemm_perf | CPU/ACLBLAS/ACLNN 三路耗时对比 | FP32 | M=N=K=64 | Warmup 5 + Test 20 |
+
+性能测试在每次迭代结束后进行精度校验，确保耗时数据基于正确结果。
 
 所有测试数据由 `srand(42)` 生成，范围 [-1.0, 1.0]，结果可复现。
 
@@ -113,6 +124,47 @@ OVERALL: PASS
 | GEMV INT8 | 0 | 0 | 0 |
 
 **ACLBLAS 与 ACLNN 在所有数据类型上的计算结果完全一致（max_err=0）。**
+
+## 性能测试结果
+
+### GEMM FP32 性能对比（M=N=K=64, avg 20 iterations）
+
+**精度校验（性能测试基础上）：**
+
+| 对比项 | max_err | 结果 |
+|--------|---------|------|
+| CPU vs ACLBLAS | 7.63e-06 | PASS |
+| CPU vs ACLNN | 7.63e-06 | PASS |
+| ACLBLAS vs ACLNN | 0 | 完全一致 |
+
+**端到端耗时：**
+
+| 方案 | 端到端耗时 | vs CPU |
+|------|-----------|--------|
+| CPU | 0.351 ms | 1.0x |
+| ACLBLAS | 0.116 ms | 0.33x |
+| ACLNN | 0.067 ms | 0.19x |
+
+**ACLBLAS 阶段分解：**
+
+| 阶段 | 耗时 |
+|------|------|
+| H2D (alpha/beta) | 0.043 ms |
+| Kernel (aclblasGemmEx) | 0.053 ms |
+| Sync | 0.020 ms |
+
+**ACLNN 阶段分解：**
+
+| 阶段 | 耗时 |
+|------|------|
+| GetWorkspaceSize | 0.017 ms |
+| Matmul kernel | 0.012 ms |
+| Muls(alpha) | 0.008 ms |
+| Muls(beta) | 0.007 ms |
+| Add | 0.007 ms |
+| Sync | 0.013 ms |
+
+**小结：** ACLNN 端到端耗时约为 ACLBLAS 的 0.58x。在小 shape（64x64）场景下，ACLNN 的 Matmul kernel 单次耗时更短，且 Muls/Add 等 element-wise 操作开销很小。ACLBLAS 的 alpha/beta 通过 device scalar 传递，额外引入了 H2D 拷贝开销。
 
 ## 关键发现：FP32 精度问题的根因与修复
 
