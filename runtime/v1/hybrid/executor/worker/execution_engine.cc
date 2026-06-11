@@ -94,12 +94,12 @@ Status NodeDoneCallback::PrepareConstInputs(const NodeItem &node_item) const {
     } else {
       int32_t dev_raw[2] = {-1, -1};
       if (ge_tensor_desc->GetDataType() == ge::DT_INT32 && tensor_size >= static_cast<int64_t>(2 * sizeof(int32_t))) {
-        GE_CHK_RT_RET(aclrtMemcpy(dev_raw, sizeof(dev_raw), output_tensor->GetAddr(), sizeof(dev_raw),
+        GE_CHK_RT_RET(aclrtMemcpy(dev_raw, sizeof(dev_raw), output_tensor->GetData(), sizeof(dev_raw),
                                   ACL_MEMCPY_DEVICE_TO_HOST));
       }
       GELOGI("[DEBUG-D2H-BEFORE] node=%s(%s) output_idx=%d dev_addr=%p size=%ld shape=[%s] dev_data=[%d,%d]",
              node_item.NodeName().c_str(), node_item.NodeType().c_str(), output_idx,
-             output_tensor->GetAddr(), tensor_size, ge_tensor_desc->GetShape().ToString().c_str(),
+              output_tensor->GetData(), tensor_size, ge_tensor_desc->GetShape().ToString().c_str(),
              dev_raw[0], dev_raw[1]);
 
       std::vector<uint8_t> host_buffer(static_cast<size_t>(tensor_size));
@@ -120,8 +120,8 @@ Status NodeDoneCallback::PrepareConstInputs(const NodeItem &node_item) const {
     }
     int32_t raw[2] = {-1, -1};
     if (ge_tensor_desc->GetDataType() == ge::DT_INT32 && tensor_size >= static_cast<int64_t>(2 * sizeof(int32_t))) {
-      raw[0] = reinterpret_cast<const int32_t *>(ge_tensor->GetData())[0];
-      raw[1] = reinterpret_cast<const int32_t *>(ge_tensor->GetData())[1];
+      raw[0] = reinterpret_cast<const int32_t *>(ge_tensor->GetData().GetData())[0];
+      raw[1] = reinterpret_cast<const int32_t *>(ge_tensor->GetData().GetData())[1];
     }
     GE_CHK_STATUS_RET(graph_context_->runtime_context_.SetTensor(node_item.node_id, output_idx, std::move(ge_tensor)),
                       "[Set][Tensor] Failed, node = %s(%s), output_index = %d",

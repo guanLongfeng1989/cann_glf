@@ -320,9 +320,9 @@ Status ShapeInferenceEngine::SetDependingTensor(const FusedSubgraph &fused_subgr
       }
       int32_t raw[2] = {-1, -1};
       if (tensor != nullptr && tensor->GetTensorDesc().GetDataType() == ge::DT_INT32 &&
-          tensor->GetSize() >= 2 * sizeof(int32_t)) {
-        raw[0] = reinterpret_cast<const int32_t *>(tensor->GetData())[0];
-        raw[1] = reinterpret_cast<const int32_t *>(tensor->GetData())[1];
+          tensor->GetData().size() >= 2 * sizeof(int32_t)) {
+        raw[0] = reinterpret_cast<const int32_t *>(tensor->GetData().GetData())[0];
+        raw[1] = reinterpret_cast<const int32_t *>(tensor->GetData().GetData())[1];
       }
       GELOGI("[DEBUG-DEPEND-TENSOR] src_node_id=%ld src_out_idx=%d dst_op=%s dst_in_idx=%d data=[%d,%d]",
              src_node_id, src_output_idx, dst_op_desc->GetName().c_str(), dst_input_idx, raw[0], raw[1]);
