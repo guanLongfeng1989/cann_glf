@@ -10,7 +10,7 @@
 
 #include <map>
 
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "base/err_msg.h"
 #include "common/plugin/ge_make_unique_util.h"
 #include "ffts_mem_allocator.h"

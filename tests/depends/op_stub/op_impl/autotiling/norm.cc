@@ -17,7 +17,7 @@
 #include <numeric>
 
 #include "register/op_impl_registry.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 // #include "exe_graph/runtime/storage_shape.h"
 // #include "kernel/context_extend_utils.h"
 // #include "kernel/tiling_utils.h"

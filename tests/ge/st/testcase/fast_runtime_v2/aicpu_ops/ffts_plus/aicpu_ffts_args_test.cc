@@ -23,7 +23,7 @@
 #include "engine/ffts_plus/converter/ffts_plus_proto_transfer.h"
 #include "register/ffts_node_calculater_registry.h"
 #include "graph_builder/bg_memory.h"
-#include "core/utils/tensor_utils.h"
+#include "core/utils/runtime_tensor_utils.h"
 #include "kernel/memory/caching_mem_allocator.h"
 #include "kernel/memory/ffts_mem_allocator.h"
 #include "exe_graph/runtime/gert_tensor_data.h"
