@@ -20,7 +20,7 @@
 #include <unordered_set>
 #include <openssl/sha.h>
 #include "common/checker.h"
-#include "common/math/math_util.h"
+#include "common/math/ge_math_util.h"
 #include "common/memory/mem_type_utils.h"
 #include "common/thread_pool/thread_pool.h"
 #include "common/dump/dump_manager.h"

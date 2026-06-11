@@ -10,8 +10,13 @@
 
 #include "memory_block_manager.h"
 #include "common/checker.h"
+<<<<<<< HEAD
 #include "ge_common/debug/log.h"
 #include "rt_external.h"
+=======
+#include "ge_common/debug/ge_common_log.h"
+#include "runtime/rt.h"
+>>>>>>> 2a327585 (第二批修改)
 #include "graph/manager/mem_manager.h"
 #include "acl/acl_rt.h"
 #include "common/aclrt_malloc_helper.h"
