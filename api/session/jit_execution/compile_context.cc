@@ -44,8 +44,8 @@ Status CompileContext::Compile(uint32_t graph_id, const ComputeGraphPtr &graph, 
     auto &desc = inputs_to_ge[i].GetTensorDesc();
     int32_t raw[2] = {-1, -1};
     if (desc.GetDataType() == DT_INT32 && inputs_to_ge[i].GetSize() >= sizeof(int32_t) * 2) {
-      raw[0] = reinterpret_cast<const int32_t *>(inputs_to_ge[i].GetData().GetData())[0];
-      raw[1] = reinterpret_cast<const int32_t *>(inputs_to_ge[i].GetData().GetData())[1];
+      raw[0] = reinterpret_cast<const int32_t *>(inputs_to_ge[i].GetData())[0];
+      raw[1] = reinterpret_cast<const int32_t *>(inputs_to_ge[i].GetData())[1];
     }
     std::string shape_str;
     for (size_t d = 0U; d < desc.GetShape().GetDimNum(); ++d) {
