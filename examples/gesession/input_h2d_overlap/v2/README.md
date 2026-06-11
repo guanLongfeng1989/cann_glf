@@ -89,4 +89,4 @@ Profiling 默认关闭；脚本传入 `H2D_OVERLAP_PROFILING=1` 或可执行文�
 - `RunGraphAsync`：callback 返回前 host buffer 必须有效。
 - `RunGraphWithStreamAsync`：用户同步传入 stream 完成前 host buffer 必须有效。
 
-当前 planned H2D 使用 `ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE` staging 语义。用户只需要按原有 GE API 完成边界管理 host 输入，不需要同步内部 copy stream。
+当前 planned H2D 使用 `ACL_MEMCPY_HOST_TO_DEVICE` direct async H2D。异步接口下，API 返回不表示内部 copy stream 已经读取完 host buffer；用户仍只需要按 GE API 暴露的完成边界管理 host 输入，不需要同步内部 copy stream。

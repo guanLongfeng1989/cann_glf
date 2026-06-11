@@ -999,7 +999,7 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_AutoRejectsLargeFirstGroupR
   }
 }
 
-TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_AutoRejectsEarlyFirstConsumerTopoIndex) {
+TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_AutoAllowsEarlyFirstConsumerTopoIndex) {
   const std::vector<std::string> option_values = {"auto", "force"};
   for (const auto &option_value : option_values) {
     auto graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_early_first_consumer_" + option_value);
@@ -1029,11 +1029,7 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_AutoRejectsEarlyFirstConsum
     ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
 
     ASSERT_EQ(ret, SUCCESS) << option_value;
-    if (option_value == "auto") {
-      EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty()) << option_value;
-    } else {
-      EXPECT_EQ(builder.stream_allocator_.GetStandaloneWaitEvents().size(), 2U) << option_value;
-    }
+    EXPECT_EQ(builder.stream_allocator_.GetStandaloneWaitEvents().size(), 2U) << option_value;
   }
 }
 

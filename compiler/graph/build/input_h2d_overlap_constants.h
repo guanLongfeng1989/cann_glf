@@ -24,7 +24,6 @@ constexpr size_t kInputH2DOverlapMinAutoCopyGroupCount = 2U;
 constexpr uint64_t kInputH2DOverlapMinAutoPlannedBytes = 128U;
 constexpr uint64_t kInputH2DOverlapMinAutoNonFirstGroupBytes = 128U;
 constexpr uint64_t kInputH2DOverlapMaxAutoFirstGroupBytesRatioPercent = 75U;
-constexpr int64_t kInputH2DOverlapMinAutoFirstConsumerTopoIndex = 2;
 constexpr size_t kInputH2DOverlapMaxEventWaitCount = 96U;
 constexpr size_t kInputH2DOverlapMaxCopyStreamEnqueueCount = 128U;
 }  // namespace ge
