@@ -13,7 +13,6 @@
 #include <checker.h>
 #include "framework/runtime/gert_api.h"
 #include "common/memory/tensor_trans_utils.h"
-#include "graph/manager/util/rt_context_util.h"
 #include "graph/ge_context.h"
 #include "common/model/external_allocator_manager.h"
 #include "graph/load/model_manager/model_manager.h"
@@ -303,7 +302,7 @@ Status JitExecutor::Execute(UserGraphExecution &&task) {
   rtStream_t const stream = (task.stream == nullptr) ? stream_ : task.stream;
   const bool has_allocator = (ExternalAllocatorManager::GetExternalAllocator(stream) != nullptr);
 
-  auto first_ep = order_.GetFirstPoint();
+  const auto first_ep = order_.GetFirstPoint();
   std::vector<GeTensor> ge_tensors;
   if (first_ep == nullptr) {
     for (const auto &rt_tensor : *task.external_rt_inputs) {
@@ -387,24 +386,25 @@ Status JitExecutor::ProcessAndExecuteGraphAsync(UserGraphExecution &task, const 
 }
 
 Status JitExecutor::TryExecuteWithoutProcess(UserGraphExecution &task) {
-  auto first_ep = order_.GetFirstPoint();
-  if (first_ep != nullptr && first_ep->IsLast()) {
-    GELOGD("Get EP[%ld] of USER_GRAPH[%u] for LoadGraph", first_ep->GetId(), task.user_graph_id);
-    auto gep = first_ep->FindGuarded(*(task.external_rt_inputs));
-    if (gep == nullptr || !gep->Compiled()) {
-      return ge::UNSUPPORTED;
-    }
-    GELOGD("Get GEP[compiled_graph_id:%u] [compiled? %d] of EP[%ld] USER_GRAPH[%u].", gep->GetCompiledGraphId(),
-         gep->Compiled(), first_ep->GetId(), task.user_graph_id);
-    auto iter = geps_to_inner_ge_graph_id_.find(gep);
-    if (iter != geps_to_inner_ge_graph_id_.end()) {
-      GELOGD("Graph id:%u No need Execute with Jit process.", iter->second);
-      rtStream_t const stream = (task.stream == nullptr) ? stream_ : task.stream;
-      GE_ASSERT_SUCCESS(graph_manager_.ExecuteGraphWithStreamAsync(iter->second, stream, *(task.external_rt_inputs), *(task.rt_outputs)));
-      return SUCCESS;
-    }
+  const auto first_ep = order_.GetFirstPoint();
+  if (first_ep == nullptr || !first_ep->IsLast()) {
+    return ge::UNSUPPORTED;
   }
-  return ge::UNSUPPORTED;
+  GELOGD("Get EP[%ld] of USER_GRAPH[%u] for LoadGraph", first_ep->GetId(), task.user_graph_id);
+  const auto gep = first_ep->FindGuarded(*(task.external_rt_inputs));
+  if (gep == nullptr || !gep->Compiled()) {
+    return ge::UNSUPPORTED;
+  }
+  GELOGD("Get GEP[compiled_graph_id:%u] [compiled? %d] of EP[%ld] USER_GRAPH[%u].", gep->GetCompiledGraphId(),
+       gep->Compiled(), first_ep->GetId(), task.user_graph_id);
+  const auto iter = geps_to_inner_ge_graph_id_.find(gep);
+  if (iter == geps_to_inner_ge_graph_id_.end()) {
+    return ge::UNSUPPORTED;
+  }
+  GELOGD("Graph id:%u No need Execute with Jit process.", iter->second);
+  rtStream_t const stream = (task.stream == nullptr) ? stream_ : task.stream;
+  GE_ASSERT_SUCCESS(graph_manager_.ExecuteGraphWithStreamAsync(iter->second, stream, *(task.external_rt_inputs), *(task.rt_outputs)));
+  return SUCCESS;
 }
 
 Status JitExecutor::Compile(const std::vector<ge::Tensor> &inputs, GuardedExecutionPoint *gep, uint64_t session_id) {
@@ -463,7 +463,7 @@ Status JitExecutor::CompileAndLoad(const std::vector<gert::Tensor> &inputs, Guar
     }
     GE_ASSERT_SUCCESS(compile_context_.Load(instance_id, load_options, stream));
   } else {
-    auto iter = geps_to_inner_ge_graph_id_.find(gep);
+    const auto iter = geps_to_inner_ge_graph_id_.find(gep);
     if (iter == geps_to_inner_ge_graph_id_.end()) {
       instance_id = compile_context_.GenNewGraphId();
       GE_ASSERT_SUCCESS(compile_context_.Fork(gep->GetCompiledGraphId(), instance_id));

@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <cstdlib>
 #include "common/checker.h"
 #include "common/framework_types_internal.h"
 #include "graph/compute_graph.h"

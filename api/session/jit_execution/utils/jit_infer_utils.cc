@@ -21,11 +21,8 @@
 #include "base/registry/op_impl_space_registry_v2.h"
 #include "opt_info/ge_opt_info.h"
 
-#include <stdbool.h>
 #include <cinttypes>
-#include <deque>
 #include <queue>
-#include <stack>
 #include <unordered_set>
 
 namespace ge {
@@ -46,26 +43,24 @@ bool IsUnInferredNode(const NodePtr &node) {
   if (OpTypeUtils::IsGraphInputNode(op_desc->GetType())) {
     return false;
   }
-  bool valid_output = false;
-  for (size_t i = 0U; i < op_desc->GetAllOutputsDescPtr().size(); ++i) {
-    if (op_desc->GetOutputDesc(i).GetAttrsGroup<SymbolicDescAttr>() != nullptr) {
-      valid_output = true;
-    }
-  }
+  const auto &outputs = op_desc->GetAllOutputsDescPtr();
   // 算子的任何一个输出有符号，说明推导成功，需要切到ep中执行
-  if (valid_output) {
+  const bool has_valid_output = std::any_of(outputs.begin(), outputs.end(),
+      [](const GeTensorDescPtr &desc) { return desc->GetAttrsGroup<SymbolicDescAttr>() != nullptr; });
+  if (has_valid_output) {
     GELOGD("[%s][%s] is inferred successfully.", op_desc->GetNamePtr(), op_desc->GetTypePtr());
     return false;
   }
-  for (size_t i = 0U; i < op_desc->GetAllInputsDescPtr().size(); ++i) {
-    // 存在空输入，说明是受上游算子影响，切到下一张图
-    if (op_desc->GetInputDesc(i).GetAttrsGroup<SymbolicDescAttr>() == nullptr) {
-      return true;
-    }
+  const auto &inputs = op_desc->GetAllInputsDescPtr();
+  // 存在空输入，说明是受上游算子影响，切到下一张图
+  const bool has_empty_input = std::any_of(inputs.begin(), inputs.end(),
+      [](const GeTensorDescPtr &desc) { return desc->GetAttrsGroup<SymbolicDescAttr>() == nullptr; });
+  if (has_empty_input) {
+    return true;
   }
   // 所有输入都有符号，但是所有输出都没有符号
   // if/case节点，且条件输入不是data，切到下一张图
-  auto cond_input = SymbolicInferUtil::GetCondInput(node);
+  const auto cond_input = SymbolicInferUtil::GetCondInput(node);
   if (cond_input != nullptr && !OpTypeUtils::IsDataNode(cond_input->GetType())) {
     GELOGD("[%s][%s] is cond type without data input.", node->GetNamePtr(), node->GetTypePtr());
     return true;
@@ -75,41 +70,33 @@ bool IsUnInferredNode(const NodePtr &node) {
   return false;
 }
 
-void ClearInferedNodesWithAllDataNodes(std::vector<NodePtr> &infered_nodes) {
-  for (const auto &node : infered_nodes) {
+void ClearInferredNodesWithAllDataNodes(std::vector<NodePtr> &inferred_nodes) {
+  for (const auto &node : inferred_nodes) {
     if (!OpTypeUtils::IsGraphInputNode(node->GetType())) {
       return;
     }
   }
-  infered_nodes.clear();
+  inferred_nodes.clear();
 }
 
-bool ParentNodeInfered(const NodePtr &node, std::vector<NodePtr> &infered_nodes) {
-  if (!node->GetInDataNodes().empty()) {
-    for (auto &in_data_node : node->GetInDataNodes()) {
-      // check parents data nodes
-      if (std::find(infered_nodes.begin(), infered_nodes.end(),in_data_node) == infered_nodes.end()) {
-          return false;
-      }
-    }
-  }
-  if (!node->GetInControlNodes().empty()) {
-    for (auto &in_control_node : node->GetInControlNodes()) {
-      // check parents control nodes
-      if (std::find(infered_nodes.begin(), infered_nodes.end(),in_control_node) == infered_nodes.end()) {
-          return false;
-      }
-    }
-  }
-  return true;
+bool ParentNodeInferred(const NodePtr &node, std::vector<NodePtr> &inferred_nodes) {
+  // check parents data nodes
+  const auto in_inferred = [&inferred_nodes](const NodePtr &n) {
+    return std::find(inferred_nodes.begin(), inferred_nodes.end(), n) != inferred_nodes.end();
+  };
+  const auto &data_nodes = node->GetInDataNodes();
+  // check parents control nodes
+  const auto &ctrl_nodes = node->GetInControlNodes();
+  return std::all_of(data_nodes.begin(), data_nodes.end(), in_inferred) &&
+         std::all_of(ctrl_nodes.begin(), ctrl_nodes.end(), in_inferred);
 }
 
-void DeleteNodesWithoutParentNode(std::vector<NodePtr> &infered_nodes) {
+void DeleteNodesWithoutParentNode(std::vector<NodePtr> &inferred_nodes) {
   // delete nodes whose parents node not infered
-  for (auto it = infered_nodes.begin(); it != infered_nodes.end();) {
-    if (!ParentNodeInfered(*it, infered_nodes)) {
+  for (auto it = inferred_nodes.begin(); it != inferred_nodes.end();) {
+    if (!ParentNodeInferred(*it, inferred_nodes)) {
       GELOGD("Infer node:%s. Parent node uninfered", (*it)->GetName().c_str());
-      it = infered_nodes.erase(it);
+      it = inferred_nodes.erase(it);
     } else {
       ++it;
     }
@@ -123,18 +110,13 @@ void DeleteNodesWithoutParentNode(std::vector<NodePtr> &infered_nodes) {
 bool IsValueDepOnDeadendSource(const OpDescPtr &op_desc, const gert::OpImplKernelRegistry::OpImplFunctionsV2 &func,
                                const InDataAnchorPtr &in_anchor, size_t instance_index) {
   size_t ir_index = 0;
-  bool has_ir = (OpDescUtils::GetInputIrIndexByInstanceIndex(op_desc, instance_index, ir_index) == SUCCESS);
+  const bool has_ir = (OpDescUtils::GetInputIrIndexByInstanceIndex(op_desc, instance_index, ir_index) == SUCCESS);
   if (!has_ir || !func.IsInputDataDependency(ir_index)) {
     return false;
   }
-  auto source_node = in_anchor->GetPeerOutAnchor()->GetOwnerNode();
-  if (source_node == nullptr) {
-    return false;
-  }
-  if (ConstantUtils::IsConstant(source_node)) {
-    return false;
-  }
-  if (SymbolicKernelFactory::GetInstance().Create(source_node->GetType()) != nullptr) {
+  const auto source_node = in_anchor->GetPeerOutAnchor()->GetOwnerNode();
+  if (source_node == nullptr || ConstantUtils::IsConstant(source_node) ||
+      SymbolicKernelFactory::GetInstance().Create(source_node->GetType()) != nullptr) {
     return false;
   }
   return true;
@@ -145,7 +127,7 @@ bool HasUnsuppliableInput(const NodePtr &node, const OpDescPtr &op_desc,
                           const gert::OpImplKernelRegistry::OpImplFunctionsV2 &func) {
   size_t invalid_index_num = 0UL;
   for (size_t i = 0UL; i < op_desc->GetAllInputsSize(); ++i) {
-    auto in_anchor = node->GetInDataAnchor(static_cast<int32_t>(i));
+    const auto in_anchor = node->GetInDataAnchor(static_cast<int32_t>(i));
     if (in_anchor == nullptr || in_anchor->GetPeerOutAnchor() == nullptr) {
       invalid_index_num++;
       continue;
@@ -184,19 +166,18 @@ bool WillBeDeadendAfterSplit(const NodePtr &node) {
   if (op_desc == nullptr || OpTypeUtils::IsGraphOutputNode(op_desc->GetType())) {
     return false;
   }
-
+  const auto &outputs = op_desc->GetAllOutputsDescPtr();
   // 优先判断：有静态 shape 输出的算子不是 deadend
-  for (size_t i = 0; i < op_desc->GetAllOutputsDescPtr().size(); ++i) {
-    const auto &output_desc = op_desc->GetOutputDesc(i);
-    if (output_desc.IsOriginShapeInitialized() && !output_desc.GetOriginShape().IsUnknownShape()) {
-      return false;
-    }
+  const bool has_static_output = std::any_of(outputs.begin(), outputs.end(),
+      [](const GeTensorDescPtr &desc) {
+        return desc->IsOriginShapeInitialized() && !desc->GetOriginShape().IsUnknownShape();
+      });
+  if (has_static_output) {
+    return false;
   }
-
   if (HasNoSymbolicCallback(op_desc)) {
     return true;
   }
-
   const auto space_registry = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry();
   if (space_registry != nullptr) {
     const auto *func = space_registry->GetOpImpl(op_desc->GetType().c_str());
@@ -204,38 +185,37 @@ bool WillBeDeadendAfterSplit(const NodePtr &node) {
       return true;
     }
   }
-
   return false;
 }
 
-void ClassifyNodes(const ComputeGraphPtr &graph, std::vector<NodePtr> &infered_nodes,
-                   std::vector<NodePtr> &uninfered_nodes, std::unordered_set<NodePtr> &deadend_set,
+void ClassifyNodes(const ComputeGraphPtr &graph, std::vector<NodePtr> &inferred_nodes,
+                   std::vector<NodePtr> &uninferred_nodes, std::unordered_set<NodePtr> &deadend_set,
                    std::vector<NodePtr> &net_output_nodes) {
-  for (auto &node : graph->GetDirectNode()) {
+  for (const auto &node : graph->GetDirectNode()) {
     if (OpTypeUtils::IsGraphOutputNode(node->GetType())) {
       net_output_nodes.push_back(node);
       continue;
     }
     if (IsUnInferredNode(node)) {
-      uninfered_nodes.push_back(node);
+      uninferred_nodes.push_back(node);
       if (WillBeDeadendAfterSplit(node)) {
         deadend_set.insert(node);
       }
     } else {
-      infered_nodes.push_back(node);
+      inferred_nodes.push_back(node);
     }
   }
 }
 
-void AssignNetOutputNodes(std::vector<NodePtr> &net_output_nodes, std::vector<NodePtr> &infered_nodes,
-                          std::vector<NodePtr> &uninfered_nodes) {
+void AssignNetOutputNodes(std::vector<NodePtr> &net_output_nodes, std::vector<NodePtr> &inferred_nodes,
+                          std::vector<NodePtr> &uninferred_nodes) {
   // NetOutput 本身不做计算，跟随父节点归属
-  for (auto &node : net_output_nodes) {
-    if (ParentNodeInfered(node, infered_nodes)) {
+  for (const auto &node : net_output_nodes) {
+    if (ParentNodeInferred(node, inferred_nodes)) {
       GELOGD("NetOutput %s moved to inferred nodes.", node->GetName().c_str());
-      infered_nodes.push_back(node);
+      inferred_nodes.push_back(node);
     } else {
-      uninfered_nodes.push_back(node);
+      uninferred_nodes.push_back(node);
     }
   }
 }
@@ -250,7 +230,7 @@ bool IsControlFlowNode(const NodePtr &node) {
 // 最终检查：拉入段后必须至少解锁一个 deadend，否则无收益，返回空。
 // max_chain_length: 允许的 blocked 链最大长度，超出时提前剪枝。
 // 返回值：可拉入的 blocked 节点列表，空表示无可拉入段或无收益。
-std::vector<NodePtr> CollectBlockedSegment(const NodePtr &start, const std::vector<NodePtr> &uninfered_nodes,
+std::vector<NodePtr> CollectBlockedSegment(const NodePtr &start, const std::vector<NodePtr> &uninferred_nodes,
                                            const std::unordered_set<NodePtr> &deadend_set,
                                            int64_t max_chain_length) {
   if (max_chain_length <= 0) { return {}; }
@@ -261,7 +241,7 @@ std::vector<NodePtr> CollectBlockedSegment(const NodePtr &start, const std::vect
     const auto node = q.front();
     q.pop();
     if (segment.count(node) > 0) { continue; }
-    if (std::find(uninfered_nodes.begin(), uninfered_nodes.end(), node) == uninfered_nodes.end()) { continue; }
+    if (std::find(uninferred_nodes.begin(), uninferred_nodes.end(), node) == uninferred_nodes.end()) { continue; }
     if (deadend_set.count(node) > 0) { continue; }
     segment.insert(node);
     for (const auto &out_node : node->GetOutDataNodes()) {
@@ -275,7 +255,7 @@ std::vector<NodePtr> CollectBlockedSegment(const NodePtr &start, const std::vect
     for (auto it = segment.begin(); it != segment.end();) {
       bool parents_ok = true;
       for (const auto &parent : (*it)->GetInDataNodes()) {
-        if (std::find(uninfered_nodes.begin(), uninfered_nodes.end(), parent) != uninfered_nodes.end() &&
+        if (std::find(uninferred_nodes.begin(), uninferred_nodes.end(), parent) != uninferred_nodes.end() &&
             segment.count(parent) == 0) {
           parents_ok = false;
           break;
@@ -296,7 +276,7 @@ std::vector<NodePtr> CollectBlockedSegment(const NodePtr &start, const std::vect
       if (deadend_set.count(out_node) == 0) { continue; }
       bool all_parents_ready = true;
       for (const auto &parent : out_node->GetInDataNodes()) {
-        if (std::find(uninfered_nodes.begin(), uninfered_nodes.end(), parent) != uninfered_nodes.end() &&
+        if (std::find(uninferred_nodes.begin(), uninferred_nodes.end(), parent) != uninferred_nodes.end() &&
             segment.count(parent) == 0) {
           all_parents_ready = false;
           break;
@@ -352,7 +332,7 @@ std::vector<NodePtr> CollectBlockedSegment(const NodePtr &start, const std::vect
 //   max_chain_length = CountEffectiveNodes(infered) / kMinInferredRatio
 //
 //   while (本轮有变化):
-//     遍历 uninfered_nodes（拓扑序）:
+//     遍历 uninferred_nodes（拓扑序）:
 //
 //       Phase A — deadend 无条件传播
 //         如果 node 是 deadend 且所有父节点已在 inferred 中 → 拉入
@@ -367,14 +347,14 @@ std::vector<NodePtr> CollectBlockedSegment(const NodePtr &start, const std::vect
 //           下一轮 Phase A 自动级联传播段下游的 deadend。
 //
 // 复杂度
-//   - uninfered_nodes 远小于全图（大部分节点已推导成功）
+//   - uninferred_nodes 远小于全图（大部分节点已推导成功）
 //   - deadend_set 为 unordered_set，O(1) 查表
 //   - CollectBlockedSegment 使用 BFS + 不动点迭代，受 max_chain_length 剪枝
 //   - 每轮遍历 O(|uninferred|)，通常 1-3 轮收敛
 
-size_t CountEffectiveNodes(const std::vector<NodePtr> &infered_nodes) {
+size_t CountEffectiveNodes(const std::vector<NodePtr> &inferred_nodes) {
   size_t count = 0;
-  for (const auto &node : infered_nodes) {
+  for (const auto &node : inferred_nodes) {
     const auto &type = node->GetType();
     if (!OpTypeUtils::IsGraphInputNode(type) && !OpTypeUtils::IsGraphOutputNode(type)) {
       count++;
@@ -383,42 +363,42 @@ size_t CountEffectiveNodes(const std::vector<NodePtr> &infered_nodes) {
   return count;
 }
 
-void PropagateDeadendAndPullBlocked(std::vector<NodePtr> &uninfered_nodes,
-                                    std::vector<NodePtr> &infered_nodes,
+void PropagateDeadendAndPullBlocked(std::vector<NodePtr> &uninferred_nodes,
+                                    std::vector<NodePtr> &inferred_nodes,
                                     const std::unordered_set<NodePtr> &deadend_set) {
   constexpr int64_t kMinInferredRatio = 10;
-  const int64_t max_chain_length = static_cast<int64_t>(CountEffectiveNodes(infered_nodes)) / kMinInferredRatio;
+  const int64_t max_chain_length = static_cast<int64_t>(CountEffectiveNodes(inferred_nodes)) / kMinInferredRatio;
   while (true) {
     bool changed = false;
-    for (auto it = uninfered_nodes.begin(); it != uninfered_nodes.end();) {
+    for (auto it = uninferred_nodes.begin(); it != uninferred_nodes.end();) {
       auto &node = *it;
-      if (IsControlFlowNode(node) || !ParentNodeInfered(node, infered_nodes)) { ++it; continue; }
+      if (IsControlFlowNode(node) || !ParentNodeInferred(node, inferred_nodes)) { ++it; continue; }
 
       // Phase A: deadend 无条件传播（级联传播）
       if (deadend_set.count(node) > 0) {
         GELOGD("[%s][%s] is deadend, moved to inferred nodes.", node->GetNamePtr(), node->GetTypePtr());
-        infered_nodes.push_back(node);
-        it = uninfered_nodes.erase(it);
+        inferred_nodes.push_back(node);
+        it = uninferred_nodes.erase(it);
         changed = true;
         continue;
       }
 
       // Phase B: blocked 整段拉入（切片比例约束）
-      const auto segment = CollectBlockedSegment(node, uninfered_nodes, deadend_set, max_chain_length);
+      const auto segment = CollectBlockedSegment(node, uninferred_nodes, deadend_set, max_chain_length);
       if (!segment.empty()) {
         std::unordered_set<NodePtr> segment_set(segment.begin(), segment.end());
         GELOGI("[%s][%s] blocked segment pulled to inferred, %" PRIu64 " blocked nodes in segment.",
                node->GetNamePtr(), node->GetTypePtr(), static_cast<uint64_t>(segment.size()));
-        for (auto seg_it = uninfered_nodes.begin(); seg_it != uninfered_nodes.end();) {
+        for (auto seg_it = uninferred_nodes.begin(); seg_it != uninferred_nodes.end();) {
           if (segment_set.count(*seg_it) > 0) {
-            infered_nodes.push_back(*seg_it);
-            seg_it = uninfered_nodes.erase(seg_it);
+            inferred_nodes.push_back(*seg_it);
+            seg_it = uninferred_nodes.erase(seg_it);
           } else {
             ++seg_it;
           }
         }
         changed = true;
-        it = uninfered_nodes.begin();
+        it = uninferred_nodes.begin();
         continue;
       }
       ++it;
@@ -429,9 +409,9 @@ void PropagateDeadendAndPullBlocked(std::vector<NodePtr> &uninfered_nodes,
 }  // namespace
 
 Status JitInferUtils::InferSymbolForGraph(const ComputeGraphPtr &graph, const std::vector<GeTensor> &inputs,
-                                          std::vector<NodePtr> &infered_nodes) {
+                                          std::vector<NodePtr> &inferred_nodes) {
   GE_ASSERT_SUCCESS(PrepareBeforeInferSymbol(graph, inputs));
-  GE_ASSERT_SUCCESS(InferGraphAndGetInferredNodes(graph, inputs, infered_nodes));
+  GE_ASSERT_SUCCESS(InferGraphAndGetInferredNodes(graph, inputs, inferred_nodes));
   return SUCCESS;
 }
 
@@ -455,7 +435,7 @@ Status JitInferUtils::PrepareBeforeInferSymbol(const ComputeGraphPtr &graph, con
 }
 
 Status JitInferUtils::InferGraphAndGetInferredNodes(const ComputeGraphPtr &graph, const std::vector<GeTensor> &inputs,
-                                                    std::vector<NodePtr> &infered_nodes) {
+                                                    std::vector<NodePtr> &inferred_nodes) {
   bool is_single_op_scene = false;
   ge::AttrUtils::GetBool(graph, ge::ATTR_SINGLE_OP_SCENE, is_single_op_scene);
   if (is_single_op_scene) {
@@ -466,21 +446,21 @@ Status JitInferUtils::InferGraphAndGetInferredNodes(const ComputeGraphPtr &graph
                           graph->GetName().c_str());
   SymbolicShapeInference symbolic_shape_inference;
   GE_ASSERT_SUCCESS(symbolic_shape_inference.Infer(graph));
-  std::vector<NodePtr> uninfered_nodes;
+  std::vector<NodePtr> uninferred_nodes;
   std::unordered_set<NodePtr> deadend_set;
   std::vector<NodePtr> net_output_nodes;
-  ClassifyNodes(graph, infered_nodes, uninfered_nodes, deadend_set, net_output_nodes);
+  ClassifyNodes(graph, inferred_nodes, uninferred_nodes, deadend_set, net_output_nodes);
 
-  PropagateDeadendAndPullBlocked(uninfered_nodes, infered_nodes, deadend_set);
+  PropagateDeadendAndPullBlocked(uninferred_nodes, inferred_nodes, deadend_set);
 
-  AssignNetOutputNodes(net_output_nodes, infered_nodes, uninfered_nodes);
+  AssignNetOutputNodes(net_output_nodes, inferred_nodes, uninferred_nodes);
 
   // 如果全是data/variable/const节点，清除vector
-  ClearInferedNodesWithAllDataNodes(infered_nodes);
+  ClearInferredNodesWithAllDataNodes(inferred_nodes);
 
-  DeleteNodesWithoutParentNode(infered_nodes);
+  DeleteNodesWithoutParentNode(inferred_nodes);
 
-  GELOGD("Infer node size: %d", infered_nodes.size());
+  GELOGD("Infer node size: %zu", inferred_nodes.size());
   return SUCCESS;
 }
 }  // namespace ge

@@ -451,7 +451,7 @@ Status SymbolicShapeInference::UseStaticShapeIfWeCan(OpDescPtr &op_desc) const {
       attr->symbolic_tensor.MutableOriginSymbolShape().MutableDims().push_back(ge::Symbol(dim));
     }
   }
-  GE_ASSERT_SUCCESS(PrintSymbolShapeInfo(op_desc, "After_Infer_Symbol"));
+  GE_ASSERT_SUCCESS(PrintSymbolShapeInfo(op_desc, "After_Static_Infer_Symbol"));
   return ge::GRAPH_SUCCESS;
 }
 
@@ -482,8 +482,7 @@ Status SymbolicShapeInference::DoInferAndUpdate(const NodePtr &node, const OpDes
   GE_ASSERT_TRUE((infer_ret == SUCCESS) || (infer_ret == UNSUPPORTED),
                  "[Call][InferSymbolShapeFunc] failed, op_desc[%s], ret[%d]", op_desc->GetName().c_str());
   if (infer_ret == UNSUPPORTED) {
-    GELOGW("Symbol infer unsupported, node %s[%s].",
-        op_desc->GetName().c_str(), op_desc->GetType().c_str());
+    GELOGW("Symbol infer unsupported, node %s[%s].", op_desc->GetName().c_str(), op_desc->GetType().c_str());
     return UNSUPPORTED;
   }
   GE_ASSERT_GRAPH_SUCCESS(UpdateOpDescOutShape(op_desc, infer_symbol_shape_ctx));
@@ -494,7 +493,7 @@ Status SymbolicShapeInference::DoInferAndUpdate(const NodePtr &node, const OpDes
 
 Status SymbolicShapeInference::DoComputeAndUpdate(const NodePtr &node, const OpDescPtr &op_desc,
                                                   const InferSymbolComputeKernelFunc &kernel_func) const {
-  GELOGD("start Compute for node %s", op_desc->GetNamePtr());
+  GELOGD("Start to host compute for node %s", op_desc->GetNamePtr());
   std::vector<std::unique_ptr<gert::SymbolTensor>> inputs_holder;
   std::vector<std::unique_ptr<gert::SymbolTensor>> outputs_holder;
   inputs_holder.reserve(op_desc->GetAllInputsDescPtr().size());
@@ -521,7 +520,6 @@ Status SymbolicShapeInference::DoComputeAndUpdate(const NodePtr &node, const OpD
 Status SymbolicShapeInference::InferOneNode(NodePtr &node) const {
   auto op_desc = node->GetOpDesc();
   GE_ASSERT_NOTNULL(op_desc);
-  GE_ASSERT_SUCCESS(PrintSymbolShapeInfo(op_desc, "Before_Infer_Symbol", false));
   if (OpTypeUtils::IsDataNode(op_desc->GetType()) || op_desc->GetType() == NETOUTPUT) {
     GELOGD("No need to infer symbol shape for net-output/data node %s.", op_desc->GetName().c_str());
     return ge::SUCCESS;
@@ -535,6 +533,7 @@ Status SymbolicShapeInference::InferOneNode(NodePtr &node) const {
   // 推导前清理残留shape
   GE_ASSERT_SUCCESS(ClearOutputSymbol(*op_desc.get()));
   GE_ASSERT_SUCCESS(RecoverOpDescIrDefinition(op_desc, op_desc->GetType()));
+  GE_ASSERT_SUCCESS(PrintSymbolShapeInfo(op_desc, "Before_Infer_Symbol", false));
 
   // 1. 优先kernel计算推导
   Status ret;
@@ -552,7 +551,7 @@ Status SymbolicShapeInference::InferOneNode(NodePtr &node) const {
     return ret;
   }
 
-  // 3. 最后shape推导
+  // 3. 最后shape callback推导
   auto functions = gert::OpImplInferSymbolShapeRegistry::GetInstance().GetOpImpl(op_desc->GetType().c_str());
   if (functions != nullptr && functions->infer_symbol_shape != nullptr) {
     auto space_registry = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry();

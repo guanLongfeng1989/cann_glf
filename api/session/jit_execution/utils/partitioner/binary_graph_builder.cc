@@ -329,19 +329,17 @@ Status BinaryGraphBuilder::DebugIOMapping(const BinaryGraphIOLinkage &io_link) c
   auto in_data_nodes = io_link.remaining_graph->GetInputNodes();
   GELOGI("io map size:%zu", io_link.out_idx_2_in_idxs.size());
   for (const auto &io_idx_pair : io_link.out_idx_2_in_idxs) {
-    const auto out_idx_in_netout = static_cast<int32_t>(io_idx_pair.first);
-    auto out_anchor = netout_node->GetInDataAnchor(out_idx_in_netout);
+    const auto out_anchor = netout_node->GetInDataAnchor(static_cast<int32_t>(io_idx_pair.first));
     GE_ASSERT_NOTNULL(out_anchor);
-    auto peer_out_anchor = out_anchor->GetPeerOutAnchor();
+    const auto peer_out_anchor = out_anchor->GetPeerOutAnchor();
     GE_ASSERT_NOTNULL(peer_out_anchor);
-    auto out_name = peer_out_anchor->GetOwnerNode()->GetName();
+    const auto out_name = peer_out_anchor->GetOwnerNode()->GetName();
     const auto out_idx = peer_out_anchor->GetIdx();
 
-    const auto in_data_idx = static_cast<size_t>(io_idx_pair.second);
-    auto in_data_node = in_data_nodes.at(in_data_idx);
+    const auto in_data_node = in_data_nodes.at(static_cast<size_t>(io_idx_pair.second));
     GE_ASSERT_NOTNULL(in_data_node->GetOutDataAnchor(0));
-    auto first_peer_in_anchor = in_data_node->GetOutDataAnchor(0)->GetPeerInDataAnchors().at(0);
-    auto in_name = first_peer_in_anchor->GetOwnerNode()->GetName();
+    const auto first_peer_in_anchor = in_data_node->GetOutDataAnchor(0)->GetPeerInDataAnchors().at(0);
+    const auto in_name = first_peer_in_anchor->GetOwnerNode()->GetName();
     const auto in_idx = first_peer_in_anchor->GetIdx();
     int64_t in_idx_attr;
     (void)AttrUtils::GetInt(in_data_node->GetOpDesc(), ATTR_NAME_INDEX, in_idx_attr);
