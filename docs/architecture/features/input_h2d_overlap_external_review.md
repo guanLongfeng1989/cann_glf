@@ -1,0 +1,349 @@
+# 静态 Shape 输入 H2D 分批并行拷贝简化设计
+
+# 简介
+
+## 目的
+
+本文用于外部方案评审，说明静态 Shape 模型输入 H2D 分批并行拷贝要解决的问题、首期支持范围、用户使能方式，以及对 RunGraph 类执行接口的影响。
+
+设计基线：2026-06-11，分支 `feat/input-h2d-overlap-develop`，提交 `315180e44`。
+
+## 范围
+
+首期只处理静态 Shape v1 `DavinciModel` 的 host 输入 H2D。目标是减少 host 输入 H2D 在模型执行前集中发生的串行耗时，让后续输入拷贝可以和前序计算并行。
+
+支持范围：
+
+- 离线 atc 编译生成的静态 Shape OM。
+- 在线编译加载的静态 Shape v1 模型。
+- `RunGraph`、`RunGraphWithStreamAsync`、`RunGraphAsync` 三类 GE Session 执行入口。
+- 执行期 placement 为 host 的模型输入。
+
+不支持范围：
+
+- 动态 Shape RT2 主执行流程。
+- 动态 Shape 中的静态子图透传本特性 plan。
+- device placement 输入的 D2D overlap。
+- 将 H2D copy task 全下沉到模型 task list。
+- 对 zero-copy 输入改变原有地址刷新语义。
+
+# 总体概述
+
+## 软件概述
+
+### 项目介绍
+
+GE 静态 Shape v1 执行器采用 Task Sink 模式。模型加载时 task 已经下沉到设备，执行时通过一次 `rtModelExecute` 触发模型运行。
+
+当前非 zero-copy host 输入通常在 `rtModelExecute` 前完成 H2D 拷贝。若 H2D 成本集中在执行前，模型计算必须等待输入准备结束后才能开始。
+
+## 软件功能
+
+本特性在编译、加载、执行三个阶段配合完成：
+
+| 阶段 | 功能 |
+| --- | --- |
+| 编译期 | 分析输入 first consumer，按消费时机划分 copy group，插入模型内 `EventWait`，写入 `_ge_input_h2d_overlap_plan`。 |
+| 加载期 | `DavinciModel` 解析 plan，校验 copy stream、event、wait task 和输入目标内存。 |
+| 执行期 | 未 planned 输入走原路径；planned host 输入在内部 copy stream 上按 group 入队 H2D 和 record event。 |
+
+## 设计约束
+
+- 默认关闭，用户必须通过编译期 option 允许生成优化计划。
+- 不新增用户 Run API，不要求用户传入额外 stream。
+- `rtModelExecute` 仍然只调用一次。
+- copy stream 和 event 随模型资源统一创建和释放。
+- plan 一旦写入 OM，执行期不能静默忽略；加载或执行发现不一致时直接报错。
+- planned 输入执行期必须是 host placement。
+
+## 假设和依赖关系
+
+- 编译期能够证明某个输入的 first consumer，并能在该 consumer 之前插入 `EventWait`。
+- 输入目标 device slice 能在加载期解析到稳定的模型内存位置。
+- 异步接口使用 direct async H2D 时，planned host 输入在异步执行完成前保持有效。
+- 老 runtime 不承诺加载带本特性 plan 的 feature OM。
+
+# 特性1需求分析&设计
+
+## 整体介绍
+
+```text
+现有路径：
+  CopyModelData 全部准备输入 -> rtModelExecute
+
+优化路径：
+  编译期写入 plan 和 EventWait
+  执行期先处理未 planned 输入
+  copy stream 入队 planned H2D 和 record event
+  rtModelExecute 触发模型
+  compute stream 在 first consumer 前 wait event
+```
+
+并行关系如下：
+
+```mermaid
+sequenceDiagram
+    participant Host
+    participant Copy as copy stream
+    participant Compute as compute stream
+
+    Host->>Host: 处理未 planned 输入
+    Host->>Copy: 入队 H2D(group0)
+    Host->>Copy: 入队 record(event0)
+    Host->>Copy: 入队 H2D(group1)
+    Host->>Copy: 入队 record(event1)
+    Host->>Compute: rtModelExecute
+
+    par copy stream
+        Copy-->>Copy: H2D(group0)
+        Copy-->>Copy: record(event0)
+        Copy-->>Copy: H2D(group1)
+        Copy-->>Copy: record(event1)
+    and compute stream
+        Compute-->>Compute: wait(event0)
+        Compute-->>Compute: consume group0
+        Compute-->>Compute: compute stage0
+        Compute-->>Compute: wait(event1)
+        Compute-->>Compute: consume group1
+    end
+```
+
+收益来自后续 copy group 的 H2D 与前序 compute 并行。它不是让多个 H2D 互相并行，也不是把多个输入合成一次 memcpy。
+
+## 功能需求
+
+| 需求 | 设计 | 边界 |
+| --- | --- | --- |
+| 输入依赖分析 | 从模型输入向后追踪，找到真正读取该输入 device 数据的 first consumer；同一 stream 只保留最早 wait point。 | 无法证明 wait 早于真实读取时，该输入不进入 plan。 |
+| 分批 H2D 调度 | 按 first consumer 时机划分 copy group，运行时在内部 copy stream 上按 group 顺序入队。 | group 是调度单位，不是合并 memcpy；group 内每个输入仍独立 H2D。 |
+| 局部等待 | 在 first consumer 前插入 `EventWait`，让未消费该输入的前序计算先执行。 | 不同 compute stream 使用独立 event，避免 event reset 互相影响。 |
+
+## 非功能需求
+
+| 类型 | 要求 |
+| --- | --- |
+| 可维护性 | 编译期 plan 生成、模型内 wait 插入、运行期 H2D 调度分层实现；运行期不持有编译期图对象。 |
+| 可测试性 | 依赖分析、plan 序列化、runtime plan 解析、H2D 入队、event wait、错误路径分别测试；性能收益通过端到端耗时和 msprof timeline 验证。 |
+| 可移植性 | 不按芯片型号写分支；平台能力不足或 `auto` 准入失败时不生成 feature OM。 |
+| 可靠性 | plan 解析失败、stream/event 索引非法、wait task 不匹配、planned H2D 入队失败都直接报错，不降级成普通 OM 执行。 |
+| 平台化要求 | direct async H2D 与 staging H2D 的可用性和性能差异以 ACL/RTS 正式契约和性能验证为准。 |
+
+### 特性交叉分析
+
+| 场景 | 适用性 | 说明 |
+| --- | --- | --- |
+| 静态 Shape | 适用 | 首期主场景，影响 v1 `DavinciModel` 输入准备和模型内等待。 |
+| 动态 Shape | 不适用 | 首期不改 RT2 主执行流程。 |
+| 动态 Shape 静态子图 | 暂不适用 | 首期不跨 v2 到 v1 传递 plan；后续扩展需补充边界传递。 |
+| 离线场景 | 适用 | 编译 option 开启且 plan 通过准入后，OM 携带 plan attr、wait task、copy stream/event 资源。 |
+| 在线场景 | 适用 | Adapter 无接口变更，通过 GE 编译 option 控制。 |
+
+# 性能
+
+### 模型编译时长
+
+新增分析只在 option 开启时运行，复杂度按图规模线性控制。默认关闭时不影响现有编译流程。
+
+### OM大小和加载占用内存
+
+feature OM 会增加 plan attr、`EventWait` task、event 和一条 copy stream 资源。默认关闭时没有新增占用。
+
+### 执行性能
+
+`auto` 策略按固定准入规则决定是否生成 feature OM。当前没有单独的 `planned_input_count` 阈值；输入个数只通过 copy group 数、总字节数和 copy stream 入队数间接影响准入。
+
+| 指标 | 当前阈值 | 不满足时的处理 |
+| --- | --- | --- |
+| `copy_group_count` | 至少 2 个 | 不生成 feature OM，保持原输入准备路径。 |
+| `planned_total_bytes` | 至少 128 bytes | 不生成 feature OM。 |
+| `non_first_group_bytes` | 至少 128 bytes | 不生成 feature OM。 |
+| `first_group_bytes / planned_total_bytes` | 不超过 75% | 不生成 feature OM。 |
+| `event_wait_count` | 不超过 96 | 不生成 feature OM；`force` 也不能绕过。 |
+| `copy_stream_enqueue_count` | 不超过 128 | 不生成 feature OM；`force` 也不能绕过。 |
+
+其中 `copy_stream_enqueue_count = planned_input_count + event_wait_count`，因为首期每个 planned input 对应一次 H2D，每个 wait point 对应一次 record event。`force` 只绕过前四项收益阈值，不绕过正确性检查和资源上限。
+
+首期默认使用 `ACL_MEMCPY_HOST_TO_DEVICE` direct async H2D。`HOST_TO_BUF_TO_DEVICE` staging 能缩短 host 输入生命周期要求，但可能把主要耗时压到 `rtModelExecute` 前的 API 调用阶段，不作为 `auto` 默认性能路径。
+
+# 接口设计
+
+### 新增/修改接口描述
+
+不新增用户 Run API。新增编译期 GE option：
+
+```text
+ge.compile.inputH2DOverlap=auto
+```
+
+兼容写法：
+
+```text
+ge.compile.inputH2DOverlap=1
+```
+
+`1` 按 `auto` 语义处理。`force` 可作为专家调试策略保留：只绕过收益阈值，不绕过正确性检查和资源硬上限。
+
+加载执行阶段不再提供单独 runtime 开关。OM 携带 `_ge_input_h2d_overlap_plan` 时启用；没有该 attr 时走旧路径。
+
+### Run 接口影响
+
+| 接口 | 内部路径 | planned H2D 行为 | host 输入生命周期 |
+| --- | --- | --- | --- |
+| `RunGraph` | `NnExecute(async_mode=false)` | `rtModelExecute` 前在内部 copy stream 上入队 H2D 和 record event | 保持到 `RunGraph` 返回 |
+| `RunGraphWithStreamAsync` | `NnExecute(async_mode=true)` | 使用内部 copy stream，不复用用户传入 stream 做 H2D | 保持到用户同步传入 stream 或确认异步执行完成 |
+| `RunGraphAsync` | 后台 `DavinciModel::Run` | 后台线程在 copy stream 上入队 H2D，callback 前同步完成 | 保持到 callback |
+
+ACL 同步/异步模型执行入口最终也会进入 `NnExecute`，按同步或异步完成边界处理。
+
+### 接口检查项
+
+| 检查项 | 结论 |
+| --- | --- |
+| 是否需要接口评审 | 需要，涉及新增编译期 option 和 OM 内部 attr。 |
+| 是否改变用户 API | 不改变。 |
+| 是否改变用户输入生命周期 | 只在 planned host 输入的异步接口上需要明确到异步完成边界。 |
+| 是否需要资料说明 | 需要说明 option、支持范围、异步 host 输入生命周期。 |
+| 是否需要测试用例 | 需要覆盖 option、三类 RunGraph 接口、错误路径和性能负向场景。 |
+
+# 软件设计
+
+### 关键数据结构
+
+```cpp
+struct InputCopyItem {
+  uint32_t input_index;
+  uint32_t allocation_id;
+  uint64_t allocation_offset;
+  uint64_t size;
+};
+
+struct WaitPoint {
+  uint32_t stream_id;
+  uint32_t event_id;
+  uint32_t wait_task_id;
+};
+
+struct InputCopyGroup {
+  std::vector<InputCopyItem> inputs;
+  std::vector<WaitPoint> wait_points;
+};
+
+struct InputH2DOverlapPlan {
+  uint32_t version;
+  uint32_t copy_stream_id;
+  std::vector<InputCopyGroup> groups;
+};
+```
+
+plan 只保存模型内逻辑资源索引和输入 index，不保存用户 host 指针、运行期 stream handle 或 event handle。
+
+### 关键技术/算法
+
+核心取舍有三点：
+
+1. H2D 不全下沉到模型 task。用户 host src 每次执行才知道，首期由 `DavinciModel` 在执行期下发 H2D。
+2. 等待点放在 first consumer 前。这样未消费到该输入的前序计算可以先执行。
+3. `auto` 不是强制优化。只有通过收益阈值和资源上限后才生成 feature OM。
+
+### 流程设计
+
+```text
+Build:
+  first consumer 分析
+  生成 pending plan
+  登记 external wait request
+  插入 EventWait
+  追加 copy stream
+  写 _ge_input_h2d_overlap_plan
+
+Load:
+  创建模型 stream/event
+  解析和校验 runtime plan
+
+Execute:
+  刷新模型参数
+  原路径处理未 planned 输入
+  runtime plan 下发 planned H2D 和 record event
+  rtModelExecute
+```
+
+### 对子模块的修改
+
+- `compiler/graph`：新增输入依赖分析和 plan 生成。
+- `compiler/graph/build/stream`：复用 event 管理机制插入 first consumer wait，保证 event id 连续。
+- `runtime/v1/graph/load/model_manager`：`DavinciModel` 解析 runtime plan，并在执行前调度 planned H2D。
+- `graph_metadef/proto/task.proto`：不新增字段，plan 通过 `ge::Model` 通用 attr 承载。
+
+### 错误处理
+
+#### 系统错误
+
+- 编译期单输入不满足正确性条件：该输入不进 plan。
+- 整图不满足收益或资源条件：不生成 feature OM。
+- feature OM 加载期校验失败：加载失败。
+- planned H2D 或 record event 入队失败：本次执行失败，不触发模型执行。
+
+#### 接口错误
+
+- option 值非法：按现有 option 校验返回错误。
+- planned 输入执行期不是 host placement：返回参数错误，不做 fallback。
+- 异步接口中用户提前释放 planned host 输入：属于用户未满足接口约束。
+
+# 安全检查
+
+### 编码军规
+
+实现需遵循仓内 C++ 编码规则，执行热路径避免无必要的动态分配、字符串构造、时间戳和高频日志。
+
+### 编码检查项
+
+| 检查项 | 是否涉及 | 说明 |
+| --- | --- | --- |
+| 资源生命周期管理 | 是 | copy stream/event 随 `DavinciModel` 资源创建和释放。 |
+| 新线程 | 否 | 不新增线程。 |
+| 高频日志 | 是 | 执行期不按 input 打 INFO；编译期只在 plan 准入时打印摘要。 |
+| 数值安全 | 是 | plan 字段解析需校验范围和溢出。 |
+
+# 兼容性检查
+
+- 老 OM + 新 runtime：没有 plan attr，保持旧路径。
+- feature OM + 新 runtime：解析并强校验 plan。
+- feature OM + 老 runtime：不承诺前向兼容。
+- option 默认关闭，现有模型行为不变。
+
+# DT设计
+
+### 测试边界
+
+入口覆盖静态 Shape 模型编译、加载、`RunGraph`、`RunGraphWithStreamAsync`、`RunGraphAsync`。出口检查结果正确、H2D 入队顺序正确、event wait 生效、错误路径不触发模型执行。
+
+### 测试设计
+
+- Analyzer UT：多输入、多 consumer、多 stream、透传节点、无法证明 first consumer、收益不满足。
+- Builder UT：option off、copy group 少于 2、总 planned 字节小于 128、非首批字节小于 128、首批占比超过 75%、event/wait 超过 96、copy stream 入队超过 128、`force` 绕过收益阈值但不绕过资源上限、plan attr 写出。
+- Runtime UT：plan 解析、planned 输入跳过旧 H2D、非 host placement 报错、H2D/record 失败不执行模型、多次顺序执行。
+- ST：三类 RunGraph 接口、同步和异步输入生命周期、大输入可 overlap、首批次占比过高不生成 feature OM。
+- 性能：比较 option 开关下端到端耗时，结合 ACL API timeline 和 msprof device timeline 判断是否真实 overlap。
+
+# 一致性校验
+
+- 概念一致性：planned H2D、copy group、copy stream、wait point 在全文含义一致。
+- 状态完备性：普通 OM、feature OM、加载失败、执行失败都有明确处理。
+- 接口完备性：编译 option、OM attr、三类 RunGraph 入口、异步输入生命周期均已说明。
+- 层次一致性：编译期负责分析和生成 plan，运行期只消费 plan 和本次输入地址，不反向依赖 `ComputeGraph`。
+- 交叉特性：静态执行、流分配、zero-copy、内存约束、RT2 边界均已检查。
+
+# 设计文档检查结果
+
+- [x] 已按 `docs/guidelines/design_document_template.md` 覆盖目的、范围、需求、性能、接口、软件设计、安全、兼容性和 DT。
+- [x] 已按 `docs/guidelines/cross_feature_check.md` 覆盖静态 Shape、动态 Shape、动态 Shape 静态子图、离线和在线场景。
+- [x] 已检查 `known_shape_runtime.md`、`known_shape_executor.md`、`zero_copy.md`、`memory-constraints.md`、`stream_allocator.md`、`rt2_runtime.md` 和 `graph_split.md` 的相关约束。
+- [x] 本简化版保留外部评审需要的信息，省略实现切片、代码证据和性能观测明细。
+
+# 变更历史
+
+| 日期 | 变更内容 | 原因 |
+| --- | --- | --- |
+| 2026-06-11 | 新增外部评审简化版 | 原设计文档信息较全，但实现细节偏多，不适合评审快速阅读 |
+| 2026-06-11 | 精简重复段落，明确 `auto` 准入阈值 | 避免“太少/太小”等不可验证表述 |
+| 2026-06-11 | 增加 planned H2D 与 compute stream 并行时序图 | 说明 copy group 与 first consumer wait 的关系 |
