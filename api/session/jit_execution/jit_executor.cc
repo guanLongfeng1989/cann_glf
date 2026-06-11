@@ -230,6 +230,7 @@ Status JitExecutor::RunWithCallback(UserGraphExecution &&task) {
   ExecutionPoint *ep;
   GE_ASSERT_RT_OK(aclrtSetDevice(device_id_));
   JIT_ASSERT_NOTNULL(task.external_rt_inputs, task);
+  GELOGI("[DEBUG-JIT-STREAM] JIT stream_=%p", stream_);
 
   std::vector<GeTensor> ge_tensors;
   ep = order_.GetFirstPoint();

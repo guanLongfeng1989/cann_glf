@@ -83,16 +83,22 @@ ge::graphStatus CopyD2H(KernelContext *context) {
   KERNEL_CHECK_NOTNULL(host_block);
   KERNEL_CHECK(host_block->GetAddr() != nullptr, "malloc failed, tensor size=%zu", alloc_size);
   if (tensor_size > 0U) {
-    GELOGI("[DEBUG-D2H-COPY] dev_addr=%p host_addr=%p size=%zu", tensor_data_ptr->GetAddr(),
+    int32_t dev_peek[2] = {-1, -1};
+    if (tensor_size >= 2 * sizeof(int32_t)) {
+      (void)rtMemcpyEx(dev_peek, sizeof(dev_peek), tensor_data_ptr->GetAddr(),
+                       sizeof(dev_peek), RT_MEMCPY_DEVICE_TO_HOST);
+    }
+    GELOGI("[DEBUG-D2H-COPY] dev_addr=%p dev_data=[%d,%d] host_addr=%p size=%zu",
+           tensor_data_ptr->GetAddr(), dev_peek[0], dev_peek[1],
            host_block->GetAddr(), tensor_size);
     GE_CHK_RT_RET(rtMemcpyEx(host_block->GetAddr(), static_cast<uint64_t>(tensor_size), tensor_data_ptr->GetAddr(),
                              static_cast<uint64_t>(tensor_size), RT_MEMCPY_DEVICE_TO_HOST));
-    int32_t raw[2] = {-1, -1};
+    int32_t host_raw[2] = {-1, -1};
     if (tensor_size >= 2 * sizeof(int32_t)) {
-      raw[0] = reinterpret_cast<const int32_t *>(host_block->GetAddr())[0];
-      raw[1] = reinterpret_cast<const int32_t *>(host_block->GetAddr())[1];
+      host_raw[0] = reinterpret_cast<const int32_t *>(host_block->GetAddr())[0];
+      host_raw[1] = reinterpret_cast<const int32_t *>(host_block->GetAddr())[1];
     }
-    GELOGI("[DEBUG-D2H-COPIED] host_addr=%p data=[%d,%d]", host_block->GetAddr(), raw[0], raw[1]);
+    GELOGI("[DEBUG-D2H-COPIED] host_addr=%p host_data=[%d,%d]", host_block->GetAddr(), host_raw[0], host_raw[1]);
   }
   host_tensor_data->ShareFrom(
       {tensor_size, host_tensor_data->GetPlacement(), gert_allocator->GetStreamId(), host_block});
