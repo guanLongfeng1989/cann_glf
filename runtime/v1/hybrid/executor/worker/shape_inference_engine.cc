@@ -104,6 +104,15 @@ Status ShapeInferenceEngine::PropagateOutputs(const NodeItem *const node_item, c
       const auto dst_input_idx = dst_input_index_and_node.first;
       auto &dst_node_item = dst_input_index_and_node.second;
       GE_CHECK_NOTNULL(dst_node_item);
+      int32_t tval[2] = {-1, -1};
+      if (tensor->GetSize() >= 2 * sizeof(int32_t)) {
+        tval[0] = reinterpret_cast<const int32_t *>(tensor->GetData())[0];
+        tval[1] = reinterpret_cast<const int32_t *>(tensor->GetData())[1];
+      }
+      GELOGI("[DEBUG-PROPAGATE] src=%s(%s) out=%d -> dst=%s(%s) in=%d size=%zu data=[%d,%d]",
+             node_item->NodeName().c_str(), node_item->NodeType().c_str(), i,
+             dst_node_item->NodeName().c_str(), dst_node_item->NodeType().c_str(), dst_input_idx,
+             tensor->GetSize(), tval[0], tval[1]);
       GE_CHK_STATUS_RET(subgraph_context_->SetInput(*dst_node_item, dst_input_idx, *tensor),
                         "[Invoke][SetInput] failed for node[%s] propagate input value to node[%s].",
                         node_item->NodeName().c_str(), dst_node_item->NodeName().c_str());
@@ -309,6 +318,14 @@ Status ShapeInferenceEngine::SetDependingTensor(const FusedSubgraph &fused_subgr
                src_node_id, src_output_idx);
         return INTERNAL_ERROR;
       }
+      int32_t raw[2] = {-1, -1};
+      if (tensor != nullptr && tensor->GetTensorDesc().GetDataType() == ge::DT_INT32 &&
+          tensor->GetSize() >= 2 * sizeof(int32_t)) {
+        raw[0] = reinterpret_cast<const int32_t *>(tensor->GetData())[0];
+        raw[1] = reinterpret_cast<const int32_t *>(tensor->GetData())[1];
+      }
+      GELOGI("[DEBUG-DEPEND-TENSOR] src_node_id=%ld src_out_idx=%d dst_op=%s dst_in_idx=%d data=[%d,%d]",
+             src_node_id, src_output_idx, dst_op_desc->GetName().c_str(), dst_input_idx, raw[0], raw[1]);
       (void)AttrUtils::SetTensor(dst_tensor_desc, ATTR_NAME_VALUE, tensor);
     }
   }

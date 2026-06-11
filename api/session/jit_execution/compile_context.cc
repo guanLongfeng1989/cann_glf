@@ -35,8 +35,8 @@ Status CompileContext::Compile(uint32_t graph_id, const ComputeGraphPtr &graph, 
       GELOGD("Trans gert_tensor[%u] to tensor with host data success.", i);
     } else {
       auto ge_tensor = TensorTransUtils::TransRtTensorToGeTensor(gert_tensor);
-        ge_tensor.ClearData();
-        ge_tensor.MutableTensorDesc().SetPlacement(kPlacementEnd);
+      ge_tensor.ClearData();
+      ge_tensor.MutableTensorDesc().SetPlacement(kPlacementEnd);
       tensor = TensorAdapter::AsTensor(ge_tensor);
     }
     inputs_to_ge.emplace_back(tensor);

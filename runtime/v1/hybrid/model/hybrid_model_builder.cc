@@ -468,11 +468,10 @@ Status HybridModelBuilder::ParseDependencies(NodeItem &node_item,
     (void) src_node_item->to_const_output_id_list.emplace(peer_out_anchor->GetIdx());
     (void) dependent_for_shape_inference.emplace(src_node);
     host_input_value_dependencies_[&node_item].emplace_back(peer_out_anchor->GetIdx(), src_node_item);
-    GELOGD("[%s][%s] infer shape dependent value of output of [%s:%d]",
-           node_item.NodeName().c_str(),
-           node_item.node_type.c_str(),
-           src_node_item->NodeName().c_str(),
-           peer_out_anchor->GetIdx());
+    GELOGI("[DEBUG-PARSE-DEP] node=%s(%s) depends on src=%s(%s) out_idx=%d src_node_id=%ld",
+           node_item.NodeName().c_str(), node_item.node_type.c_str(),
+           src_node_item->NodeName().c_str(), src_node_item->NodeType().c_str(),
+           peer_out_anchor->GetIdx(), src_node_item->node_id);
   }
   return SUCCESS;
 }
@@ -584,6 +583,8 @@ Status HybridModelBuilder::ParseDependentForFusedSubgraph(const NodeItem &node_i
                         ATTR_NAME_PARENT_NODE_INDEX.c_str());
       return INTERNAL_ERROR;
     }
+    GELOGI("[DEBUG-FUSED-DATA] data node=%s parent_index=%d",
+           data_op_desc->GetName().c_str(), parent_index);
 
     const auto &in_anchor = node_item.node->GetInDataAnchor(parent_index);
     GE_CHECK_NOTNULL(in_anchor);
@@ -593,17 +594,13 @@ Status HybridModelBuilder::ParseDependentForFusedSubgraph(const NodeItem &node_i
     GE_CHECK_NOTNULL(src_node);
     NodeItem *src_node_item = nullptr;
     GE_CHK_STATUS_RET_NOLOG(GetOrCreateNodeItem(src_node, src_node_item));
-    GELOGD("[%s::%s] Find the external source nodes that the nodes in the fused subgraph depend on, src_node = %s",
-           node_item.NodeName().c_str(),
+    GELOGI("[DEBUG-FUSED-SRC] node=%s(%s) dep_op=%s src_node=%s(%s) out_idx=%d src_node_id=%ld",
+           node_item.NodeName().c_str(), node_item.NodeType().c_str(),
            dep.second.first->GetName().c_str(),
-           src_node_item->NodeName().c_str());
+           src_node_item->NodeName().c_str(), src_node_item->NodeType().c_str(),
+           peer_out_anchor->GetIdx(), src_node_item->node_id);
     (void)src_node_item->to_const_output_id_list.emplace(peer_out_anchor->GetIdx());
     (void)dependencies.emplace(src_node);
-    GELOGD("[%s][%s] infer shape dependent value from output of [%s:%d]",
-           node_item.NodeName().c_str(),
-           node_item.NodeType().c_str(),
-           src_node_item->NodeName().c_str(),
-           peer_out_anchor->GetIdx());
     subgraph_deps.emplace_back(std::make_pair(src_node_item->op_desc->GetId(), peer_out_anchor->GetIdx()), dep.second);
   }
 

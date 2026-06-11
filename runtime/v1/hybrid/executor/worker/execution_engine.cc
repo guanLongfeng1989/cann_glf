@@ -101,11 +101,18 @@ Status NodeDoneCallback::PrepareConstInputs(const NodeItem &node_item) const {
       }
       (void)ge_tensor->SetData(std::move(host_buffer));
     }
+    int32_t raw[2] = {-1, -1};
+    if (ge_tensor_desc->GetDataType() == ge::DT_INT32 && tensor_size >= static_cast<int64_t>(2 * sizeof(int32_t))) {
+      raw[0] = reinterpret_cast<const int32_t *>(ge_tensor->GetData())[0];
+      raw[1] = reinterpret_cast<const int32_t *>(ge_tensor->GetData())[1];
+    }
     GE_CHK_STATUS_RET(graph_context_->runtime_context_.SetTensor(node_item.node_id, output_idx, std::move(ge_tensor)),
                       "[Set][Tensor] Failed, node = %s(%s), output_index = %d",
                       node_item.NodeName().c_str(), node_item.NodeType().c_str(), output_idx);
-    GELOGD("[%s] Output[%d] cached successfully. node_id = %ld, shape = [%s]",
-           node_item.NodeName().c_str(), output_idx, node_item.node_id, ge_tensor_desc->GetShape().ToString().c_str());
+    GELOGI("[DEBUG-PREPARE-CONST] node=%s(%s) output_idx=%d node_id=%ld shape=[%s] dtype=%d data=[%d,%d]",
+           node_item.NodeName().c_str(), node_item.NodeType().c_str(), output_idx, node_item.node_id,
+           ge_tensor_desc->GetShape().ToString().c_str(), static_cast<int>(ge_tensor_desc->GetDataType()),
+           raw[0], raw[1]);
 
     RECORD_CALLBACK_EVENT(graph_context_, node_item.NodeName().c_str(),
                           "[PrepareConstInputs] [index = %d] End", output_idx);
