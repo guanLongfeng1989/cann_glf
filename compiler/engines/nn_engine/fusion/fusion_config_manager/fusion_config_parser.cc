@@ -667,7 +667,6 @@ Status FusionConfigParser::JudgePriority(string level_elem, int32_t priority_val
 Status FusionConfigParser::CheckLastLayerFormatForPriorityPart(string type_elem, string fusion_elem,
                                                                nlohmann::json pass_switch_file_json,
                                                                const string &owner_type) const {
-  std::lock_guard<std::mutex> locker(parse_mutex_);
   unordered_set<string> pass_name_set;
   FE_LOGD("hwx1072830 parse item.");
   for (auto &elem3 : pass_switch_file_json[type_elem][fusion_elem].items()) {
