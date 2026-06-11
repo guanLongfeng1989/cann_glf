@@ -8,6 +8,9 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <algorithm>
+#include <iterator>
+
 #include "asc_graph_axis_mapping.h"
 #include "common/checker.h"
 #include "graph/utils/node_utils.h"
@@ -447,45 +450,79 @@ Status AscGraphAxisMapping::GetCurNodeAscGraphAttrs(const NodePtr &node, const i
 }
 
 Status AscGraphAxisMapping::FindAxisIndex(std::vector<ge::Expression> &node_repeats,
-                                          std::vector<ge::Expression> &base_repeats,
-                                          std::vector<uint32_t> &axis_index) const {
-  std::unordered_set<size_t> used_indices;
-  size_t start_index = 0;
+                                           std::vector<ge::Expression> &base_repeats,
+                                           std::vector<uint32_t> &axis_index) const {
+  axis_index.clear();
+  auto repeat_count = [](const std::vector<ge::Expression> &repeats, const ge::Expression &repeat) {
+    return static_cast<size_t>(std::count(repeats.begin(), repeats.end(), repeat));
+  };
+  auto find_repeat_index = [](const std::vector<ge::Expression> &repeats, const ge::Expression &repeat) {
+    return static_cast<int32_t>(std::distance(repeats.begin(), std::find(repeats.begin(), repeats.end(), repeat)));
+  };
 
-  // 1. 优先尝试找到连续匹配（从右到左）
-  for (int i = static_cast<int>(node_repeats.size()) - 1; i >= 0; --i) {
-    bool found = false;
-    for (int j = static_cast<int>(base_repeats.size()) - 1; j >= static_cast<int>(start_index); --j) {
-      if ((base_repeats[j] == node_repeats[i]) && (used_indices.find(j) == used_indices.end())) {
-        axis_index.insert(axis_index.begin(), j);
-        used_indices.insert(j);
-        found = true;
-        start_index = j;
+  std::vector<int32_t> node_to_base(node_repeats.size(), -1);
+  std::vector<int32_t> base_to_node(base_repeats.size(), -1);
+  auto insert_axis_index = [&node_to_base, &base_to_node](const int32_t node_index, const int32_t base_index) {
+    if ((node_to_base[node_index] != -1) || (base_to_node[base_index] != -1)) {
+      return (node_to_base[node_index] == base_index) && (base_to_node[base_index] == node_index);
+    }
+    node_to_base[node_index] = base_index;
+    base_to_node[base_index] = node_index;
+    return true;
+  };
+
+  for (size_t node_index = 0U; node_index < node_repeats.size(); ++node_index) {
+    if ((repeat_count(node_repeats, node_repeats[node_index]) != 1U) ||
+        (repeat_count(base_repeats, node_repeats[node_index]) != 1U)) {
+      continue;
+    }
+    GE_ASSERT_TRUE(insert_axis_index(static_cast<int32_t>(node_index),
+                                     find_repeat_index(base_repeats, node_repeats[node_index])));
+  }
+
+  for (size_t node_index = 0U; node_index < node_repeats.size(); ++node_index) {
+    if (node_to_base[node_index] == -1) {
+      continue;
+    }
+
+    for (int32_t node_left = static_cast<int32_t>(node_index) - 1, base_left = node_to_base[node_index] - 1;
+         (node_left >= 0) && (base_left >= 0); --node_left, --base_left) {
+      if ((node_to_base[node_left] != -1) || (base_to_node[base_left] != -1)) {
+        if ((node_to_base[node_left] == base_left) && (base_to_node[base_left] == node_left)) {
+          continue;
+        }
         break;
       }
+      if (node_repeats[node_left] != base_repeats[base_left]) {
+        break;
+      }
+      GE_ASSERT_TRUE(insert_axis_index(node_left, base_left));
     }
-    if (!found) {
-      break;
+
+    for (int32_t node_right = static_cast<int32_t>(node_index) + 1, base_right = node_to_base[node_index] + 1;
+         (node_right < static_cast<int32_t>(node_repeats.size())) &&
+         (base_right < static_cast<int32_t>(base_repeats.size())); ++node_right, ++base_right) {
+      if ((node_to_base[node_right] != -1) || (base_to_node[base_right] != -1)) {
+        if ((node_to_base[node_right] == base_right) && (base_to_node[base_right] == node_right)) {
+          continue;
+        }
+        break;
+      }
+      if (node_repeats[node_right] != base_repeats[base_right]) {
+        break;
+      }
+      GE_ASSERT_TRUE(insert_axis_index(node_right, base_right));
     }
   }
 
-  if (axis_index.size() == node_repeats.size()) {
-    GELOGD_IF(open_log_, "find axis index info: repeats(%s), base repeats(%s), axis_index(%s).",
-              AutofuseUtils::VectorToStr(node_repeats).c_str(), AutofuseUtils::VectorToStr(base_repeats).c_str(),
-              AutofuseUtils::VectorToStr(axis_index).c_str());
-    return SUCCESS;
-  }
-
-  // 2. 如果连续匹配失败，回退到随机匹配（从右到左）
-  axis_index.clear();
-  used_indices.clear();
-
-  for (int i = static_cast<int>(node_repeats.size()) - 1; i >= 0; --i) {
+  for (int32_t node_index = static_cast<int32_t>(node_repeats.size()) - 1; node_index >= 0; --node_index) {
+    if (node_to_base[node_index] != -1) {
+      continue;
+    }
     bool found = false;
-    for (int j = static_cast<int>(base_repeats.size()) - 1; j >= 0; --j) {
-      if ((base_repeats[j] == node_repeats[i]) && (used_indices.find(j) == used_indices.end())) {
-        axis_index.insert(axis_index.begin(), j);
-        used_indices.insert(j);
+    for (int32_t base_index = static_cast<int32_t>(base_repeats.size()) - 1; base_index >= 0; --base_index) {
+      if ((base_repeats[base_index] == node_repeats[node_index]) && (base_to_node[base_index] == -1)) {
+        GE_ASSERT_TRUE(insert_axis_index(node_index, base_index));
         found = true;
         break;
       }
@@ -495,6 +532,11 @@ Status AscGraphAxisMapping::FindAxisIndex(std::vector<ge::Expression> &node_repe
                 AutofuseUtils::VectorToStr(node_repeats).c_str(), AutofuseUtils::VectorToStr(base_repeats).c_str());
       return FAILED;
     }
+  }
+
+  for (const int32_t base_index : node_to_base) {
+    GE_ASSERT_TRUE(base_index >= 0);
+    axis_index.emplace_back(static_cast<uint32_t>(base_index));
   }
   GELOGD("find axis index info: repeats(%s), base repeats(%s), axis_index(%s).",
          AutofuseUtils::VectorToStr(node_repeats).c_str(), AutofuseUtils::VectorToStr(base_repeats).c_str(),
