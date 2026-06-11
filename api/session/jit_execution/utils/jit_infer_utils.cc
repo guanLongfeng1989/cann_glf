@@ -43,16 +43,16 @@ bool IsUnInferredNode(const NodePtr &node) {
   if (OpTypeUtils::IsGraphInputNode(op_desc->GetType())) {
     return false;
   }
-  const auto &outputs = op_desc->GetAllOutputsDescPtr();
   // 算子的任何一个输出有符号，说明推导成功，需要切到ep中执行
+  const auto &outputs = op_desc->GetAllOutputsDescPtr();
   const bool has_valid_output = std::any_of(outputs.begin(), outputs.end(),
       [](const GeTensorDescPtr &desc) { return desc->GetAttrsGroup<SymbolicDescAttr>() != nullptr; });
   if (has_valid_output) {
     GELOGD("[%s][%s] is inferred successfully.", op_desc->GetNamePtr(), op_desc->GetTypePtr());
     return false;
   }
-  const auto &inputs = op_desc->GetAllInputsDescPtr();
   // 存在空输入，说明是受上游算子影响，切到下一张图
+  const auto &inputs = op_desc->GetAllInputsDescPtr();
   const bool has_empty_input = std::any_of(inputs.begin(), inputs.end(),
       [](const GeTensorDescPtr &desc) { return desc->GetAttrsGroup<SymbolicDescAttr>() == nullptr; });
   if (has_empty_input) {
