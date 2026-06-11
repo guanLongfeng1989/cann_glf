@@ -13,6 +13,7 @@
 #include "common/memory/tensor_trans_utils.h"
 #include "graph/optimize/symbolic/infer_symbolic_shape/symbolic_infer_util.h"
 #include "graph/utils/tensor_adapter.h"
+#include "acl/acl_rt.h"
 
 #include <op_type_utils.h>
 
@@ -33,8 +34,17 @@ Status CompileContext::Compile(uint32_t graph_id, const ComputeGraphPtr &graph, 
       GELOGD("Trans gert_tensor[%u] to tensor with host data success.", i);
     } else {
       auto ge_tensor = TensorTransUtils::TransRtTensorToGeTensor(gert_tensor);
-      ge_tensor.ClearData();
-      ge_tensor.MutableTensorDesc().SetPlacement(kPlacementEnd);
+      if (gert_tensor.GetAddr() != nullptr && gert_tensor.GetSize() > 0U) {
+        std::vector<uint8_t> host_data(gert_tensor.GetSize());
+        GE_ASSERT_RT_OK(aclrtMemcpy(host_data.data(), gert_tensor.GetSize(),
+                                    gert_tensor.GetAddr(), gert_tensor.GetSize(),
+                                    ACL_MEMCPY_DEVICE_TO_HOST));
+        ge_tensor.SetData(std::move(host_data));
+        ge_tensor.MutableTensorDesc().SetPlacement(kPlacementHost);
+      } else {
+        ge_tensor.ClearData();
+        ge_tensor.MutableTensorDesc().SetPlacement(kPlacementEnd);
+      }
       tensor = TensorAdapter::AsTensor(ge_tensor);
     }
     inputs_to_ge.emplace_back(tensor);
@@ -55,7 +65,8 @@ Status CompileContext::Compile(uint32_t graph_id, const ComputeGraphPtr &graph, 
     }
     GELOGI("[DEBUG-COMPILE-GEINPUT] graph_id=%u in[%zu] shape=[%s] dtype=%d placement=%d addr=%p data=[%d,%d]",
            graph_id, i, shape_str.c_str(), static_cast<int>(desc.GetDataType()),
-           static_cast<int>(desc.GetPlacement()), inputs_to_ge[i].GetData(), raw[0], raw[1]);
+           static_cast<int>(desc.GetPlacement()),
+           static_cast<const void *>(inputs_to_ge[i].GetData()), raw[0], raw[1]);
   }
   GE_ASSERT_SUCCESS(graph_manager_.CompileGraph(graph_id, session_id, inputs_to_ge), "graph id: %ld, session_id: %llu",
     graph_id, session_id);
