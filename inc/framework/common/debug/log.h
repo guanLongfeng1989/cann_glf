@@ -10,5 +10,5 @@
 
 #ifndef INC_FRAMEWORK_COMMON_DEBUG_LOG_H_
 #define INC_FRAMEWORK_COMMON_DEBUG_LOG_H_
-#include "common/ge_common/debug/log.h"
+#include "common/ge_common/debug/ge_common_log.h"
 #endif  // INC_FRAMEWORK_COMMON_DEBUG_LOG_H_

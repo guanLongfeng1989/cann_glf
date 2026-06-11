@@ -38,4 +38,10 @@ compiler/graph/fusion/graph_rewriter.cc
 dflow/executor/data_flow_executor_utils.cc
 compiler/graph/optimize/autofuse/autofuse_optimize.cc
 graph_metadef/register/shape_inference.cc
-dflow/udf/flow_func/flow_func_ascend_string.cpp
+compiler/graph/common/compress/compress_weight.cpp
+compiler/graph/common/compress/compress.cpp
+compiler/graph/common/compress/data_compressor.cpp
+compiler/graph/common/compress/mode_b_index_generator.cpp
+compiler/graph/common/compress/log.cpp
+compiler/graph/common/compress/mode_a_index_generator.cpp
+graph_metadef/third_party/transformer/src/transfer_shape_utils.cc
