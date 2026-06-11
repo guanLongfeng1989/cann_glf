@@ -670,6 +670,7 @@ Status FusionConfigParser::CheckLastLayerFormatForPriorityPart(string type_elem,
   for (auto &elem3 : pass_switch_file_json[type_elem][fusion_elem].items()) {
     string level_elem = elem3.key();
     string level_elem_string = StringUtils::Trim(level_elem);
+
     if (level_elem_string != kPriorityTop && level_elem_string != kPriorityMain && level_elem_string != kPriorityDown) {
       REPORT_FE_ERROR(
           "[%s] The third level key [%s] of json file[%s] is error, which should be top/main/down.",
@@ -730,6 +731,7 @@ Status FusionConfigParser::CheckFusionConfigJsonLastLayerFormat(string type_elem
       string value_inner = elem3.value();
       string key = StringUtils::Trim(key_inner);
       string value = StringUtils::Trim(value_inner);
+
       if (value != kSwitchOn && value != kSwitchOff) {
         REPORT_FE_ERROR("[GraphOpt][FusionConfig][ChkFusCfgJsLyrFmt] Illegal switch value: [%s]. Must be 'on' or 'off'.",
                         value.c_str());
