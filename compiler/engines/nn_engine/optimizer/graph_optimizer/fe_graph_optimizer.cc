@@ -24,7 +24,7 @@ using StringVector = std::vector<std::string>;
 #include "common/fe_op_info_common.h"
 #include "common/util/op_info_util.h"
 #include "common/platform_utils.h"
-#include "common/math/math_util.h"
+#include "common/math/ge_math_util.h"
 #include "common/fe_context_utils.h"
 #include "common/fe_type_utils.h"
 #include "common/fe_report_error.h"

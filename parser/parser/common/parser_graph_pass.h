@@ -8,29 +8,29 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef INC_REGISTER_GRAPH_OPTIMIZER_GRAPH_PASS_H_
-#define INC_REGISTER_GRAPH_OPTIMIZER_GRAPH_PASS_H_
+#ifndef PARSER_COMMON_GRAPH_PASS_H_
+#define PARSER_COMMON_GRAPH_PASS_H_
 
-#include "register/graph_optimizer/graph_fusion/pass.h"
+#include "framework/common/debug/ge_log.h"
+#include "graph/compute_graph.h"
+#include "common/parser_pass.h"
+#include "base/err_msg.h"
 
-namespace fe {
-
-/** graph pass
- * @ingroup GRAPH_PASS_GROUP
- * graph level pass
- */
+namespace ge {
+/// @ingroup domi_omg
+/// @brief graph pass
+/// @author
 class GraphPass : public Pass<ge::ComputeGraph> {
  public:
-  /** execute pass
-   *
-   * @param [in] graph, the graph waiting for pass level optimization
-   * @return SUCCESS, successfully optimized the graph by the pass
-   * @return NOT_CHANGED, the graph did not change
-   * @return FAILED, fail to modify graph
-   */
-  virtual Status Run(ge::ComputeGraph &graph) override = 0;
+  /// run graph pass
+  /// @param [in] graph graph to be optimized
+  /// @return SUCCESS optimize successfully
+  /// @return NOT_CHANGED not optimized
+  /// @return others optimized failed
+  /// @author
+  virtual Status Run(ge::ComputeGraphPtr graph) = 0;
+  virtual Status ClearStatus() { return SUCCESS; };
 };
+}  // namespace ge
 
-}  // namespace fe
-
-#endif  // INC_REGISTER_GRAPH_OPTIMIZER_GRAPH_PASS_H_
+#endif  // PARSER_COMMON_GRAPH_PASS_H_
