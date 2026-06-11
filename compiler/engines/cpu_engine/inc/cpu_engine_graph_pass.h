@@ -8,29 +8,17 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef PARSER_COMMON_GRAPH_PASS_H_
-#define PARSER_COMMON_GRAPH_PASS_H_
+#ifndef INC_GRAPH_OPTIMIZER_GRAPH_PASS_H
+#define INC_GRAPH_OPTIMIZER_GRAPH_PASS_H
 
-#include "framework/common/debug/ge_log.h"
+#include "cpu_engine_pass.h"
 #include "graph/compute_graph.h"
-#include "common/pass.h"
-#include "base/err_msg.h"
 
-namespace ge {
-/// @ingroup domi_omg
-/// @brief graph pass
-/// @author
+namespace aicpu {
 class GraphPass : public Pass<ge::ComputeGraph> {
  public:
-  /// run graph pass
-  /// @param [in] graph graph to be optimized
-  /// @return SUCCESS optimize successfully
-  /// @return NOT_CHANGED not optimized
-  /// @return others optimized failed
-  /// @author
-  virtual Status Run(ge::ComputeGraphPtr graph) = 0;
-  virtual Status ClearStatus() { return SUCCESS; };
+  virtual Status Run(ge::ComputeGraph &graph) override = 0;
 };
-}  // namespace ge
+}  // namespace aicpu
 
-#endif  // PARSER_COMMON_GRAPH_PASS_H_
+#endif  // INC_GRAPH_OPTIMIZER_GRAPH_PASS_H

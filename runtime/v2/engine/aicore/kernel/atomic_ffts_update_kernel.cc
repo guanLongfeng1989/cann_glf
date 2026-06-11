@@ -24,7 +24,7 @@
 #include "runtime/rt_ffts_plus.h"
 #include "runtime/mem.h"
 #include "register/op_tiling.h"
-#include "common/math/math_util.h"
+#include "common/math/ge_math_util.h"
 #include "exe_graph/runtime/tensor.h"
 #include "engine/ffts_plus/converter/ffts_plus_proto_transfer.h"
 #include "exe_graph/lowering/shape_utils.h"
