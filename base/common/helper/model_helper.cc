@@ -291,6 +291,42 @@ Status ModelHelper::SaveModelTbeKernel(std::shared_ptr<OmFileSaveHelper> &om_fil
                            tbe_kernel_store.Data(), tbe_kernel_store.DataSize(),
                            model_index),
         "Add tbe kernel partition failed");
+    // Debug: dump each TBE kernel as individual .o file (offline mode only)
+    if (is_offline_ && !output_file_name_.empty()) {
+      const auto &graph = ge_model->GetGraph();
+      if (graph != nullptr) {
+        const std::string debug_dir = output_file_name_ + "_kernels";
+        if (CreateDir(debug_dir) == 0) {
+          constexpr const char *kKernelNameAttr = "_kernelname";
+          std::set<std::string> added_kernels;
+          for (const auto &node : graph->GetNodes(graph->GetGraphUnknownFlag())) {
+            const auto kernel_name_ptr = AttrUtils::GetStr(node->GetOpDesc(), kKernelNameAttr);
+            if (kernel_name_ptr == nullptr) {
+              continue;
+            }
+            const auto &kernel_name = *kernel_name_ptr;
+            if (added_kernels.count(kernel_name) > 0U) {
+              continue;
+            }
+            added_kernels.insert(kernel_name);
+            const auto kernel_bin = tbe_kernel_store.FindKernel(kernel_name);
+            if (kernel_bin != nullptr) {
+              const std::string kernel_file = debug_dir + "/" + kernel_name + ".o";
+              if (SaveBinToFile(reinterpret_cast<const char *>(kernel_bin->GetBinData()),
+                                kernel_bin->GetBinDataSize(), kernel_file) == GRAPH_SUCCESS) {
+                GELOGD("[OM][Debug] Dump TBE kernel [%s] to %s success",
+                       kernel_name.c_str(), kernel_file.c_str());
+              } else {
+                GELOGW("[OM][Debug] Dump TBE kernel [%s] to %s failed",
+                       kernel_name.c_str(), kernel_file.c_str());
+              }
+            }
+          }
+        } else {
+          GELOGW("[OM][Debug] Create debug kernel dump dir [%s] failed", debug_dir.c_str());
+        }
+      }
+    }
   }
   return SUCCESS;
 }
