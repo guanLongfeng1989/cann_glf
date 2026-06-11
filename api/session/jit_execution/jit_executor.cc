@@ -18,6 +18,7 @@
 #include "common/model/external_allocator_manager.h"
 #include "graph/load/model_manager/model_manager.h"
 #include "graph/optimize/symbolic/infer_symbolic_shape/symbolic_infer_util.h"
+#include "attribute_group/attr_group_symbolic_desc.h"
 #include "graph/utils/op_type_utils.h"
 #include "formats/utils/formats_trans_utils.h"
 #include "acl/acl_rt.h"
@@ -123,6 +124,41 @@ Status BuildCompileInputs(const std::vector<gert::Tensor> &ori_inputs, const Com
     compile_inputs[data_idx] = std::move(host_tensor);
   }
   return SUCCESS;
+}
+
+void DumpSymbolicShapeInfo(const ComputeGraphPtr &graph, int64_t ep_id) {
+  if (graph == nullptr) {
+    return;
+  }
+  for (const auto &node : graph->GetAllNodes()) {
+    for (const auto &out_desc : node->GetOpDesc()->GetAllOutputsDescPtr()) {
+      auto attr = out_desc->GetAttrsGroup<SymbolicDescAttr>();
+      if (attr == nullptr) {
+        continue;
+      }
+      const auto *symbolic_value = attr->symbolic_tensor.GetSymbolicValue();
+      if (symbolic_value != nullptr) {
+        int32_t v0 = 0;
+        int32_t v1 = 0;
+        if (symbolic_value->size() > 0) {
+          (void)(*symbolic_value)[0].GetConstValue(v0);
+        }
+        if (symbolic_value->size() > 1) {
+          (void)(*symbolic_value)[1].GetConstValue(v1);
+        }
+        GELOGI("[DEBUG-SymbolicShape] EP[%ld] node=%s type=%s out_shape=%s out_value=[%d, %d]",
+               ep_id, node->GetNamePtr(), node->GetTypePtr(),
+               SymbolicInferUtil::VectorExpressionToStr(
+                   attr->symbolic_tensor.GetOriginSymbolShape().GetDims()).c_str(),
+               v0, v1);
+      } else {
+        GELOGI("[DEBUG-SymbolicShape] EP[%ld] node=%s type=%s out_shape=%s",
+               ep_id, node->GetNamePtr(), node->GetTypePtr(),
+               SymbolicInferUtil::VectorExpressionToStr(
+                   attr->symbolic_tensor.GetOriginSymbolShape().GetDims()).c_str());
+      }
+    }
+  }
 }
 }  // namespace
 JitExecutor::JitExecutor(GraphManager &graph_manager, UserGraphExecutionQueue &task_queue, ExecutionOrder &order,
@@ -418,6 +454,7 @@ Status JitExecutor::ProcessAndExecuteGraphAsync(UserGraphExecution &task, const 
   JIT_ASSERT_NOTNULL(gep, task);
   GELOGD("ExecuteGraphWithStreamAsync GEP[ins_id:%u] of EP[%ld] USER_GRAPH[%u].", guarded_ep_instance_id,
          gep->GetOwnerEp()->GetId(), task.user_graph_id);
+  DumpSymbolicShapeInfo(gep->GetGraph(), ep->GetId());
   GE_ASSERT_RT_OK(aclrtSetDevice(device_id_));
 
   // 非最后一张slice graph以外的图需要尝试进行output内存的申请，因为子图间的output是jit内部给的，静态图场景且没有外置allocator时需要手动申请内存

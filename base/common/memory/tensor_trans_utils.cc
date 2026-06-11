@@ -285,8 +285,8 @@ Status TensorTransUtils::HostTensorToDeviceGertTensor(ge::Allocator *allocator, 
     const int32_t *p = static_cast<const int32_t *>(src_tensor_addr);
     int32_t pre_vals[2] = {};
     aclrtMemcpy(pre_vals, sizeof(pre_vals), dst_tensor.GetAddr(), sizeof(pre_vals), ACL_MEMCPY_DEVICE_TO_HOST);
-    GELOGI("[DEBUG-H2D] src_addr=%p src_val0=%d src_val1=%d pre_dst_val=[%d,%d]",
-           src_tensor_addr, p[0], p[1], pre_vals[0], pre_vals[1]);
+    GELOGI("[DEBUG-H2D] src_addr=%p src_val0=%d src_val1=%d pre_dst_addr=%p pre_dst_val=[%d,%d]",
+           src_tensor_addr, p[0], p[1], dst_tensor.GetAddr(), pre_vals[0], pre_vals[1]);
   }
   GE_ASSERT_RT_OK(aclrtMemcpy(dst_tensor.GetAddr(), dst_aligned_size, src_tensor_addr,
       src_tensor_length, ACL_MEMCPY_HOST_TO_DEVICE));
