@@ -12,7 +12,7 @@
 #include "securec.h"
 #include "common/checker.h"
 #include "common/omg_util/omg_util.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "framework/common/debug/ge_log.h"
 #include "exe_graph/lowering/value_holder.h"
 #include "storage_format.h"

@@ -16,7 +16,7 @@
 #include "kernel/memory/mem_block.h"
 #include "aicpu_engine_struct.h"
 #include "runtime/mem.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "common/checker.h"
 #include "runtime/kernel.h"
 #include "aicpu_task_struct.h"

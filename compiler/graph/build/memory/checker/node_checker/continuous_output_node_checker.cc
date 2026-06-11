@@ -17,7 +17,7 @@
 #include "graph/build/memory/block_mem_assigner.h"
 #include "common/checker.h"
 #include "graph/utils/tensor_utils.h"
-#include "math_util.h"
+#include "graph_math_util.h"
 #include "base/err_msg.h"
 
 namespace ge {

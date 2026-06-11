@@ -11,7 +11,7 @@
 #include "single_op/single_op.h"
 
 #include "single_op/single_op_impl.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "common/profiling/profiling_manager.h"
 #include "graph/load/model_manager/model_utils.h"
 

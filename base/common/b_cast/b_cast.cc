@@ -12,7 +12,7 @@
 
 #include <vector>
 
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "common/util.h"
 #include "base/err_msg.h"
 
