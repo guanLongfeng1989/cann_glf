@@ -41,7 +41,7 @@ Status CompileContext::Compile(uint32_t graph_id, const ComputeGraphPtr &graph, 
   }
   GE_ASSERT_TRUE(inputs_to_ge.size() == inputs.size());
   for (size_t i = 0U; i < inputs_to_ge.size(); ++i) {
-    auto &desc = inputs_to_ge[i].GetTensorDesc();
+    auto desc = inputs_to_ge[i].GetTensorDesc();
     int32_t raw[2] = {-1, -1};
     if (desc.GetDataType() == DT_INT32 && inputs_to_ge[i].GetSize() >= sizeof(int32_t) * 2) {
       raw[0] = reinterpret_cast<const int32_t *>(inputs_to_ge[i].GetData())[0];
