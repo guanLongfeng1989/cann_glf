@@ -177,7 +177,7 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
                                         item.allocation_offset);
       const uint64_t src_len = buffer_length > item.size ? item.size : buffer_length;
       const auto copy_ret = aclrtMemcpyAsync(dst_addr, item.size, data, src_len,
-                                             ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE, copy_stream);
+                                             ACL_MEMCPY_HOST_TO_DEVICE, copy_stream);
       if (copy_ret != ACL_SUCCESS) {
         GELOGE(RT_FAILED, "[Launch][InputH2DOverlap] H2D failed, input:%u, ret:%d, model_id:%u.",
                item.input_index, copy_ret, model_id);
