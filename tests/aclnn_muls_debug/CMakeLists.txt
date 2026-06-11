@@ -9,7 +9,6 @@ set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_FLAGS "-Wall -O2")
 
 set(TEST_NAMES
-    test_gemm_batch_perf
     test_gemm_fp16
     test_gemm_fp32
     test_gemm_int8

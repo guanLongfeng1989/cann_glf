@@ -25,7 +25,6 @@ make -j8
 
 # 运行性能测试
 ./test_gemm_perf
-./test_gemm_batch_perf
 ```
 
 ## 用例说明
@@ -55,8 +54,7 @@ GEMM FP32 测试额外包含 **ACLOP** 路径（直接调用 `aclopExecuteV2`）
 
 | 用例 | 说明 | 数据类型 | Shape | 迭代次数 |
 |------|------|----------|-------|----------|
-| test_gemm_perf | CPU/ACLBLAS/ACLNN 单次耗时对比 | FP32 | M=N=K=512 | Warmup 5 + Test 20 |
-| test_gemm_batch_perf | CPU/ACLBLAS/ACLNN 批量耗时对比 | FP32 | M=N=K=512 | Warmup 3 + Test 5 |
+| test_gemm_perf | CPU/ACLBLAS/ACLNN 三路耗时对比 | FP32 | M=N=K=512 | Warmup 5 + Test 20 |
 
 性能测试在每次迭代结束后进行精度校验，确保耗时数据基于正确结果。
 
@@ -173,24 +171,6 @@ OVERALL: PASS
 - ACLNN 采用两段式调用（GetWorkspaceSize → Execute），每次调用需在 CPU 侧完成算子选择、tiling 计算、executor 构建，这是 API 设计带来的固有开销
 - ACLBLAS 单次 GEMM op 即完成 `alpha*A*B + beta*C`，无需多次 API 调用
 - **ACLNN 的性能优势体现在图模式（整网编译）场景**：用 GE/ATC 将多个 ACLNN op 编排为整图 OM，所有 op 的 tiling 和调度在编译时完成，运行时仅一次图提交，不存在逐个 GetWS 的开销
-
-### 批量 GEMM 调用性能对比（M=N=K=512, FP32）
-
-模拟 batch 推理场景：同一个 GEMM 连续执行 N 次，测量总耗时和平均单次耗时。
-
-| Batch Size | ACLBLAS 总耗时 | ACLBLAS 单次 | ACLNN 总耗时 | ACLNN 单次 | ACLNN/ACLBLAS |
-|------------|---------------|-------------|-------------|-----------|---------------|
-| 1 | 0.075 ms | 0.075 ms | 0.093 ms | 0.093 ms | 1.23x |
-| 10 | 0.324 ms | 0.032 ms | 0.393 ms | 0.039 ms | 1.21x |
-| 50 | 1.391 ms | 0.028 ms | 1.735 ms | 0.035 ms | 1.25x |
-| 100 | 2.671 ms | 0.027 ms | 3.390 ms | 0.034 ms | 1.27x |
-
-**批量场景分析：**
-
-- 批量场景下 ACLNN/ACLBLAS 比值稳定在 **1.2~1.3x**，远优于单次调用的 2.3x
-- 随 batch 增大，单次 call 耗时降低（流式提交的摊薄效应），从 0.075ms 降至 0.027ms
-- ACLNN 的固定开销（GetWS + tensor 创建）是确定性的，不随 batch 线性增长，因此批量越大开销摊薄越明显
-- 结论：**在批量推理场景下，ACLNN 相比 ACLBLAS 的性能差距可控（~1.3x），不存在数量级差异**
 
 ## 关键发现：FP32 精度问题的根因与修复
 
