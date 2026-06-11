@@ -14,7 +14,7 @@
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/debug/log.h"
 #include "securec.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "graph/utils/tensor_adapter.h"
 #include "graph/utils/tensor_utils.h"
 #include "data_flow_executor_utils.h"

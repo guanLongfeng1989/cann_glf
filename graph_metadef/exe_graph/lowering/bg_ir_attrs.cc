@@ -13,7 +13,7 @@
 #include <cstring>
 #include <securec.h>
 #include "framework/common/debug/ge_log.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "graph/def_types.h"
 #include "graph/types.h"
 #include "common/checker.h"

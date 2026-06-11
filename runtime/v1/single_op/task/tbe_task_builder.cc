@@ -12,7 +12,7 @@
 #include <mutex>
 #include <vector>
 
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "common/op_tiling/op_tiling_rt2.h"
 #include "common/plugin/ge_make_unique_util.h"
 #include "common/tbe_handle_store/tbe_handle_store.h"

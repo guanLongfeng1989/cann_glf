@@ -18,7 +18,7 @@
 #include "common/checker.h"
 #include "common/debug/log.h"
 #include "common/scope_guard.h"
-#include "graph_metadef/graph/utils/math_util.h"
+#include "graph_metadef/graph/utils/graph_math_util.h"
 #include "mmpa/mmpa_api.h"
 #include "om2_file_utils.h"
 

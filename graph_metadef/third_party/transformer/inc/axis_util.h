@@ -14,7 +14,7 @@
 #include <memory.h>
 #include <array>
 #include "graph/types.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "exe_graph/runtime/shape.h"
 
 namespace transformer {

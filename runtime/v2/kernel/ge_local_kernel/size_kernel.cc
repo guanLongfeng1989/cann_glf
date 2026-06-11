@@ -12,7 +12,7 @@
 #include "securec.h"
 #include "graph/ge_error_codes.h"
 #include "graph/def_types.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "register/kernel_registry.h"
 #include "kernel/tensor_attr.h"
 #include "common/checker.h"
@@ -20,7 +20,7 @@
 #include "graph/types.h"
 #include "graph/utils/type_utils.h"
 #include "common/plugin/ge_make_unique_util.h"
-#include "core/utils/tensor_utils.h"
+#include "core/utils/runtime_tensor_utils.h"
 #include "exe_graph/runtime/gert_mem_allocator.h"
 #include "exe_graph/runtime/gert_tensor_data.h"
 

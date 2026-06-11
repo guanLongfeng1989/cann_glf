@@ -13,7 +13,7 @@
 #include "dflow/base/exec_runtime/execution_runtime.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/tensor_utils.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "graph/utils/node_utils.h"
 #include "graph/utils/tensor_adapter.h"
 #include "graph/ge_global_options.h"

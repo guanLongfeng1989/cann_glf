@@ -12,7 +12,7 @@
 #define AIR_CXX_RUNTIME_V2_KERNEL_MEMORY_ASSIGNER_KERNEL_H_
 #include <cstddef>
 #include "graph/types.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "graph/def_types.h"
 #include "framework/common/debug/ge_log.h"
 

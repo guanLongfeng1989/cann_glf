@@ -16,7 +16,7 @@
 
 #include "common/checker.h"
 #include "graph/utils/graph_utils.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "graph/fast_graph/fast_node.h"
 #include "graph/fast_graph/execute_graph.h"
 

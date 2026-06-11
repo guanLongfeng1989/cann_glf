@@ -18,7 +18,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include "common/fe_log.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "register/graph_optimizer/graph_optimize_register_error_codes.h"
 
 namespace fe {

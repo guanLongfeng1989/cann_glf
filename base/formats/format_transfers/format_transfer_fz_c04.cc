@@ -20,7 +20,7 @@
 #include "common/math/math_util.h"
 #include "framework/common/debug/ge_log.h"
 #include "graph/utils/type_utils.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "formats/formats.h"
 #include "common/checker.h"
 

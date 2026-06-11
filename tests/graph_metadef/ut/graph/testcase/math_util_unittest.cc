@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include <gtest/gtest.h>
 namespace ge {
 class MathUtilUT : public testing::Test {};

@@ -18,7 +18,7 @@
 #include "graph/build/memory/block_mem_assigner.h"
 #include "common/checker.h"
 #include "graph/utils/tensor_utils.h"
-#include "math_util.h"
+#include "graph_math_util.h"
 #include "graph/optimize/mem_layout_conflict_optimize/mem_layout_conflict_util.h"
 #include "graph/utils/type_utils.h"
 

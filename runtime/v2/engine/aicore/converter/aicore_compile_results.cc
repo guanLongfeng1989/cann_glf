@@ -15,7 +15,7 @@
 #include "runtime/rt_model.h"
 #include "framework/common/taskdown_common.h"
 #include "framework/common/ge_types.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "kernel/common_kernel_impl/sink_node_bin.h"
 #include "graph/op_kernel_bin.h"
 #include "graph/debug/ge_attr_define.h"
