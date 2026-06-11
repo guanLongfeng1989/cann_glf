@@ -1100,6 +1100,13 @@ int ErrorManager::ParseJsonFile(std::string path) { return 0; }
 ///
 int ErrorManager::ReadJsonFile(const std::string &file_path, void *handle) { return 0; }
 
+std::string ErrorManager::GetErrorMessage() {
+  for (auto &it : error_message_per_work_id_) {
+    return it.second;
+  }
+  return "";
+}
+
 // using namespace ge;
 
 // const std::uint8_t *TensorData::GetData() const
