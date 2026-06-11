@@ -37,7 +37,7 @@
 #include "common/model/model_introduction.h"
 #include "common/model/model_compress_manager.h"
 #include "common/host_resource_center/host_resource_serializer.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "ge_context.h"
 #include "common/opskernel/ops_kernel_info_types.h"
 #include "register/core_num_utils.h"

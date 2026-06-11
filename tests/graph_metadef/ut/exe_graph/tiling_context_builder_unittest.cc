@@ -11,7 +11,7 @@
 #include <gtest/gtest.h>
 #define protected public
 #include "base/registry/op_impl_space_registry_v2.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "exe_graph/lowering/tiling_context_builder.h"
 #include "exe_graph/lowering/device_tiling_context_builder.h"
 #include "graph/utils/op_desc_utils.h"

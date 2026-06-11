@@ -25,7 +25,7 @@
 #include "graph/utils/ge_ir_utils.h"
 #include "common/util/mem_utils.h"
 #include "graph/utils/tensor_utils.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "common/checker.h"
 #include "graph/attribute_group/attr_group_serialize.h"
 

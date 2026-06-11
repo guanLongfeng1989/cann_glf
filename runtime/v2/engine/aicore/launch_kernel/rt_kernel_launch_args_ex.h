@@ -13,7 +13,7 @@
 #include <memory>
 #include <cstdint>
 #include "graph/utils/node_utils.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 #include "runtime/kernel.h"
 #include "exe_graph/runtime/tensor.h"
 #include "exe_graph/runtime/continuous_vector.h"

@@ -25,7 +25,7 @@
 #include "graph/def_types.h"
 #include "register/op_tiling/op_tiling_constants.h"
 #include "common/op_tiling/op_tiling_rt2.h"
-#include "graph/utils/math_util.h"
+#include "graph/utils/graph_math_util.h"
 
 namespace ge {
 namespace {
