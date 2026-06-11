@@ -451,7 +451,6 @@ Status FusionConfigParser::ParseFusionConfigFile() {
     return FAILED;
   }
   try {
-    FE_LOGD("hwx1072830 built_in_fusion_config_json_file:[%s].", built_in_fusion_config_json_file.c_str());
     Status ret = CheckConfigFileFormat(custom_fusion_config_json, build_in_fusion_config_json,
                                        built_in_fusion_config_json_file, custom_fusion_config_json_file);
     if (ret != SUCCESS) {
@@ -668,11 +667,9 @@ Status FusionConfigParser::CheckLastLayerFormatForPriorityPart(string type_elem,
                                                                nlohmann::json pass_switch_file_json,
                                                                const string &owner_type) const {
   std::set<string> pass_name_set;
-  FE_LOGD("hwx1072830 parse item.");
   for (auto &elem3 : pass_switch_file_json[type_elem][fusion_elem].items()) {
     string level_elem = elem3.key();
     string level_elem_string = StringUtils::Trim(level_elem);
-    FE_LOGD("hwx1072830 parse key: [%s].", level_elem_string.c_str());
     if (level_elem_string != kPriorityTop && level_elem_string != kPriorityMain && level_elem_string != kPriorityDown) {
       REPORT_FE_ERROR(
           "[%s] The third level key [%s] of json file[%s] is error, which should be top/main/down.",
@@ -691,7 +688,6 @@ Status FusionConfigParser::CheckLastLayerFormatForPriorityPart(string type_elem,
     for (auto &elem4 : pass_switch_file_json[type_elem][fusion_elem][level_elem].items()) {
       string key_inner = elem4.key();
       string value_inner = elem4.value();
-      FE_LOGD("hwx1072830 parse key: [%s], value: [%s].", key_inner.c_str(), value_inner.c_str());
       string key_inner_string = StringUtils::Trim(key_inner);
       string value_inner_string = StringUtils::Trim(value_inner);
       // check the same pass
@@ -699,13 +695,7 @@ Status FusionConfigParser::CheckLastLayerFormatForPriorityPart(string type_elem,
                REPORT_FE_ERROR("[GraphOpt][FusionConfig][ChkLstLyrFmt] Priority pass [%s] is repetitive.",
                                key_inner_string.c_str()),
                return FAILED);
-      // FE_LOGD("hwx1072830 start to insert key_inner_string:[%s], string size:[%zu], string Capacity:[%zu], current set size is %zu, bucket_count=%zu.", key_inner_string.c_str(),
-      //         key_inner_string.size(), key_inner_string.capacity(), pass_name_set.size(), pass_name_set.bucket_count());
-      // std::cout << "hwx1072830: bucket_count is " << pass_name_set.bucket_count() << std::endl;
-      string safe_key = std::string(key_inner_string); 
-      pass_name_set.insert(safe_key);
-      FE_LOGD("hwx1072830 after insert key_inner_string:[%s], string size:[%zu], string Capacity:[%zu], current set size is [%zu].",
-              safe_key.c_str(), safe_key.size(), safe_key.capacity(), pass_name_set.size());
+      pass_name_set.insert(key_inner_string);
       if (!StringUtils::IsInteger(value_inner_string)) {
         REPORT_FE_ERROR(
             "[GraphOpt][FusionConfig][ChkLstLyrFmt] The pass[%s] of priority[%s] value is illegal, please check it.",
@@ -735,13 +725,11 @@ Status FusionConfigParser::CheckFusionConfigJsonLastLayerFormat(string type_elem
                                                                 const string &owner_type) const {
   if (StringUtils::Trim(type_elem) == kSwitchType) {
     // This layer is pass_name:on/off
-    FE_LOGD("hwx1072830 parse elem.");
     for (auto &elem3 : pass_switch_file_json[type_elem][fusion_elem].items()) {
       string key_inner = elem3.key();
       string value_inner = elem3.value();
       string key = StringUtils::Trim(key_inner);
       string value = StringUtils::Trim(value_inner);
-      FE_LOGD("hwx1072830 parse key: [%s], value: [%s].", key.c_str(), value.c_str());
       if (value != kSwitchOn && value != kSwitchOff) {
         REPORT_FE_ERROR("[GraphOpt][FusionConfig][ChkFusCfgJsLyrFmt] Illegal switch value: [%s]. Must be 'on' or 'off'.",
                         value.c_str());
@@ -750,7 +738,6 @@ Status FusionConfigParser::CheckFusionConfigJsonLastLayerFormat(string type_elem
     }
   } else {
     // This layer is top/main/down
-    FE_LOGD("hwx1072830 parse priorit.");
     Status ret = CheckLastLayerFormatForPriorityPart(type_elem, fusion_elem, pass_switch_file_json, owner_type);
     if (ret != SUCCESS) {
       return ret;
@@ -772,7 +759,6 @@ Status FusionConfigParser::CheckFusionConfigJsonFormat(nlohmann::json pass_switc
   for (auto &elem : pass_switch_file_json.items()) {
     string type_elem = elem.key();
     string type_elem_string = StringUtils::Trim(type_elem);
-    FE_LOGD("hwx1072830 parse type_elem_string [%s].", type_elem_string.c_str());
     if (type_elem_string == kExceptionalPass) {
       if (!pass_switch_file_json[type_elem].is_array()) {
         REPORT_FE_ERROR("The second level of [%s] json file is [%s], which should be json form.",
@@ -796,7 +782,6 @@ Status FusionConfigParser::CheckFusionConfigJsonFormat(nlohmann::json pass_switc
     for (auto &elem2 : pass_switch_file_json[type_elem].items()) {
       string fusion_elem = elem2.key();
       string fusion_elem_string = StringUtils::Trim(fusion_elem);
-      FE_LOGD("hwx1072830 parse fusion_elem_string [%s].", fusion_elem_string.c_str());
       if (fusion_elem_string != GRAPH_FUSION && fusion_elem_string != UB_FUSION) {
         REPORT_FE_ERROR(
             "[%s] The second level key [%s] of json file[%s] is error, which should be GraphFusion or UBFusion.",
