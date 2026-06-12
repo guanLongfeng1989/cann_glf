@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
+#include <algorithm>
 #include <memory>
 #include <fstream>
 
@@ -8101,6 +8102,64 @@ TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapRefreshableHostInputCopiesOnC
   EXPECT_EQ(memcpy_call.kind, ACL_MEMCPY_HOST_TO_DEVICE);
   EXPECT_EQ(memcpy_call.stream, copy_stream);
   EXPECT_EQ(memcmp(device_memory.data(), host_input.data(), kOverlapInputSize), 0);
+  ASSERT_EQ(call_log.record_event_calls.size(), 1U);
+  EXPECT_EQ(call_log.record_event_calls[0].event, ready_event);
+  EXPECT_EQ(call_log.record_event_calls[0].stream, copy_stream);
+  EXPECT_EQ(call_log.model_execute_stream, compute_stream);
+
+  model.stream_list_.clear();
+  model.event_list_.clear();
+  model.task_list_.clear();
+  ge::AclRuntimeStub::Reset();
+  ge::RuntimeStub::Reset();
+}
+
+TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapSkipsHostInputIndexesStaging) {
+  InputH2DOverlapExecuteCallLog call_log;
+  auto acl_runtime = std::make_shared<InputH2DOverlapAclRuntimeStub>(call_log);
+  auto rt_runtime = std::make_shared<InputH2DOverlapRuntimeStub>(call_log);
+  ge::AclRuntimeStub::SetInstance(acl_runtime);
+  ge::RuntimeStub::SetInstance(rt_runtime);
+
+  DavinciModel model(0, nullptr);
+  std::vector<uint8_t> host_input(kOverlapInputSize, 0x5A);
+  std::vector<uint8_t> host_staging(kOverlapInputSize, 0U);
+  std::vector<uint8_t> device_memory(128U, 0U);
+  const aclrtStream compute_stream = reinterpret_cast<aclrtStream>(0x10);
+  const aclrtStream copy_stream = reinterpret_cast<aclrtStream>(0x20);
+  const aclrtEvent ready_event = reinterpret_cast<aclrtEvent>(0x30);
+  ASSERT_EQ(PrepareExecutableRefreshableInputH2DOverlapModel(model, device_memory, compute_stream, copy_stream,
+                                                             ready_event), SUCCESS);
+  (void)model.copy_host_input_indexes_.insert(kOverlapInputIndex);
+  model.copy_host_input_infos_.resize(1U);
+  model.copy_host_input_infos_[kOverlapInputIndex].input_index = kOverlapInputIndex;
+  model.copy_host_input_infos_[kOverlapInputIndex].tensor_size = kOverlapInputSize;
+  model.copy_host_input_infos_[kOverlapInputIndex].host_addr = host_staging.data();
+  model.copy_host_input_infos_[kOverlapInputIndex].device_addr = PtrToValue(device_memory.data());
+  model.allocation_ids_to_active_base_addr_[kOverlapAllocationId] = PtrToValue(device_memory.data());
+
+  GeTensorDesc tensor_desc(GeShape({static_cast<int64_t>(kOverlapInputSize)}), FORMAT_ND, DT_UINT8);
+  tensor_desc.SetPlacement(kPlacementHost);
+  GeTensor input_tensor;
+  input_tensor.SetTensorDesc(tensor_desc);
+  input_tensor.SetData(host_input.data(), host_input.size());
+
+  InputData input_data;
+  OutputData output_data;
+  std::vector<GeTensor> input_tensors = {input_tensor};
+  std::vector<GeTensor> output_tensors;
+  EXPECT_EQ(model.NnExecute(compute_stream, true, input_data, output_data, input_tensors, output_tensors), SUCCESS);
+
+  const std::vector<std::string> expected_calls = {"h2d", "record", "execute"};
+  EXPECT_EQ(call_log.calls, expected_calls);
+  ASSERT_EQ(call_log.memcpy_calls.size(), 1U);
+  const auto &memcpy_call = call_log.memcpy_calls[0];
+  EXPECT_EQ(memcpy_call.dst, static_cast<void *>(device_memory.data()));
+  EXPECT_EQ(memcpy_call.src, static_cast<const void *>(host_input.data()));
+  EXPECT_EQ(memcpy_call.kind, ACL_MEMCPY_HOST_TO_DEVICE);
+  EXPECT_EQ(memcpy_call.stream, copy_stream);
+  EXPECT_EQ(memcmp(device_memory.data(), host_input.data(), kOverlapInputSize), 0);
+  EXPECT_TRUE(std::all_of(host_staging.begin(), host_staging.end(), [](const uint8_t value) { return value == 0U; }));
   ASSERT_EQ(call_log.record_event_calls.size(), 1U);
   EXPECT_EQ(call_log.record_event_calls[0].event, ready_event);
   EXPECT_EQ(call_log.record_event_calls[0].stream, copy_stream);
