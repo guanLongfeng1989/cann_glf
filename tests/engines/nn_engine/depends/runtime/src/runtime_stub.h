@@ -12,8 +12,7 @@
 #define __INC_LLT_RUNTIME_STUB_H
 
 #include <vector>
-#include "rt_external.h"
-#include "common/ge_rts_decl.h"
+#include "runtime/rt.h"
 #include <memory>
 
 namespace ge {
@@ -114,6 +113,8 @@ class RuntimeStub {
 
   virtual rtError_t rtMallocV2(void **dev_ptr, uint64_t size, rtMemType_t type, uint16_t moduleId);
 
+  virtual rtError_t rtFree(void *dev_ptr);
+
   virtual rtError_t rtEschedWaitEvent(int32_t device_id,
                                       uint32_t group_id,
                                       uint32_t thread_id,
@@ -191,6 +192,9 @@ RTS_STUB_RETURN_EXTERN(rtGetEventID, rtError_t);
 RTS_STUB_OUTBOUND_EXTERN(rtEventCreate, uint32_t, event_id);
 
 RTS_STUB_RETURN_EXTERN(rtQueryFunctionRegistered, rtError_t);
+
+RTS_STUB_RETURN_EXTERN(rtGetAicpuDeploy, rtError_t);
+RTS_STUB_OUTBOUND_EXTERN(rtGetAicpuDeploy, rtAicpuDeployType_t, value);
 
 RTS_STUB_RETURN_EXTERN(rtProfilerTraceEx, rtError_t);
 
