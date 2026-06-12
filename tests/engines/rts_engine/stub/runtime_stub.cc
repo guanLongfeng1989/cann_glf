@@ -15,18 +15,16 @@
  */
 
 #include <securec.h>
-#include "runtime/dev.h"
-#include "runtime/base.h"
-#include "runtime/context.h"
-#include "runtime/mem.h"
-#include "runtime/kernel.h"
-#include "runtime/rt_model.h"
+#include "rt_external_device.h"
+#include "rt_external_base.h"
+#include "common/ge_rts_decl.h"
+#include "rt_external_model.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
 #define EVENT_LENTH 10
 
-rtError_t rtCtxSetCurrent(rtContext_t ctx) {
+aclError aclrtSetCurrentContext(aclrtContext ctx) {
   return RT_ERROR_NONE;
 }
 
@@ -35,13 +33,13 @@ rtError_t rtGetStreamId(rtStream_t stream, int32_t *stream_id) {
   return RT_ERROR_NONE;
 }
 
-rtError_t rtCtxGetCurrent(rtContext_t *ctx) {
+aclError aclrtGetCurrentContext(aclrtContext *ctx) {
   uintptr_t x = 1;
-  *ctx = (rtContext_t *)x;
+  *ctx = (aclrtContext *)x;
   return RT_ERROR_NONE;
 }
 
-rtError_t rtCtxSetDryRun(rtContext_t ctx, rtDryRunFlag_t enable, uint32_t flag) {
+aclError aclrtCtxSetDryRun(aclrtContext ctx, uint32_t enable, uint32_t flag) {
   return RT_ERROR_NONE;
 }
 
@@ -81,11 +79,6 @@ rtError_t rtMemset(void *dev_ptr, uint64_t dest_max, uint32_t value, uint64_t co
   return RT_ERROR_NONE;
 }
 
-rtError_t rtFree(void *dev_ptr) {
-  delete[](uint8_t *) dev_ptr;
-  return RT_ERROR_NONE;
-}
-
 rtError_t rtMallocHost(void **host_ptr, uint64_t size, const uint16_t moduleid) {
   *host_ptr = new uint8_t[size];
   return RT_ERROR_NONE;
@@ -96,12 +89,12 @@ rtError_t rtFreeHost(void *host_ptr) {
   return RT_ERROR_NONE;
 }
 
-rtError_t rtStreamCreate(rtStream_t *stream, int32_t priority) {
+aclError aclrtCreateStreamWithConfig(aclrtStream *stream, uint32_t priority, uint32_t flag) {
   *stream = new uint32_t;
   return RT_ERROR_NONE;
 }
 
-rtError_t rtStreamDestroy(rtStream_t stream) {
+aclError aclrtDestroyStream(aclrtStream stream) {
   if (stream != nullptr) {
     delete (uint32_t *)stream;
   }
@@ -283,7 +276,7 @@ rtError_t rtQueryFunctionRegistered(const char *stub_name) {
   return RT_ERROR_NONE;
 }
 
-rtError_t rtCtxCreate(rtContext_t *ctx, uint32_t flags, int32_t device) {
+aclError aclrtCreateContext(aclrtContext *ctx, int32_t device) {
   return RT_ERROR_NONE;
 }
 
@@ -303,7 +296,7 @@ rtError_t rtEndGraphEx(rtModel_t model, rtStream_t stream, uint32_t flags) {
   return RT_ERROR_NONE;
 }
 
-rtError_t rtCtxDestroy(rtContext_t ctx) {
+aclError aclrtDestroyContext(aclrtContext ctx) {
   return RT_ERROR_NONE;
 }
 

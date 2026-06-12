@@ -9,16 +9,14 @@
  */
 
 #include <securec.h>
-#include "runtime/base.h"
-#include "runtime/context.h"
-#include "runtime/mem.h"
-#include "runtime/kernel.h"
-#include "runtime/dev.h"
-#include "runtime/rt_model.h"
+#include "rt_external_base.h"
+#include "common/ge_rts_decl.h"
+#include "rt_external_device.h"
+#include "rt_external_model.h"
 
 #define EVENT_LENTH 10
 
-rtError_t rtCtxSetCurrent(rtContext_t ctx)
+aclError aclrtSetCurrentContext(aclrtContext ctx)
 {
     return RT_ERROR_NONE;
 }
@@ -29,14 +27,14 @@ rtError_t aclrtStreamGetId(rtStream_t stream, int32_t *streamId)
     return RT_ERROR_NONE;
 }
 
-rtError_t rtCtxGetCurrent(rtContext_t *ctx)
+aclError aclrtGetCurrentContext(aclrtContext *ctx)
 {
     int x = 1;
     *ctx = (void *)x;
     return RT_ERROR_NONE;
 }
 
-rtError_t rtCtxSetDryRun (rtContext_t ctx, rtDryRunFlag_t enable, uint32_t flag)
+aclError aclrtCtxSetDryRun (aclrtContext ctx, uint32_t enable, uint32_t flag)
 {
     return RT_ERROR_NONE;
 }
@@ -79,12 +77,6 @@ rtError_t rtMemset(void *devPtr, uint64_t destMax, uint32_t value, uint64_t coun
     return RT_ERROR_NONE;
 }
 
-rtError_t rtFree(void *devPtr)
-{
-    delete[] (uint8_t *)devPtr;
-    return RT_ERROR_NONE;
-}
-
 rtError_t rtMallocHost(void **hostPtr,  uint64_t  size, uint16_t moduleId)
 {
     *hostPtr = new uint8_t[size];
@@ -97,13 +89,13 @@ rtError_t rtFreeHost(void *hostPtr)
     return RT_ERROR_NONE;
 }
 
-rtError_t rtStreamCreate(rtStream_t *stream, int32_t priority)
+aclError aclrtCreateStreamWithConfig(aclrtStream *stream, uint32_t priority, uint32_t flag)
 {
     *stream = new uint32_t;
     return RT_ERROR_NONE;
 }
 
-rtError_t rtStreamDestroy(rtStream_t stream)
+aclError aclrtDestroyStream(aclrtStream stream)
 {
     delete (uint32_t*)stream;
     return RT_ERROR_NONE;
@@ -325,7 +317,7 @@ rtError_t rtQueryFunctionRegistered(const char *stubName)
     return RT_ERROR_NONE;
 }
 
-rtError_t rtCtxCreate(rtContext_t *ctx, uint32_t flags, int32_t device)
+aclError aclrtCreateContext(aclrtContext *ctx, int32_t device)
 {
     return RT_ERROR_NONE;
 }
@@ -345,7 +337,7 @@ rtError_t rtProfilerStop(void)
     return RT_ERROR_NONE;
 }
 
-rtError_t rtCtxDestroy(rtContext_t ctx)
+aclError aclrtDestroyContext(aclrtContext ctx)
 {
 	return RT_ERROR_NONE;
 }
