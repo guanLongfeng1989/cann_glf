@@ -25,6 +25,7 @@ struct StreamAllocConfig {
     int64_t base_stream_id = 0;      // 入参：基准流ID
     StreamMergeStrategy merge_strategy = StreamMergeStrategy::kLoadBalance;  // 策略选择，默认LoadBalance
     std::string weighted_runtime_json_path = "";  // WeightedLoadBalance 运行时画像JSON路径
+    bool weighted_enable_core_control = true;  // WeightedLoadBalance 是否启用AIV/AIC控核
 };
 
 class DagStreamAllocator {

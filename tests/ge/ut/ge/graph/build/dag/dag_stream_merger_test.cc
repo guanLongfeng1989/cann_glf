@@ -1256,5 +1256,34 @@ TEST_F(StreamMergerTest, Merge_WeightedLoadBalance_ReturnsSuccess) {
   }
 }
 
+TEST_F(StreamMergerTest, Merge_WeightedLoadBalanceWithoutCoreControl_AllowsDurationOnlyJson) {
+  const std::string runtime_json_path = "/tmp/dag_weighted_stream_merger_duration_only_test.json";
+  {
+    std::ofstream runtime_json(runtime_json_path);
+    runtime_json << R"([
+      {"name":"node0","dur":3.0},
+      {"name":"node1","dur":1.0},
+      {"name":"node2","dur":2.0},
+      {"name":"node3","dur":4.0}
+    ])";
+  }
+
+  AddNodes(4);
+  std::vector<std::vector<int32_t>> logical_routes = {{0}, {1}, {2}, {3}};
+  std::vector<int32_t> logical_to_physical;
+
+  options_.strategy = StreamMergeStrategy::kWeightedLoadBalance;
+  options_.weighted_runtime_json_path = runtime_json_path;
+  options_.weighted_enable_core_control = false;
+  options_.physical_stream_limit = 2;
+  StreamMerger merger(options_);
+
+  const auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  (void)std::remove(runtime_json_path.c_str());
+
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_EQ(logical_to_physical.size(), logical_routes.size());
+}
+
 }  // namespace test
 }  // namespace minidag

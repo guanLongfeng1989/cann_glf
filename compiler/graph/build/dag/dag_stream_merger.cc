@@ -1034,6 +1034,7 @@ graphStatus StreamMerger::Merge(const DAGGraph& dag,
   if (options_.strategy == StreamMergeStrategy::kWeightedLoadBalance) {
     WeightedStreamMergeOptions weighted_options;
     weighted_options.runtime_json_path = options_.weighted_runtime_json_path;
+    weighted_options.enable_core_control = options_.weighted_enable_core_control;
     weighted_options.physical_stream_limit = options_.physical_stream_limit;
     weighted_options.window_width = options_.window_width;
     weighted_options.candidate_limit = options_.candidate_limit;

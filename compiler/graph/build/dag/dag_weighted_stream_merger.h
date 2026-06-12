@@ -44,8 +44,9 @@ struct WeightedStreamMergeOptions {
   int32_t low_core_candidate_limit = 3;
   int32_t repair_moves = 0;
   int32_t resim_candidate_limit = 3;
+  bool enable_core_control = true;
   int32_t aiv_limit = 72;
-  int32_t aic_limit = 36;
+  int32_t aic_limit = 64;
 
   double ressimspan_weight = 8.0;
   double stage_var_weight = 3.0;
@@ -92,7 +93,7 @@ class WeightedStreamMerger {
       MINIDAG_LOG_ERROR("Weighted stream merge light_stream_limit must be greater than 0.");
       return graphStatus::FAILED;
     }
-    if (options_.low_core_candidate_limit <= 0) {
+    if (options_.enable_core_control && (options_.low_core_candidate_limit <= 0)) {
       MINIDAG_LOG_ERROR("Weighted stream merge low_core_candidate_limit must be greater than 0.");
       return graphStatus::FAILED;
     }
@@ -104,7 +105,7 @@ class WeightedStreamMerger {
       MINIDAG_LOG_ERROR("Weighted stream merge resim_candidate_limit must be greater than or equal to 0.");
       return graphStatus::FAILED;
     }
-    if ((options_.aiv_limit <= 0) || (options_.aic_limit <= 0)) {
+    if (options_.enable_core_control && ((options_.aiv_limit <= 0) || (options_.aic_limit <= 0))) {
       MINIDAG_LOG_ERROR("Weighted stream merge AIV/AIC limit must be greater than 0.");
       return graphStatus::FAILED;
     }
@@ -529,27 +530,29 @@ class WeightedStreamMerger {
                         info.current_stream_id)) {
           info.current_stream_id = -1;
         }
-        if (!JsonGetInt(entry, {"block_num", "Block Num", "blocks", "block"}, info.block_num) ||
-            (info.block_num < 0)) {
-          MINIDAG_LOG_ERROR("Weighted runtime entry %s misses valid Block Num.", name.c_str());
-          return graphStatus::FAILED;
+        if (options_.enable_core_control) {
+          if (!JsonGetInt(entry, {"block_num", "Block Num", "blocks", "block"}, info.block_num) ||
+              (info.block_num < 0)) {
+            MINIDAG_LOG_ERROR("Weighted runtime entry %s misses valid Block Num.", name.c_str());
+            return graphStatus::FAILED;
+          }
+          if (!JsonGetInt(entry, {"mix_block_num", "Mix Block Num", "mix_blocks", "mix_block"}, info.mix_block_num)) {
+            info.mix_block_num = 0;
+          }
+          if (info.mix_block_num < 0) {
+            MINIDAG_LOG_ERROR("Weighted runtime entry %s has negative Mix Block Num.", name.c_str());
+            return graphStatus::FAILED;
+          }
+          if (!JsonGetString(entry, {"task_type", "Task Type"}, info.task_type)) {
+            MINIDAG_LOG_ERROR("Weighted runtime entry %s misses Task Type.", name.c_str());
+            return graphStatus::FAILED;
+          }
+          info.task_type = UpperString(info.task_type);
+          if (!FillResourceFromTaskType(info, name)) {
+            return graphStatus::FAILED;
+          }
+          NormalizeOversizeRuntimeInfo(info, name);
         }
-        if (!JsonGetInt(entry, {"mix_block_num", "Mix Block Num", "mix_blocks", "mix_block"}, info.mix_block_num)) {
-          info.mix_block_num = 0;
-        }
-        if (info.mix_block_num < 0) {
-          MINIDAG_LOG_ERROR("Weighted runtime entry %s has negative Mix Block Num.", name.c_str());
-          return graphStatus::FAILED;
-        }
-        if (!JsonGetString(entry, {"task_type", "Task Type"}, info.task_type)) {
-          MINIDAG_LOG_ERROR("Weighted runtime entry %s misses Task Type.", name.c_str());
-          return graphStatus::FAILED;
-        }
-        info.task_type = UpperString(info.task_type);
-        if (!FillResourceFromTaskType(info, name)) {
-          return graphStatus::FAILED;
-        }
-        NormalizeOversizeRuntimeInfo(info, name);
         runtime_map[name] = info;
       }
 
@@ -677,6 +680,9 @@ class WeightedStreamMerger {
     }
 
     void NormalizeOversizeRuntimeInfo(WeightedRuntimeInfo &info, const std::string &name) const {
+      if (!options_.enable_core_control) {
+        return;
+      }
       const bool aiv_oversize = info.aiv_cores >= options_.aiv_limit;
       const bool aic_oversize = info.aic_cores >= options_.aic_limit;
       if (!aiv_oversize && !aic_oversize) {
@@ -912,6 +918,9 @@ class WeightedStreamMerger {
 
     double CoreCapDelta(const int32_t unit_id, const int32_t candidate_stream, const int32_t level,
                         const StreamingState &state) const {
+      if (!options_.enable_core_control) {
+        return 0.0;
+      }
       double aiv_delta = 0.0;
       double aic_delta = 0.0;
       for (const auto current_level : WindowActiveLevels(unit_id, level)) {
@@ -975,31 +984,33 @@ class WeightedStreamMerger {
         candidates.emplace_back(light_flows[idx]);
       }
 
-      std::vector<int32_t> low_core_delta_flows;
-      for (int32_t stream = 0; stream < state.active_stream_count; ++stream) {
-        low_core_delta_flows.emplace_back(stream);
-      }
-      std::sort(low_core_delta_flows.begin(), low_core_delta_flows.end(),
-                [this, &state, unit_id, level](const int32_t lhs, const int32_t rhs) {
-                  const auto lhs_delta = CoreCapDelta(unit_id, lhs, level, state);
-                  const auto rhs_delta = CoreCapDelta(unit_id, rhs, level, state);
-                  if (CompareDouble(lhs_delta, rhs_delta) != 0) {
-                    return lhs_delta < rhs_delta;
-                  }
-                  const auto lhs_load = StreamWindowDurationLoad(state, lhs, level);
-                  const auto rhs_load = StreamWindowDurationLoad(state, rhs, level);
-                  if (CompareDouble(lhs_load, rhs_load) != 0) {
-                    return lhs_load < rhs_load;
-                  }
-                  if (CompareDouble(state.stream_total_durations[lhs], state.stream_total_durations[rhs]) != 0) {
-                    return state.stream_total_durations[lhs] < state.stream_total_durations[rhs];
-                  }
-                  return lhs < rhs;
-                });
-      for (int32_t idx = 0;
-           (idx < options_.low_core_candidate_limit) && (idx < static_cast<int32_t>(low_core_delta_flows.size()));
-           ++idx) {
-        candidates.emplace_back(low_core_delta_flows[idx]);
+      if (options_.enable_core_control) {
+        std::vector<int32_t> low_core_delta_flows;
+        for (int32_t stream = 0; stream < state.active_stream_count; ++stream) {
+          low_core_delta_flows.emplace_back(stream);
+        }
+        std::sort(low_core_delta_flows.begin(), low_core_delta_flows.end(),
+                  [this, &state, unit_id, level](const int32_t lhs, const int32_t rhs) {
+                    const auto lhs_delta = CoreCapDelta(unit_id, lhs, level, state);
+                    const auto rhs_delta = CoreCapDelta(unit_id, rhs, level, state);
+                    if (CompareDouble(lhs_delta, rhs_delta) != 0) {
+                      return lhs_delta < rhs_delta;
+                    }
+                    const auto lhs_load = StreamWindowDurationLoad(state, lhs, level);
+                    const auto rhs_load = StreamWindowDurationLoad(state, rhs, level);
+                    if (CompareDouble(lhs_load, rhs_load) != 0) {
+                      return lhs_load < rhs_load;
+                    }
+                    if (CompareDouble(state.stream_total_durations[lhs], state.stream_total_durations[rhs]) != 0) {
+                      return state.stream_total_durations[lhs] < state.stream_total_durations[rhs];
+                    }
+                    return lhs < rhs;
+                  });
+        for (int32_t idx = 0;
+             (idx < options_.low_core_candidate_limit) && (idx < static_cast<int32_t>(low_core_delta_flows.size()));
+             ++idx) {
+          candidates.emplace_back(low_core_delta_flows[idx]);
+        }
       }
 
       if (include_new_flow && (state.active_stream_count < options_.physical_stream_limit)) {
@@ -1050,7 +1061,9 @@ class WeightedStreamMerger {
         score.time_conflict +=
             unit_duration_hist_[unit_id][current_level] * state.stream_duration_hists[candidate_stream][current_level];
       }
-      score.core_cap_delta = CoreCapDelta(unit_id, candidate_stream, level, state);
+      if (options_.enable_core_control) {
+        score.core_cap_delta = CoreCapDelta(unit_id, candidate_stream, level, state);
+      }
       score.time_load = state.stream_total_durations[candidate_stream] + unit_total_duration_[unit_id];
       score.candidate_stream = candidate_stream;
       score.total = options_.event_local_weight * static_cast<double>(score.event_local) +
@@ -1216,10 +1229,12 @@ class WeightedStreamMerger {
             if (CompareDouble(node_durations_[lhs], node_durations_[rhs]) != 0) {
               return node_durations_[lhs] > node_durations_[rhs];
             }
-            const auto lhs_resource = node_aiv_cores_[lhs] + node_aic_cores_[lhs];
-            const auto rhs_resource = node_aiv_cores_[rhs] + node_aic_cores_[rhs];
-            if (lhs_resource != rhs_resource) {
-              return lhs_resource > rhs_resource;
+            if (options_.enable_core_control) {
+              const auto lhs_resource = node_aiv_cores_[lhs] + node_aic_cores_[lhs];
+              const auto rhs_resource = node_aiv_cores_[rhs] + node_aic_cores_[rhs];
+              if (lhs_resource != rhs_resource) {
+                return lhs_resource > rhs_resource;
+              }
             }
             if (topo_position_[lhs] != topo_position_[rhs]) {
               return topo_position_[lhs] < topo_position_[rhs];
@@ -1227,16 +1242,16 @@ class WeightedStreamMerger {
             return lhs < rhs;
           });
 
-          auto available_aiv = options_.aiv_limit - used_aiv;
-          auto available_aic = options_.aic_limit - used_aic;
+          auto available_aiv = options_.enable_core_control ? (options_.aiv_limit - used_aiv) : 0;
+          auto available_aic = options_.enable_core_control ? (options_.aic_limit - used_aic) : 0;
           bool started_task = false;
           for (const auto node_index : ready_heads) {
             if (started_task) {
               continue;
             }
-            const auto required_aiv = node_aiv_cores_[node_index];
-            const auto required_aic = node_aic_cores_[node_index];
-            if ((required_aiv > available_aiv) || (required_aic > available_aic)) {
+            const auto required_aiv = options_.enable_core_control ? node_aiv_cores_[node_index] : 0;
+            const auto required_aic = options_.enable_core_control ? node_aic_cores_[node_index] : 0;
+            if (options_.enable_core_control && ((required_aiv > available_aiv) || (required_aic > available_aic))) {
               continue;
             }
             const auto stream = node_streams[node_index];

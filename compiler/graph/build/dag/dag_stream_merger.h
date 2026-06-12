@@ -29,6 +29,7 @@ enum class StreamMergeStrategy {
 struct StreamMergeOptions {
   StreamMergeStrategy strategy = StreamMergeStrategy::kMainStream;
   std::string weighted_runtime_json_path;
+  bool weighted_enable_core_control = true;
   int32_t physical_stream_limit = 8;
   int32_t window_width = 6;
   int32_t candidate_limit = 6;

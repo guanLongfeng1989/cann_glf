@@ -286,6 +286,7 @@ graphStatus ByPathCoverCore(DAGGraph &graph, StreamAllocConfig &config) {
                                    ? static_cast<int32_t>(config.max_stream_id + 1) : kDefaultMaxPhysicalStreams;
   options.strategy = config.merge_strategy;
   options.weighted_runtime_json_path = config.weighted_runtime_json_path;
+  options.weighted_enable_core_control = config.weighted_enable_core_control;
   StreamMerger merger(options);
   std::vector<int32_t> logical_to_physical;
   MINIDAG_ASSERT_SUCCESS(merger.Merge(graph, index_routes, logical_to_physical),
