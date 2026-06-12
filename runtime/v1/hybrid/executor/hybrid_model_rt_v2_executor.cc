@@ -708,6 +708,11 @@ static void InitTraningTraceInfo(const ComputeGraphPtr compute_graph,
 
 Status HybridModelRtV2Executor::CheckInputIsOnDevice() {
   // 如果输入Data是kOnDeviceHbm，后续rt2 lowering时就会减少构图，避免执行时判断是否需要H2D
+  if (!run_ctx_.host_exec_flag_ && IsInputPlacementOnDeviceHbm()) {
+    for (size_t i = 0U; i < num_inputs_; i++) {
+      rt_inputs_[i]->GetPlacement();
+    }
+  }
   return SUCCESS;
 }
 
