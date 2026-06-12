@@ -457,7 +457,10 @@ Status KernelTaskCodeBuilder::BuildLaunchSemantic(const TaskSemanticContributeCo
   GE_ASSERT_SUCCESS(ResolveKernelName(semantic_, context.op_desc, context.task_def, kernel_name));
   std::string func_handle_key;
   if (is_separately_clean_task_) {
-    (void)AttrUtils::GetStr(context.op_desc, ATOMIC_ATTR_TBE_KERNEL_NAME, func_handle_key);
+    const auto func_handle_key_ptr = AttrUtils::GetStr(context.op_desc, ATOMIC_ATTR_TBE_KERNEL_NAME);
+    if (func_handle_key_ptr != nullptr) {
+      func_handle_key = *func_handle_key_ptr;
+    }
     func_handle_key += "_atomic";
   } else if (IsAicpuTask(semantic_) || IsCustAicpuTask(semantic_)) {
     func_handle_key = context.op_desc->GetType() + kernel_name;
@@ -663,7 +666,7 @@ Status KernelTaskCodeBuilder::CheckTaskSupport() const {
 }
 
 Status KernelTaskCodeBuilder::AppendDistributionForAicpu(const std::vector<Arg> &args_vars,
-                                                         std::vector<BodyItem> &items) {
+                                                         std::vector<BodyItem> &items) const {
   const int64_t op_index = header_.op_index;
   GE_ASSERT_TRUE(semantic_.args_table_entry.has_value());
 
@@ -1122,7 +1125,7 @@ ExprRef KernelTaskCodeBuilder::BuildReportTaskPreprocessCall(Arg l0_info) const 
 }
 
 Status KernelTaskCodeBuilder::AppendAicpuArgsCode(Arg iow_addr, const VarRef &args_var,
-                                                  std::vector<BodyItem> &items) {
+                                                  std::vector<BodyItem> &items) const {
   GELOGD("[OM2] start to assemble aicpu args code.");
   GE_ASSERT_TRUE(semantic_.aicpu_args.has_value());
   GE_ASSERT_TRUE(semantic_.aicpu_ext_info.has_value());
