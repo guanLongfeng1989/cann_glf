@@ -59,6 +59,11 @@ class AnnotatedKernelArgs {
 
   ge::graphStatus GetStatus() const;
 
+  ge::graphStatus AppendArg(const InputAddr &addr);
+  ge::graphStatus AppendArg(const OutputAddr &addr);
+  ge::graphStatus AppendArg(const WorkspaceAddr &addr);
+  ge::graphStatus AppendArg(uint64_t value);
+
  private:
   void AppendAll() {}
 
@@ -69,11 +74,6 @@ class AnnotatedKernelArgs {
     }
     AppendAll(std::forward<Args>(args)...);
   }
-
-  ge::graphStatus AppendArg(const InputAddr &addr);
-  ge::graphStatus AppendArg(const OutputAddr &addr);
-  ge::graphStatus AppendArg(const WorkspaceAddr &addr);
-  ge::graphStatus AppendArg(uint64_t value);
 
   void *impl_;
   friend class EagerOpExecutionContext;
