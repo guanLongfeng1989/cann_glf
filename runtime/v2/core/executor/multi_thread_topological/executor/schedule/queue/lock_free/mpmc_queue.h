@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -18,7 +18,7 @@ namespace gert {
 template <typename T>
 struct MpmcQueue {
   explicit MpmcQueue(uint32_t sizeLog2)
-      : size_(1 << sizeLog2), mask_(size_ - 1U), items_(new (std::nothrow) Item[size_]), head_(0U), tail_(0U) {
+      : size_(1 << sizeLog2), mask_(size_ - 1U), items_(new(std::nothrow) Item[size_]), head_(0U), tail_(0U) {
     for (uint32_t i = 0U; i < size_; i++) {
       items_[i].seq_.store(i, std::memory_order_relaxed);
     }
@@ -127,4 +127,4 @@ struct MpmcQueue {
 };
 }  // namespace gert
 
-#endif // AIR_CXX_RUNTIME_V2_MPMC_QUEUE_H
+#endif  // AIR_CXX_RUNTIME_V2_MPMC_QUEUE_H

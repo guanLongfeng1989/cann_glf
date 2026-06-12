@@ -44,14 +44,20 @@ using AicpuSessionInfo = SessionInfo;
 
 static void SyncKernelNameFromOpDesc(const GeModelPtr &ge_model) {
   auto model_task_def = ge_model->GetModelTaskDefPtr();
-  if (model_task_def == nullptr) { return; }
+  if (model_task_def == nullptr) {
+    return;
+  }
   const auto &graph = ge_model->GetGraph();
-  if (graph == nullptr) { return; }
+  if (graph == nullptr) {
+    return;
+  }
   for (int i = 0; i < model_task_def->task_size(); ++i) {
     auto *task_def = model_task_def->mutable_task(i);
     for (const auto &node : graph->GetDirectNode()) {
       auto op_desc = node->GetOpDesc();
-      if (op_desc == nullptr) { continue; }
+      if (op_desc == nullptr) {
+        continue;
+      }
       std::string kernel_name;
       if (ge::AttrUtils::GetStr(op_desc, "_kernelname", kernel_name)) {
         task_def->mutable_kernel()->set_kernel_name(kernel_name);
@@ -3781,7 +3787,8 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForArgs_Ok) {
   ASSERT_EQ(GenerateProgramFiles(generator, outputs), SUCCESS);
   // New table-driven patterns in DispatchOp
   EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("OP_ARG_TILING"), std::string::npos);
-  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("KernelTaskDistribute(ordered_io_addrs"), std::string::npos);
+  EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("KernelTaskDistribute(ordered_io_addrs"),
+            std::string::npos);
   EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("OP_ARG_EVENT_ADDR"), std::string::npos);
   EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("OP_ARG_OVERFLOW_ADDR"), std::string::npos);
   EXPECT_NE(outputs[GeneratedFileIndex::kLoadingAndRunningFile].find("OP_ARG_FFTS_ADDR"), std::string::npos);
@@ -4386,7 +4393,8 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForAicoreAssertDfxSetsL0RawFl
   ASSERT_EQ(GenerateProgramFiles(generator, outputs), SUCCESS);
 
   const auto &load_run = outputs[GeneratedFileIndex::kLoadingAndRunningFile];
-  EXPECT_NE(load_run.find("Om2L0TaskRawInfo l0_info = {1U, op->task_data.aicore.l0.need_assert_or_printf"), std::string::npos);
+  EXPECT_NE(load_run.find("Om2L0TaskRawInfo l0_info = {1U, op->task_data.aicore.l0.need_assert_or_printf"),
+            std::string::npos);
 }
 
 TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForAicoreWithoutArgsFormat_Ok) {
