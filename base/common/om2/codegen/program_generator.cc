@@ -124,6 +124,7 @@ Status ProgramGenerator::GenerateArgsManagerSource(Om2CodePrinter &code_printer)
           args_manager_handler.BuildGetArgsInfoMethod(),
           args_manager_handler.BuildGetDevArgAddrMethod(),
           args_manager_handler.BuildGetHostArgAddrMethod(),
+          args_manager_handler.BuildGetArgsSizeMethod(),
           args_manager_handler.BuildUpdateHostArgsMethod(),
           args_manager_handler.BuildCopyArgsToDeviceMethod(),
       }),

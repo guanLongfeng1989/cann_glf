@@ -76,6 +76,7 @@ ClassDecl *InterfaceFileCodeGenerator::BuildOm2ArgsTableClass() {
       ast_.DeclareMethod("GetArgsInfo", {ast_.Var("size_t", "index")}, "ArgsInfo *"),
       ast_.DeclareMethod("GetDevArgAddr", {ast_.Var("size_t", "offset")}, "void *"),
       ast_.DeclareMethod("GetHostArgAddr", {ast_.Var("size_t", "offset")}, "void *"),
+      ast_.DeclareMethod("GetArgsSize", {}, "int64_t"),
       ast_.DeclareMethod("UpdateHostArgs",
                          {ast_.Var("size_t", "index"), ast_.Var("const uintptr_t", "addr")}, "aclError"),
       ast_.DeclareMethod("CopyArgsToDevice", {}, "aclError"),
