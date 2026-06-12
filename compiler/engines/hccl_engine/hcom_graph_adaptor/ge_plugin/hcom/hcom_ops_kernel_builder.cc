@@ -651,8 +651,8 @@ HcclResult HcomOpsKernelBuilder::GetCountsFromOpDesc(const ge::Node &node, std::
     // 不能通过是否为空来判断是否成功获取到数据量，因为根据vector标准库的定义，
     // 就算vector没有元素，其指针可能为空也可能不为空，需要根据recvCounts的size来判断是否成功获取到数据量
     if (counts.empty()) {
-      HCCL_ERROR("[TaskDefSetNumBlocks][GetCountsFromOpDesc], counts is empty");
-      return HCCL_E_PTR;
+      HCCL_WARNING("[TaskDefSetNumBlocks][GetCountsFromOpDesc], counts is empty");
+      return HCCL_SUCCESS;
     }
   } else if (opType == HcclCMDType::HCCL_CMD_REDUCE_SCATTER_V) {
     std::vector<int64_t> sendDispls;
@@ -660,8 +660,8 @@ HcclResult HcomOpsKernelBuilder::GetCountsFromOpDesc(const ge::Node &node, std::
     // reducescatterV的counts代表sendCount，因为算子是散射操作，是send给所有ranks
     HcomOpUtils::GetReduceScatterVCountsDispl(const_cast<ge::Node &>(node), counts, sendDispls, recvCount);
     if (counts.empty()) {
-      HCCL_ERROR("[TaskDefSetNumBlocks][GetCountsFromOpDesc], counts is empty");
-      return HCCL_E_PTR;
+      HCCL_WARNING("[TaskDefSetNumBlocks][GetCountsFromOpDesc], counts is empty");
+      return HCCL_SUCCESS;
     }
   }
   return HCCL_SUCCESS;
@@ -1490,6 +1490,11 @@ HcclResult HcomOpsKernelBuilder::CopyReduceScatterVParamsToDef(
   std::vector<int64_t> recvCount;
   CHK_RET(HcomOpUtils::GetReduceScatterVCountsDispl(const_cast<ge::Node &>(node), sendCounts, sendDispls, recvCount));
 
+  if (sendCounts.empty() || sendDispls.empty() || recvCount.empty()) {
+    HCCL_WARNING("CopyReduceScatterVParamsToDef: zero-data, skip memcpy.");
+    return HCCL_SUCCESS;
+  }
+
   CHK_SAFETY_FUNC_RET(memcpy_s(privateDefBuf.paramsInfo.sendCounts, ALLTOALLV_RANK_MAX_NUM * sizeof(u64),
                                sendCounts.data(), sendCounts.size() * sizeof(u64)));
   CHK_SAFETY_FUNC_RET(memcpy_s(privateDefBuf.paramsInfo.sendDispls, ALLTOALLV_RANK_MAX_NUM * sizeof(u64),
@@ -1670,6 +1675,10 @@ HcclResult HcomOpsKernelBuilder::SetHcomOpParam(const ge::Node &node, HcomOpPara
     // reducescatterv复用HcomOpParam的All2AllDataDes字段
     CHK_RET(
         HcomOpUtils::GetReduceScatterVCountsDispl(const_cast<ge::Node &>(node), sendCounts, sendDispls, recvCounts));
+    if (sendCounts.empty() || sendDispls.empty() || recvCounts.empty()) {
+      HCCL_WARNING("ReduceScatterV zero-data, skip setting counts and displs.");
+      return HCCL_SUCCESS;
+    }
     hcomOpParam->All2AllDataDes.sendCounts = static_cast<void *>(sendCounts.data());
     hcomOpParam->All2AllDataDes.sendDispls = static_cast<void *>(sendDispls.data());
     hcomOpParam->All2AllDataDes.recvCounts = static_cast<void *>(recvCounts.data());
