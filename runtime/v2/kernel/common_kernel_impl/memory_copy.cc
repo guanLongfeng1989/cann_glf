@@ -223,7 +223,7 @@ ge::graphStatus CopyTensorDataToD(const StorageTensorDesc &tensor_desc, GertAllo
                                     ? ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE
                                     : ACL_MEMCPY_DEVICE_TO_DEVICE;
     GE_CHK_RT_RET(aclrtMemcpy(mem_block->GetAddr(), alloc_size, tensor_desc.tensor_data->GetAddr(),
-        unaligned_tensor_size, copy_direction, stream));
+        unaligned_tensor_size, copy_direction));
     KERNEL_TRACE(
         "[MEM]StreamCopy, src addr %p, src tensor size %zu, src placement %s, dst addr %p,"
         " alloc device size %zu, dst placement %s",
