@@ -769,6 +769,14 @@ ge::graphStatus AutofuseNodeWithMatmulTiling(const ge::Operator &op, const fe::P
                                              OpRunInfoV2 &run_info, ge::ConstNodePtr node) {
   ge::Operator matmul_op = ge::OpDescUtils::CreateOperatorFromNode(node);
   auto op_desc = ge::OpDescUtils::GetOpDescFromOperator(matmul_op);
+  // CV自动融合场景强制设置offset_x为0x80，触发isForceBasicApi
+  auto node_op_desc = node->GetOpDesc();
+  (void)ge::AttrUtils::SetInt(node_op_desc, "offset_x", 0x80);
+  (void)ge::AttrUtils::SetInt(op_desc, "offset_x", 0x80);
+  int64_t offset_x_val = 0;
+  (void)ge::AttrUtils::GetInt(op_desc, "offset_x", offset_x_val);
+  GELOGI("AutofuseNodeWithMatmulTiling set offset_x=0x80 for node %s, actual value=%ld, attr_num=%zu",
+         op_desc->GetName().c_str(), offset_x_val, op_desc->GetIrAttrNames().size());
   const auto &space_registry = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry(
       static_cast<gert::OppImplVersionTag>(op_desc->GetOppImplVersion()));
   GE_ASSERT_NOTNULL(space_registry);
@@ -836,6 +844,8 @@ ge::graphStatus AicoreRtParseAndTiling(const ge::Operator &op, const fe::PlatFor
       GELOGI("Get autofuse matmul node: %s", op_desc->GetName().c_str());
       for (auto &node : matmul_subgraph->GetAllNodes()) {
         if ((node->GetType() == kMatMulNodeType.c_str()) || (node->GetType() == kMatMulBatchMatmulNodeType.c_str())) {
+          // 新增：CV自动融合场景强制设置offset_x为0x80，触发isForceBasicApi
+          (void)ge::AttrUtils::SetInt(op_desc, "offset_x", 0x80);
           GE_ASSERT_GRAPH_SUCCESS(AutofuseNodeWithMatmulTiling(op, ge_platform_infos, run_info, node));
           return ge::GRAPH_SUCCESS;
         }
