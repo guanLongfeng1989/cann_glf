@@ -49,7 +49,7 @@ rtError_t rtMemset(void *devPtr, uint64_t destMax, uint32_t value, uint64_t coun
     return RT_ERROR_NONE;
 }
 
-rtError_t rtMemGetInfoEx(rtMemInfoType_t memInfoType, size_t *free, size_t *total)
+rtError_t aclrtGetMemInfo(aclrtMemAttr memInfoType, size_t *free, size_t *total)
 {
     (void)free;
     (void)total;
@@ -93,11 +93,11 @@ rtError_t rtGetDevice(int32_t *device)
     return RT_ERROR_NONE;
 }
 
-rtError_t rtCtxCreateEx(rtContext_t *ctx, uint32_t flags, int32_t device)
+aclError aclrtCreateContext(aclrtContext *ctx, int32_t device)
 {
     (void)flags;
     (void)device;
-    if (ctx == NULL || ctx == (rtContext_t *)0x2) {
+    if (ctx == NULL || ctx == (aclrtContext *)0x2) {
         return ACL_ERROR_INVALID_PARAM;
     }
     if (device < 0) {
@@ -106,17 +106,17 @@ rtError_t rtCtxCreateEx(rtContext_t *ctx, uint32_t flags, int32_t device)
     return RT_ERROR_NONE;
 }
 
-rtError_t rtCtxDestroyEx(rtContext_t ctx)
+aclError aclrtDestroyContext(aclrtContext ctx)
 {
-    if (ctx == NULL || ctx == (rtContext_t)0x2) {
+    if (ctx == NULL || ctx == (aclrtContext)0x2) {
         return ACL_ERROR_INVALID_PARAM;
     }
     return RT_ERROR_NONE;
 }
 
-rtError_t rtCtxSetCurrent(rtContext_t ctx)
+aclError aclrtSetCurrentContext(aclrtContext ctx)
 {
-    if (ctx == NULL || ctx == (rtContext_t)0x2) {
+    if (ctx == NULL || ctx == (aclrtContext)0x2) {
         return ACL_ERROR_INVALID_PARAM;
     }
     return RT_ERROR_NONE;
@@ -139,7 +139,7 @@ rtError_t rtStreamGetSqid(const rtStream_t stream, uint32_t* sqId)
     return RT_ERROR_NONE;
 }
 
-rtError_t rtStreamDestroy(rtStream_t stream)
+aclError aclrtDestroyStream(aclrtStream stream)
 {
     if (stream == NULL || stream == (rtStream_t)0x2) {
         return ACL_ERROR_INVALID_PARAM;
@@ -198,9 +198,9 @@ rtError_t rtProcessHostFunc(int32_t timeout)
     return RuntimeStubMock::GetInstance().rtProcessHostFunc(timeout);
 }
 
-rtError_t rtCtxGetCurrent(rtContext_t *ctx)
+aclError aclrtGetCurrentContext(aclrtContext *ctx)
 {
-    return RuntimeStubMock::GetInstance().rtCtxGetCurrent(ctx);
+    return RuntimeStubMock::GetInstance().aclrtGetCurrentContext(ctx);
 }
 
 rtError_t rtGetRunMode(rtRunMode *mode)
