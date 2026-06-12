@@ -82,41 +82,76 @@ Status CheckStaticShape(const OpDescPtr &op_desc) {
   return SUCCESS;
 }
 
-Status BuildTensorHolder(const GeTensorDesc &tensor_desc, const int64_t offset,
+Status BuildTensorHolder(const GeTensorDesc &tensor_desc, void *const address,
                          std::unique_ptr<uint8_t[]> &tensor_holder) {
-  GE_ASSERT_TRUE(offset >= 0, "Tensor offset %ld is invalid.", offset);
   gert::StorageShape storage_shape;
   GetStorageShape(tensor_desc, storage_shape);
   tensor_holder = ComGraphMakeUnique<uint8_t[]>(sizeof(gert::Tensor));
   GE_ASSERT_NOTNULL(tensor_holder, "Create eager context tensor holder failed.");
   new (tensor_holder.get()) gert::Tensor(storage_shape,
                                          {tensor_desc.GetOriginFormat(), tensor_desc.GetFormat(), {}},
-                                         gert::kOnDeviceHbm, tensor_desc.GetDataType(),
-                                         ValueToPtr(static_cast<uint64_t>(offset)));
+                                         gert::kOnDeviceHbm, tensor_desc.GetDataType(), address);
   return SUCCESS;
 }
 
-Status ConstructInputTensors(const OpDescPtr &op_desc, std::vector<std::unique_ptr<uint8_t[]>> &inputs) {
+void *GetLogicAddr(const uint8_t *const base, const int64_t offset) {
+  return ValueToPtr(PtrToValue(base) + static_cast<uint64_t>(offset));
+}
+
+Status GetInputLogicAddr(const OpDescPtr &op_desc, const RunContext &context, const uint32_t index,
+                         const bool is_const_input, const int64_t input_offset, void *&address) {
+  if (is_const_input) {
+    GE_ASSERT_NOTNULL(context.weightMemBase, "Custom op %s(%s) weightMemBase is null.",
+                      op_desc->GetNamePtr(), op_desc->GetTypePtr());
+    int64_t weight_offset = 0;
+    const auto &input_desc = op_desc->GetInputDesc(index);
+    GE_ASSERT_SUCCESS(TensorUtils::GetDataOffset(input_desc, weight_offset),
+                      "Get weight offset failed for custom op %s(%s) input[%u].",
+                      op_desc->GetNamePtr(), op_desc->GetTypePtr(), index);
+    GE_ASSERT_TRUE(weight_offset >= 0, "Tensor offset %ld is invalid.", weight_offset);
+    address = GetLogicAddr(context.weightMemBase, weight_offset);
+    return SUCCESS;
+  }
+  GE_ASSERT_NOTNULL(context.dataMemBase, "Custom op %s(%s) dataMemBase is null.",
+                    op_desc->GetNamePtr(), op_desc->GetTypePtr());
+  GE_ASSERT_TRUE(input_offset >= 0, "Tensor offset %ld is invalid.", input_offset);
+  address = GetLogicAddr(context.dataMemBase, input_offset);
+  return SUCCESS;
+}
+
+Status ConstructInputTensors(const OpDescPtr &op_desc, const RunContext &context,
+                             std::vector<std::unique_ptr<uint8_t[]>> &inputs) {
   const auto input_offsets = op_desc->GetInputOffset();
-  GE_ASSERT_TRUE(input_offsets.size() >= op_desc->GetAllInputsSize(),
-                 "Custom op %s(%s) input offset size %zu is less than input size %u.",
-                 op_desc->GetNamePtr(), op_desc->GetTypePtr(), input_offsets.size(), op_desc->GetAllInputsSize());
+  const auto is_input_const = op_desc->GetIsInputConst();
   for (uint32_t i = 0U; i < op_desc->GetAllInputsSize(); ++i) {
+    const bool is_const_input = (is_input_const.size() > i) && is_input_const[i];
+    GE_ASSERT_TRUE(is_const_input || (input_offsets.size() > i),
+                   "Custom op %s(%s) input offset size %zu is less than input index %u.",
+                   op_desc->GetNamePtr(), op_desc->GetTypePtr(), input_offsets.size(), i);
+    const int64_t offset = is_const_input ? 0 : input_offsets[i];
     std::unique_ptr<uint8_t[]> tensor_holder;
-    GE_ASSERT_SUCCESS(BuildTensorHolder(op_desc->GetInputDesc(i), input_offsets[i], tensor_holder));
+    void *address = nullptr;
+    GE_ASSERT_SUCCESS(GetInputLogicAddr(op_desc, context, i, is_const_input, offset, address));
+    GE_ASSERT_SUCCESS(BuildTensorHolder(op_desc->GetInputDesc(i), address, tensor_holder));
     (void)inputs.emplace_back(std::move(tensor_holder));
   }
   return SUCCESS;
 }
 
-Status ConstructOutputTensors(const OpDescPtr &op_desc, std::vector<std::unique_ptr<uint8_t[]>> &outputs) {
+Status ConstructOutputTensors(const OpDescPtr &op_desc, const RunContext &context,
+                              std::vector<std::unique_ptr<uint8_t[]>> &outputs) {
+  GE_ASSERT_NOTNULL(context.dataMemBase, "Custom op %s(%s) dataMemBase is null.",
+                    op_desc->GetNamePtr(), op_desc->GetTypePtr());
   const auto output_offsets = op_desc->GetOutputOffset();
   GE_ASSERT_TRUE(output_offsets.size() >= op_desc->GetAllOutputsDescSize(),
                  "Custom op %s(%s) output offset size %zu is less than output size %u.",
                  op_desc->GetNamePtr(), op_desc->GetTypePtr(), output_offsets.size(), op_desc->GetAllOutputsDescSize());
   for (uint32_t i = 0U; i < op_desc->GetAllOutputsDescSize(); ++i) {
+    const int64_t offset = output_offsets[i];
+    GE_ASSERT_TRUE(offset >= 0, "Tensor offset %ld is invalid.", offset);
     std::unique_ptr<uint8_t[]> tensor_holder;
-    GE_ASSERT_SUCCESS(BuildTensorHolder(op_desc->GetOutputDesc(i), output_offsets[i], tensor_holder));
+    GE_ASSERT_SUCCESS(BuildTensorHolder(op_desc->GetOutputDesc(i), GetLogicAddr(context.dataMemBase, offset),
+                                        tensor_holder));
     (void)outputs.emplace_back(std::move(tensor_holder));
   }
   return SUCCESS;
@@ -223,7 +258,6 @@ Status CustomOpsKernelBuilder::CalcOpRunningParam(Node &node) {
 
 Status CustomOpsKernelBuilder::GenerateTask(const Node &node,
     RunContext &context, std::vector<domi::TaskDef> &tasks) {
-  (void)context;
   const auto op_desc = node.GetOpDesc();
   GE_ASSERT_NOTNULL(op_desc);
 
@@ -246,8 +280,8 @@ Status CustomOpsKernelBuilder::GenerateTask(const Node &node,
 
   std::vector<std::unique_ptr<uint8_t[]>> input_tensor_holders;
   std::vector<std::unique_ptr<uint8_t[]>> output_tensor_holders;
-  GE_ASSERT_SUCCESS(ConstructInputTensors(op_desc, input_tensor_holders));
-  GE_ASSERT_SUCCESS(ConstructOutputTensors(op_desc, output_tensor_holders));
+  GE_ASSERT_SUCCESS(ConstructInputTensors(op_desc, context, input_tensor_holders));
+  GE_ASSERT_SUCCESS(ConstructOutputTensors(op_desc, context, output_tensor_holders));
 
   std::vector<void *> inputs = GetHoldersRawPtr(input_tensor_holders);
   inputs.push_back(nullptr);  // device allocator is not needed when static output addresses are prefilled.
