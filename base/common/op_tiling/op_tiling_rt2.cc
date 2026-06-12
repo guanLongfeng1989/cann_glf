@@ -698,12 +698,7 @@ static ge::graphStatus AutofuseNodeTiling(const ge::Operator &op, const fe::Plat
       static_cast<void *>(workspace_size.get());
 
   // 获取tiling函数
-  std::string get_tiling_data_size_func_name;
-  if (is_cube) {
-    get_tiling_data_size_func_name = "GetTilingDataSizeVec";
-  } else {
-    get_tiling_data_size_func_name = "GetTilingDataSize";
-  }
+  std::string get_tiling_data_size_func_name = is_cube ? "GetTilingDataSizeVec" : "GetTilingDataSize";
   GetTilingDataFunc const get_tiling_data_size_func =
       reinterpret_cast<GetTilingDataFunc>(mmDlsym(handle, get_tiling_data_size_func_name.c_str()));
   GE_ASSERT_NOTNULL(get_tiling_data_size_func, "Failed to Dlsym function: %s", get_tiling_data_size_func_name.c_str());
@@ -722,12 +717,7 @@ static ge::graphStatus AutofuseNodeTiling(const ge::Operator &op, const fe::Plat
           .Outputs(outputs_holder)
           .Build(node->GetOpDesc());
   GE_ASSERT_NOTNULL(autofuse_tiling_context_holder.context_);
-  std::string tiling_func_name;
-  if (is_cube) {
-    tiling_func_name = "TilingFuncVec";
-  } else {
-    tiling_func_name = "TilingFunc";
-  }
+  std::string tiling_func_name = is_cube ? "TilingFuncVec" : "TilingFunc";
   TilingFunc const tiling_func = reinterpret_cast<TilingFunc>(mmDlsym(handle, tiling_func_name.c_str()));
   GE_ASSERT_NOTNULL(tiling_func, "Failed to Dlsym function: %s", tiling_func_name.c_str());
   GE_ASSERT_GRAPH_SUCCESS(
