@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 #include <atomic>
+#include <cstdint>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -19,6 +20,7 @@
 #include "engines/custom_engine/custom_graph_optimizer.h"
 #include "engines/custom_engine/custom_ops_kernel_builder.h"
 #include "engines/custom_engine/custom_ops_kernel_info_store.h"
+#include "common/checker.h"
 #include "graph/compute_graph.h"
 #include "graph/custom_op_factory.h"
 #include "graph/ascend_string.h"
@@ -29,6 +31,7 @@
 #include "graph/custom_op.h"
 #include "graph/utils/args_format_desc_utils.h"
 #include "graph/utils/attr_utils.h"
+#include "graph/utils/tensor_utils.h"
 
 namespace ge {
 namespace custom {
@@ -44,6 +47,8 @@ class MockCustomOp : public EagerExecuteOp {
 class MockBaseOnlyCustomOp : public BaseCustomOp {};
 
 std::atomic_bool g_compile_context_output_called{false};
+constexpr uintptr_t kLogicDataMemBase = 0x80000000UL;
+constexpr uintptr_t kLogicWeightMemBase = 0x90000000UL;
 
 class MockCompileContextOutputOp : public EagerExecuteOp, public CompilableOp {
  public:
@@ -103,6 +108,24 @@ class MockLaunchKernelCustomOp : public EagerExecuteOp {
     GE_ASSERT_NOTNULL(input);
     GE_ASSERT_NOTNULL(output);
     gert::AnnotatedKernelArgs args(gert::InputAddr{0U, input->GetAddr()},
+                                   gert::OutputAddr{0U, output->GetAddr()},
+                                   uint64_t{7U});
+    return ctx->LaunchKernel(gert::KernelBin{"custom_add_kernel", kBin, sizeof(kBin)}, 8U, args);
+  }
+};
+
+class MockLaunchKernelWithConstInputCustomOp : public EagerExecuteOp {
+ public:
+  graphStatus Execute(gert::EagerOpExecutionContext *ctx) override {
+    static const uint8_t kBin[] = {0x11U, 0x22U, 0x33U, 0x44U};
+    auto input0 = ctx->GetInputTensor(0U);
+    auto input1 = ctx->GetInputTensor(1U);
+    auto output = ctx->GetOutputTensor(0U);
+    GE_ASSERT_NOTNULL(input0);
+    GE_ASSERT_NOTNULL(input1);
+    GE_ASSERT_NOTNULL(output);
+    gert::AnnotatedKernelArgs args(gert::InputAddr{0U, input0->GetAddr()},
+                                   gert::InputAddr{1U, input1->GetAddr()},
                                    gert::OutputAddr{0U, output->GetAddr()},
                                    uint64_t{7U});
     return ctx->LaunchKernel(gert::KernelBin{"custom_add_kernel", kBin, sizeof(kBin)}, 8U, args);
@@ -169,9 +192,33 @@ NodePtr BuildStaticCustomNode(const std::string &op_type) {
   return graph->AddNode(op_desc);
 }
 
+NodePtr BuildStaticCustomNodeWithConstInput(const std::string &op_type) {
+  auto node = BuildStaticCustomNode(op_type);
+  if (node == nullptr) {
+    return nullptr;
+  }
+  auto op_desc = node->GetOpDesc();
+  if (op_desc == nullptr) {
+    return nullptr;
+  }
+
+  op_desc->AppendIrInput("w", kIrInputRequired);
+  GeTensorDesc weight_desc(GeShape({1, 16}), FORMAT_ND, DT_FLOAT16);
+  weight_desc.SetOriginShape(GeShape({1, 16}));
+  TensorUtils::SetDataOffset(weight_desc, 4096);
+  (void)op_desc->AddInputDesc("w", weight_desc);
+  op_desc->SetInputOffset({1024, 8192});
+  op_desc->SetIsInputConst({false, true});
+  return node;
+}
+
 Status GenerateTaskForNode(const NodePtr &node, std::vector<domi::TaskDef> &tasks) {
   CustomOpsKernelBuilder builder;
-  RunContext context;
+  RunContext context = {};
+  context.dataMemBase = reinterpret_cast<uint8_t *>(kLogicDataMemBase);
+  context.dataMemSize = 4096U;
+  context.weightMemBase = reinterpret_cast<uint8_t *>(kLogicWeightMemBase);
+  context.weightMemSize = 4096U;
   return builder.GenerateTask(*node, context, tasks);
 }
 
@@ -308,11 +355,11 @@ TEST_F(UtestCustomOpsKernelInfoStore, OptimizeSubgraphPostProcConstructsCompileC
 TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskCapturesLaunchKernelAndFillsKernelDef) {
   const std::string kTestOpType = "TestLaunchKernelCustomOp_BuilderTest";
   auto creator = []() -> std::unique_ptr<BaseCustomOp> {
-    return std::make_unique<MockLaunchKernelCustomOp>();
+    return std::make_unique<MockLaunchKernelWithConstInputCustomOp>();
   };
   ASSERT_EQ(CustomOpFactory::RegisterCustomOpCreator(AscendString(kTestOpType.c_str()), creator), GRAPH_SUCCESS);
 
-  auto node = BuildStaticCustomNode(kTestOpType);
+  auto node = BuildStaticCustomNodeWithConstInput(kTestOpType);
   ASSERT_NE(node, nullptr);
 
   std::vector<domi::TaskDef> tasks;
@@ -326,31 +373,35 @@ TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskCapturesLaunchKernelAndFillsKe
   EXPECT_EQ(kernel.stub_func(), "custom_add_kernel");
   EXPECT_EQ(kernel.kernel_name(), "custom_add_kernel");
   EXPECT_EQ(kernel.block_dim(), 8U);
-  EXPECT_EQ(kernel.args_size(), 24U);
-  ASSERT_EQ(kernel.args().size(), 24);
+  EXPECT_EQ(kernel.args_size(), 32U);
+  ASSERT_EQ(kernel.args().size(), 32);
 
   const auto *slots = reinterpret_cast<const uint64_t *>(kernel.args().data());
-  EXPECT_EQ(slots[0], 1024U);
-  EXPECT_EQ(slots[1], 2048U);
-  EXPECT_EQ(slots[2], 7U);
+  EXPECT_EQ(slots[0], static_cast<uint64_t>(kLogicDataMemBase + 1024U));
+  EXPECT_EQ(slots[1], static_cast<uint64_t>(kLogicWeightMemBase + 4096U));
+  EXPECT_EQ(slots[2], static_cast<uint64_t>(kLogicDataMemBase + 2048U));
+  EXPECT_EQ(slots[3], 7U);
 
   const auto &kernel_context = kernel.context();
   EXPECT_EQ(kernel_context.op_index(), 7);
-  EXPECT_EQ(kernel_context.args_count(), 3U);
-  ASSERT_EQ(kernel_context.args_offset().size(), static_cast<int>(3U * sizeof(uint16_t)));
+  EXPECT_EQ(kernel_context.args_count(), 4U);
+  ASSERT_EQ(kernel_context.args_offset().size(), static_cast<int>(4U * sizeof(uint16_t)));
   const auto *offsets = reinterpret_cast<const uint16_t *>(kernel_context.args_offset().data());
   EXPECT_EQ(offsets[0], 0U);
   EXPECT_EQ(offsets[1], 8U);
   EXPECT_EQ(offsets[2], 16U);
+  EXPECT_EQ(offsets[3], 24U);
 
   std::vector<ArgDesc> parsed_arg_descs;
   ASSERT_EQ(ArgsFormatDescUtils::Parse(kernel_context.args_format(), parsed_arg_descs), GRAPH_SUCCESS);
-  ASSERT_EQ(parsed_arg_descs.size(), 3U);
+  ASSERT_EQ(parsed_arg_descs.size(), 4U);
   EXPECT_EQ(parsed_arg_descs[0].addr_type, AddrType::INPUT);
   EXPECT_EQ(parsed_arg_descs[0].ir_idx, 0);
-  EXPECT_EQ(parsed_arg_descs[1].addr_type, AddrType::OUTPUT);
-  EXPECT_EQ(parsed_arg_descs[1].ir_idx, 0);
-  EXPECT_EQ(parsed_arg_descs[2].addr_type, AddrType::CUSTOM_VALUE);
+  EXPECT_EQ(parsed_arg_descs[1].addr_type, AddrType::INPUT);
+  EXPECT_EQ(parsed_arg_descs[1].ir_idx, 1);
+  EXPECT_EQ(parsed_arg_descs[2].addr_type, AddrType::OUTPUT);
+  EXPECT_EQ(parsed_arg_descs[2].ir_idx, 0);
+  EXPECT_EQ(parsed_arg_descs[3].addr_type, AddrType::CUSTOM_VALUE);
 
   auto op_desc = node->GetOpDesc();
   const auto *kernel_name = AttrUtils::GetStr(op_desc, ATTR_NAME_TBE_KERNEL_NAME);

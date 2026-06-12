@@ -473,6 +473,8 @@ nn_engine/
 - 优先级最高（`COST_0`），确保用户自定义算子优先被选中
 - 直接在 `OpsKernelManager::Initialize()` 中创建，不从 SO 文件加载
 - `CustomOpsKernelInfoStore` 维护自定义算子的 OpInfo 映射
+- OMC 任务生成场景下，`CustomOpsKernelBuilder::GenerateTask` 会构造 `EagerOpExecutionContext` 调用自定义算子的 `Execute()`，通过 `LaunchKernel()` 捕获 kernel bin、block dim 和 args，再组装 `MODEL_TASK_CUSTOM_KERNEL`。
+- 传给自定义算子的普通输入和输出 `gert::Tensor` 地址使用模型级 `RunContext.dataMemBase + OpDesc` 中记录的 input/output offset 计算；常量输入根据 `OpDesc::GetIsInputConst()` 识别，使用 `RunContext.weightMemBase + input desc data_offset` 计算，确保写入 `KernelDef.args` 的是 OMC 逻辑地址而不是裸 offset。
 
 #### 4.5.9 HostCpuEngine（base 层基础实现）
 
