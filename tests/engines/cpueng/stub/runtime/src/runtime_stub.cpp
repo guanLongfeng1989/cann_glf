@@ -77,7 +77,7 @@ rtError_t rtMemset(void *devPtr, uint64_t destMax, uint32_t value, uint64_t coun
     return RT_ERROR_NONE;
 }
 
-rtError_t rtFree(void *devPtr)
+rtError_t aclrtFree(void *devPtr)
 {
     delete[] (uint8_t *)devPtr;
     return RT_ERROR_NONE;

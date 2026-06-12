@@ -60,7 +60,7 @@ class UtestFftsPlusTaskInfo : public testing::Test {
   void TearDown() {
     MockRuntime::Reset();
     if (g_dev != nullptr) {
-      rtFree(g_dev);
+      aclrtFree(g_dev);
       g_dev = nullptr;
     }
     if (g_host != nullptr) {

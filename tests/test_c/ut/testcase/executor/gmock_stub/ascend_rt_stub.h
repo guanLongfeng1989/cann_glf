@@ -30,7 +30,7 @@ public:
     return mock;
   }
   rtError_t rtGetDevice(int32_t *devId);
-  rtError_t rtFree(void *devPtr) ;
+  rtError_t aclrtFree(void *devPtr) ;
   rtError_t rtDumpDeInit();
   MOCK_METHOD0(rtDumpInit, rtError_t());
   MOCK_METHOD4(rtMalloc, rtError_t(void **devPtr, uint64_t size, rtMemType_t type, const uint16_t moduleId));

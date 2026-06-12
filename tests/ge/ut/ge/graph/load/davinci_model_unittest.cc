@@ -8182,7 +8182,7 @@ TEST_F(UtestDavinciModel, static_graph_memory_outer_alloc) {
   EXPECT_EQ(SessionMemAllocator<ActiveMemoryAllocator>::Instance()
     .GetMemAllocator(model1.GetSessionId(), 0)->active_memorys_.size(), 0);
 
-  rtFree(mem_base);
+  aclrtFree(mem_base);
   }
   graph_options[STATIC_MEMORY_POLICY] = "";
   GetThreadLocalContext().SetGraphOption(graph_options);

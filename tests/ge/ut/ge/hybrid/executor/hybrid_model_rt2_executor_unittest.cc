@@ -247,7 +247,7 @@ class ExternalAllocatorUtStub : public Allocator {
   }
   void Free(MemBlock *block) override {
     if (block != nullptr) {
-      rtFree(block->GetAddr());
+      aclrtFree(block->GetAddr());
       free_cnt++;
       delete block;
     }

@@ -369,7 +369,7 @@ TEST_F(UtestGeHybrid, TestForTryMalloc) {
   ASSERT_EQ(allocator2->TryFreeAndMalloc(1, &buffer), SUCCESS);
   ASSERT_NE(buffer, nullptr);
   hybrid::NpuMemoryAllocator::Finalize();
-  rtFree(buffer);
+  aclrtFree(buffer);
 }
 
 TEST_F(UtestGeHybrid, init_weight_success) {

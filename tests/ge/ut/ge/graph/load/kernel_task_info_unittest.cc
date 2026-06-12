@@ -1546,7 +1546,7 @@ TEST_F(UtestKernelTaskInfo, kernel_task_info_update_args_aicpu) {
   EXPECT_EQ(kernel_task_info.UpdateHostArgs(active_base_addr, args.data(), 128), SUCCESS);
   model.SetFeatureBaseRefreshable(true);
   EXPECT_EQ(kernel_task_info.UpdateHostArgs(active_base_addr, args.data(), 128), SUCCESS);
-  rtFree((void*)kernel_task_info.args_);
+  aclrtFree((void*)kernel_task_info.args_);
 }
 
 TEST_F(UtestKernelTaskInfo, blocking_aicpu_op) {
@@ -1880,7 +1880,7 @@ TEST_F(UtestKernelTaskInfo, test_SetIoAddrWithTilingData) {
   kernel_task_info.SetIoAddrs();
   // output index + workspace index
   EXPECT_EQ(kernel_task_info.io_addrs_.size(), 4);
-  rtFree((void*)model.globalworkspace_overflow_addr_);
+  aclrtFree((void*)model.globalworkspace_overflow_addr_);
 }
 
 UINT32 StubTiling(gert::TilingContext *context) {
@@ -2141,7 +2141,7 @@ TEST_F(UtestKernelTaskInfo, mc2_static_bin_reuse) {
   HiddenInputsFuncRegistry::GetInstance().type_to_funcs_.clear();
   free((void*)args[0].dev_addr);
   dlog_setlevel(GE_MODULE_NAME, DLOG_DEBUG, 0);
-  rtFree((void*)model.globalworkspace_overflow_addr_);
+  aclrtFree((void*)model.globalworkspace_overflow_addr_);
   dlog_setlevel(GE_MODULE_NAME, DLOG_ERROR, 0);
 }
 
@@ -2450,7 +2450,7 @@ TEST_F(UtestKernelTaskInfo, mc2_fusion_task_static_bin_reuse_with_sub_aicore_ccu
 
   HiddenInputsFuncRegistry::GetInstance().type_to_funcs_.clear();
   free((void*)args[0].dev_addr);
-  rtFree((void*)model.globalworkspace_overflow_addr_);
+  aclrtFree((void*)model.globalworkspace_overflow_addr_);
   dlog_setlevel(GE_MODULE_NAME, DLOG_ERROR, 0);
 }
 
@@ -2656,7 +2656,7 @@ TEST_F(UtestKernelTaskInfo, mc2_fusion_task_static_bin_reuse_with_sub_aicore_aic
 
   HiddenInputsFuncRegistry::GetInstance().type_to_funcs_.clear();
   free((void*)args[0].dev_addr);
-  rtFree((void*)model.globalworkspace_overflow_addr_);
+  aclrtFree((void*)model.globalworkspace_overflow_addr_);
 }
 
 TEST_F(UtestKernelTaskInfo, mc2_fusion_task_stubfunc_with_sub_aicore_ccu) {
@@ -2932,7 +2932,7 @@ TEST_F(UtestKernelTaskInfo, mc2_fusion_task_stubfunc_with_sub_aicore_ccu) {
 
   HiddenInputsFuncRegistry::GetInstance().type_to_funcs_.clear();
   free((void*)args[0].dev_addr);
-  rtFree((void*)model.globalworkspace_overflow_addr_);
+  aclrtFree((void*)model.globalworkspace_overflow_addr_);
 }
 
 
@@ -4926,7 +4926,7 @@ TEST_F(UtestKernelTaskInfo, tiling_sink_success) {
     free((void *)args[0].dev_addr);
   }
 
-  rtFree((void *)model.globalworkspace_overflow_addr_);
+  aclrtFree((void *)model.globalworkspace_overflow_addr_);
   dlog_setlevel(GE_MODULE_NAME, DLOG_ERROR, 1);
 }
 

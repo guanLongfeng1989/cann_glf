@@ -675,7 +675,7 @@ TEST_F(UtestGraphVarManagerTest, test_external_var) {
   EXPECT_NE(dev_addr, nullptr);
   const size_t real_offset = PtrToValue(logic_addr) - VarManager::Instance(0)->GetVarMemLogicBase();
   EXPECT_EQ(dev_addr, (PtrToPtr<void, uint8_t>(external_var_addr) + real_offset));
-  rtFree(external_var_addr);
+  aclrtFree(external_var_addr);
   VarManager::Instance(0)->SetExternalVar(nullptr, 0);
 }
 

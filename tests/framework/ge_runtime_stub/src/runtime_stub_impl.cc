@@ -283,13 +283,13 @@ rtError_t RuntimeStubImpl::rtMalloc(void **dev_ptr, uint64_t size, rtMemType_t t
   }
   return ret;
 }
-rtError_t RuntimeStubImpl::rtFree(void *dev_ptr) {
+rtError_t RuntimeStubImpl::aclrtFree(void *dev_ptr) {
   const std::lock_guard<std::mutex> lk(global_mtx_);
   auto iter = addrs_to_mem_info_.find(dev_ptr);
   if (iter != addrs_to_mem_info_.end()) {
     addrs_to_mem_info_.erase(iter);
   }
-  return RuntimeStub::rtFree(dev_ptr);
+  return RuntimeStub::aclrtFree(dev_ptr);
 }
 rtError_t RuntimeStubImpl::rtLaunchSqeUpdateTask(uint32_t streamId, uint32_t taskId, void *src, uint64_t cnt,
                                                  rtStream_t stm) {

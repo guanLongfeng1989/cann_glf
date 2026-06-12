@@ -330,7 +330,7 @@ TEST_F(UtestCpuQueueSchedule, CpuTaskMarkStep_Init_Succ) {
   EXPECT_EQ(cpu_task_mark_step.Init(group_info, dump_step, step_id, false), SUCCESS);
   EXPECT_EQ(cpu_task_mark_step.Distribute(), SUCCESS);
   aclrtDestroyStream(stream);
-  rtFree(ValueToPtr(static_cast<uint64_t>(step_id)));
+  aclrtFree(ValueToPtr(static_cast<uint64_t>(step_id)));
   step_id = 0U;
 }
 

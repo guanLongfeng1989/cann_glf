@@ -22,7 +22,7 @@ rtError_t rtMalloc(void **devPtr, uint64_t size, rtMemType_t type, uint16_t modu
     return RT_ERROR_NONE;
 }
 
-rtError_t rtFree(void *devPtr)
+rtError_t aclrtFree(void *devPtr)
 {
     free(devPtr);
     return RT_ERROR_NONE;

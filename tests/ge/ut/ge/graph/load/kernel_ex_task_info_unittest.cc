@@ -116,11 +116,11 @@ TEST_F(UtestKernelExTaskInfo, success_kernel_ex_task_release) {
   aclrtMalloc(&kernel_ex_task_info.input_output_addr_, 64, ACL_MEM_MALLOC_HUGE_ONLY);
   ptr = kernel_ex_task_info.input_output_addr_;
   EXPECT_EQ(kernel_ex_task_info.Release(), SUCCESS);
-  rtFree(ptr);
+  aclrtFree(ptr);
 
   kernel_ex_task_info.input_output_addr_ = nullptr;
   aclrtMalloc(&kernel_ex_task_info.kernel_buf_, 64, ACL_MEM_MALLOC_HUGE_ONLY);
-  rtFree(kernel_ex_task_info.kernel_buf_);
+  aclrtFree(kernel_ex_task_info.kernel_buf_);
   EXPECT_EQ(kernel_ex_task_info.Release(), SUCCESS);
 
   void *addr = nullptr;
@@ -129,10 +129,10 @@ TEST_F(UtestKernelExTaskInfo, success_kernel_ex_task_release) {
   aclrtMalloc(&kernel_ex_task_info.kernel_buf_, 64, ACL_MEM_MALLOC_HUGE_ONLY);
   aclrtMalloc(&kernel_ex_task_info.input_output_addr_, 64, ACL_MEM_MALLOC_HUGE_ONLY);
   ptr = kernel_ex_task_info.input_output_addr_;
-  rtFree(addr);
-  rtFree(kernel_ex_task_info.kernel_buf_);
+  aclrtFree(addr);
+  aclrtFree(kernel_ex_task_info.kernel_buf_);
   EXPECT_EQ(kernel_ex_task_info.Release(), SUCCESS);
-  rtFree(ptr);
+  aclrtFree(ptr);
 }
 
 // test kernel_ex_task_Release

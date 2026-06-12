@@ -1780,7 +1780,7 @@ TEST_F(UtestGeExecutor, malloc_after_release_resource) {
 TEST_F(UtestGeExecutor, finalize_after_reset_device) {
   class RuntimeMock : public RuntimeStub {
    public:
-    rtError_t rtFree(void *dev_ptr) override {
+    rtError_t aclrtFree(void *dev_ptr) override {
       EXPECT_TRUE(!device_reset_);
       delete[](uint8_t *) dev_ptr;
       return RT_ERROR_NONE;
@@ -1825,7 +1825,7 @@ TEST_F(UtestGeExecutor, finalize_after_reset_device) {
 TEST_F(UtestGeExecutor, finalize_after_reset_device_fail) {
   class RuntimeMock : public RuntimeStub {
    public:
-    rtError_t rtFree(void *dev_ptr) override {
+    rtError_t aclrtFree(void *dev_ptr) override {
       if (device_reset_) {
         return -1;
       }

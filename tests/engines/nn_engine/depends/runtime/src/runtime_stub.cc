@@ -186,7 +186,7 @@ rtError_t RuntimeStub::rtMallocV2(void **dev_ptr, uint64_t size, rtMemType_t typ
   return RT_ERROR_NONE;
 }
 
-rtError_t RuntimeStub::rtFree(void *dev_ptr) {
+rtError_t RuntimeStub::aclrtFree(void *dev_ptr) {
   delete[](uint8_t *) dev_ptr;
   return RT_ERROR_NONE;
 }
@@ -378,8 +378,8 @@ rtError_t rtMallocV2(void **dev_ptr, uint64_t size, rtMemType_t type, uint16_t m
   return ge::RuntimeStub::GetInstance()->rtMallocV2(dev_ptr, size, type, moduleId);
 }
 
-rtError_t rtFree(void *dev_ptr) {
-  return ge::RuntimeStub::GetInstance()->rtFree(dev_ptr);
+rtError_t aclrtFree(void *dev_ptr) {
+  return ge::RuntimeStub::GetInstance()->aclrtFree(dev_ptr);
 }
 
 rtError_t rtMallocHost(void **host_ptr, uint64_t size, const uint16_t moduleId) {
