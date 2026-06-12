@@ -8,14 +8,35 @@
 
 #include <ge/es_graph_builder.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <sstream>
+#include <vector>
 
 namespace h2d_overlap_sample {
 namespace {
 constexpr uint32_t kWarmupDepth = 6U;
 constexpr uint32_t kStageDepth = 4U;
+constexpr uint32_t kPipelineWarmupDepth = 64U;
+constexpr uint32_t kPipelineStageDepth = 64U;
+constexpr float kInputScale = 0.001F;
+constexpr float kAbsTolerance = 1.0e-2F;
+constexpr float kRelTolerance = 1.0e-3F;
+
+struct GraphSpec {
+  const char *name;
+  uint32_t warmup_depth;
+  uint32_t stage_depth;
+};
+
+GraphSpec GetGraphSpec(GraphKind graph_kind) {
+  if (graph_kind == GraphKind::kPipeline) {
+    return {"input_h2d_overlap_pipeline_graph", kPipelineWarmupDepth, kPipelineStageDepth};
+  }
+  return {"input_h2d_overlap_graph", kWarmupDepth, kStageDepth};
+}
 
 std::map<ge::AscendString, ge::AscendString> MakeGlobalOptions(const SampleOptions &options) {
   std::map<ge::AscendString, ge::AscendString> ge_options;
@@ -55,6 +76,22 @@ ge::es::EsTensorHolder AddComputeChain(const ge::es::EsTensorHolder &input, uint
   ge::es::EsTensorHolder current = input;
   for (uint32_t i = 0; i < depth; ++i) {
     current = AddComputeBlock(current);
+  }
+  return current;
+}
+
+float ApplyComputeBlock(float input) {
+  const float add0 = input + input;
+  const float mul0 = add0 * input;
+  const float relu0 = std::max(mul0, 0.0F);
+  const float sub0 = relu0 - input;
+  return sub0 + relu0;
+}
+
+float ApplyComputeChain(float input, uint32_t depth) {
+  float current = input;
+  for (uint32_t i = 0; i < depth; ++i) {
+    current = ApplyComputeBlock(current);
   }
   return current;
 }
@@ -227,7 +264,7 @@ bool TensorResources::AllocDevice(void **ptr, size_t bytes, const std::string &n
 
 void TensorResources::FillHostInput(float *ptr, uint32_t input_index) const {
   for (size_t i = 0; i < element_count_; ++i) {
-    ptr[i] = static_cast<float>((i + input_index) % 257U) * 0.01F;
+    ptr[i] = static_cast<float>((i + input_index) % 257U) * kInputScale;
   }
 }
 
@@ -235,6 +272,100 @@ gert::Tensor TensorResources::MakeTensor(void *addr, gert::TensorPlacement place
   const gert::StorageShape tensor_shape({dim_, dim_}, {dim_, dim_});
   const gert::StorageFormat tensor_format(ge::FORMAT_ND, ge::FORMAT_ND, {});
   return gert::Tensor(tensor_shape, tensor_format, placement, ge::DT_FLOAT, addr, nullptr);
+}
+
+float TensorResources::GetExpectedValue(size_t index, GraphKind graph_kind) const {
+  const GraphSpec spec = GetGraphSpec(graph_kind);
+  auto get_input = [index](uint32_t input_index) {
+    return static_cast<float>((index + input_index) % 257U) * kInputScale;
+  };
+
+  float current = ApplyComputeChain(get_input(0U), spec.warmup_depth);
+  for (uint32_t i = 1U; i < kHostInputCount; ++i) {
+    current = ApplyComputeChain(current + get_input(i), spec.stage_depth);
+  }
+  return current;
+}
+
+bool TensorResources::VerifyHostBuffer(const float *actual, size_t element_count, const std::string &name,
+                                       GraphKind graph_kind) const {
+  if (actual == nullptr) {
+    std::cerr << name << " verify failed: output data is null\n";
+    return false;
+  }
+  if (element_count != element_count_) {
+    std::cerr << name << " verify failed: element count " << element_count
+              << " != expected " << element_count_ << "\n";
+    return false;
+  }
+
+  float max_abs_diff = 0.0F;
+  float max_rel_diff = 0.0F;
+  size_t max_diff_index = 0U;
+  std::vector<float> expected_cache(257U);
+  for (size_t i = 0; i < expected_cache.size(); ++i) {
+    expected_cache[i] = GetExpectedValue(i, graph_kind);
+  }
+  for (size_t i = 0; i < element_count_; ++i) {
+    const float expected = expected_cache[i % expected_cache.size()];
+    const float diff = std::fabs(actual[i] - expected);
+    const float rel = diff / std::max(std::fabs(expected), 1.0F);
+    if ((diff > max_abs_diff) || (rel > max_rel_diff)) {
+      max_abs_diff = std::max(max_abs_diff, diff);
+      max_rel_diff = std::max(max_rel_diff, rel);
+      max_diff_index = i;
+    }
+    if (!std::isfinite(actual[i]) || !std::isfinite(expected) ||
+        ((diff > kAbsTolerance) && (rel > kRelTolerance))) {
+      std::cerr << name << " verify failed at index " << i
+                << ": actual=" << actual[i] << ", expected=" << expected
+                << ", abs_diff=" << diff << ", rel_diff=" << rel << "\n";
+      return false;
+    }
+  }
+
+  std::cout << name << " verify success, element_count=" << element_count_
+            << ", max_abs_diff=" << max_abs_diff
+            << ", max_rel_diff=" << max_rel_diff
+            << ", max_diff_index=" << max_diff_index << "\n";
+  return true;
+}
+
+bool TensorResources::VerifyDeviceOutput(const std::string &name, GraphKind graph_kind) const {
+  std::vector<float> host_output(element_count_);
+  const aclError ret = aclrtMemcpy(host_output.data(), bytes_, output_device_, bytes_,
+                                  ACL_MEMCPY_DEVICE_TO_HOST);
+  if (ret != ACL_SUCCESS) {
+    std::cerr << name << " verify failed: aclrtMemcpy D2H failed, aclError=" << ret << "\n";
+    return false;
+  }
+  return VerifyHostBuffer(host_output.data(), host_output.size(), name, graph_kind);
+}
+
+bool TensorResources::VerifyOutputs(const std::vector<gert::Tensor> &outputs, const std::string &name,
+                                    GraphKind graph_kind) const {
+  if (outputs.size() != 1U) {
+    std::cerr << name << " verify failed: output_count=" << outputs.size() << "\n";
+    return false;
+  }
+  if (outputs[0].GetSize() != bytes_) {
+    std::cerr << name << " verify failed: output bytes " << outputs[0].GetSize()
+              << " != expected " << bytes_ << "\n";
+    return false;
+  }
+
+  if (outputs[0].GetPlacement() == gert::kOnDeviceHbm) {
+    std::vector<float> host_output(element_count_);
+    const aclError ret = aclrtMemcpy(host_output.data(), bytes_, outputs[0].GetAddr(), bytes_,
+                                    ACL_MEMCPY_DEVICE_TO_HOST);
+    if (ret != ACL_SUCCESS) {
+      std::cerr << name << " verify failed: aclrtMemcpy D2H failed, aclError=" << ret << "\n";
+      return false;
+    }
+    return VerifyHostBuffer(host_output.data(), host_output.size(), name, graph_kind);
+  }
+  return VerifyHostBuffer(reinterpret_cast<const float *>(outputs[0].GetAddr()),
+                          outputs[0].GetSize() / sizeof(float), name, graph_kind);
 }
 
 void TensorResources::Release() {
@@ -255,8 +386,9 @@ void TensorResources::Release() {
   bytes_ = 0U;
 }
 
-ge::Graph BuildOverlapFriendlyGraph(int64_t dim) {
-  ge::es::EsGraphBuilder graph_builder("input_h2d_overlap_graph");
+ge::Graph BuildOverlapFriendlyGraph(int64_t dim, GraphKind graph_kind) {
+  const GraphSpec spec = GetGraphSpec(graph_kind);
+  ge::es::EsGraphBuilder graph_builder(spec.name);
   const std::vector<int64_t> shape{dim, dim};
 
   std::vector<ge::es::EsTensorHolder> host_inputs;
@@ -267,17 +399,18 @@ ge::Graph BuildOverlapFriendlyGraph(int64_t dim) {
                                                        ge::DT_FLOAT, ge::FORMAT_ND, shape));
   }
 
-  ge::es::EsTensorHolder current = AddComputeChain(host_inputs[0], kWarmupDepth);
+  ge::es::EsTensorHolder current = AddComputeChain(host_inputs[0], spec.warmup_depth);
   for (uint32_t i = 1U; i < kHostInputCount; ++i) {
-    current = AddComputeChain(current + host_inputs[i], kStageDepth);
+    current = AddComputeChain(current + host_inputs[i], spec.stage_depth);
   }
 
   auto graph = graph_builder.BuildAndReset({current});
   return *graph;
 }
 
-bool PrepareGraph(ge::GeSession &session, const SampleOptions &options, void *load_stream) {
-  ge::Graph graph = BuildOverlapFriendlyGraph(options.dim);
+bool PrepareGraph(ge::GeSession &session, const SampleOptions &options, void *load_stream,
+                  GraphKind graph_kind) {
+  ge::Graph graph = BuildOverlapFriendlyGraph(options.dim, graph_kind);
   if (!CheckGeStatus(session.AddGraph(kGraphId, graph, MakeGraphOptions(options)),
                      "GeSession::AddGraph")) {
     return false;
