@@ -80,6 +80,15 @@ Status FreeInputsAllocByJit(std::vector<MemBlock *> &input_blocks) {
 
 Status CopyHostInputToDeviceAfterSlice(std::vector<gert::Tensor> *inputs, std::vector<MemBlock *> &input_mem_block,
                                        std::shared_ptr<ge::Allocator> device_allocator) {
+  MemBlock *mem_block_to_keep = nullptr;
+  for (size_t i = 0U; i < inputs->size(); i++) {
+    if ((*inputs)[i].GetPlacement() == gert::TensorPlacement::kOnHost) {
+      GE_ASSERT_SUCCESS(TensorTransUtils::HostTensorToDeviceGertTensor(
+          device_allocator.get(), (*inputs)[i].GetAddr(), (*inputs)[i].GetSize(), (*inputs)[i], mem_block_to_keep));
+      GE_ASSERT_NOTNULL(mem_block_to_keep);
+      input_mem_block.emplace_back(mem_block_to_keep);
+    }
+  }
   return SUCCESS;
 }
 
@@ -221,7 +230,6 @@ Status JitExecutor::RunWithCallback(UserGraphExecution &&task) {
   ExecutionPoint *ep;
   GE_ASSERT_RT_OK(aclrtSetDevice(device_id_));
   JIT_ASSERT_NOTNULL(task.external_rt_inputs, task);
-  GELOGI("[DEBUG-JIT-STREAM] JIT stream_=%p", stream_);
 
   std::vector<GeTensor> ge_tensors;
   ep = order_.GetFirstPoint();
@@ -431,16 +439,6 @@ Status JitExecutor::ProcessAndExecuteGraphAsync(UserGraphExecution &task, const 
       task);
   }
   JIT_ASSERT_NOTNULL(gep, task);
-
-  for (size_t i = 0U; i < compile_inputs.size(); ++i) {
-    int32_t raw[2] = {-1, -1};
-    if (static_cast<int>(compile_inputs[i].GetDataType()) == 3) {
-      aclrtMemcpy(raw, sizeof(raw), compile_inputs[i].GetAddr(), sizeof(raw), ACL_MEMCPY_DEVICE_TO_HOST);
-    }
-    GELOGI("[DEBUG-AFTER-COMPILE] EP[%ld] in[%zu] addr=%p data=[%d,%d]", ep->GetId(), i,
-           compile_inputs[i].GetAddr(), raw[0], raw[1]);
-  }
-
   GELOGD("ExecuteGraphWithStreamAsync GEP[ins_id:%u] of EP[%ld] USER_GRAPH[%u].", guarded_ep_instance_id,
          gep->GetOwnerEp()->GetId(), task.user_graph_id);
   GE_ASSERT_RT_OK(aclrtSetDevice(device_id_));
