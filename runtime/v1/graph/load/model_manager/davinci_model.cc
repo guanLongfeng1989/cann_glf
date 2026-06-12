@@ -6865,10 +6865,23 @@ Status DavinciModel::ConstructZeroCopyIoActiveBaseAddrs(std::vector<std::pair<ui
                                          is_input ? K_INPUT : K_OUTPUT),
                    "Check %s size failed, index %u, user size %llu, op size %llu.", (is_input ? "input" : "output"),
                    io_idx, buffer_length, logical_mem_allocations_[id].data_size);
+    const bool is_copy_host_input = is_input && (copy_host_input_indexes_.count(io_idx) > 0U);
+    const bool is_planned_host_input = is_copy_host_input && input_h2d_overlap_plan_->IsPlannedInput(io_idx);
     if (pls == kPlaceHostData) {
-      // 如果是随路拷贝的内存，做h2h的拷贝, 并设置更新策略
-      // 随路拷贝不会更新args table表中input地址，不会触发io段的更新
-      if (is_input && (copy_host_input_indexes_.count(io_idx) > 0)) {
+      if (is_planned_host_input) {
+        GE_ASSERT_TRUE(io_idx < copy_host_input_infos_.size(), "invalid planned host input index:%u, host input size:%zu",
+                       io_idx, copy_host_input_infos_.size());
+        const auto &copy_info = copy_host_input_infos_[io_idx];
+        GE_ASSERT_TRUE(copy_info.device_addr != 0U, "host input device addr is null, input index:%u", io_idx);
+        if (allocation_ids_to_active_base_addr_[id] != copy_info.device_addr) {
+          allocation_ids_to_active_base_addr_[id] = copy_info.device_addr;
+          ret_up = std::max(ret_up, id_to_plicy[id]);
+        }
+        GELOGD("[InputH2DOverlap] skip hostInputIndexes staging for planned input:%u, model_id:%u.",
+               io_idx, model_id_);
+      } else if (is_copy_host_input) {
+        // 如果是随路拷贝的内存，做h2h的拷贝, 并设置更新策略
+        // 随路拷贝不会更新args table表中input地址，不会触发io段的更新
         GE_ASSERT_TRUE(copy_host_input_infos_[io_idx].host_addr != nullptr);
         GE_ASSERT_SUCCESS(
           GeMemcpy(reinterpret_cast<uint8_t *>(copy_host_input_infos_[io_idx].host_addr),
@@ -6913,10 +6926,12 @@ Status DavinciModel::ConstructZeroCopyIoActiveBaseAddrs(std::vector<std::pair<ui
     }
 
     if (logLevel_ <= DLOG_INFO) {
-      GELOGI("[%s] index:%u, user_addr:0x%" PRIx64 ", active_base_addr:0x%" PRIx64 ", pls:%s, is copy host:%zu.",
+      GELOGI("[%s] index:%u, user_addr:0x%" PRIx64 ", active_base_addr:0x%" PRIx64
+        ", pls:%s, is copy host:%u, input_h2d_overlap_planned:%d.",
         (is_input ? "Input" : "Output"), io_idx, ge::PtrToValue(data), allocation_ids_to_active_base_addr_[id],
         ((pls == kPlaceHostData) ? "host" : "device"),
-        ((pls == kPlaceHostData) ? copy_host_input_indexes_.count(io_idx) : 0u));
+        ((pls == kPlaceHostData) && is_copy_host_input) ? 1U : 0U,
+        static_cast<int32_t>(is_planned_host_input));
     }
   }
 
@@ -6953,10 +6968,23 @@ Status DavinciModel::ConstructZeroCopyIoActiveBaseAddrs(const std::vector<std::p
                    "Check %s size failed, index %u, user size %llu, op size %llu.", (is_input ? "input" : "output"),
                    io_idx, buffer_length, logical_mem_allocations_[id].data_size);
 
+    const bool is_copy_host_input = is_input && (copy_host_input_indexes_.count(io_idx) > 0U);
+    const bool is_planned_host_input = is_copy_host_input && input_h2d_overlap_plan_->IsPlannedInput(io_idx);
     if (pls == kPlaceHostData) {
-      // 如果时随路拷贝的内存，做h2h的拷贝, 并设置更新策略
-      // 随路拷贝不会更新args table表中input地址，不会触发io段的更新
-      if (is_input && (copy_host_input_indexes_.count(io_idx) > 0)) {
+      if (is_planned_host_input) {
+        GE_ASSERT_TRUE(io_idx < copy_host_input_infos_.size(), "invalid planned host input index:%u, host input size:%zu",
+                       io_idx, copy_host_input_infos_.size());
+        const auto &copy_info = copy_host_input_infos_[io_idx];
+        GE_ASSERT_TRUE(copy_info.device_addr != 0U, "host input device addr is null, input index:%u", io_idx);
+        if (allocation_ids_to_active_base_addr_[id] != copy_info.device_addr) {
+          allocation_ids_to_active_base_addr_[id] = copy_info.device_addr;
+          ret_up = std::max(ret_up, id_to_plicy[id]);
+        }
+        GELOGD("[InputH2DOverlap] skip hostInputIndexes staging for planned input:%u, model_id:%u.",
+               io_idx, model_id_);
+      } else if (is_copy_host_input) {
+        // 如果时随路拷贝的内存，做h2h的拷贝, 并设置更新策略
+        // 随路拷贝不会更新args table表中input地址，不会触发io段的更新
         GE_ASSERT_TRUE(copy_host_input_infos_[io_idx].host_addr != nullptr);
         GE_ASSERT_SUCCESS(
           GeMemcpy(reinterpret_cast<uint8_t *>(copy_host_input_infos_[io_idx].host_addr),
@@ -6998,10 +7026,12 @@ Status DavinciModel::ConstructZeroCopyIoActiveBaseAddrs(const std::vector<std::p
       }
     }
     if (logLevel_ <= DLOG_INFO) {
-      GELOGI("[%s] index:%u, user_addr:0x%" PRIx64 ", active_base_addr:0x%" PRIx64 ", pls:%s, is copy host:%zu.",
+      GELOGI("[%s] index:%u, user_addr:0x%" PRIx64 ", active_base_addr:0x%" PRIx64
+        ", pls:%s, is copy host:%u, input_h2d_overlap_planned:%d.",
         (is_input ? "Input" : "Output"), io_idx, ge::PtrToValue(data), allocation_ids_to_active_base_addr_[id],
         ((pls == kPlaceHostData) ? "host" : "device"),
-        ((pls == kPlaceHostData) ? copy_host_input_indexes_.count(io_idx) : 0u));
+        ((pls == kPlaceHostData) && is_copy_host_input) ? 1U : 0U,
+        static_cast<int32_t>(is_planned_host_input));
     }
   }
 
