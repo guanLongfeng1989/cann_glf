@@ -836,6 +836,8 @@ ge::graphStatus AicoreRtParseAndTiling(const ge::Operator &op, const fe::PlatFor
       GELOGI("Get autofuse matmul node: %s", op_desc->GetName().c_str());
       for (auto &node : matmul_subgraph->GetAllNodes()) {
         if ((node->GetType() == kMatMulNodeType.c_str()) || (node->GetType() == kMatMulBatchMatmulNodeType.c_str())) {
+          // 新增：CV自动融合场景强制设置offset_x为0x80，触发isForceBasicApi
+          (void)ge::AttrUtils::SetInt(op_desc, "offset_x", 0x80);
           GE_ASSERT_GRAPH_SUCCESS(AutofuseNodeWithMatmulTiling(op, ge_platform_infos, run_info, node));
           return ge::GRAPH_SUCCESS;
         }
