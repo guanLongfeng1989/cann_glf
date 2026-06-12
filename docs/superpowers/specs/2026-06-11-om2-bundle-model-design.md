@@ -448,20 +448,25 @@ OM2 Bundle Model 采用**方案 A：独立子模型 + RtSession 共享**。每�
 
    **3.6 运行时 `PrepareVariables`**（新增于 `Om2ModelExecutor`）：
 
-   ```
+   ```cpp
    PrepareVariables(load_arg):
      1. 解析 constants_config.json 中的 "variables" 部分
-     2. 如果 RtSession 可用且有 VarManager:
-        → 从 RtSession 的 VarManager 获取物理地址
-        → GetVarShapeAndMemory(var_name, shape, memory)
-        → variables_[index] = memory.MutableData()
-        → ★ 所有子模型获取同一物理地址
-        → 如果 VarManager 中尚无此变量的物理地址（首次加载）：
-           → 通过 ExpandableMemoryAllocator 分配物理内存
-           → 缓存到 VarManager 的 var_dev_addr_mgr_map_
-           → 后续子模型加载时 GetAutoMallocVarAddr 命中缓存
-     3. 无 RtSession → 自动分配（RtMallocBuffer）
+     2. 获取 VarManager（始终使用 VarManager，不走裸内存分配）:
+        - Bundle 场景 (rt_session != nullptr):
+          → 使用共享 RtSession 的 VarManager
+          → 多个子模型的 Variable 映射到同一物理地址
+        - 单模型场景 (rt_session == nullptr):
+          → 使用 session_id_ 从 Om2VarManagerPool 获取私有 VarManager
+          → 单模型独享，其他模型不可见
+     3. 为每个 Variable 获取物理地址:
+        var_manager->GetVarMemoryAddr(logic_addr, RT_MEMORY_HBM, device_id_)
+        → 首次: ExpandableMemoryAllocator 分配 HBM → 缓存到 var_dev_addr_mgr_map_
+        → 后续: 命中缓存 → 返回同一物理地址
+        → variables_[index] = 物理地址
+     4. 内存生命周期由 VarManager 管理，模型卸载时自动清理
    ```
+
+**关键设计决策**：始终通过 VarManager 管理 Variable 内存，即使单模型场景也通过 `session_id_` 获取私有 VarManager，确保内存生命周期可控、地址映射可缓存。
 
    **3.7 修复 RtSession 生命周期**（`om2_model_executor.cc:690-693`）：
 
@@ -596,7 +601,7 @@ struct VariableEntry {
 
 2. **ZIP 合并打包**：`Om2BundlePackageHelper` 将多个子模型 ZIP 的条目提取并重写到外层 Bundle ZIP 中。使用已有的 `ZipArchiveReader`/`ZipArchiveWriter`。
 
-3. **运行时 Variable 物理地址注入**：`PrepareVariables` 从 `loadArgs.rt_session->GetVarManager()` 获取物理地址 → 填充 `variables_[]` 数组 → 生成代码通过 `variables_[index]` 访问。
+3. **运行时 Variable 物理地址注入**：`PrepareVariables` 始终通过 VarManager 获取物理地址。Bundle 场景从 `loadArgs.rt_session` 获取共享 VarManager，单模型场景从 `Om2VarManagerPool` 用 `session_id_` 获取私有 VarManager → `GetVarMemoryAddr()` 返回物理地址 → 填充 `variables_[]` 数组 → 生成代码通过 `variables_[index]` 访问。
 
 ### 流程设计
 

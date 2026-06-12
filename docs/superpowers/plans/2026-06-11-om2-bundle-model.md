@@ -1683,33 +1683,34 @@ Status Om2ModelExecutor::Impl::PrepareVariables(const Om2ModelLoadArg &load_arg)
 
     variables_.resize(variable_entries_.size(), nullptr);
 
-    // 2. If RtSession is available, get addresses from VarManager
+    // 2. 始终使用 VarManager（不走裸 RtMalloc）
+    //    - Bundle 场景 (rt_session != nullptr): 使用共享 VarManager，多子模型共享物理地址
+    //    - 单模型场景 (rt_session == nullptr): 使用 session_id_ 获取私有 VarManager
+    Om2VarManager *var_manager = nullptr;
     if (load_arg.rt_session != nullptr) {
-        auto *var_manager = load_arg.rt_session->GetVarManager();
-        if (var_manager != nullptr) {
-            for (const auto &var : variable_entries_) {
-                gert::StorageShape shape;
-                gert::TensorData memory;
-                auto status = var_manager->GetVarShapeAndMemory(var.var_name, shape, memory);
-                if (status == ge::SUCCESS) {
-                    variables_[var.index] = memory.MutableData();
-                } else {
-                    // First sub-model to load — allocate memory
-                    void *dev_addr = nullptr;
-                    GE_ASSERT_SUCCESS(RtMallocBuffer(&dev_addr, var.size, ...));
-                    variables_[var.index] = dev_addr;
-                    // TODO: Register with VarManager so subsequent sub-models can find it
-                }
-            }
-            return SUCCESS;
-        }
+        var_manager = load_arg.rt_session->GetVarManager();
+    } else {
+        var_manager = Om2VarManagerPool::Instance().GetVarManager(session_id_);
+    }
+    
+    if (var_manager == nullptr) {
+        GELOGE(FAILED, "Failed to get VarManager for session %lu", session_id_);
+        return FAILED;
     }
 
-    // 3. No RtSession — auto-allocate
+    // 3. 为每个 Variable 获取物理地址
+    //    VarManager 内部：首次访问→分配HBM→缓存；后续访问→命中缓存
     for (const auto &var : variable_entries_) {
-        void *dev_addr = nullptr;
-        GE_ASSERT_SUCCESS(RtMallocBuffer(&dev_addr, var.size, ...));
+        void *dev_addr = var_manager->GetVarMemoryAddr(
+            var.logic_addr, RT_MEMORY_HBM, device_id_);
+        if (dev_addr == nullptr) {
+            GELOGE(FAILED, "Failed to get variable memory for %s (logic_addr=0x%lx)",
+                   var.var_name.c_str(), var.logic_addr);
+            return FAILED;
+        }
         variables_[var.index] = dev_addr;
+        GELOGI("Variable %s: logic_addr=0x%lx → phys_addr=%p",
+               var.var_name.c_str(), var.logic_addr, dev_addr);
     }
     return SUCCESS;
 }
