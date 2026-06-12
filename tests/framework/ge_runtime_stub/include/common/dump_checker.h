@@ -454,7 +454,7 @@ class DumpCheckRuntimeStub : public gert::RuntimeStubImpl {
     return RT_ERROR_NONE;
   }
 
-  rtError_t rtFree(void *dev_ptr) override {
+  rtError_t aclrtFree(void *dev_ptr) override {
     if (dev_ptr == nullptr) {
       return RT_ERROR_NONE;
     }

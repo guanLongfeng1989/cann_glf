@@ -58,7 +58,7 @@ rtError_t rtMemcpy(void *dst, uint64_t destMax, const void* src, uint64_t cnt, r
   return RtStubMock::GetInstance().rtMemcpy(dst, destMax, src, cnt, kind);
 }
 
-rtError_t rtFree(void *devPtr) {
+rtError_t aclrtFree(void *devPtr) {
   free(devPtr);
   return RT_ERROR_NONE;
 }

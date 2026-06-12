@@ -12,7 +12,7 @@
 #define __INC_LLT_RUNTIME_STUB_H
 
 #include <vector>
-#include "runtime/rt.h"
+#include "rt_external.h"
 #include <memory>
 
 namespace ge {
@@ -113,7 +113,7 @@ class RuntimeStub {
 
   virtual rtError_t rtMallocV2(void **dev_ptr, uint64_t size, rtMemType_t type, uint16_t moduleId);
 
-  virtual rtError_t rtFree(void *dev_ptr);
+  virtual rtError_t aclrtFree(void *dev_ptr);
 
   virtual rtError_t rtEschedWaitEvent(int32_t device_id,
                                       uint32_t group_id,

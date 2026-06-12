@@ -159,7 +159,7 @@ class MockMalloc : public RuntimeStub {
     return RT_ERROR_NONE;
   }
 
-  rtError_t rtFree(void *dev_ptr) override {
+  rtError_t aclrtFree(void *dev_ptr) override {
     total_malloc_size = 0;
     delete[](uint8_t *) dev_ptr;
     return RT_ERROR_NONE;

@@ -14,10 +14,10 @@
 #include <dlfcn.h>
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
-#include "runtime/stream.h"
-#include "runtime/rt_model.h"
-#include "runtime/mem.h"
-#include "runtime/dev.h"
+#include "rt_external_stream.h"
+#include "rt_external_model.h"
+#include "rt_external_mem.h"
+#include "rt_external_device.h"
 
 #define MALLOC_SIZE_INVALID 666
 #define MALLOC_SIZE_ABNORMAL 24
@@ -30,7 +30,7 @@ public:
     return mock;
   }
   rtError_t rtGetDevice(int32_t *devId);
-  rtError_t rtFree(void *devPtr) ;
+  rtError_t aclrtFree(void *devPtr) ;
   rtError_t rtDumpDeInit();
   MOCK_METHOD0(rtDumpInit, rtError_t());
   MOCK_METHOD4(rtMalloc, rtError_t(void **devPtr, uint64_t size, rtMemType_t type, const uint16_t moduleId));
