@@ -43,6 +43,10 @@ int main(int argc, char *argv[]) {
     ok = h2d_overlap_sample::CheckAclStatus(aclrtSynchronizeStream(stream.Get()),
                                             "aclrtSynchronizeStream");
   }
+  if (ok) {
+    ok = resources.VerifyDeviceOutput("RunGraphWithStreamAsync output",
+                                      h2d_overlap_sample::GraphKind::kDefault);
+  }
 
   if (!h2d_overlap_sample::RemoveGraph(session)) {
     ok = false;

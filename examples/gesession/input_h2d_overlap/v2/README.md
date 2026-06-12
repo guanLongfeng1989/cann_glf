@@ -1,11 +1,12 @@
 # GE Session V2 Input H2D Overlap Sample
 
-本目录是 V2 `ge::GeSession` 的 input H2D overlap 独立样例，覆盖三个执行接口：
+本目录是 V2 `ge::GeSession` 的 input H2D overlap 独立样例，覆盖三个执行接口，并提供一个更容易观察流水的 `RunGraphAsync` profiling 样例：
 
 | API | 源文件 | 可执行文件 |
 |------|--------|------------|
 | `RunGraph` | `src/rungraph_sample.cpp` | `out/input_h2d_overlap_rungraph` |
 | `RunGraphAsync` | `src/rungraph_async_sample.cpp` | `out/input_h2d_overlap_rungraph_async` |
+| `RunGraphAsync` pipeline | `src/rungraph_async_pipeline_sample.cpp` | `out/input_h2d_overlap_rungraph_async_pipeline` |
 | `RunGraphWithStreamAsync` | `src/rungraph_with_stream_async_sample.cpp` | `out/input_h2d_overlap_rungraph_with_stream_async` |
 
 样例使用 `GEInitializeV2`、`ge::GeSession`、`gert::Tensor` 和 ES C++ API 构图。输入 tensor 通过 `gert::kOnHost` 声明为 host 输入，输出 tensor 使用 `gert::kOnDeviceHbm`。
@@ -24,6 +25,7 @@ host_input_0
 ```
 
 每个 compute block 由 `Add + Mul + Relu + Sub + Add` 组成。Add、Mul、Sub 使用 ES 操作符重载，Relu 使用生成接口。
+普通样例使用 `warmup_depth=6`、`stage_depth=4`；pipeline 样例使用 `warmup_depth=64`、`stage_depth=64`，用于增加相邻输入消费点之间的计算量，让后续 planned H2D 更容易被前一段计算掩盖。
 
 ## 编译和执行
 
@@ -44,6 +46,7 @@ bash scripts/build.sh
 ```bash
 bash scripts/run_rungraph.sh
 bash scripts/run_rungraph_async.sh
+bash scripts/run_rungraph_async_pipeline.sh
 bash scripts/run_rungraph_with_stream_async.sh
 ```
 
@@ -52,6 +55,7 @@ bash scripts/run_rungraph_with_stream_async.sh
 ```bash
 ./out/input_h2d_overlap_rungraph --dim 2048 --overlap auto
 ./out/input_h2d_overlap_rungraph_async --dim 2048 --overlap auto
+./out/input_h2d_overlap_rungraph_async_pipeline --dim 2048 --overlap auto
 ./out/input_h2d_overlap_rungraph_with_stream_async --dim 2048 --overlap auto
 ```
 
@@ -65,6 +69,7 @@ H2D_OVERLAP_OPTION=0 bash scripts/run_rungraph_with_stream_async.sh
 
 ```bash
 H2D_OVERLAP_PROFILING=1 bash scripts/run_rungraph_async.sh
+H2D_OVERLAP_PROFILING=1 bash scripts/run_rungraph_async_pipeline.sh
 ```
 
 ## 关键点
@@ -82,6 +87,8 @@ ge.exec.profilingMode=0
 Profiling 默认关闭；脚本传入 `H2D_OVERLAP_PROFILING=1` 或可执行文件传入 `--profiling 1` 时，样例才设置 `ge.exec.profilingMode=1` 和 `ge.exec.profilingOptions`。
 
 样例不设置 `ge.exec.hostInputIndexes`。该 option 属于既有 host-input 随路拷贝链路，不是 H2D overlap plan 的准入条件。样例通过 tensor placement 表达本次执行的输入位置。
+
+所有样例默认校验输出数值。输入使用固定 host 数据，样例按 ES 图的标量计算公式在 host 侧生成期望输出；同步和 `RunGraphWithStreamAsync` 样例会把 device output 拷回 host 校验，`RunGraphAsync` 样例会在 callback 中校验返回输出。校验失败时样例返回非 0。
 
 ## 生命周期约束
 

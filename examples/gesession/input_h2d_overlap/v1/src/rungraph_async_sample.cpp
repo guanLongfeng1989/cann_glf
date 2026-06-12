@@ -40,12 +40,18 @@ int main(int argc, char *argv[]) {
   auto callback_called = std::make_shared<std::atomic_bool>(false);
   const ge::Status ret = session.RunGraphAsync(
       h2d_overlap_sample_v1::kGraphId, resources.MutableInputs(),
-      [done, callback_called](ge::Status status, std::vector<ge::Tensor> &outputs) {
+      [&resources, done, callback_called](ge::Status status, std::vector<ge::Tensor> &outputs) {
         std::cout << "V1 RunGraphAsync callback status=" << status
                   << ", output_count=" << outputs.size() << "\n";
         bool expected = false;
         if (!callback_called->compare_exchange_strong(expected, true)) {
           std::cerr << "V1 RunGraphAsync callback is called more than once\n";
+          return;
+        }
+        if ((status == ge::SUCCESS) &&
+            !resources.VerifyHostOutputs(outputs, "V1 RunGraphAsync output",
+                                         h2d_overlap_sample_v1::GraphKind::kDefault)) {
+          done->set_value(ge::FAILED);
           return;
         }
         done->set_value(status);

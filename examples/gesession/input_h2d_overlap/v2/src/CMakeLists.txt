@@ -38,6 +38,12 @@ add_executable(input_h2d_overlap_rungraph_async rungraph_async_sample.cpp ${V2_C
 target_link_options(input_h2d_overlap_rungraph_async PRIVATE -Wl,--no-as-needed)
 target_link_libraries(input_h2d_overlap_rungraph_async ${V2_COMMON_LIBS})
 
+add_executable(input_h2d_overlap_rungraph_async_pipeline
+        rungraph_async_pipeline_sample.cpp
+        ${V2_COMMON_SRC})
+target_link_options(input_h2d_overlap_rungraph_async_pipeline PRIVATE -Wl,--no-as-needed)
+target_link_libraries(input_h2d_overlap_rungraph_async_pipeline ${V2_COMMON_LIBS})
+
 add_executable(input_h2d_overlap_rungraph_with_stream_async
         rungraph_with_stream_async_sample.cpp
         ${V2_COMMON_SRC})

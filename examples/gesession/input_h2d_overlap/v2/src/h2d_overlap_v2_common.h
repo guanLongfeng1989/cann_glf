@@ -24,6 +24,11 @@ constexpr uint32_t kGraphId = 100U;
 constexpr int64_t kDefaultDim = 2048;
 constexpr uint32_t kHostInputCount = 4U;
 
+enum class GraphKind {
+  kDefault,
+  kPipeline,
+};
+
 struct SampleOptions {
   int64_t dim = kDefaultDim;
   std::string overlap_option = "auto";
@@ -83,12 +88,18 @@ class TensorResources {
 
   std::vector<gert::Tensor> &MutableInputs();
   std::vector<gert::Tensor> &MutableOutputs();
+  bool VerifyDeviceOutput(const std::string &name, GraphKind graph_kind) const;
+  bool VerifyOutputs(const std::vector<gert::Tensor> &outputs, const std::string &name,
+                     GraphKind graph_kind) const;
 
  private:
   bool AllocHost(void **ptr, size_t bytes, const std::string &name);
   bool AllocDevice(void **ptr, size_t bytes, const std::string &name);
   void FillHostInput(float *ptr, uint32_t input_index) const;
   gert::Tensor MakeTensor(void *addr, gert::TensorPlacement placement) const;
+  float GetExpectedValue(size_t index, GraphKind graph_kind) const;
+  bool VerifyHostBuffer(const float *actual, size_t element_count, const std::string &name,
+                        GraphKind graph_kind) const;
   void Release();
 
   int64_t dim_ = 0;
@@ -100,9 +111,10 @@ class TensorResources {
   std::vector<gert::Tensor> outputs_;
 };
 
-ge::Graph BuildOverlapFriendlyGraph(int64_t dim);
+ge::Graph BuildOverlapFriendlyGraph(int64_t dim, GraphKind graph_kind = GraphKind::kDefault);
 
-bool PrepareGraph(ge::GeSession &session, const SampleOptions &options, void *load_stream);
+bool PrepareGraph(ge::GeSession &session, const SampleOptions &options, void *load_stream,
+                  GraphKind graph_kind = GraphKind::kDefault);
 
 bool RemoveGraph(ge::GeSession &session);
 

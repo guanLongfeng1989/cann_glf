@@ -34,6 +34,10 @@ int main(int argc, char *argv[]) {
       session.RunGraph(h2d_overlap_sample::kGraphId, resources.MutableInputs(),
                        resources.MutableOutputs()),
       "GeSession::RunGraph");
+  if (ok) {
+    ok = resources.VerifyDeviceOutput("RunGraph output",
+                                      h2d_overlap_sample::GraphKind::kDefault);
+  }
   if (!h2d_overlap_sample::RemoveGraph(session)) {
     ok = false;
   }

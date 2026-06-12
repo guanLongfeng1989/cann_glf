@@ -12,6 +12,7 @@ int main(int argc, char *argv[]) {
   if (!h2d_overlap_sample_v1::ParseCommonArgs(argc, argv, options)) {
     return 1;
   }
+  options.use_host_input_indexes = true;
   h2d_overlap_sample_v1::PrintSampleSummary("V1 Session::RunGraphWithStreamAsync", options);
 
   h2d_overlap_sample_v1::RuntimeGuard runtime;
@@ -42,6 +43,10 @@ int main(int argc, char *argv[]) {
   if (ok) {
     ok = h2d_overlap_sample_v1::CheckAclStatus(aclrtSynchronizeStream(stream.Get()),
                                                "aclrtSynchronizeStream");
+  }
+  if (ok) {
+    ok = resources.VerifyDeviceOutput("V1 RunGraphWithStreamAsync output",
+                                      h2d_overlap_sample_v1::GraphKind::kDefault);
   }
 
   if (!h2d_overlap_sample_v1::RemoveGraph(session)) {
