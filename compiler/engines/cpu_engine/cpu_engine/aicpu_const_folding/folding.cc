@@ -497,7 +497,7 @@ void LoadConstantFoldingSo(const std::string &base_path) {
       continue;
     }
     AICPUE_LOGI("Found constant folding so: %s", lib_path.c_str());
-    void *handle = dlopen(lib_path.c_str(), RTLD_NOW | RTLD_GLOBAL);
+    void *handle = dlopen(lib_path.c_str(), RTLD_NOW | RTLD_LOCAL);
     if (handle == nullptr) {
       AICPUE_LOGW("dlopen failed: %s, reason: %s",
                    lib_path.c_str(), dlerror());
