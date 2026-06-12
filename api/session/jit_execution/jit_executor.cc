@@ -304,7 +304,7 @@ Status JitExecutor::RunWithCallback(UserGraphExecution &&task) {
     JIT_ASSERT_SUCCESS(order_.NextPoint(*ep, ge_tensors, ep), task);
     if (ep != nullptr) {
       std::swap(inputs, outputs);
-      GE_ASSERT_SUCCESS(CopyHostInputToDeviceAfterSlice(inputs, input_mem_block, device_allocator_));
+      // GE_ASSERT_SUCCESS(CopyHostInputToDeviceAfterSlice(inputs, input_mem_block, device_allocator_));
       for (size_t i = 0U; i < inputs->size(); ++i) {
         int32_t raw[2] = {-1, -1};
         if (static_cast<int>((*inputs)[i].GetDataType()) == 3) {
@@ -440,6 +440,16 @@ Status JitExecutor::ProcessAndExecuteGraphAsync(UserGraphExecution &task, const 
       task);
   }
   JIT_ASSERT_NOTNULL(gep, task);
+
+  for (size_t i = 0U; i < compile_inputs.size(); ++i) {
+    int32_t raw[2] = {-1, -1};
+    if (static_cast<int>(compile_inputs[i].GetDataType()) == 3) {
+      aclrtMemcpy(raw, sizeof(raw), compile_inputs[i].GetAddr(), sizeof(raw), ACL_MEMCPY_DEVICE_TO_HOST);
+    }
+    GELOGI("[DEBUG-AFTER-COMPILE] EP[%ld] in[%zu] addr=%p data=[%d,%d]", ep->GetId(), i,
+           compile_inputs[i].GetAddr(), raw[0], raw[1]);
+  }
+
   GELOGD("ExecuteGraphWithStreamAsync GEP[ins_id:%u] of EP[%ld] USER_GRAPH[%u].", guarded_ep_instance_id,
          gep->GetOwnerEp()->GetId(), task.user_graph_id);
   GE_ASSERT_RT_OK(aclrtSetDevice(device_id_));
