@@ -13,6 +13,7 @@
 
 #include <vector>
 #include "rt_external.h"
+#include "common/ge_rts_decl.h"
 #include <memory>
 
 namespace ge {
