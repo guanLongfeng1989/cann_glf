@@ -16,7 +16,6 @@
 #include "common/ge_common/ge_types.h"
 #include "graph/build/stream/stream_utils.h"
 #include "graph/ge_local_context.h"
-#include "external/ge_common/ge_common_api_types.h"
 #include "platform/platform_info.h"
 
 namespace ge {
