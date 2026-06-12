@@ -31,6 +31,12 @@ TEST_F(UtestMemoryBlockManager, MallocSuccess) {
       return RT_ERROR_NONE;
     }
 
+    aclError aclrtFree(void *dev_ptr) override {
+      free_count++;
+      delete[](uint8_t *) dev_ptr;
+      return ACL_SUCCESS;
+    }
+
     uint32_t alloc_count = 0U;
     uint32_t size_local = 0U;
     uint32_t free_count = 0U;

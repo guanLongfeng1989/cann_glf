@@ -8515,6 +8515,12 @@ TEST_F(UtestDavinciModel, MallocDynamicMemorySuccess) {
       memset_s(*dev_ptr, size, 0, size);
       return RT_ERROR_NONE;
     }
+
+    aclError aclrtFree(void *dev_ptr) override {
+      --call_count;
+      delete[](uint8_t *) dev_ptr;
+      return ACL_SUCCESS;
+    }
     uint32_t call_count = 0U;
     uint32_t size_local = 0;
   };
