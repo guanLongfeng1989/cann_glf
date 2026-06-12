@@ -454,7 +454,7 @@ if (NOT BUILD_OPEN_PROJECT)
         install(TARGETS gert ge_common ge_common_base ge_executor_shared davinci_executor hybrid_executor ge_runner
                 ge_runner_v2 dflow_runner data_flow_base
                 ge_compiler aicore_utils slice air_headers
-                om2_executor
+                om2_dfx om2_executor
                 # 开发环境某些没有下载parser目录
                 # _caffe_parser fmk_onnx_parser fmk_parser parser_common
                 EXPORT air-targets
@@ -540,7 +540,7 @@ elseif (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
                     stub_acl_op_compiler)
 
             add_custom_target(ge-executor)
-            add_dependencies(ge-executor ge_common ge_executor_shared ge_common_base davinci_executor hybrid_executor gert om2_executor register
+            add_dependencies(ge-executor ge_common ge_executor_shared ge_common_base davinci_executor hybrid_executor gert om2_dfx om2_executor register
                     graph custom_op_registry_static npu_sched_model_loader lowering register_static graph_base model_deployer
                     data_flow_base hcom_executor)
             add_dependencies(ge-executor acl_mdl acl_mdl_impl acl_mdl_impl_om2 acl_op_executor acl_op_executor_impl acl_cblas)
@@ -559,7 +559,7 @@ elseif (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
             add_custom_target(ge-executor)
             add_dependencies(ge-executor ge_common ge_common_base davinci_executor hybrid_executor gert register graph
                     custom_op_registry_static graph_base acl_cblas)
-            add_dependencies(ge-executor acl_mdl acl_mdl_impl acl_mdl_impl_om2 acl_op_executor acl_op_executor_impl om2_executor ge_executor_shared hcom_executor lowering)
+            add_dependencies(ge-executor acl_mdl acl_mdl_impl acl_mdl_impl_om2 acl_op_executor acl_op_executor_impl om2_dfx om2_executor ge_executor_shared hcom_executor lowering)
         endif ()
 
         add_dependencies(ge-compiler version_ge-compiler_info)
