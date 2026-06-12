@@ -74,6 +74,7 @@ class AtcCommonSTest : public AtcTest {
     return raw_path;
   }
 
+
   int32_t RunAtcWithRawOptions(const std::string &output_name, const std::string &raw_options_path,
                                const std::vector<std::string> &extra_args = {},
                                bool add_default_input_shape = true, bool add_default_framework = true,
