@@ -1011,12 +1011,12 @@ TEST_F(Om2CodegenModelBuilderUt, BuildKernelRegistry_Aicore_Ok) {
   ASSERT_EQ(doc.kernel_registry.binaries.size(), 1U);
   EXPECT_EQ(doc.runtime.kernel_bin_num, 1U);
   ASSERT_EQ(doc.kernel_registry.func_handle_indices.size(), 1U);
-  EXPECT_EQ(doc.kernel_registry.func_handle_indices.at("te_Add_12345_AicoreKernel"), 0U);
+  EXPECT_EQ(doc.kernel_registry.func_handle_indices.at("add1_faked_kernel"), 0U);
 
   const auto &binary = doc.kernel_registry.binaries[0];
   EXPECT_EQ(binary.kind, KernelBinaryKind::kAicore);
-  EXPECT_EQ(binary.kernel_name, "te_Add_12345_AicoreKernel");
-  EXPECT_EQ(binary.file_name, "te_Add_12345_AicoreKernel.o");
+  EXPECT_EQ(binary.kernel_name, "add1_faked_kernel");
+  EXPECT_EQ(binary.file_name, "add1_faked_kernel.o");
   EXPECT_EQ(binary.magic, "ACL_RT_BINARY_MAGIC_ELF_VECTOR_CORE");
   EXPECT_EQ(binary.func_handle_index, 0U);
 }
@@ -1282,7 +1282,7 @@ TEST_F(Om2CodegenModelBuilderUt, RenderDistribution_UsesSemanticLaunchAndArgs_Ai
                       "reinterpret_cast<uintptr_t>(args_table_.GetArgsInfo(0)->dev_addr), "
                       "args_table_.GetArgsInfo(0)->size, op2_report_inputs, 2UL, op2_report_outputs, 1U, "
                       "op2_report_workspace_addrs, op2_report_workspace_sizes, 1U, 0U, "
-                      "stream_list_[0], model_id_, instance_handle_))"),
+                      "8U, stream_list_[0], model_id_, instance_handle_))"),
             std::string::npos);
   EXPECT_NE(code.find("args_table_.GetArgsInfo(" +
                           std::to_string(kernel_task.args_table_entry->table_index) + ")"),
@@ -1317,7 +1317,7 @@ TEST_F(Om2CodegenModelBuilderUt, RenderDistribution_UsesConstInputTensor_Aicore_
                       "reinterpret_cast<uintptr_t>(args_table_.GetArgsInfo(0)->dev_addr), "
                       "args_table_.GetArgsInfo(0)->size, op2_report_inputs, 2UL, op2_report_outputs, 1U, "
                       "op2_report_workspace_addrs, op2_report_workspace_sizes, 1U, 0U, "
-                      "stream_list_[0], model_id_, instance_handle_))"),
+                      "8U, stream_list_[0], model_id_, instance_handle_))"),
             std::string::npos);
 }
 
