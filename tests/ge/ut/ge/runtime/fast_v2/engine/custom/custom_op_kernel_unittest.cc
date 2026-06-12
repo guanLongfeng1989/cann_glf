@@ -350,4 +350,3 @@ TEST_F(CustomNodeKernelUT, custom_op_with_inference_rule_execute_test) {
   aclrtDestroyStream(stream);
 }
 }
-}

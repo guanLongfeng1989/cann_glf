@@ -24,9 +24,7 @@
 #include "graph/utils/tensor_utils.h"
 #include "proto/ge_ir.pb.h"
 #include "proto/op_mapping.pb.h"
-#include "runtime/rt.h"
-// 待rt.h删除后再替换
-#include "rts/rts_device.h"
+#include "rt_external.h"
 #include "aicpu_task_struct.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/attr_utils.h"

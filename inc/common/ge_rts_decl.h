@@ -122,7 +122,6 @@ RTS_API rtError_t rtGetSocVersion(char *version, const uint32_t maxLen);
 RTS_API rtError_t rtMemcpyAsync(void *dst, uint64_t destMax, const void *src, uint64_t count, rtMemcpyKind_t kind,
     rtStream_t stm);
 
-RTS_API rtError_t rtFree(void *devPtr);
 
 RTS_API rtError_t rtKernelLaunchWithFlagV2(const void *stubFunc, uint32_t numBlocks, rtArgsEx_t *argsInfo,
     rtSmDesc_t *smDesc, rtStream_t stm, uint32_t flags, const rtTaskCfgInfo_t *cfgInfo);
