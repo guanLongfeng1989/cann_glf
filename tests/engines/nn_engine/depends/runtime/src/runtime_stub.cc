@@ -260,7 +260,7 @@ rtError_t rtGetDevice(int32_t *device) {
 ADD_STUB_RETURN_VALUE(rtGetDeviceCapability, rtError_t);
 ADD_STUB_OUTBOUND_VALUE(rtGetDeviceCapability, int32_t, value);
 rtError_t rtGetDeviceCapability(int32_t device, int32_t moduleType, int32_t featureType, int32_t *value) {
-  *value = GET_STUB_OUTBOUND_VALUE(rtGetDeviceCapability, int32_t, value, RT_AICPU_BLOCKING_OP_SUPPORT);
+  *value = GET_STUB_OUTBOUND_VALUE(rtGetDeviceCapability, int32_t, value, 0);
   return GET_STUB_RETURN_VALUE(rtGetDeviceCapability, rtError_t, RT_ERROR_NONE);
 }
 
@@ -297,18 +297,6 @@ rtError_t rtQueryFunctionRegistered(const char *stub_name) {
   return GET_STUB_RETURN_VALUE(rtQueryFunctionRegistered, rtError_t, RT_ERROR_NONE);
 }
 
-aclError aclrtSetCurrentContext(aclrtContext ctx)
-{
-  const char * const kEnvRecordPath = "SET_TRANS_VAR_DATA";
-  char record_path[MMPA_MAX_PATH] = {};
-  (void)mmGetEnv(kEnvRecordPath, &record_path[0], static_cast<uint32_t>(MMPA_MAX_PATH));
-
-  if (std::string(&record_path[0]).find("mock_fail") != std::string::npos) {
-    return -1;
-  }
-  return RT_ERROR_NONE;
-}
-
 rtError_t rtGetAvailStreamNum(const uint32_t streamType, uint32_t * const streamCount) {
   (void)streamType;
   if (streamCount != nullptr) {
@@ -328,17 +316,6 @@ rtError_t rtGetStreamId(rtStream_t stream, int32_t *stream_id) {
   *stream_id = 0;
   return RT_ERROR_NONE;
 }
-
-aclError aclrtGetCurrentContext(aclrtContext *ctx) {
-  if (__FUNCTION__ == g_runtime_stub_mock) {
-    return -1;
-  }
-  uintptr_t x = 1;
-  *ctx = (aclrtContext *)x;
-  return RT_ERROR_NONE;
-}
-
-aclError aclrtCtxSetDryRun(aclrtContext ctx, uint32_t enable, uint32_t flag) { return RT_ERROR_NONE; }
 
 rtError_t rtEventGetTimeStamp(uint64_t *time, rtEvent_t event) {
   *time = 12345;
@@ -385,13 +362,6 @@ rtError_t rtMallocHostV2(void **host_ptr, uint64_t size, uint16_t module) {
 
 rtError_t rtFreeHost(void *host_ptr) {
   delete[](uint8_t *) host_ptr;
-  return RT_ERROR_NONE;
-}
-
-aclError aclrtDestroyStream(aclrtStream stream) {
-  if (stream != nullptr) {
-    delete (uint32_t *)stream;
-  }
   return RT_ERROR_NONE;
 }
 
@@ -506,8 +476,6 @@ rtError_t rtConfigureCall(uint32_t num_blocks, rtSmDesc_t *sm_desc, rtStream_t s
 
 rtError_t rtSetProfDir(char *prof_dir) { return RT_ERROR_NONE; }
 
-rtError_t rtAiCoreMemorySizes(rtAiCoreMemorySize_t *aicore_memory_size) { return RT_ERROR_NONE; }
-
 rtError_t rtMemAdvise(void *ptr, uint64_t size, uint32_t advise) { return RT_ERROR_NONE; }
 
 /// @ingroup rt_kernel
@@ -522,12 +490,6 @@ rtError_t rtKernelFusionStart(rtStream_t stream) { return RT_ERROR_NONE; }
 /// @return RT_ERROR_NONE for ok, errno for failed
 rtError_t rtKernelFusionEnd(rtStream_t stream) { return RT_ERROR_NONE; }
 rtError_t rtMemGetInfo(size_t *free, size_t *total) {
-  *free = 16UL * 1024UL * 1024UL * 1024UL;
-  *total = 32UL * 1024UL * 1024UL * 1024UL;
-  return RT_ERROR_NONE;
-}
-
-rtError_t aclrtGetMemInfo(aclrtMemAttr memInfoType, size_t *free, size_t *total) {
   *free = 16UL * 1024UL * 1024UL * 1024UL;
   *total = 32UL * 1024UL * 1024UL * 1024UL;
   return RT_ERROR_NONE;
@@ -549,7 +511,6 @@ rtError_t rtMetadataRegister(void *handle, const char *meta_data) {
   }
   return RT_ERROR_NONE;
 }
-rtError_t rtSetTaskGenCallback(rtTaskGenCallback callback) { return RT_ERROR_NONE; }
 
 rtError_t rtGetDeviceInfo(uint32_t device_id, int32_t module_type, int32_t info_type, int64_t *val) {
   *val = 8;
@@ -563,8 +524,6 @@ rtError_t rtGetAddrByFun(const void *stubFunc, void **addr) {
   *(char **)addr = (char *)("dev_func");
   return RT_ERROR_NONE;
 }
-
-aclError aclrtCreateContext(aclrtContext *ctx, int32_t device) { return RT_ERROR_NONE; }
 
 rtError_t rtKernelLaunchEx(void *args, uint32_t args_size, uint32_t flags, rtStream_t stream_) {
   const char * const kEnvRecordPath = "CONSTANT_FOLDING_PASS_6";
@@ -598,8 +557,6 @@ rtError_t rtModelGetTaskId(void *handle, uint32_t *task_id, uint32_t *stream_id)
 rtError_t rtProfilerStop(uint64_t profConfig, int32_t numsDev, uint32_t *deviceList) {
   return RT_ERROR_NONE;
 }
-
-aclError aclrtDestroyContext(aclrtContext ctx) { return RT_ERROR_NONE; }
 
 rtError_t rtProfilerStart(uint64_t profConfig, int32_t numsDev, uint32_t *deviceList) {
   return RT_ERROR_NONE;
@@ -718,29 +675,6 @@ RTS_API rtError_t rtSetOpExecuteTimeOut(uint32_t timeout)
 rtError_t rtSetTaskFailCallback(rtTaskFailCallback callback)
 {
   return RT_ERROR_NONE;
-}
-
-rtError_t rtMallocHostSharedMemory(rtMallocHostSharedMemoryIn *in,
-                                   rtMallocHostSharedMemoryOut *out)
-{
-  out->ptr = new uint8_t[in->size];
-  out->devPtr = new uint8_t[in->size];
-  return RT_ERROR_NONE;
-}
-
-rtError_t rtFreeHostSharedMemory(rtFreeHostSharedMemoryIn *in)
-{
-  delete[] (uint8_t*)in->ptr;
-  delete[] (uint8_t*)in->devPtr;
-  return RT_ERROR_NONE;
-}
-
-ADD_STUB_RETURN_VALUE(rtGetAicpuDeploy, rtError_t);
-ADD_STUB_OUTBOUND_VALUE(rtGetAicpuDeploy, rtAicpuDeployType_t, value);
-rtError_t rtGetAicpuDeploy(rtAicpuDeployType_t *deplyType)
-{
-  *deplyType = GET_STUB_OUTBOUND_VALUE(rtGetAicpuDeploy, rtAicpuDeployType_t, value, AICPU_DEPLOY_CROSS_PROCESS);
-  return GET_STUB_RETURN_VALUE(rtGetAicpuDeploy, rtError_t, RT_ERROR_NONE);
 }
 
 rtError_t rtSetCtxINFMode(bool mode)
