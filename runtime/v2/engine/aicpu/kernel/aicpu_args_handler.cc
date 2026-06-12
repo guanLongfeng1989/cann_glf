@@ -21,7 +21,7 @@
 #include "exe_graph/runtime/tensor.h"
 #include "kernel/memory/mem_block.h"
 #include "aicpu_engine_struct.h"
-#include "runtime/mem.h"
+#include "rt_external_mem.h"
 #include "common/checker.h"
 #include "common/aclrt_malloc_helper.h"
 #include "aicpu_task_struct.h"
