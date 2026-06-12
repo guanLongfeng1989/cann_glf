@@ -334,15 +334,24 @@ const OutputLowerResult *PlacedLoweringResult::GetOutputResult(LoweringGlobalDat
   if (result->has_init) {
     return result;
   }
-  auto no_dependent_result = GetOrCreateNoDataDependentResult(global_data, output_index, target_addr_desc);
-  GE_ASSERT_NOTNULL(no_dependent_result);
   if (!is_data_dependent) {
+    auto no_dependent_result = GetOrCreateNoDataDependentResult(global_data, output_index, target_addr_desc);
+    GE_ASSERT_NOTNULL(no_dependent_result);
     return no_dependent_result;
   }
   TargetAddrDesc host_addr_desc = {kOnHost, 0};
   auto host_result = GetOrCreateNoDataDependentResult(global_data, output_index, host_addr_desc);
   GE_ASSERT_NOTNULL(host_result);
-  return CreateDataDependentResult(output_index, target_addr_desc, *no_dependent_result, *host_result);
+  auto &orig_addr = result_.out_addrs[output_index];
+  GE_ASSERT_NOTNULL(orig_addr);
+  int32_t orig_placement = orig_addr->GetPlacement();
+  if (orig_placement < 0) {
+    orig_placement = kTensorPlacementEnd;
+  }
+  auto orig_result = results.FindPointer(orig_placement, static_cast<int32_t>(false));
+  GE_ASSERT_NOTNULL(orig_result);
+  GE_ASSERT_TRUE(orig_result->has_init);
+  return CreateDataDependentResult(output_index, target_addr_desc, *orig_result, *host_result);
 }
 
 const OutputLowerResult *PlacedLoweringResult::GetOrCreateNoDataDependentResult(LoweringGlobalData &global_data,
