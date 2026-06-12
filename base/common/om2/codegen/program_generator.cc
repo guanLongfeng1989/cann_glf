@@ -133,16 +133,16 @@ Status ProgramGenerator::GenerateArgsManagerSource(Om2CodePrinter &code_printer)
   auto *translation_unit = ast_.File({
       ast_.Include(codegen_model_.model_name + "_interface.h"),
       ast_.Space(),
-      ast_.Namespace("om2",
-                     {
-                         args_manager_handler.BuildInitMethod(codegen_model_),
-                         args_manager_handler.BuildDestructor(),
-                         args_manager_handler.BuildGetArgsInfoMethod(),
-                         args_manager_handler.BuildGetDevArgAddrMethod(),
-                         args_manager_handler.BuildGetHostArgAddrMethod(),
-                         args_manager_handler.BuildUpdateHostArgsMethod(),
-                         args_manager_handler.BuildCopyArgsToDeviceMethod(),
-                     }),
+      ast_.Namespace("om2", {
+          args_manager_handler.BuildInitMethod(codegen_model_),
+          args_manager_handler.BuildDestructor(),
+          args_manager_handler.BuildGetArgsInfoMethod(),
+          args_manager_handler.BuildGetDevArgAddrMethod(),
+          args_manager_handler.BuildGetHostArgAddrMethod(),
+          args_manager_handler.BuildGetArgsSizeMethod(),
+          args_manager_handler.BuildUpdateHostArgsMethod(),
+          args_manager_handler.BuildCopyArgsToDeviceMethod(),
+      }),
   });
   GE_ASSERT_SUCCESS(EmitFile(GeneratedFileIndex::kArgsManagerFile, translation_unit, code_printer));
   GELOGD("[OM2] Args Manager source file code is generated.");

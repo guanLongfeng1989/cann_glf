@@ -150,6 +150,10 @@ Status LoadAndRunFileCodeGenerator::BuildRunBodyImpl(std::vector<BodyItem> &body
   BuildRunBodyProcessInputsAndAddrRefresh(body, codegen_model.model_io.entries, exe_stream, is_async);
 
   body.push_back(ast_.BlankLine());
+  body.push_back(ChkTrue(ast_.Call("update_va_to_pa",
+      {ast_.ReinterpretCast("uint64_t *", args_table_.Attr("GetHostArgAddr")(ast_.ULong(0))),
+       ast_.StaticCast("size_t", args_table_.Attr("GetArgsSize")()),
+       "RT_MEMCPY_HOST_TO_DEVICE"})));
   body.push_back(ChkStatus(args_table_.Attr("CopyArgsToDevice")()));
   if (is_async) {
     body.push_back(ChkStatus(AclmdlRIExecuteAsync(model_handle_, exe_stream)));
