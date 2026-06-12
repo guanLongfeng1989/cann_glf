@@ -9,9 +9,9 @@
         <version>package/dflow-executor/version.xml</version>
         <cleanup>share/info/dflow-executor/script/cleanup.sh</cleanup>
         <parallel>true</parallel>
+        <copy_all>true</copy_all>
     </package_info>
     <version_info install="true" install_path="dflow-executor" install_own="$username:$usergroup" install_mod="440"/>
-    <copy_all>true</copy_all>
     <generate_info value="dflow-executor_version.h" dst_path="$(TARGET_ENV)/include/version" install_path="$(TARGET_ENV)/include/version" install_mod="440" install_type="devel" generator="version_header">
        <DFLOW_VERSION>$(ASCEND_VER)</DFLOW_VERSION>
        <DFLOW_TIMESTAMP>$(TIMESTAMP_NO)</DFLOW_TIMESTAMP>
