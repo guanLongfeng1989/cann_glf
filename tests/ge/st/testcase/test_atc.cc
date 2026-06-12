@@ -59,7 +59,9 @@ class AtcCommonSTest : public AtcTest {
   }
 
   void TearDown() override {
+
     // 用于重置Flags_<option_name>
+
     AtcTest::TearDown();
     EnvPath().RemoveRfCaseTmpPath(test_case_name);
   }
