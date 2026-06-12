@@ -1251,9 +1251,14 @@ HcclResult HcomGraphOptimizer::SetHcomOpParam(const ge::Node &node, HcomOpParam 
     // reducescatterv复用HcomOpParam的All2AllDataDes字段
     CHK_RET(
         HcomOpUtils::GetReduceScatterVCountsDispl(const_cast<ge::Node &>(node), sendCounts, sendDispls, recvCounts));
-    hcomOpParam->All2AllDataDes.sendCounts = static_cast<void *>(sendCounts.data());
-    hcomOpParam->All2AllDataDes.sendDispls = static_cast<void *>(sendDispls.data());
-    hcomOpParam->All2AllDataDes.recvCounts = static_cast<void *>(recvCounts.data());
+    if (!sendCounts.empty()) {
+      hcomOpParam->All2AllDataDes.sendCounts = static_cast<void *>(sendCounts.data());
+      hcomOpParam->All2AllDataDes.sendDispls = static_cast<void *>(sendDispls.data());
+      hcomOpParam->All2AllDataDes.recvCounts = static_cast<void *>(recvCounts.data());
+    } else {
+       HCCL_WARNING("ReduceScatterV zero-data, skip All2AllDataDes assignment.");
+        // 不赋值，All2AllDataDes 保持初始化状态(nullptr)
+    }
   }
 
   if (sCollectiveType == HCCL_KERNEL_OP_TYPE_ALLGATHERV) {

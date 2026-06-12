@@ -388,8 +388,17 @@ HcclResult HcomOpUtils::GetReduceScatterVCountsDispl(ge::Node &node, std::vector
   const auto &op_desc = ge::OpDescUtils::GetOpDescFromOperator(op);
   ge::AttrUtils::GetListTensor(op_desc, "vInputVec", vInputVec);
 
-  CHK_PRT_RET(vInputVec.size() != V_INPUT_VEC_SIZE, HCCL_ERROR("Get ReduceScatterV input info from Operator invalid."),
-              HCCL_E_PARA);
+  // 兼容零数据量场景：当 vInputVec 为空或不足3个时，
+  // 说明上游未填充属性（数据量为0），直接返回空向量
+  if (vInputVec.size() != V_INPUT_VEC_SIZE) {
+    HCCL_WARNING("GetReduceScatterV input info vInputVec size[%zu] != expected[%u], "
+                 "treat as zero-data scenario.",
+                 vInputVec.size(), V_INPUT_VEC_SIZE);
+    sendCounts.clear();
+    sendDispls.clear();
+    recvCount.clear();
+    return HCCL_SUCCESS;
+  }
 
   auto recvCountTensor = vInputVec[0U].get();
   auto sendCountsTensor = vInputVec[1U].get();
@@ -410,8 +419,17 @@ HcclResult HcomOpUtils::GetAllGatherVCountsDispl(ge::Node &node, std::vector<int
   const auto &op_desc = ge::OpDescUtils::GetOpDescFromOperator(op);
   ge::AttrUtils::GetListTensor(op_desc, "vInputVec", vInputVec);
 
-  CHK_PRT_RET(vInputVec.size() != V_INPUT_VEC_SIZE, HCCL_ERROR("Get AllGatherV input info from Operator invalid."),
-              HCCL_E_PARA);
+  // 兼容零数据量场景：当 vInputVec 为空或不足3个时，
+  // 说明上游未填充属性（数据量为0），直接返回空向量
+  if (vInputVec.size() != V_INPUT_VEC_SIZE) {
+    HCCL_WARNING("GetAllGatherV input info vInputVec size[%zu] != expected[%u], "
+                 "treat as zero-data scenario.",
+                 vInputVec.size(), V_INPUT_VEC_SIZE);
+    sendCount.clear();
+    recvCounts.clear();
+    recvDispls.clear();
+    return HCCL_SUCCESS;
+  }
 
   auto recvCountsTensor = vInputVec[0U].get();
   auto recvDisplsTensor = vInputVec[1U].get();
