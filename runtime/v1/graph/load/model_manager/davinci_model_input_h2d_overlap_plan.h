@@ -55,6 +55,8 @@ struct InputH2DOverlapCopyGroup {
 
 class InputH2DOverlapRuntimePlan {
  public:
+  Status LoadInputIndexes(const GeModel *ge_model, uint32_t model_id);
+
   Status Init(const GeModel *ge_model, const domi::ModelTaskDef &model_task_def,
               bool is_online_infer_dynamic, bool has_no_tiling_input, uint32_t model_id,
               const RuntimeParam &runtime_param,
