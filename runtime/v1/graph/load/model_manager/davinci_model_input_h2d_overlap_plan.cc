@@ -278,6 +278,27 @@ Status InputH2DOverlapRuntimePlan::ParseAttr(const NamedAttrs &plan_attr) {
   return SUCCESS;
 }
 
+Status InputH2DOverlapRuntimePlan::LoadInputIndexes(const GeModel *const ge_model, const uint32_t model_id) {
+  *this = InputH2DOverlapRuntimePlan();
+  NamedAttrs plan_attr;
+  if ((ge_model == nullptr) || !AttrUtils::GetNamedAttrs(ge_model, kInputH2DOverlapPlanAttrName, plan_attr)) {
+    return SUCCESS;
+  }
+
+  InputH2DOverlapRuntimePlan parsed_plan;
+  GE_ASSERT_SUCCESS(parsed_plan.ParseAttr(plan_attr), "[Parse][InputH2DOverlapPlanAttr] failed, model_id:%u.",
+                    model_id);
+  for (const auto &group : parsed_plan.groups_) {
+    for (const auto &input : group.inputs) {
+      (void)input_indexes_.insert(input.input_index);
+    }
+  }
+  enabled_ = !input_indexes_.empty();
+  GELOGI("[InputH2DOverlap] load planned input indexes, model_id:%u, planned_input_num:%zu.",
+         model_id, input_indexes_.size());
+  return SUCCESS;
+}
+
 Status InputH2DOverlapRuntimePlan::Init(const GeModel *const ge_model, const domi::ModelTaskDef &model_task_def,
                                         const bool is_online_infer_dynamic, const bool has_no_tiling_input,
                                         const uint32_t model_id, const RuntimeParam &runtime_param,

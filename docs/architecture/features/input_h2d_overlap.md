@@ -235,6 +235,8 @@ Build:
   -> 模型序列化
 
 Load:
+  -> DavinciModel 在 InitIoNodes 前预读 _ge_input_h2d_overlap_plan 的 planned input index
+  -> planned hostInputIndexes 输入不进入 legacy host-input staging allocation
   -> 按模型 stream/event 资源计数统一创建 stream 和 event
   -> DavinciModel 持有的 InputH2DOverlapRuntimePlan 解析 _ge_input_h2d_overlap_plan
 
@@ -275,6 +277,8 @@ copy stream 占用一个模型 stream id，并由加载期统一创建到 `strea
 | `RunGraphAsync` | GE 内部异步队列和 callback，真正执行发生在 `DavinciModel::Run` 后台线程 | API 层只把输入转成 tensor view/share 并放入异步队列；后台线程在 `HandleInputData` 中走 `CopyInputData` 或 merge-H2D，host placement 使用同步 `aclrtMemcpy(..., HOST_TO_DEVICE)`，merge-H2D 路径先 H2H 合并再同步 H2D；该 legacy 路径没有 `HOST_TO_BUF_TO_DEVICE` staging | 内部同步 copy 完成后不再依赖该 host buffer，但 copy 发生在后台线程，用户无法从 `RunGraphAsync` 返回判断 copy 是否完成；保守可见边界是 callback | 后台线程在内部 copy stream 上调用 direct async H2D；模型 stream 等待 copy event，并在 callback 前同步完成 | 需要保持到 callback；用户无法观察 worker 何时开始或完成读取输入 |
 
 V1 `Session::RunGraphWithStreamAsync(ge::Tensor)` 的 `hostInputIndexes` 是既有 host-input 随路拷贝链路的 legacy gate，不是 input H2D overlap plan 的编译期准入条件。该入口在未设置 `ge.exec.hostInputIndexes` 时不会读取 `TensorDesc` placement，host buffer 会被按 device placement 处理；若编译期生成了 input H2D overlap plan，执行期会按接口错误 fail-fast。设置 `hostInputIndexes` 后，planned 输入只借用 `TensorDesc` placement 判断本次输入是否为 host，不再把用户 host 输入复制到 GE 内部 host staging buffer，也不再触发 `KUpdateHostInput` 的 `HOST_TO_BUF_TO_DEVICE` 整块 staging；未纳入 plan 的 host 输入继续走原有 staging/copy-only 路径。V2 `GeSession::RunGraphWithStreamAsync(gert::Tensor)` 直接使用 `gert::Tensor` placement，不需要该 option。
+
+加载阶段也按同一规则处理：DavinciModel 会在 `InitIoNodes` 前预读 plan 中的 planned input index，使 `GenInputMemAllocations` 不为这些输入累计 `host_input_size_`、不分配 legacy host-input staging slice，也不在 `InitCopyHostInputInfos` 中把 active base 改向 staging device segment。因此，profiling 或日志中的 `GenKernelLaunchArgs ... host input size` 只应统计未纳入 plan 的 `hostInputIndexes` 输入；如果所有 hostInputIndexes 都被纳入 plan，该值应为 0。
 
 未纳入 plan 的 host 输入仍按原有输入准备路径处理：`NnExecute` copy-only 路径在模型执行前处理未 planned host 输入，`RunGraphAsync` legacy `CopyInputData` 路径按 placement 使用同步 `aclrtMemcpy`，merge-H2D 路径先 H2H 合并再同步 H2D。
 
