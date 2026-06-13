@@ -388,6 +388,8 @@ set(STUB_HEADER_LIST
     ${GE_METADEF_INC_DIR}/graph/ir_definitions_recover.h
     ${CMAKE_CURRENT_LIST_DIR}/../third_party/transformer/src/axis_constants.h
     ${GE_METADEF_INC_DIR}/common/screen_printer.h
+    ${GE_METADEF_INC_DIR}/graph/custom_op_pull_registry.h
+    ${GE_METADEF_INC_DIR}/graph/custom_op_registry.h
 )
 
 if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
@@ -401,11 +403,6 @@ else ()
         ${METADEF_DIR}/inc/external/graph/types.h
     )
 endif ()
-
-list(APPEND STUB_HEADER_LIST
-    ${GE_METADEF_INC_DIR}/graph/custom_op_pull_registry.h
-    ${GE_METADEF_INC_DIR}/graph/custom_op_registry.h
-)
 
 # 当前开放的sample样例中仅链接libgraph桩包，考虑兼容性，将libgraph_base里的内容也打到libgraph桩包内。
 # ascend031下会同时使用libgraph桩包和libgraph_base编译和执行样例，而这些符号会影响对libgraph_base的链接，

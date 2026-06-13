@@ -48,7 +48,7 @@ class CustomOpRegistry {
   mutable std::mutex mu_;
   std::vector<CustomOpSoHandlePtr> so_handles_;
   std::map<AscendString, BaseOpCreator> creators_;
-  std::map<AscendString, std::unique_ptr<BaseCustomOp>> custom_ops_;
+  std::map<AscendString, std::shared_ptr<BaseCustomOp>> custom_ops_;
 };
 
 using CustomOpRegistryPtr = std::shared_ptr<CustomOpRegistry>;
