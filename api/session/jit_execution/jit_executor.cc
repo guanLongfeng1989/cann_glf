@@ -129,7 +129,7 @@ void MarkHostTensorOnDataNodes(const std::vector<gert::Tensor> &inputs, const Ex
     }
     if (inputs[data_index].GetPlacement() == gert::TensorPlacement::kOnHost) {
       (void)AttrUtils::SetBool(node->GetOpDesc(), ATTR_NAME_HOST_TENSOR, true);
-      GELOGI("[MarkHostTensorOnDataNodes]Set _host_tensor=true on Data node [%s], index=%d, EP[%ld]",
+      GELOGI("[DEBUG-SETHOSTTENSOR]Set _host_tensor=true on Data node [%s], index=%d, EP[%ld]",
              node->GetName().c_str(), data_index, ep.GetId());
     }
   }
@@ -268,8 +268,38 @@ Status JitExecutor::RunWithCallback(UserGraphExecution &&task) {
 
   while (ep != nullptr) {
     PrepareOutputs(*ep, *outputs, ge_tensors);
+    for (size_t i = 0U; i < inputs->size(); ++i) {
+      auto dtype = static_cast<int>((*inputs)[i].GetDataType());
+      int32_t raw[2] = {-1, -1};
+      if (dtype == 3) {
+        if ((*inputs)[i].GetPlacement() == gert::TensorPlacement::kOnHost) {
+          raw[0] = (*inputs)[i].GetData<int32_t>()[0];
+          raw[1] = (*inputs)[i].GetData<int32_t>()[1];
+        } else {
+          aclrtMemcpy(raw, sizeof(raw), (*inputs)[i].GetAddr(), sizeof(raw), ACL_MEMCPY_DEVICE_TO_HOST);
+        }
+      }
+      GELOGI("[DEBUG-INPUT] EP[%ld] in[%zu] rt_shape=%s rt_dtype=%d placement=%d addr=%p data=[%d,%d]", ep->GetId(), i,
+             formats::GertShapeToString((*inputs)[i].GetStorageShape()).c_str(),
+             dtype, static_cast<int>((*inputs)[i].GetPlacement()), (*inputs)[i].GetAddr(), raw[0], raw[1]);
+    }
     GE_ASSERT_SUCCESS(ProcessAndExecuteGraphAsync(task, stream_, *inputs, *outputs, ep));
     for (size_t i = 0U; i < ge_tensors.size(); ++i) {
+      auto dtype = static_cast<int>((*outputs)[i].GetDataType());
+      int32_t raw[2] = {-1, -1};
+      if (dtype == 3) {
+        if ((*outputs)[i].GetPlacement() == gert::TensorPlacement::kOnHost) {
+          raw[0] = (*outputs)[i].GetData<int32_t>()[0];
+          raw[1] = (*outputs)[i].GetData<int32_t>()[1];
+        } else {
+          aclrtMemcpy(raw, sizeof(raw), (*outputs)[i].GetAddr(), sizeof(raw), ACL_MEMCPY_DEVICE_TO_HOST);
+        }
+      }
+      GELOGI("[DEBUG-OUTPUT] EP[%ld] out[%zu] rt_shape=%s rt_fmt=%d rt_dtype=%d placement=%d addr=%p data=[%d,%d]",
+             ep->GetId(), i,
+             formats::GertShapeToString((*outputs)[i].GetStorageShape()).c_str(),
+             static_cast<int>((*outputs)[i].GetFormat().GetStorageFormat()),
+             dtype, static_cast<int>((*outputs)[i].GetPlacement()), (*outputs)[i].GetAddr(), raw[0], raw[1]);
       JIT_ASSERT_SUCCESS(TensorTransUtils::TransRtTensorToGeTensor((*outputs)[i], ge_tensors[i]), task);
     }
     JIT_ASSERT_SUCCESS(order_.NextPoint(*ep, ge_tensors, ep), task);
