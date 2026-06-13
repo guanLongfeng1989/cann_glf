@@ -159,6 +159,7 @@ Status FEGraphOptimizer::InitializeAllOpCompiler() {
   return SUCCESS;
 }
 
+
 Status FEGraphOptimizer::Initialize(const std::map<string, string>& options,
                                     ge::OptimizeUtility *const optimize_utility) {
   (void)options;
