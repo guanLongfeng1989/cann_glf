@@ -45,7 +45,7 @@ OpDefBuildData NotifyWaitTaskCodeBuilder::GetOpDefBuildData() const {
   return data;
 }
 
-Status NotifyWaitTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
+Status NotifyWaitTaskCodeBuilder::RenderDispatchOpCaseBody(std::vector<BodyItem> &items) {
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   items.push_back(ChkStatus(ast_.Call("KernelNotifyWaitDistribute", {

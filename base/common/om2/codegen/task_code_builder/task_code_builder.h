@@ -47,7 +47,7 @@ enum OpArgType : int32_t {
 
 struct OpArgBuildData {
   int32_t type{0};
-  uint32_t ptr_idx{0U};
+  uint32_t mem_src{0U};
   uint64_t offset{0U};
   uint64_t size{0U};
   int32_t data_type{0};
@@ -56,7 +56,6 @@ struct OpArgBuildData {
   uint64_t custom_value{0U};
   std::vector<uint8_t> raw_data;
   std::vector<int64_t> shape_info_data;
-  bool is_session_scope{false};
   uint64_t args_offset{UINT64_MAX};  // args table 内字节偏移
 };
 
@@ -74,7 +73,7 @@ struct AicoreTaskData {
   uint32_t local_memory_size{0U};
   uint32_t task_type{0U};
   uint32_t need_assert_or_printf{0U};
-  std::vector<uint8_t> l0_slots_blob;
+  std::vector<AddrSemantic> ordered_arg_values;
   uint32_t num_io_addrs{0U};  // ordered_args 中地址条目数（blob 条目紧随其后）
 };
 
@@ -233,7 +232,7 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
 
   virtual Status RenderDistHelper(std::vector<DeclNode *> &items) = 0;
 
-  virtual Status RenderDispatchCase(std::vector<BodyItem> &items) {
+  virtual Status RenderDispatchOpCaseBody(std::vector<BodyItem> &items) {
     (void)items;
     return SUCCESS;
   }
@@ -323,7 +322,7 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
       }
       arg_entries.push_back(ast_.InitList({
           a.type,
-          a.ptr_idx,
+          a.mem_src,
           static_cast<int64_t>(a.offset),
           static_cast<int64_t>(a.size),
           a.data_type,
@@ -333,7 +332,6 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
           static_cast<int64_t>(a.custom_value),
           raw_data_arg,
           static_cast<int64_t>(raw_data_len),
-          a.is_session_scope,
           static_cast<int64_t>(a.args_offset),
       }));
     }

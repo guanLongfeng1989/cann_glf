@@ -27,7 +27,7 @@ Status EndGraphTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items)
   }));
   return SUCCESS;
 }
-Status EndGraphTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
+Status EndGraphTaskCodeBuilder::RenderDispatchOpCaseBody(std::vector<BodyItem> &items) {
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   items.push_back(ChkStatus(ast_.Call("EndGraphTaskDistribute", {ctx.Attr("model_handle"), ctx.Attr("stream")})));

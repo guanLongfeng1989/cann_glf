@@ -31,7 +31,7 @@ namespace ge {
 namespace {
 constexpr uint32_t k2BitsMask = 0x00000003U;
 const std::string kAllShapeInAicpu = "_AllShape";
-constexpr int64_t kDefaultDimInfo = 0x100000001;
+constexpr int64_t kDefaultDimInfo = static_cast<int64_t>(0x100000001ULL);
 constexpr uint64_t kDefaultShapeNum = 0x100000000U;
 const std::string kWspUnfoldedMode = "unfolded";
 const std::string kWspFoldedMode = "folded";
@@ -79,8 +79,6 @@ bool IsAicoreTask(const KernelTaskSemantic &semantic) {
 uint32_t ConvertEngineType(const std::string &engine_type_str) {
   if (engine_type_str == "ACL_RT_ENGINE_TYPE_AIV") {
     return 1U;
-  } else if (engine_type_str == "ACL_RT_ENGINE_TYPE_AICUBE") {
-    return 2U;
   }
   return 0U;  // ACL_RT_ENGINE_TYPE_AIC
 }
@@ -108,79 +106,6 @@ uint64_t GetOrderedArgsByteSize(const std::vector<AddrSemantic> &ordered_args) {
   return size;
 }
 
-// Convert AddrValueKind to Om2L0ArgKind integer value
-uint32_t ToL0SlotKind(AddrValueKind kind) {
-  switch (kind) {
-    case AddrValueKind::kInputInstance:
-    case AddrValueKind::kConstTensor:
-      return 0U;  // OM2_L0_ARG_INPUT
-    case AddrValueKind::kOutputInstance:
-      return 1U;  // OM2_L0_ARG_OUTPUT
-    case AddrValueKind::kWorkspace:
-      return 2U;  // OM2_L0_ARG_WORKSPACE
-    case AddrValueKind::kTiling:
-      return 3U;  // OM2_L0_ARG_TILING
-    case AddrValueKind::kShapeInfoBuffer:
-      return 4U;  // OM2_L0_ARG_SHAPE_INFO
-    case AddrValueKind::kLevel1DescPtr:
-      return 5U;  // OM2_L0_ARG_LEVEL1_DESC
-    case AddrValueKind::kPlaceholder:
-      return 6U;  // OM2_L0_ARG_PLACEHOLDER
-    case AddrValueKind::kCustomValue:
-      return 7U;  // OM2_L0_ARG_CUSTOM_VALUE
-    case AddrValueKind::kFftsAddr:
-      return 8U;  // OM2_L0_ARG_FFTS_ADDR
-    case AddrValueKind::kEventAddr:
-      return 9U;  // OM2_L0_ARG_EVENT_ADDR
-    case AddrValueKind::kOverflowAddr:
-      return 10U; // OM2_L0_ARG_OVERFLOW_ADDR
-    case AddrValueKind::kOptionalEmpty:
-    case AddrValueKind::kEmptyAddr:
-      return 11U; // OM2_L0_ARG_EMPTY_ADDR
-    default:
-      return 11U; // OM2_L0_ARG_EMPTY_ADDR
-  }
-}
-
-uint64_t GetL0SlotSizeOrValue(const AddrSemantic &addr) {
-  if ((addr.kind == AddrValueKind::kShapeInfoBuffer) && addr.shape_info.has_value()) {
-    return addr.shape_info->size();
-  }
-  if (addr.kind == AddrValueKind::kTiling) {
-    return addr.byte_size;
-  }
-  if (addr.kind == AddrValueKind::kCustomValue) {
-    return addr.custom_value;
-  }
-  return 0U;
-}
-
-uint64_t GetOrderedArgByteSizeForL0(const AddrSemantic &addr) {
-  if ((addr.kind == AddrValueKind::kShapeInfoBuffer) && addr.shape_info.has_value()) {
-    return addr.shape_info->size() * sizeof(uint64_t);
-  }
-  return sizeof(uint64_t);
-}
-
-void SerializeL0Slot(std::vector<uint8_t> &blob, uint32_t kind, uint32_t flags,
-                     uint64_t args_offset, uint64_t value, uint32_t related_index,
-                     uint32_t event_id, uint64_t level1_target_offset) {
-  auto append_u32 = [&blob](uint32_t v) {
-    const auto *p = reinterpret_cast<const uint8_t *>(&v);
-    blob.insert(blob.end(), p, p + sizeof(uint32_t));
-  };
-  auto append_u64 = [&blob](uint64_t v) {
-    const auto *p = reinterpret_cast<const uint8_t *>(&v);
-    blob.insert(blob.end(), p, p + sizeof(uint64_t));
-  };
-  append_u32(kind);
-  append_u32(flags);
-  append_u64(args_offset);
-  append_u64(value);
-  append_u32(related_index);
-  append_u32(event_id);
-  append_u64(level1_target_offset);
-}
 }  // namespace
 
 void KernelTaskCodeBuilder::AppendOrderedArgValue(const AddrSemantic &semantic) {
@@ -242,7 +167,9 @@ OpDefBuildData KernelTaskCodeBuilder::GetOpDefBuildData() const {
       BuildDefaultArg(addr, arg);
     }
 
-    arg.is_session_scope = (addr.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM));
+    if (addr.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM)) {
+      arg.mem_src = 0xFFFFFFFFU;
+    }
     arg.args_offset = current_args_offset;
     current_args_offset += kAddressLen;
     data.ordered_args.push_back(std::move(arg));
@@ -289,11 +216,6 @@ OpDefBuildData KernelTaskCodeBuilder::GetOpDefBuildData() const {
     data.task_specific = std::move(aicpu);
   } else {
     AicoreTaskData aicore = BuildAicoreTaskData(args_idx, static_cast<uint32_t>(data.ordered_args.size()));
-    // Append l0_slots_blob as the last ordered arg
-    OpArgBuildData blob_arg;
-    blob_arg.type = OP_ARG_TILING;
-    blob_arg.raw_data = std::move(aicore.l0_slots_blob);
-    data.ordered_args.push_back(std::move(blob_arg));
     data.task_specific = std::move(aicore);
   }
   return data;
@@ -302,7 +224,7 @@ OpDefBuildData KernelTaskCodeBuilder::GetOpDefBuildData() const {
 // ==================== GetOpDefBuildData 子构建器（表驱动） ====================
 
 void KernelTaskCodeBuilder::BuildInputInstanceArg(const AddrSemantic &addr, OpArgBuildData &arg) const {
-  arg.ptr_idx = 0U;
+  arg.mem_src = 0U;
   arg.offset = static_cast<uint64_t>(addr.mem_offset);
   if (addr.tensor_info.has_value()) {
     arg.type = OP_ARG_INPUT;
@@ -317,7 +239,7 @@ void KernelTaskCodeBuilder::BuildInputInstanceArg(const AddrSemantic &addr, OpAr
 }
 
 void KernelTaskCodeBuilder::BuildOutputInstanceArg(const AddrSemantic &addr, OpArgBuildData &arg) const {
-  arg.ptr_idx = 0U;
+  arg.mem_src = 0U;
   arg.offset = static_cast<uint64_t>(addr.mem_offset);
   if (addr.tensor_info.has_value()) {
     arg.type = OP_ARG_OUTPUT;
@@ -333,14 +255,14 @@ void KernelTaskCodeBuilder::BuildOutputInstanceArg(const AddrSemantic &addr, OpA
 
 void KernelTaskCodeBuilder::BuildWorkspaceArg(const AddrSemantic &addr, OpArgBuildData &arg) const {
   arg.type = OP_ARG_WORKSPACE;
-  arg.ptr_idx = 0U;
+  arg.mem_src = 0U;
   arg.offset = static_cast<uint64_t>(addr.mem_offset);
   arg.size = addr.byte_size;
 }
 
 void KernelTaskCodeBuilder::BuildConstTensorArg(const AddrSemantic &addr, OpArgBuildData &arg) const {
   arg.type = OP_ARG_CONST_TENSOR;
-  arg.ptr_idx = addr.const_index.has_value() ? static_cast<uint32_t>(*addr.const_index + 1) : 0U;
+  arg.mem_src = addr.const_index.has_value() ? static_cast<uint32_t>(*addr.const_index + 1) : 0U;
   arg.offset = 0;
   if (addr.tensor_info.has_value()) {
     arg.size = addr.tensor_info->size;
@@ -395,7 +317,7 @@ void KernelTaskCodeBuilder::BuildTilingArg(const AddrSemantic &addr, OpArgBuildD
 
 void KernelTaskCodeBuilder::BuildDefaultArg(const AddrSemantic &addr, OpArgBuildData &arg) const {
   arg.type = OP_ARG_RAW_ADDR;
-  arg.ptr_idx = 0U;
+  arg.mem_src = 0U;
   arg.offset = static_cast<uint64_t>(addr.mem_offset);
 }
 
@@ -408,7 +330,9 @@ void KernelTaskCodeBuilder::HandleShapeInfoBufferArg(const AddrSemantic &addr, u
     OpArgBuildData shape_arg;
     shape_arg.type = OP_ARG_SHAPE_INFO;
     shape_arg.custom_value = static_cast<uint64_t>(dim);
-    shape_arg.is_session_scope = (addr.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM));
+    if (addr.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM)) {
+      shape_arg.mem_src = 0xFFFFFFFFU;
+    }
     shape_arg.args_offset = current_args_offset;
     current_args_offset += kAddressLen;
     ordered_args.push_back(std::move(shape_arg));
@@ -430,27 +354,7 @@ AicoreTaskData KernelTaskCodeBuilder::BuildAicoreTaskData(uint32_t args_idx, uin
   aicore.task_type = static_cast<uint32_t>(semantic_.task_type);
   aicore.need_assert_or_printf = op_need_assert_or_printf_ ? 1U : 0U;
   aicore.num_io_addrs = num_io_addrs;
-  // Build L0 slots blob from ordered_arg_values
-  std::vector<uint8_t> l0_slots_blob;
-  if (!semantic_.ordered_arg_values.empty()) {
-    l0_slots_blob.reserve(semantic_.ordered_arg_values.size() * 40U);
-    uint64_t args_offset = 0U;
-    uint32_t workspace_index = 0U;
-    for (const auto &addr : semantic_.ordered_arg_values) {
-      const uint32_t related_index = (addr.kind == AddrValueKind::kWorkspace)
-          ? workspace_index++
-          : (addr.tensor_info.has_value()
-              ? static_cast<uint32_t>(addr.tensor_info->args_offset / sizeof(uint64_t))
-              : 0U);
-      SerializeL0Slot(l0_slots_blob,
-          ToL0SlotKind(addr.kind), 0U,
-          args_offset, GetL0SlotSizeOrValue(addr),
-          related_index, addr.event_id,
-          addr.level1_target_offset.value_or(0U));
-      args_offset += GetOrderedArgByteSizeForL0(addr);
-    }
-  }
-  aicore.l0_slots_blob = std::move(l0_slots_blob);
+  aicore.ordered_arg_values = semantic_.ordered_arg_values;
   return aicore;
 }
 
@@ -773,7 +677,8 @@ ge::Status KernelTaskCodeBuilder::GetMemCheckStartSize(const ge::OpDescPtr &op_d
     GELOGI("Current tiling data size: %zu, set ori_param_size to %lld by attr, op_name: %s", origin_tiling_data_size,
            ori_param_size, op_desc->GetNamePtr());
   } else {
-    ori_param_size = ((origin_tiling_data_size + sizeof(int64_t) - 1UL) / sizeof(int64_t)) * sizeof(int64_t);
+    ori_param_size = static_cast<int64_t>(
+        ((static_cast<uint64_t>(origin_tiling_data_size) + sizeof(int64_t) - 1UL) / sizeof(int64_t)) * sizeof(int64_t));
     GELOGI("Current tiling data size: %zu, set ori_param_size to %lld by aligned by %zu, op_name: %s",
            origin_tiling_data_size, ori_param_size, sizeof(int64_t), op_desc->GetNamePtr());
   }
@@ -965,6 +870,14 @@ void KernelTaskCodeBuilder::AssignTaskLocalIoNames() {
   }
 }
 
+ExprRef KernelTaskCodeBuilder::BuildReportTaskPreprocessCall(Arg l0_info) const {
+  return TaskCodeBuilderUtil::BuildReportTaskPreprocessCall(
+      ast_, header_, semantic_.args_table_entry.has_value() ? &(*semantic_.args_table_entry) : nullptr,
+      semantic_.input_addrs, semantic_.output_addrs, semantic_.workspace_addrs, semantic_.task_type,
+      stream_list_[static_cast<int64_t>(semantic_.launch.stream_id)], model_id_, instance_handle_, args_table_, l0_info,
+      true);
+}
+
 Status KernelTaskCodeBuilder::AppendReportLaunchedTaskCall(std::vector<BodyItem> &items) const {
   const auto *args_table_entry = semantic_.args_table_entry.has_value() ? &(*semantic_.args_table_entry) : nullptr;
   std::vector<Arg> args;
@@ -1038,6 +951,38 @@ Status KernelTaskCodeBuilder::AppendReportLaunchedTaskCall(std::vector<BodyItem>
   return SUCCESS;
 }
 
+Status KernelTaskCodeBuilder::AppendAicpuArgsCode(Arg iow_addr, const VarRef &args_var, std::vector<BodyItem> &items) {
+  GELOGD("[OM2] start to assemble aicpu args code.");
+  GE_ASSERT_TRUE(semantic_.aicpu_args.has_value());
+  GE_ASSERT_TRUE(semantic_.aicpu_ext_info.has_value());
+  const auto &aicpu_args = *semantic_.aicpu_args;
+  const auto &aicpu_ext_info = *semantic_.aicpu_ext_info;
+  GELOGD("[OM2] args size %u, ext info size %zu.", aicpu_args.args_size, aicpu_ext_info.total_len);
+
+  const std::string args_str = SerializeBytesToOctalString(aicpu_args.args_buffer);
+  const std::string ext_info_str = SerializeBytesToOctalString(aicpu_ext_info.serialized_bytes);
+  const std::string &args_str_var_name = "op" + std::to_string(header_.op_index) + "_args_str";
+  const std::string &ext_info_str_var_name = "op" + std::to_string(header_.op_index) + "_ext_info_str";
+  auto args_str_var = ast_.Var("const char *", args_str_var_name);
+  auto ext_info_str_var = ast_.Var("const char *", ext_info_str_var_name);
+  (void)items.emplace_back(ast_.VarDecl(args_str_var, Arg::StringLiteral(args_str)));
+  (void)items.emplace_back(ast_.VarDecl(ext_info_str_var, Arg::StringLiteral(ext_info_str)));
+  (void)items.emplace_back(ast_.VarDecl(args_var));
+  (void)items.emplace_back(args_var.Resize(static_cast<int64_t>(aicpu_args.args_size)));
+  (void)items.emplace_back(ast_.Call(
+      "AssembleAicpuExtInfo",
+      {ast_.ReinterpretCast("uint8_t *", ast_.ConstCast("char *", ext_info_str_var)),
+       static_cast<int64_t>(aicpu_ext_info.total_len), static_cast<int64_t>(aicpu_ext_info.session_info_offset),
+       session_id_, kernel_id_.Addr(), dev_ext_info_mem_ptrs_, static_cast<int64_t>(semantic_.aicpu_task_index)}));
+  (void)items.emplace_back(
+      ast_.Call("AssembleAicpuArgs", {ast_.ReinterpretCast("uint8_t *", ast_.ConstCast("char *", args_str_var)),
+                                      static_cast<int64_t>(aicpu_args.args_size),
+                                      dev_ext_info_mem_ptrs_[static_cast<int64_t>(semantic_.aicpu_task_index)],
+                                      static_cast<int64_t>(aicpu_ext_info.total_len), iow_addr, args_var.Data()}));
+  GELOGD("[OM2] AppendAicpuArgsCode end.");
+  return SUCCESS;
+}
+
 Status KernelTaskCodeBuilder::GetKernelTaskMeta(const domi::TaskDef &task_def, domi::KernelContext &kernel_context,
                                                 uint32_t &args_size, uint32_t &kernel_type) const {
   if (Om2CodegenUtils::IsAllKernel(static_cast<ModelTaskType>(task_def.type()))) {
@@ -1063,10 +1008,12 @@ std::string KernelTaskCodeBuilder::SerializeBytesToOctalString(const std::vector
 }
 
 Expr *KernelTaskCodeBuilder::BuildLaunchConfigExpr(const LaunchConfigSemantic &launch_config, Arg is_data_dump) const {
-  return ast_.InitList({ast_.UInt(launch_config.schedule_mode), launch_config.engine_type,
-                        ast_.UInt(launch_config.block_dim_offset), launch_config.is_block_task_prefetch,
-                        is_data_dump.Empty() ? Arg(ast_.UInt(launch_config.is_data_dump)) : is_data_dump,
-                        ast_.UInt(launch_config.time_out), ast_.UInt(launch_config.local_memory_size)});
+  return ast_.InitList(
+      {ast_.UInt(static_cast<uint64_t>(launch_config.schedule_mode)), launch_config.engine_type,
+       ast_.UInt(static_cast<uint64_t>(launch_config.block_dim_offset)), launch_config.is_block_task_prefetch,
+       is_data_dump.Empty() ? Arg(ast_.UInt(static_cast<uint64_t>(launch_config.is_data_dump))) : is_data_dump,
+       ast_.UInt(static_cast<uint64_t>(launch_config.time_out)),
+       ast_.UInt(static_cast<uint64_t>(launch_config.local_memory_size))});
 }
 
 VarRef KernelTaskCodeBuilder::AppendLaunchConfigSetup(size_t op_index, std::vector<BodyItem> &items,
@@ -1748,7 +1695,7 @@ Status KernelTaskCodeBuilder::BuildAicpuExtInfoSemantic(const TaskSemanticContri
   return SUCCESS;
 }
 
-Status KernelTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
+Status KernelTaskCodeBuilder::RenderDispatchOpCaseBody(std::vector<BodyItem> &items) {
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
 
@@ -1797,9 +1744,8 @@ Status KernelTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
                       ast_.Assign(ast_.Var("", "_addr"),
                           ast_.ReinterpretCast("uint64_t",
                               ast_.Call("ResolveOpAddr",
-                                  {ast_.Var("", "a").Attr("ptr_idx"),
+                                  {ast_.Var("", "a").Attr("mem_src"),
                                   ast_.Var("", "a").Attr("offset"),
-                                  ast_.Var("", "a").Attr("is_session_scope"),
                                   ctx.Attr("total_dev_mem_ptr"),
                                   ctx.Attr("session_scope_mem_ptr"),
                                   ctx.Attr("constants")}))),
@@ -1822,9 +1768,8 @@ Status KernelTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
                       ast_.Assign(ast_.Var("", "_addr"),
                           ast_.ReinterpretCast("uint64_t",
                               ast_.Call("ResolveOpAddr",
-                                  {ast_.Var("", "a").Attr("ptr_idx"),
+                                  {ast_.Var("", "a").Attr("mem_src"),
                                   ast_.Var("", "a").Attr("offset"),
-                                  ast_.Var("", "a").Attr("is_session_scope"),
                                   ctx.Attr("total_dev_mem_ptr"),
                                   ctx.Attr("session_scope_mem_ptr"),
                                   ctx.Attr("constants")}))),
@@ -1836,9 +1781,8 @@ Status KernelTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
                       ast_.Assign(ast_.Var("", "_addr"),
                           ast_.ReinterpretCast("uint64_t",
                               ast_.Call("ResolveOpAddr",
-                                  {ast_.Var("", "a").Attr("ptr_idx"),
+                                  {ast_.Var("", "a").Attr("mem_src"),
                                   ast_.Var("", "a").Attr("offset"),
-                                  ast_.Var("", "a").Attr("is_session_scope"),
                                   ctx.Attr("total_dev_mem_ptr"),
                                   ctx.Attr("session_scope_mem_ptr"),
                                   ctx.Attr("constants")}))),
@@ -1993,9 +1937,8 @@ Status KernelTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
                       ast_.Assign(ast_.Var("", "_addr"),
                           ast_.ReinterpretCast("uint64_t",
                               ast_.Call("ResolveOpAddr",
-                                  {ast_.Var("", "a").Attr("ptr_idx"),
+                                  {ast_.Var("", "a").Attr("mem_src"),
                                   ast_.Var("", "a").Attr("offset"),
-                                  ast_.Var("", "a").Attr("is_session_scope"),
                                   ctx.Attr("total_dev_mem_ptr"),
                                   ctx.Attr("session_scope_mem_ptr"),
                                   ctx.Attr("constants")}))),
@@ -2018,9 +1961,8 @@ Status KernelTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
                       ast_.Assign(ast_.Var("", "_addr"),
                           ast_.ReinterpretCast("uint64_t",
                               ast_.Call("ResolveOpAddr",
-                                  {ast_.Var("", "a").Attr("ptr_idx"),
+                                  {ast_.Var("", "a").Attr("mem_src"),
                                   ast_.Var("", "a").Attr("offset"),
-                                  ast_.Var("", "a").Attr("is_session_scope"),
                                   ctx.Attr("total_dev_mem_ptr"),
                                   ctx.Attr("session_scope_mem_ptr"),
                                   ctx.Attr("constants")}))),
@@ -2032,9 +1974,8 @@ Status KernelTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
                       ast_.Assign(ast_.Var("", "_addr"),
                           ast_.ReinterpretCast("uint64_t",
                               ast_.Call("ResolveOpAddr",
-                                  {ast_.Var("", "a").Attr("ptr_idx"),
+                                  {ast_.Var("", "a").Attr("mem_src"),
                                   ast_.Var("", "a").Attr("offset"),
-                                  ast_.Var("", "a").Attr("is_session_scope"),
                                   ctx.Attr("total_dev_mem_ptr"),
                                   ctx.Attr("session_scope_mem_ptr"),
                                   ctx.Attr("constants")}))),

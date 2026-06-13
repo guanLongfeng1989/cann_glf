@@ -332,7 +332,7 @@ OpDefBuildData DSATaskCodeBuilder::GetOpDefBuildData() const {
   for (const auto &addr : input_addrs_) {
     OpArgBuildData arg;
     arg.type = addr.tensor_info.has_value() ? 0 : 13;
-    arg.ptr_idx = 0U;
+    arg.mem_src = 0U;
     arg.offset = static_cast<uint64_t>(addr.mem_offset);
     if (addr.tensor_info.has_value()) {
       arg.size = addr.tensor_info->size;
@@ -340,7 +340,9 @@ OpDefBuildData DSATaskCodeBuilder::GetOpDefBuildData() const {
       arg.format = addr.tensor_info->format;
       arg.shape_dims = addr.tensor_info->shape_dims;
     }
-    arg.is_session_scope = (addr.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM));
+    if (addr.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM)) {
+      arg.mem_src = 0xFFFFFFFFU;
+    }
     arg.args_offset = current_args_offset;
     current_args_offset += 8U;
     data.ordered_args.push_back(std::move(arg));
@@ -349,7 +351,7 @@ OpDefBuildData DSATaskCodeBuilder::GetOpDefBuildData() const {
   for (const auto &addr : output_addrs_) {
     OpArgBuildData arg;
     arg.type = addr.tensor_info.has_value() ? 1 : 13;
-    arg.ptr_idx = 0U;
+    arg.mem_src = 0U;
     arg.offset = static_cast<uint64_t>(addr.mem_offset);
     if (addr.tensor_info.has_value()) {
       arg.size = addr.tensor_info->size;
@@ -357,7 +359,9 @@ OpDefBuildData DSATaskCodeBuilder::GetOpDefBuildData() const {
       arg.format = addr.tensor_info->format;
       arg.shape_dims = addr.tensor_info->shape_dims;
     }
-    arg.is_session_scope = (addr.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM));
+    if (addr.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM)) {
+      arg.mem_src = 0xFFFFFFFFU;
+    }
     arg.args_offset = current_args_offset;
     current_args_offset += 8U;
     data.ordered_args.push_back(std::move(arg));
@@ -366,10 +370,12 @@ OpDefBuildData DSATaskCodeBuilder::GetOpDefBuildData() const {
   for (const auto &addr : workspace_addrs_) {
     OpArgBuildData arg;
     arg.type = 2;
-    arg.ptr_idx = 0U;
+    arg.mem_src = 0U;
     arg.offset = static_cast<uint64_t>(addr.mem_offset);
     arg.size = addr.byte_size;
-    arg.is_session_scope = (addr.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM));
+    if (addr.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM)) {
+      arg.mem_src = 0xFFFFFFFFU;
+    }
     arg.args_offset = current_args_offset;
     current_args_offset += 8U;
     data.ordered_args.push_back(std::move(arg));
@@ -404,7 +410,7 @@ OpDefBuildData DSATaskCodeBuilder::GetOpDefBuildData() const {
   return data;
 }
 
-Status DSATaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
+Status DSATaskCodeBuilder::RenderDispatchOpCaseBody(std::vector<BodyItem> &items) {
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
 
@@ -430,8 +436,8 @@ Status DSATaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
   // Resolve op->args[i] via ResolveOpAddr
   auto argAddr = [&](uint32_t idx) -> Arg {
     return ast_.Call("ResolveOpAddr",
-        {op.Arrow("args")[idx].Attr("ptr_idx"), op.Arrow("args")[idx].Attr("offset"),
-         op.Arrow("args")[idx].Attr("is_session_scope"), ctx.Attr("total_dev_mem_ptr"),
+        {op.Arrow("args")[idx].Attr("mem_src"), op.Arrow("args")[idx].Attr("offset"),
+         ctx.Attr("total_dev_mem_ptr"),
          ctx.Attr("session_scope_mem_ptr"), ctx.Attr("constants")});
   };
 
@@ -448,8 +454,8 @@ Status DSATaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
   // Resolve op->args[i] via ResolveOpAddr (runtime index)
   auto argAddrExpr = [&](Arg idx) -> Arg {
     return ast_.Call("ResolveOpAddr",
-        {op.Arrow("args")[idx].Attr("ptr_idx"), op.Arrow("args")[idx].Attr("offset"),
-         op.Arrow("args")[idx].Attr("is_session_scope"), ctx.Attr("total_dev_mem_ptr"),
+        {op.Arrow("args")[idx].Attr("mem_src"), op.Arrow("args")[idx].Attr("offset"),
+         ctx.Attr("total_dev_mem_ptr"),
          ctx.Attr("session_scope_mem_ptr"), ctx.Attr("constants")});
   };
 
@@ -526,9 +532,8 @@ Status DSATaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
       {ast_.Call("", {iov.Attr("push_back")(
           ast_.ReinterpretCast("uint64_t",
               ast_.Call("ResolveOpAddr",
-                  {op.Arrow("args")[ast_.Var("", "_i")].Attr("ptr_idx"),
+                  {op.Arrow("args")[ast_.Var("", "_i")].Attr("mem_src"),
                    op.Arrow("args")[ast_.Var("", "_i")].Attr("offset"),
-                   op.Arrow("args")[ast_.Var("", "_i")].Attr("is_session_scope"),
                    ctx.Attr("total_dev_mem_ptr"), ctx.Attr("session_scope_mem_ptr"),
                    ctx.Attr("constants")})))})}
   ));
@@ -591,9 +596,8 @@ Status DSATaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
               {
                   dsa_io_tensors.PushBack(ast_.Call("BuildOm2Tensor", {
                       ast_.Call("ResolveOpAddr",
-                          {op.Arrow("args")[ast_.Var("", "_i")].Attr("ptr_idx"),
+                          {op.Arrow("args")[ast_.Var("", "_i")].Attr("mem_src"),
                            op.Arrow("args")[ast_.Var("", "_i")].Attr("offset"),
-                           op.Arrow("args")[ast_.Var("", "_i")].Attr("is_session_scope"),
                            ctx.Attr("total_dev_mem_ptr"),
                            ctx.Attr("session_scope_mem_ptr"),
                            ctx.Attr("constants")}),
@@ -615,9 +619,8 @@ Status DSATaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
                   {
                       ast_.VarDecl(ast_.Var("void *", "_ws_addr"),
                           ast_.Call("ResolveOpAddr",
-                              {op.Arrow("args")[ast_.Var("", "_i")].Attr("ptr_idx"),
+                              {op.Arrow("args")[ast_.Var("", "_i")].Attr("mem_src"),
                                op.Arrow("args")[ast_.Var("", "_i")].Attr("offset"),
-                               op.Arrow("args")[ast_.Var("", "_i")].Attr("is_session_scope"),
                                ctx.Attr("total_dev_mem_ptr"),
                                ctx.Attr("session_scope_mem_ptr"),
                                ctx.Attr("constants")})),

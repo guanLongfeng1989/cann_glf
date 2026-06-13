@@ -22,7 +22,7 @@ class LabelSwitchByIndexTaskCodeBuilder : public TaskCodeBuilder {
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
   OpDefBuildData GetOpDefBuildData() const override;
-  Status RenderDispatchCase(std::vector<BodyItem> &items) override;
+  Status RenderDispatchOpCaseBody(std::vector<BodyItem> &items) override;
   Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields, uint32_t dispatch_type) override;
 
  private:

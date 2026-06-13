@@ -27,8 +27,6 @@ constexpr uint64_t kTsMemBlockSize = 4UL * 1024UL;
 constexpr uint64_t kMemAlignSize = 512UL;
 }  // namespace
 
-LoadAndRunFileCodeGenerator::LoadAndRunFileCodeGenerator(AstBuildContext &ast) : Om2ModelClassGeneratorBase(ast) {}
-
 std::vector<DeclNode *> LoadAndRunFileCodeGenerator::BuildAnonymousNamespaceItems(
     const Om2CodegenModel &codegen_model, const std::vector<TaskCodeBuilderPtr> &task_code_builders) const {
   (void)codegen_model;
@@ -283,7 +281,7 @@ Status LoadAndRunFileCodeGenerator::BuildDispatchOp(
     switch_body.push_back(ast_.Case(ast_.UInt(dtype)));
     // case body from builder
     std::vector<BodyItem> case_body;
-    GE_ASSERT_SUCCESS(builder->RenderDispatchCase(case_body));
+    GE_ASSERT_SUCCESS(builder->RenderDispatchOpCaseBody(case_body));
     for (auto &item : case_body) {
       switch_body.push_back(std::move(item));
     }

@@ -54,7 +54,7 @@ OpDefBuildData LabelSetTaskCodeBuilder::GetOpDefBuildData() const {
   return data;
 }
 
-Status LabelSetTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
+Status LabelSetTaskCodeBuilder::RenderDispatchOpCaseBody(std::vector<BodyItem> &items) {
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   items.push_back(ChkStatus(ast_.Call("KernelLabelSetDistribute", {

@@ -77,7 +77,7 @@ OpDefBuildData StreamActiveTaskCodeBuilder::GetOpDefBuildData() const {
   return data;
 }
 
-Status StreamActiveTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
+Status StreamActiveTaskCodeBuilder::RenderDispatchOpCaseBody(std::vector<BodyItem> &items) {
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   items.push_back(ChkStatus(ast_.Call("KernelStreamActiveDistribute", {

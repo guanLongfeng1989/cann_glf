@@ -78,12 +78,11 @@ OpDefBuildData LabelSwitchByIndexTaskCodeBuilder::GetOpDefBuildData() const {
   return data;
 }
 
-Status LabelSwitchByIndexTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
+Status LabelSwitchByIndexTaskCodeBuilder::RenderDispatchOpCaseBody(std::vector<BodyItem> &items) {
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   items.push_back(ChkStatus(ast_.Call("KernelLabelSwitchByIndexDistribute", {
-      ast_.Call("ResolveOpAddr", {op.Arrow("args")[0].Attr("ptr_idx"), op.Arrow("args")[0].Attr("offset"),
-          op.Arrow("args")[0].Attr("is_session_scope"),
+      ast_.Call("ResolveOpAddr", {op.Arrow("args")[0].Attr("mem_src"), op.Arrow("args")[0].Attr("offset"),
           ctx.Attr("total_dev_mem_ptr"), ctx.Attr("session_scope_mem_ptr"), ctx.Attr("constants")}),
       op.Arrow("task_data").Attr("label_switch").Attr("branch_max"),
       ctx.Attr("label_switch_label_list")[op.Arrow("op_idx")],
