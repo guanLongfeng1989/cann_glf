@@ -216,7 +216,7 @@ LowerResult LoweringDataNode(const ge::NodePtr &node, const LowerInput &lower_in
   if ((node->GetType() == "AippData") && (index != static_cast<int32_t>(data_size))) {
     index = static_cast<int32_t>(data_size);
   }
-  GELOGD("Lowering data node name %s, index %d, data size %zu", node->GetNamePtr(), index, data_size);
+  GELOGI("[DEBUG-Lowering]Lowering data node name %s, index %d, data size %zu", node->GetNamePtr(), index, data_size);
   global_data->SetValueHolders(kDataNodeCounter, nullptr);
 
   auto feed_tensors = GetOrCreateInputFeeds(global_data, node->GetOwnerComputeGraph());
