@@ -76,14 +76,14 @@ source ${ASCEND_INSTALL_PATH}/bin/setenv.bash
 - 修改了 CMake 相关文件
 
 **CRITICAL: 构建目录唯一性规则**
-- 构建目录**必须且只能**使用 `cmake-build-gcov`
+- 构建目录**必须且只能**使用 `cmake-build-debug`
 - **禁止**使用 `build_ut`、`build_st` 或其他任何目录，即使这些目录已存在
 - `build_ut` 是 `tests/run_test.sh` 全量测试脚本的产物，与本 skill 无关
-- 编译和执行测试的根目录始终是 `cmake-build-gcov`
+- 编译和执行测试的根目录始终是 `cmake-build-debug`
 
 ```bash
 BASEPATH=$PWD
-BUILD_DIR=${BASEPATH}/cmake-build-gcov
+BUILD_DIR=${BASEPATH}/cmake-build-debug
 ASCEND_INSTALL_PATH=<从步骤2获取的路径>
 cmake -DCMAKE_BUILD_TYPE=GCOV \
       -DENABLE_OPEN_SRC=True \
@@ -107,15 +107,15 @@ cmake -DCMAKE_BUILD_TYPE=GCOV \
 - 设置 `Bash` 命令超时时间为50分钟
 - 输出较多
 - core_num=$(($(nproc) - 1))
-- 在 `cmake-build-gcov` 目录下执行 `make <target> -j $core_num`
+- 在 `cmake-build-debug` 目录下执行 `make <target> -j $core_num`
   ```bash
   core_num=$(($(nproc) - 1))
-  make -C ${BASEPATH}/cmake-build-gcov <target> -j $core_num
+  make -C ${BASEPATH}/cmake-build-debug <target> -j $core_num
   ```
 
 ### 步骤 5: 执行测试
 - `unset LD_LIBRARY_PATH; unset ASCEND_OPP_PATH`，执行用例前需要执行这两条unset命令，原因是用例执行需要首先在同目录下寻找依赖的so
-- 测试可执行文件位于 `cmake-build-gcov/` 目录下，绝对路径为 `${BASEPATH}/cmake-build-gcov/<target>`
+- 测试可执行文件位于 `cmake-build-debug/` 目录下，绝对路径为 `${BASEPATH}/cmake-build-debug/<target>`
 - 使用 `--gtest_filter` 单独运行指定的测试用例。
 - 输出较多，注意不要直接读取输出
 - 如需要，可通过设置`ASCEND_GLOBAL_LOG_LEVEL=0/1/2/3`开启日志，分别是`debug/info/warning/error`级别日志，默认`3 error`级别．
@@ -149,4 +149,3 @@ runtime_stub.cc:1492:23: error: ‘FEATURE_TYPE_PERSISTENT_STREAM_UNLIMITED_DEPT
 - 如果缺少python相关包，执行` pip3 install -r requirements.txt`
 
 ### 常见运行错误
-

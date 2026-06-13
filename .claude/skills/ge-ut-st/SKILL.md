@@ -87,7 +87,7 @@ cmake -DCMAKE_BUILD_TYPE=GCOV \
       -DASCEND_INSTALL_PATH=${ASCEND_INSTALL_PATH} \
       -DASCEND_3RD_LIB_PATH=${ASCEND_3RD_LIB_PATH} \
       -S ${BASEPATH} \
-      -B ${BASEPATH}/cmake-build-gcov
+      -B ${BASEPATH}/cmake-build-debug
 ```
 
 ### 步骤 4: 编译受影响的 target
@@ -185,4 +185,3 @@ runtime_stub.cc:1492:23: error: ‘FEATURE_TYPE_PERSISTENT_STREAM_UNLIMITED_DEPT
 - 如果缺少python相关包，执行` pip3 install -r requirements.txt`
 
 ### 常见运行错误
-
