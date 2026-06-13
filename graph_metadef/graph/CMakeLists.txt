@@ -401,14 +401,17 @@ else ()
     )
 endif ()
 
+list(APPEND STUB_HEADER_LIST
+    ${GE_METADEF_INC_DIR}/graph/custom_op_pull_registry.h
+    ${GE_METADEF_INC_DIR}/graph/custom_op_registry.h
+)
+
 # 当前开放的sample样例中仅链接libgraph桩包，考虑兼容性，将libgraph_base里的内容也打到libgraph桩包内。
 # ascend031下会同时使用libgraph桩包和libgraph_base编译和执行样例，而这些符号会影响对libgraph_base的链接，
 # 故目前先做隔离，在ascend031下不将这些打到libgraph桩包内。
 if (NOT "${PRODUCT}" STREQUAL "ascend031")
     list(APPEND STUB_HEADER_LIST
         ${GE_METADEF_INC_DIR}/external/graph/operator.h
-        ${GE_METADEF_INC_DIR}/graph/custom_op_pull_registry.h
-        ${GE_METADEF_INC_DIR}/graph/custom_op_registry.h
         ${GE_METADEF_INC_DIR}/graph/ge_tensor.h
     )
     if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)

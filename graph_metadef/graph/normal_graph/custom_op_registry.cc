@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "graph/custom_op.h"
 #include "graph/custom_op_registry.h"
 
 #include <limits>
