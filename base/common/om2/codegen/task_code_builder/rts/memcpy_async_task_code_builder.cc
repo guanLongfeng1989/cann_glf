@@ -139,7 +139,7 @@ OpDefBuildData MemcpyAsyncTaskCodeBuilder::GetOpDefBuildData() const {
   auto add_addr_entry = [&](const AddrSemantic &addr_node, int32_t io_type) {
     OpArgBuildData arg;
     arg.type = io_type;
-    arg.ptr_idx = 0U;
+    arg.mem_src = 0U;
     arg.offset = static_cast<uint64_t>(addr_node.mem_offset);
     if (addr_node.tensor_info.has_value()) {
       arg.size = addr_node.tensor_info->size;
@@ -147,7 +147,9 @@ OpDefBuildData MemcpyAsyncTaskCodeBuilder::GetOpDefBuildData() const {
       arg.format = addr_node.tensor_info->format;
       arg.shape_dims = addr_node.tensor_info->shape_dims;
     }
-    arg.is_session_scope = (addr_node.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM));
+    if (addr_node.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM)) {
+      arg.mem_src = 0xFFFFFFFFU;
+    }
     data.ordered_args.push_back(std::move(arg));
   };
   add_addr_entry(input_addr_node_, 0);
@@ -158,7 +160,7 @@ OpDefBuildData MemcpyAsyncTaskCodeBuilder::GetOpDefBuildData() const {
   return data;
 }
 
-Status MemcpyAsyncTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
+Status MemcpyAsyncTaskCodeBuilder::RenderDispatchOpCaseBody(std::vector<BodyItem> &items) {
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   const auto td = op.Arrow("task_data").Attr("memcpy_async");
@@ -172,17 +174,15 @@ Status MemcpyAsyncTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &ite
               ast_.InitList({
                   ast_.ReinterpretCast("uint64_t",
                       ast_.Call("ResolveOpAddr",
-                          {op.Arrow("args")[0U].Attr("ptr_idx"),
+                          {op.Arrow("args")[0U].Attr("mem_src"),
                            op.Arrow("args")[0U].Attr("offset"),
-                           op.Arrow("args")[0U].Attr("is_session_scope"),
                            ctx.Attr("total_dev_mem_ptr"),
                            ctx.Attr("session_scope_mem_ptr"),
                            ctx.Attr("constants")})),
                   ast_.ReinterpretCast("uint64_t",
                       ast_.Call("ResolveOpAddr",
-                          {op.Arrow("args")[1U].Attr("ptr_idx"),
+                          {op.Arrow("args")[1U].Attr("mem_src"),
                            op.Arrow("args")[1U].Attr("offset"),
-                           op.Arrow("args")[1U].Attr("is_session_scope"),
                            ctx.Attr("total_dev_mem_ptr"),
                            ctx.Attr("session_scope_mem_ptr"),
                            ctx.Attr("constants")})),
@@ -208,12 +208,12 @@ Status MemcpyAsyncTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &ite
       {
           ChkStatus(ast_.Call("KernelMemcpyAsyncDistribute", {
               op.Arrow("op_name"),
-              ast_.Call("ResolveOpAddr", {op.Arrow("args")[0].Attr("ptr_idx"),
-                  op.Arrow("args")[0].Attr("offset"), op.Arrow("args")[0].Attr("is_session_scope"),
+              ast_.Call("ResolveOpAddr", {op.Arrow("args")[0].Attr("mem_src"),
+                  op.Arrow("args")[0].Attr("offset"),
                   ctx.Attr("total_dev_mem_ptr"), ctx.Attr("session_scope_mem_ptr"), ctx.Attr("constants")}),
               td.Attr("dst_max"),
-              ast_.Call("ResolveOpAddr", {op.Arrow("args")[1].Attr("ptr_idx"),
-                  op.Arrow("args")[1].Attr("offset"), op.Arrow("args")[1].Attr("is_session_scope"),
+              ast_.Call("ResolveOpAddr", {op.Arrow("args")[1].Attr("mem_src"),
+                  op.Arrow("args")[1].Attr("offset"),
                   ctx.Attr("total_dev_mem_ptr"), ctx.Attr("session_scope_mem_ptr"), ctx.Attr("constants")}),
               td.Attr("count"), td.Attr("kind"),
               ctx.Attr("stream_list")[td.Attr("stream_id")], ast_.UInt(0)})),

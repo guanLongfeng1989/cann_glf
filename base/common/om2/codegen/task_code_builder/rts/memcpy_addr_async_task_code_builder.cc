@@ -243,15 +243,17 @@ OpDefBuildData MemcpyAddrAsyncTaskCodeBuilder::GetOpDefBuildData() const {
         break;
       case AddrValueKind::kConstTensor:
         arg.type = 3;
-        arg.ptr_idx = semantic.const_index.has_value() ? static_cast<uint32_t>(*semantic.const_index + 1) : 0U;
+        arg.mem_src = semantic.const_index.has_value() ? static_cast<uint32_t>(*semantic.const_index + 1) : 0U;
         break;
       default:
         arg.type = 13;
         break;
     }
-    arg.ptr_idx = 0U;
+    arg.mem_src = 0U;
     arg.offset = static_cast<uint64_t>(semantic.mem_offset);
-    arg.is_session_scope = (semantic.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM));
+    if (semantic.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM)) {
+      arg.mem_src = 0xFFFFFFFFU;
+    }
     if (semantic.tensor_info.has_value()) {
       const auto &tensor_info = *semantic.tensor_info;
       arg.size = tensor_info.size;
@@ -280,7 +282,7 @@ OpDefBuildData MemcpyAddrAsyncTaskCodeBuilder::GetOpDefBuildData() const {
   return data;
 }
 
-Status MemcpyAddrAsyncTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
+Status MemcpyAddrAsyncTaskCodeBuilder::RenderDispatchOpCaseBody(std::vector<BodyItem> &items) {
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   auto args_info = ast_.Var("ArgsInfo *", "args_info");
@@ -304,9 +306,8 @@ Status MemcpyAddrAsyncTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> 
               std::initializer_list<BodyItem>{
                   iow_addr.PushBack(ast_.ReinterpretCast("uint64_t",
                       ast_.Call("ResolveOpAddr",
-                          {op.Arrow("args")[ast_.Var("", "_i")].Attr("ptr_idx"),
+                          {op.Arrow("args")[ast_.Var("", "_i")].Attr("mem_src"),
                            op.Arrow("args")[ast_.Var("", "_i")].Attr("offset"),
-                           op.Arrow("args")[ast_.Var("", "_i")].Attr("is_session_scope"),
                            ctx.Attr("total_dev_mem_ptr"),
                            ctx.Attr("session_scope_mem_ptr"),
                            ctx.Attr("constants")})))})

@@ -283,7 +283,7 @@ Status LoadAndRunFileCodeGenerator::BuildDispatchOp(
     switch_body.push_back(ast_.Case(ast_.UInt(dtype)));
     // case body from builder
     std::vector<BodyItem> case_body;
-    GE_ASSERT_SUCCESS(builder->RenderDispatchCase(case_body));
+    GE_ASSERT_SUCCESS(builder->RenderDispatchOpCaseBody(case_body));
     for (auto &item : case_body) {
       switch_body.push_back(std::move(item));
     }

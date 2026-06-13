@@ -29,7 +29,7 @@ std::string KernelExTaskCodeBuilder::SerializeBytesToOctalString(const std::vect
   std::ostringstream code_stream;
   for (size_t i = 0; i < buffer.size(); ++i) {
     code_stream << "\\";
-    code_stream << std::oct << std::setw(kWidthPerChar) << std::setfill('0') << static_cast<int32_t>(buffer[i]);
+    code_stream << std::oct << std::setw(kWidthPerChar) << std::setfill('0') << static_cast<int>(buffer[i]);
   }
   return code_stream.str();
 }
@@ -402,7 +402,7 @@ OpDefBuildData KernelExTaskCodeBuilder::GetOpDefBuildData() const {
     OpArgBuildData arg;
     switch (addr.kind) {
       case AddrValueKind::kInputInstance:
-        arg.ptr_idx = 0U;
+        arg.mem_src = 0U;
         arg.offset = static_cast<uint64_t>(addr.mem_offset);
         if (addr.tensor_info.has_value()) {
           arg.type = OP_ARG_INPUT;
@@ -416,7 +416,7 @@ OpDefBuildData KernelExTaskCodeBuilder::GetOpDefBuildData() const {
         }
         break;
       case AddrValueKind::kOutputInstance:
-        arg.ptr_idx = 0U;
+        arg.mem_src = 0U;
         arg.offset = static_cast<uint64_t>(addr.mem_offset);
         if (addr.tensor_info.has_value()) {
           arg.type = OP_ARG_OUTPUT;
@@ -431,7 +431,7 @@ OpDefBuildData KernelExTaskCodeBuilder::GetOpDefBuildData() const {
         break;
       case AddrValueKind::kConstTensor:
         arg.type = OP_ARG_CONST_TENSOR;
-        arg.ptr_idx = addr.const_index.has_value() ? static_cast<uint32_t>(*addr.const_index + 1) : 0U;
+        arg.mem_src = addr.const_index.has_value() ? static_cast<uint32_t>(*addr.const_index + 1) : 0U;
         arg.offset = 0;
         if (addr.tensor_info.has_value()) {
           arg.size = addr.tensor_info->size;
@@ -442,11 +442,13 @@ OpDefBuildData KernelExTaskCodeBuilder::GetOpDefBuildData() const {
         break;
       default:
         arg.type = OP_ARG_RAW_ADDR;
-        arg.ptr_idx = 0U;
+        arg.mem_src = 0U;
         arg.offset = static_cast<uint64_t>(addr.mem_offset);
         break;
     }
-    arg.is_session_scope = (addr.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM));
+    if (addr.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM)) {
+      arg.mem_src = 0xFFFFFFFFU;
+    }
     arg.args_offset = current_args_offset;
     current_args_offset += 8U;
     data.ordered_args.push_back(std::move(arg));
@@ -484,7 +486,7 @@ OpDefBuildData KernelExTaskCodeBuilder::GetOpDefBuildData() const {
   return data;
 }
 
-Status KernelExTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
+Status KernelExTaskCodeBuilder::RenderDispatchOpCaseBody(std::vector<BodyItem> &items) {
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
 
@@ -521,7 +523,7 @@ Status KernelExTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items)
   // (replaces compile-time FlattenHostArgs variadic template)
   // std::vector<uint64_t> iow_addr;
   // for (uint32_t i = 0; i < num_io; ++i) {
-  //   void *addr = ResolveOpAddr(op->args[i].ptr_idx, op->args[i].offset, ...);
+  //   void *addr = ResolveOpAddr(op->args[i].mem_src, op->args[i].offset, ...);
   //   iow_addr.push_back(reinterpret_cast<uint64_t>(addr));
   // }
   auto iow_addr = ast_.Var("std::vector<uint64_t>", "iow_addr");
@@ -532,9 +534,8 @@ Status KernelExTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items)
       ast_.PostInc(ast_.Var("", "i")),
       {
           ast_.VarDecl(ast_.Var("void *", "addr"), ast_.Call("ResolveOpAddr", {
-              op.Arrow("args")[ast_.Var("", "i")].Attr("ptr_idx"),
+              op.Arrow("args")[ast_.Var("", "i")].Attr("mem_src"),
               op.Arrow("args")[ast_.Var("", "i")].Attr("offset"),
-              op.Arrow("args")[ast_.Var("", "i")].Attr("is_session_scope"),
               ctx.Attr("total_dev_mem_ptr"),
               ctx.Attr("session_scope_mem_ptr"),
               ctx.Attr("constants")})),

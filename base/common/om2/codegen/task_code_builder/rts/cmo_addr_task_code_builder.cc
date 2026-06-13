@@ -246,9 +246,11 @@ OpDefBuildData CmoAddrTaskCodeBuilder::GetOpDefBuildData() const {
   // Convert ordered_arg_values_ (IO addrs) to OpArgBuildData entries in ordered_args
   for (const auto &semantic : ordered_arg_values_) {
     OpArgBuildData arg;
-    arg.ptr_idx = 0U;
+    arg.mem_src = 0U;
     arg.offset = static_cast<uint64_t>(semantic.mem_offset);
-    arg.is_session_scope = (semantic.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM));
+    if (semantic.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM)) {
+      arg.mem_src = 0xFFFFFFFFU;
+    }
     if (semantic.tensor_info.has_value()) {
       const auto &tensor_info = *semantic.tensor_info;
       arg.type = (semantic.kind == AddrValueKind::kInputInstance) ? 0 : 13;
@@ -280,7 +282,7 @@ OpDefBuildData CmoAddrTaskCodeBuilder::GetOpDefBuildData() const {
   return data;
 }
 
-Status CmoAddrTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
+Status CmoAddrTaskCodeBuilder::RenderDispatchOpCaseBody(std::vector<BodyItem> &items) {
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   auto args_info = ast_.Var("ArgsInfo *", "args_info");
@@ -302,9 +304,8 @@ Status CmoAddrTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) 
       ast_.PostInc(ast_.Var("", "_i")),
       {iow_addr.PushBack(ast_.ReinterpretCast("uint64_t",
           ast_.Call("ResolveOpAddr",
-              {op.Arrow("args")[ast_.Var("", "_i")].Attr("ptr_idx"),
+              {op.Arrow("args")[ast_.Var("", "_i")].Attr("mem_src"),
                op.Arrow("args")[ast_.Var("", "_i")].Attr("offset"),
-               op.Arrow("args")[ast_.Var("", "_i")].Attr("is_session_scope"),
                ctx.Attr("total_dev_mem_ptr"),
                ctx.Attr("session_scope_mem_ptr"),
                ctx.Attr("constants")})))}

@@ -71,15 +71,17 @@ Status CmoTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
 OpDefBuildData CmoTaskCodeBuilder::GetOpDefBuildData() const {
   OpDefBuildData data{};
 
-  // 将 source_addr_ 添加到 ordered_args，在 RenderDispatchCase 中用 ResolveOpAddr 解析
+  // 将 source_addr_ 添加到 ordered_args，在 RenderDispatchOpCaseBody 中用 ResolveOpAddr 解析
   OpArgBuildData source_arg;
   source_arg.type = 13;  // OP_ARG_RAW_ADDR
-  // ptr_idx 计算规则：const_index 有值时为 const_index + 1，否则为 0
-  // ResolveOpAddr 逻辑：ptr_idx == 0 → total_dev_mem_ptr，否则 → constants[ptr_idx - 1]
-  source_arg.ptr_idx = source_addr_.const_index.has_value() ?
+  // mem_src 计算规则：const_index 有值时为 const_index + 1，否则为 0
+  // ResolveOpAddr 逻辑：mem_src == 0 → total_dev_mem_ptr，否则 → constants[mem_src - 1]
+  source_arg.mem_src = source_addr_.const_index.has_value() ?
       static_cast<uint32_t>(*source_addr_.const_index + 1U) : 0U;
   source_arg.offset = static_cast<uint64_t>(source_addr_.mem_offset);
-  source_arg.is_session_scope = (source_addr_.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM));
+  if (source_addr_.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM)) {
+    source_arg.mem_src = 0xFFFFFFFFU;
+  }
   data.ordered_args.push_back(std::move(source_arg));
 
   data.task_specific = CmoTaskData{cmo_task_info_.qos, cmo_task_info_.partId, cmo_task_info_.pmg,
@@ -92,7 +94,7 @@ OpDefBuildData CmoTaskCodeBuilder::GetOpDefBuildData() const {
 }
 
 
-Status CmoTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
+Status CmoTaskCodeBuilder::RenderDispatchOpCaseBody(std::vector<BodyItem> &items) {
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   auto d = op.Arrow("task_data").Attr("cmo");
@@ -111,9 +113,8 @@ Status CmoTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
   items.push_back(ast_.Assign(ast_.Var("", "cmo_info").Attr("sourceAddr"),
       ast_.ReinterpretCast("uint64_t",
           ast_.Call("ResolveOpAddr", {
-              op.Arrow("args")[ast_.UInt(0)].Attr("ptr_idx"),
+              op.Arrow("args")[ast_.UInt(0)].Attr("mem_src"),
               op.Arrow("args")[ast_.UInt(0)].Attr("offset"),
-              op.Arrow("args")[ast_.UInt(0)].Attr("is_session_scope"),
               ctx.Attr("total_dev_mem_ptr"),
               ctx.Attr("session_scope_mem_ptr"),
               ctx.Attr("constants")}))));

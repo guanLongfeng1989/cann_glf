@@ -19,7 +19,7 @@ class FusionEndTaskCodeBuilder : public TaskCodeBuilder {
   using TaskCodeBuilder::TaskCodeBuilder;
   Status Contribute(TaskSemanticContributeContext &context) override;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
-  Status RenderDispatchCase(std::vector<BodyItem> &items) override;
+  Status RenderDispatchOpCaseBody(std::vector<BodyItem> &items) override;
   ModelTaskType GetTaskType() const override { return ModelTaskType::MODEL_TASK_FUSION_END; }
 };
 }  // namespace ge

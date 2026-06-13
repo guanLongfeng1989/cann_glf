@@ -91,17 +91,15 @@ OpDefBuildData StreamSwitchTaskCodeBuilder::GetOpDefBuildData() const {
   return data;
 }
 
-Status StreamSwitchTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
+Status StreamSwitchTaskCodeBuilder::RenderDispatchOpCaseBody(std::vector<BodyItem> &items) {
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   items.push_back(ChkStatus(ast_.Call("KernelStreamSwitchDistribute", {
       op.Arrow("op_name"),
-      ast_.Call("ResolveOpAddr", {op.Arrow("args")[0].Attr("ptr_idx"), op.Arrow("args")[0].Attr("offset"),
-          op.Arrow("args")[0].Attr("is_session_scope"),
+      ast_.Call("ResolveOpAddr", {op.Arrow("args")[0].Attr("mem_src"), op.Arrow("args")[0].Attr("offset"),
           ctx.Attr("total_dev_mem_ptr"), ctx.Attr("session_scope_mem_ptr"), ctx.Attr("constants")}),
       op.Arrow("task_data").Attr("stream_switch").Attr("cond"),
-      ast_.Call("ResolveOpAddr", {op.Arrow("args")[1].Attr("ptr_idx"), op.Arrow("args")[1].Attr("offset"),
-          op.Arrow("args")[1].Attr("is_session_scope"),
+      ast_.Call("ResolveOpAddr", {op.Arrow("args")[1].Attr("mem_src"), op.Arrow("args")[1].Attr("offset"),
           ctx.Attr("total_dev_mem_ptr"), ctx.Attr("session_scope_mem_ptr"), ctx.Attr("constants")}),
       ctx.Attr("stream_list")[op.Arrow("task_data").Attr("stream_switch").Attr("true_stream_id")],
       ctx.Attr("stream_list")[op.Arrow("task_data").Attr("stream_switch").Attr("stream_id")],

@@ -39,7 +39,7 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
   }
   ModelTaskType GetTaskType() const override { return semantic_.task_type; }
   OpDefBuildData GetOpDefBuildData() const override;
-  Status RenderDispatchCase(std::vector<BodyItem> &items) override;
+  Status RenderDispatchOpCaseBody(std::vector<BodyItem> &items) override;
   Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields, uint32_t dispatch_type) override;
 
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
@@ -117,6 +117,8 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
   Status BuildAicpuArgsSemantic(const TaskSemanticContributeContext &context);
   Status BuildAicpuExtInfoSemantic(const TaskSemanticContributeContext &context);
   void AssignTaskLocalIoNames();
+  ExprRef BuildReportTaskPreprocessCall(Arg l0_info) const;
+  Status AppendAicpuArgsCode(Arg iow_addr, const VarRef &args_var, std::vector<BodyItem> &items);
   Status AppendReportLaunchedTaskCall(std::vector<BodyItem> &items) const;
   Status CheckTaskSupport() const;
   Status GetKernelTaskMeta(const domi::TaskDef &task_def, domi::KernelContext &kernel_context,

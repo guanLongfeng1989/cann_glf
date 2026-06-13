@@ -22,7 +22,7 @@ class EventRecordTaskCodeBuilder : public TaskCodeBuilder {
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
   ModelTaskType GetTaskType() const override { return ModelTaskType::MODEL_TASK_EVENT_RECORD; }
   OpDefBuildData GetOpDefBuildData() const override;
-  Status RenderDispatchCase(std::vector<BodyItem> &items) override;
+  Status RenderDispatchOpCaseBody(std::vector<BodyItem> &items) override;
   Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields, uint32_t dispatch_type) override;
 
  private:

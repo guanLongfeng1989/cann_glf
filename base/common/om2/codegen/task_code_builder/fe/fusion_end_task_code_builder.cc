@@ -29,7 +29,7 @@ Status FusionEndTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items
   return SUCCESS;
 }
 
-Status FusionEndTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
+Status FusionEndTaskCodeBuilder::RenderDispatchOpCaseBody(std::vector<BodyItem> &items) {
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   items.push_back(ChkStatus(ast_.Call("KernelFusionEndDistribute", {ctx.Attr("stream")})));
   return SUCCESS;

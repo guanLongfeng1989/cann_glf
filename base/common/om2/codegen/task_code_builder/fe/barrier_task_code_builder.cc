@@ -71,7 +71,7 @@ OpDefBuildData BarrierTaskCodeBuilder::GetOpDefBuildData() const {
 }
 
 
-Status BarrierTaskCodeBuilder::RenderDispatchCase(std::vector<BodyItem> &items) {
+Status BarrierTaskCodeBuilder::RenderDispatchOpCaseBody(std::vector<BodyItem> &items) {
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   items.push_back(ast_.VarDecl("rtBarrierTaskInfo_t", "barrier_info", ast_.InitList({})));
