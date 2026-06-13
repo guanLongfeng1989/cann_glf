@@ -424,6 +424,8 @@ Status SingleStreamPass::Run(ComputeGraphPtr graph, const std::vector<SubgraphPt
             "\" on subgraph \"" + subgraph->name + "\"; set " + option_name + " to false";
         REPORT_PREDEFINED_ERR_MSG("E10055", std::vector<const char *>({"reason"}),
                                   std::vector<const char *>({reason.c_str()}));
+        REPORT_INNER_ERR_MSG("E10055", "stream label %s on subgraph %s conflicts with option %s=true.",
+                             stream_label.c_str(), subgraph->name.c_str(), option_name.c_str());
         GELOGE(PARAM_INVALID, "[Check][StreamLabel] stream label %s on subgraph %s conflicts with option %s=true.",
                stream_label.c_str(), subgraph->name.c_str(), option_name.c_str());
         return PARAM_INVALID;
