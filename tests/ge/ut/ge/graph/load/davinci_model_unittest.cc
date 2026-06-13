@@ -7586,6 +7586,10 @@ Status InitRuntimePlanForTest(DavinciModel &model, const domi::ModelTaskDef &mod
                                              model.input_indexes_to_copy_info_, model.input_index_to_allocation_ids_);
 }
 
+Status LoadRuntimePlanInputIndexesForTest(DavinciModel &model) {
+  return model.input_h2d_overlap_plan_->LoadInputIndexes(model.ge_model_.get(), model.model_id_);
+}
+
 bool IsRuntimePlanEnabledForTest(const DavinciModel &model) {
   return model.input_h2d_overlap_plan_->Enabled();
 }
@@ -7772,6 +7776,33 @@ TEST_F(UtestDavinciModel, InputH2DOverlapRuntimePlan_ResolveRefreshableInput) {
   EXPECT_EQ(InitRuntimePlanForTest(model, model_task_def), SUCCESS);
   EXPECT_TRUE(IsRuntimePlanEnabledForTest(model));
   EXPECT_TRUE(IsRuntimePlanInputForTest(model, kOverlapInputIndex));
+}
+
+TEST_F(UtestDavinciModel, GenInputMemAllocations_InputH2DOverlapPlannedHostInputSkipsLegacyHostInputSize) {
+  DavinciModel model(0, nullptr);
+  ASSERT_EQ(SetInputH2DOverlapPlanAttr(model, MakeRefreshableInputH2DOverlapPlan()), SUCCESS);
+  ASSERT_EQ(LoadRuntimePlanInputIndexesForTest(model), SUCCESS);
+
+  std::map<std::string, std::string> options_map;
+  options_map["ge.exec.hostInputIndexes"] = "0";
+  GetThreadLocalContext().SetGraphOption(options_map);
+
+  GeTensorDesc tensor_desc(GeShape({static_cast<int64_t>(kOverlapInputSize)}), FORMAT_ND, DT_UINT8);
+  TensorUtils::SetSize(tensor_desc, kOverlapInputSize);
+  OpDescPtr op_desc = CreateOpDesc("data0", DATA);
+  op_desc->AddOutputDesc(tensor_desc);
+  op_desc->SetOutputOffset({0});
+  std::map<uint32_t, OpDescPtr> index_to_data;
+  index_to_data.emplace(kOverlapInputIndex, op_desc);
+
+  EXPECT_EQ(model.GenInputMemAllocations(index_to_data), SUCCESS);
+  EXPECT_EQ(model.host_input_size_, 0U);
+  ASSERT_EQ(model.copy_host_input_infos_.size(), 1U);
+  EXPECT_EQ(model.copy_host_input_infos_[kOverlapInputIndex].tensor_size, 0U);
+  ASSERT_EQ(model.input_index_to_allocation_ids_.size(), 1U);
+  EXPECT_NE(model.input_index_to_allocation_ids_[kOverlapInputIndex], UINT32_MAX);
+
+  GetThreadLocalContext().SetGraphOption({});
 }
 
 TEST_F(UtestDavinciModel, InputH2DOverlapRuntimePlan_RejectUnresolvedInput) {
@@ -8105,7 +8136,6 @@ TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapSkipsHostInputIndexesStaging)
 
   DavinciModel model(0, nullptr);
   std::vector<uint8_t> host_input(kOverlapInputSize, 0x5A);
-  std::vector<uint8_t> host_staging(kOverlapInputSize, 0U);
   std::vector<uint8_t> device_memory(128U, 0U);
   const aclrtStream compute_stream = reinterpret_cast<aclrtStream>(0x10);
   const aclrtStream copy_stream = reinterpret_cast<aclrtStream>(0x20);
@@ -8113,11 +8143,7 @@ TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapSkipsHostInputIndexesStaging)
   ASSERT_EQ(PrepareExecutableRefreshableInputH2DOverlapModel(model, device_memory, compute_stream, copy_stream,
                                                              ready_event), SUCCESS);
   (void)model.copy_host_input_indexes_.insert(kOverlapInputIndex);
-  model.copy_host_input_infos_.resize(1U);
-  model.copy_host_input_infos_[kOverlapInputIndex].input_index = kOverlapInputIndex;
-  model.copy_host_input_infos_[kOverlapInputIndex].tensor_size = kOverlapInputSize;
-  model.copy_host_input_infos_[kOverlapInputIndex].host_addr = host_staging.data();
-  model.copy_host_input_infos_[kOverlapInputIndex].device_addr = PtrToValue(device_memory.data());
+  model.copy_host_input_infos_.clear();
   model.allocation_ids_to_active_base_addr_[kOverlapAllocationId] = PtrToValue(device_memory.data());
 
   GeTensorDesc tensor_desc(GeShape({static_cast<int64_t>(kOverlapInputSize)}), FORMAT_ND, DT_UINT8);
@@ -8141,7 +8167,6 @@ TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapSkipsHostInputIndexesStaging)
   EXPECT_EQ(memcpy_call.kind, ACL_MEMCPY_HOST_TO_DEVICE);
   EXPECT_EQ(memcpy_call.stream, copy_stream);
   EXPECT_EQ(memcmp(device_memory.data(), host_input.data(), kOverlapInputSize), 0);
-  EXPECT_TRUE(std::all_of(host_staging.begin(), host_staging.end(), [](const uint8_t value) { return value == 0U; }));
   ASSERT_EQ(call_log.record_event_calls.size(), 1U);
   EXPECT_EQ(call_log.record_event_calls[0].event, ready_event);
   EXPECT_EQ(call_log.record_event_calls[0].stream, copy_stream);
