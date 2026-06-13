@@ -205,6 +205,7 @@ class HybridModelRtV2Executor : public HybridModelExecutor {
 
   std::vector<gert::Tensor *> rt_inputs_;
   std::vector<gert::Tensor *> rt_outputs_;
+  std::vector<bool> is_host_input_;
   std::unique_ptr<ProfilerCollector> profiler_collector_;
   GraphExecutionContext context_;
   GEThreadLocalContext ge_context_;
