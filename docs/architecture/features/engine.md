@@ -476,6 +476,12 @@ nn_engine/
 - OMC 任务生成场景下，`CustomOpsKernelBuilder::GenerateTask` 会构造 `EagerOpExecutionContext` 调用自定义算子的 `Execute()`，通过 `LaunchKernel()` 捕获 kernel bin、block dim 和 args，再组装 `MODEL_TASK_CUSTOM_KERNEL`。
 - 传给自定义算子的普通输入和输出 `gert::Tensor` 地址使用模型级 `RunContext.dataMemBase + OpDesc` 中记录的 input/output offset 计算；常量输入根据 `OpDesc::GetIsInputConst()` 识别，使用 `RunContext.weightMemBase + input desc data_offset` 计算，确保写入 `KernelDef.args` 的是 OMC 逻辑地址而不是裸 offset。
 
+#### OMC 自定义算子动态 workspace
+
+OMC custom engine 在编译期回调 `EagerExecuteOp::Execute` 捕获 `LaunchKernel`。当自定义算子在 `Execute` 中调用 `MallocWorkSpace(size)` 时，custom engine 不申请真实 device 内存，而是通过编译期逻辑 allocator 记录 workspace size，并设置节点 `_append_ws`。
+
+`GraphBuilder::ProcessAppendWs` 复用已有 append workspace 机制扩展 `ATTR_MODEL_MEMORY_SIZE`，写回 `OpDesc::Workspace/WorkspaceBytes`。随后带 `_custom_omc_append_ws` 标记的 custom 节点会重新生成 task，第二次 capture 的 workspace 参数使用最终 `dataMemBase + workspace_offset` 逻辑地址。
+
 #### 4.5.9 HostCpuEngine（base 层基础实现）
 
 **目录**：`base/host_cpu_engine/`

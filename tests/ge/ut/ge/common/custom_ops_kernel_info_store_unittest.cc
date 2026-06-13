@@ -132,6 +132,61 @@ class MockLaunchKernelWithConstInputCustomOp : public EagerExecuteOp {
   }
 };
 
+class MockLaunchKernelWithWorkspaceCustomOp : public EagerExecuteOp {
+ public:
+  graphStatus Execute(gert::EagerOpExecutionContext *ctx) override {
+    static const uint8_t kBin[] = {0x21U, 0x22U, 0x23U, 0x24U};
+    auto input = ctx->GetInputTensor(0U);
+    auto output = ctx->GetOutputTensor(0U);
+    GE_ASSERT_NOTNULL(input);
+    GE_ASSERT_NOTNULL(output);
+    void *workspace = ctx->MallocWorkSpace(100U);
+    GE_ASSERT_NOTNULL(workspace);
+    gert::AnnotatedKernelArgs args(gert::InputAddr{0U, input->GetAddr()},
+                                   gert::OutputAddr{0U, output->GetAddr()},
+                                   gert::WorkspaceAddr{0U, workspace});
+    return ctx->LaunchKernel(gert::KernelBin{"custom_workspace_kernel", kBin, sizeof(kBin)}, 4U, args);
+  }
+};
+
+std::atomic_uint32_t g_mismatch_workspace_execute_count{0U};
+
+class MockLaunchKernelWithMismatchedWorkspaceCustomOp : public EagerExecuteOp {
+ public:
+  graphStatus Execute(gert::EagerOpExecutionContext *ctx) override {
+    static const uint8_t kBin[] = {0x31U, 0x32U, 0x33U, 0x34U};
+    const uint32_t count = g_mismatch_workspace_execute_count.fetch_add(1U);
+    const size_t workspace_size = (count == 0U) ? 100U : 200U;
+    void *workspace = ctx->MallocWorkSpace(workspace_size);
+    GE_ASSERT_NOTNULL(workspace);
+    auto input = ctx->GetInputTensor(0U);
+    GE_ASSERT_NOTNULL(input);
+    gert::AnnotatedKernelArgs args(gert::InputAddr{0U, input->GetAddr()},
+                                   gert::WorkspaceAddr{0U, workspace});
+    return ctx->LaunchKernel(gert::KernelBin{"custom_mismatch_workspace_kernel", kBin, sizeof(kBin)}, 4U, args);
+  }
+};
+
+class MockLaunchKernelWithConstInputAndWorkspaceCustomOp : public EagerExecuteOp {
+ public:
+  graphStatus Execute(gert::EagerOpExecutionContext *ctx) override {
+    static const uint8_t kBin[] = {0x41U, 0x42U, 0x43U, 0x44U};
+    auto input0 = ctx->GetInputTensor(0U);
+    auto input1 = ctx->GetInputTensor(1U);
+    auto output = ctx->GetOutputTensor(0U);
+    GE_ASSERT_NOTNULL(input0);
+    GE_ASSERT_NOTNULL(input1);
+    GE_ASSERT_NOTNULL(output);
+    void *workspace = ctx->MallocWorkSpace(100U);
+    GE_ASSERT_NOTNULL(workspace);
+    gert::AnnotatedKernelArgs args(gert::InputAddr{0U, input0->GetAddr()},
+                                   gert::InputAddr{1U, input1->GetAddr()},
+                                   gert::OutputAddr{0U, output->GetAddr()},
+                                   gert::WorkspaceAddr{0U, workspace});
+    return ctx->LaunchKernel(gert::KernelBin{"custom_const_workspace_kernel", kBin, sizeof(kBin)}, 4U, args);
+  }
+};
+
 enum class InvalidLaunchKernelCase {
   kEmptyName,
   kEmptyBin,
@@ -220,6 +275,17 @@ Status GenerateTaskForNode(const NodePtr &node, std::vector<domi::TaskDef> &task
   context.weightMemBase = reinterpret_cast<uint8_t *>(kLogicWeightMemBase);
   context.weightMemSize = 4096U;
   return builder.GenerateTask(*node, context, tasks);
+}
+
+void FinalizeCustomWorkspaceForDirectBuilderTest(const NodePtr &node, const int64_t workspace_offset) {
+  ASSERT_NE(node, nullptr);
+  auto op_desc = node->GetOpDesc();
+  ASSERT_NE(op_desc, nullptr);
+  std::vector<int64_t> append_ws;
+  ASSERT_TRUE(AttrUtils::GetListInt(op_desc, "_append_ws", append_ws));
+  ASSERT_EQ(append_ws.size(), 1U);
+  op_desc->SetWorkspace({workspace_offset});
+  op_desc->SetWorkspaceBytes(append_ws);
 }
 
 void ExpectGenerateTaskFailed(const std::string &op_type) {
@@ -413,6 +479,122 @@ TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskCapturesLaunchKernelAndFillsKe
   ASSERT_EQ(tbe_kernel->GetBinDataSize(), 4U);
   const uint8_t expected_bin[] = {0x11U, 0x22U, 0x33U, 0x44U};
   EXPECT_EQ(std::memcmp(tbe_kernel->GetBinData(), expected_bin, sizeof(expected_bin)), 0);
+}
+
+TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskProbeRecordsDynamicWorkspace) {
+  const std::string kTestOpType = "TestLaunchKernelWithWorkspaceProbe_BuilderTest";
+  auto creator = []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<MockLaunchKernelWithWorkspaceCustomOp>();
+  };
+  ASSERT_EQ(CustomOpFactory::RegisterCustomOpCreator(AscendString(kTestOpType.c_str()), creator), GRAPH_SUCCESS);
+
+  auto node = BuildStaticCustomNode(kTestOpType);
+  ASSERT_NE(node, nullptr);
+
+  std::vector<domi::TaskDef> tasks;
+  EXPECT_EQ(GenerateTaskForNode(node, tasks), SUCCESS);
+
+  std::vector<int64_t> append_ws;
+  ASSERT_TRUE(AttrUtils::GetListInt(node->GetOpDesc(), "_append_ws", append_ws));
+  ASSERT_EQ(append_ws.size(), 1U);
+  EXPECT_EQ(append_ws[0], 512);
+
+  bool custom_append_ws = false;
+  EXPECT_TRUE(AttrUtils::GetBool(node->GetOpDesc(), "_custom_omc_append_ws", custom_append_ws));
+  EXPECT_TRUE(custom_append_ws);
+}
+
+TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskFinalCaptureUsesPlannedWorkspaceOffset) {
+  const std::string kTestOpType = "TestLaunchKernelWithWorkspaceFinal_BuilderTest";
+  auto creator = []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<MockLaunchKernelWithWorkspaceCustomOp>();
+  };
+  ASSERT_EQ(CustomOpFactory::RegisterCustomOpCreator(AscendString(kTestOpType.c_str()), creator), GRAPH_SUCCESS);
+
+  auto node = BuildStaticCustomNode(kTestOpType);
+  ASSERT_NE(node, nullptr);
+
+  std::vector<domi::TaskDef> probe_tasks;
+  ASSERT_EQ(GenerateTaskForNode(node, probe_tasks), SUCCESS);
+  FinalizeCustomWorkspaceForDirectBuilderTest(node, 4096);
+
+  CustomOpsKernelBuilder builder;
+  RunContext final_context = {};
+  final_context.dataMemBase = reinterpret_cast<uint8_t *>(kLogicDataMemBase);
+  final_context.dataMemSize = 4608U;
+  final_context.weightMemBase = reinterpret_cast<uint8_t *>(kLogicWeightMemBase);
+  final_context.weightMemSize = 4096U;
+
+  std::vector<domi::TaskDef> final_tasks;
+  EXPECT_EQ(builder.GenerateTask(*node, final_context, final_tasks), SUCCESS);
+
+  ASSERT_EQ(final_tasks.size(), 1U);
+  const auto &kernel = final_tasks[0].kernel();
+  ASSERT_EQ(kernel.args().size(), 24);
+  const auto *slots = reinterpret_cast<const uint64_t *>(kernel.args().data());
+  EXPECT_EQ(slots[0], static_cast<uint64_t>(kLogicDataMemBase + 1024U));
+  EXPECT_EQ(slots[1], static_cast<uint64_t>(kLogicDataMemBase + 2048U));
+  EXPECT_EQ(slots[2], static_cast<uint64_t>(kLogicDataMemBase + 4096U));
+
+  std::vector<ArgDesc> parsed_arg_descs;
+  ASSERT_EQ(ArgsFormatDescUtils::Parse(kernel.context().args_format(), parsed_arg_descs), GRAPH_SUCCESS);
+  ASSERT_EQ(parsed_arg_descs.size(), 3U);
+  EXPECT_EQ(parsed_arg_descs[2].addr_type, AddrType::WORKSPACE);
+  EXPECT_EQ(parsed_arg_descs[2].ir_idx, 0);
+}
+
+TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskFailsWhenFinalWorkspaceSizeDiffersFromProbe) {
+  const std::string kTestOpType = "TestLaunchKernelWithWorkspaceMismatch_BuilderTest";
+  auto creator = []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<MockLaunchKernelWithMismatchedWorkspaceCustomOp>();
+  };
+  ASSERT_EQ(CustomOpFactory::RegisterCustomOpCreator(AscendString(kTestOpType.c_str()), creator), GRAPH_SUCCESS);
+
+  g_mismatch_workspace_execute_count.store(0U);
+  auto node = BuildStaticCustomNode(kTestOpType);
+  ASSERT_NE(node, nullptr);
+
+  std::vector<domi::TaskDef> probe_tasks;
+  ASSERT_EQ(GenerateTaskForNode(node, probe_tasks), SUCCESS);
+  FinalizeCustomWorkspaceForDirectBuilderTest(node, 4096);
+
+  std::vector<domi::TaskDef> final_tasks;
+  EXPECT_NE(GenerateTaskForNode(node, final_tasks), SUCCESS);
+  EXPECT_TRUE(final_tasks.empty());
+}
+
+TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskFinalCaptureRefreshesConstInputWeightBase) {
+  const std::string kTestOpType = "TestConstInputWorkspaceFinal_BuilderTest";
+  auto creator = []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<MockLaunchKernelWithConstInputAndWorkspaceCustomOp>();
+  };
+  ASSERT_EQ(CustomOpFactory::RegisterCustomOpCreator(AscendString(kTestOpType.c_str()), creator), GRAPH_SUCCESS);
+
+  auto node = BuildStaticCustomNodeWithConstInput(kTestOpType);
+  ASSERT_NE(node, nullptr);
+
+  std::vector<domi::TaskDef> probe_tasks;
+  ASSERT_EQ(GenerateTaskForNode(node, probe_tasks), SUCCESS);
+  FinalizeCustomWorkspaceForDirectBuilderTest(node, 4096);
+
+  CustomOpsKernelBuilder builder;
+  RunContext final_context = {};
+  final_context.dataMemBase = reinterpret_cast<uint8_t *>(kLogicDataMemBase);
+  final_context.dataMemSize = 4608U;
+  final_context.weightMemBase = reinterpret_cast<uint8_t *>(kLogicWeightMemBase + 512U);
+  final_context.weightMemSize = 4096U;
+
+  std::vector<domi::TaskDef> final_tasks;
+  EXPECT_EQ(builder.GenerateTask(*node, final_context, final_tasks), SUCCESS);
+
+  ASSERT_EQ(final_tasks.size(), 1U);
+  const auto &kernel = final_tasks[0].kernel();
+  ASSERT_EQ(kernel.args().size(), 32);
+  const auto *slots = reinterpret_cast<const uint64_t *>(kernel.args().data());
+  EXPECT_EQ(slots[0], static_cast<uint64_t>(kLogicDataMemBase + 1024U));
+  EXPECT_EQ(slots[1], static_cast<uint64_t>(kLogicWeightMemBase + 512U + 4096U));
+  EXPECT_EQ(slots[2], static_cast<uint64_t>(kLogicDataMemBase + 2048U));
+  EXPECT_EQ(slots[3], static_cast<uint64_t>(kLogicDataMemBase + 4096U));
 }
 
 TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskFailsWhenCustomOpNotRegistered) {
