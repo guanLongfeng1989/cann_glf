@@ -244,7 +244,12 @@ LowerResult LoweringDataNode(const ge::NodePtr &node, const LowerInput &lower_in
   CONVERTER_CHECK_HOLDERS_ALL_OK(split_outputs, static_cast<size_t>(kernel::SplitTensorOutputs::kNum));
   auto address = split_outputs[static_cast<size_t>(kernel::SplitTensorOutputs::kTensorData)];
   // unknown placement when lowering data node
-  if (IsInputPlacementOnDeviceHbm()) {
+  bool is_host_tensor = false;
+  (void)ge::AttrUtils::GetBool(node->GetOpDesc(), ge::ATTR_NAME_HOST_TENSOR, is_host_tensor);
+  if (is_host_tensor) {
+    address->SetPlacement(kOnHost);
+    GELOGI("[DEBUG-LoweringDataNode]Data node [%s] index=%d, set onHost", node->GetNamePtr(), index);
+  } else if (IsInputPlacementOnDeviceHbm()) {
     address->SetPlacement(kOnDeviceHbm);
   } else {
     address->SetPlacement(kTensorPlacementEnd);
