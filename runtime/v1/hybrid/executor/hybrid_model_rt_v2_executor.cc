@@ -720,6 +720,7 @@ Status HybridModelRtV2Executor::CheckInputIsOnDevice() {
 }
 
 void HybridModelRtV2Executor::InitHostInputFlags(const ge::ComputeGraphPtr &root_graph) {
+  is_host_input_.resize(num_inputs_, false);
   for (const auto &node : root_graph->GetDirectNode()) {
     if (node->GetType() != DATA) {
       continue;
@@ -829,7 +830,6 @@ Status HybridModelRtV2Executor::Init(CallbackManager *const callback_manager) {
     GELOGI("Hybrid model of graph %s is multi batch, should exclude the last input", name_.c_str());
     num_inputs_--;
   }
-  is_host_input_.resize(num_inputs_, false);
   InitHostInputFlags(root_graph);
   GELOGI("Hybrid model of graph %s has %zu inputs and %zu outputs", name_.c_str(), num_inputs_, num_outputs_);
   inputs_holder_.resize(num_inputs_);
