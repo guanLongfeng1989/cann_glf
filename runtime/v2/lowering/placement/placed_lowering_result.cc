@@ -351,6 +351,9 @@ const OutputLowerResult *PlacedLoweringResult::GetOutputResult(LoweringGlobalDat
   auto orig_result = results.FindPointer(orig_placement, static_cast<int32_t>(false));
   GE_ASSERT_NOTNULL(orig_result);
   GE_ASSERT_TRUE(orig_result->has_init);
+  GELOGI("[DATA-DEP-SKIP-H2D] Node %s output[%d] is data-dependent, target placement=%d, "
+         "using original placement=%d instead of creating device copy node to avoid async H2D.",
+         node_->GetNamePtr(), output_index, target_addr_desc.address_placement, orig_placement);
   return CreateDataDependentResult(output_index, target_addr_desc, *orig_result, *host_result);
 }
 
