@@ -144,6 +144,28 @@ const char *GetModelProfStageStr(ModelProfStage stage_name) {
   }
   return kModelProfStageStr[stage_name];
 }
+
+Status CheckHostPlacementZeroCopyMemory(const bool is_input, const uint32_t io_idx, const size_t mem_base_size,
+                                        const uint64_t total_mem_size) {
+  if (mem_base_size >= total_mem_size) {
+    return SUCCESS;
+  }
+  const std::string reason = "Zero-copy memory reuse mode is enabled, requiring all I/O tensors to be allocated in "
+                             "device memory, but " +
+                             std::string(is_input ? "input " : "output ") + std::to_string(io_idx) +
+                             " is located in host memory, and the model's reusable device memory is insufficient"
+                             "(available: " + std::to_string(mem_base_size) +
+                             ", required: " + std::to_string(total_mem_size) + ")";
+
+  REPORT_PREDEFINED_ERR_MSG("E13025", std::vector<const char_t *>({"reason"}),
+                            std::vector<const char_t *>({reason.c_str()}));
+  GELOGE(ACL_ERROR_GE_PARAM_INVALID,
+         "[Check][Param] %s[%u] placement is host when ge.exec.reuseZeroCopyMemory=1, "
+         "no enough memory for zero copy, mem_size:%zu while required total_size:%" PRIu64 ".",
+         is_input ? "input " : "output ", io_idx, mem_base_size, total_mem_size);
+  return ACL_ERROR_GE_PARAM_INVALID;
+}
+
 const std::map<rtFftsPlusContextType_t, MsprofGeTaskType> ctx_type_to_task_types{
     {RT_CTX_TYPE_AICORE, MSPROF_GE_TASK_TYPE_AI_CORE},
     {RT_CTX_TYPE_AIV, MSPROF_GE_TASK_TYPE_AIV},
@@ -817,7 +839,8 @@ Status DavinciModel::InitCopyHostInputInfos() {
   std::vector<uint32_t> copy_host_input_indexes_vec(copy_host_input_indexes_.begin(), copy_host_input_indexes_.end());
   std::sort(copy_host_input_indexes_vec.begin(), copy_host_input_indexes_vec.end());
   for (const auto &index : copy_host_input_indexes_vec) {
-    if (input_indexes_to_copy_info_.find(index) != input_indexes_to_copy_info_.end()) {
+    if ((input_indexes_to_copy_info_.find(index) != input_indexes_to_copy_info_.end()) ||
+        input_h2d_overlap_plan_->IsPlannedInput(index)) {
       continue;
     }
     auto &copy_info = copy_host_input_infos_.at(index);
@@ -1195,6 +1218,8 @@ Status DavinciModel::Init(const ModelParam &param, void *outer_fm_mem) {
 
   GE_CHK_STATUS_RET(PreProcessFileConstants(compute_graph, param), "[PreProcess][FileConstant] failed, graph: %s.",
                     compute_graph->GetName().c_str());
+  GE_ASSERT_SUCCESS(input_h2d_overlap_plan_->LoadInputIndexes(ge_model_.get(), model_id_),
+                    "[Load][InputH2DOverlapInputIndexes] failed, model_id:%u.", model_id_);
 
   std::vector<NodePtr> variable_nodes;
   GetStageTimestampStart(kInitIoNodes);
@@ -2505,11 +2530,16 @@ Status DavinciModel::GenInputMemAllocations(const std::map<uint32_t, OpDescPtr> 
         GE_ASSERT_TRUE((item.second->GetType() != REFDATA),
             "model_id %u, input_index %u, op_name %s op_type %s not support host input index ",
             model_id_, input_index, item.second->GetName().c_str(), item.second->GetType().c_str());
-        CopyHostInputInfo copy_host_input = {};
-        copy_host_input.input_index = input_index;
-        copy_host_input.tensor_size = tensor_size;
-        copy_host_input_infos_[input_index] = std::move(copy_host_input);
-        host_input_size_ += tensor_size;
+        if (input_h2d_overlap_plan_->IsPlannedInput(input_index)) {
+          GELOGI("[InputH2DOverlap] skip legacy hostInputIndexes allocation for planned input:%u, model_id:%u.",
+                 input_index, model_id_);
+        } else {
+          CopyHostInputInfo copy_host_input = {};
+          copy_host_input.input_index = input_index;
+          copy_host_input.tensor_size = tensor_size;
+          copy_host_input_infos_[input_index] = std::move(copy_host_input);
+          host_input_size_ += tensor_size;
+        }
       }
 
       if (frozen_input_indexes_.count(input_index) == 0) {
@@ -6869,12 +6899,9 @@ Status DavinciModel::ConstructZeroCopyIoActiveBaseAddrs(std::vector<std::pair<ui
     const bool is_planned_host_input = is_copy_host_input && input_h2d_overlap_plan_->IsPlannedInput(io_idx);
     if (pls == kPlaceHostData) {
       if (is_planned_host_input) {
-        GE_ASSERT_TRUE(io_idx < copy_host_input_infos_.size(), "invalid planned host input index:%u, host input size:%zu",
-                       io_idx, copy_host_input_infos_.size());
-        const auto &copy_info = copy_host_input_infos_[io_idx];
-        GE_ASSERT_TRUE(copy_info.device_addr != 0U, "host input device addr is null, input index:%u", io_idx);
-        if (allocation_ids_to_active_base_addr_[id] != copy_info.device_addr) {
-          allocation_ids_to_active_base_addr_[id] = copy_info.device_addr;
+        GE_ASSERT_SUCCESS(CheckHostPlacementZeroCopyMemory(is_input, io_idx, mem_base_size_, TotalMemSize()));
+        if (allocation_ids_to_active_base_addr_[id] != logical_mem_allocations_[id].logical_addr) {
+          allocation_ids_to_active_base_addr_[id] = logical_mem_allocations_[id].logical_addr;
           ret_up = std::max(ret_up, id_to_plicy[id]);
         }
         GELOGD("[InputH2DOverlap] skip hostInputIndexes staging for planned input:%u, model_id:%u.",
@@ -6893,20 +6920,7 @@ Status DavinciModel::ConstructZeroCopyIoActiveBaseAddrs(std::vector<std::pair<ui
         ret_up = std::max(ret_up, static_cast<uint32_t>(ModelArgsManager::KUpdateHostInput));
       } else {
         // 支持零拷贝，但用户给的host内存，要校验fm内存有没有申请零拷贝段
-        if (mem_base_size_ < TotalMemSize()) {
-          const std::string reason = "Zero-copy memory reuse mode is enabled, requiring all I/O tensors to be allocated in device memory, but " +
-                                      std::string(is_input ? "input " : "output ") + std::to_string(io_idx) +
-                                      " is located in host memory, and the model's reusable device memory is insufficient(available: " +
-                                      std::to_string(mem_base_size_) + ", required: " + std::to_string(TotalMemSize()) + ")";
-
-          REPORT_PREDEFINED_ERR_MSG("E13025", std::vector<const char_t *>({"reason"}),
-                                    std::vector<const char_t *>({reason.c_str()}));
-          GELOGE(ACL_ERROR_GE_PARAM_INVALID,
-              "[Check][Param] %s[%u] placement is host when ge.exec.reuseZeroCopyMemory=1, "
-              "no enough memory for zero copy, mem_size:%u while required total_size:%u.",
-              is_input ? "input ":" output", io_idx, mem_base_size_, TotalMemSize());
-          return ACL_ERROR_GE_PARAM_INVALID;
-        }
+        GE_ASSERT_SUCCESS(CheckHostPlacementZeroCopyMemory(is_input, io_idx, mem_base_size_, TotalMemSize()));
         if (is_input) {
           host_pls_input_indexes_to_copy_info_[io_idx] = {id, 0U, logical_mem_allocations_[id].data_size};
         } else {
@@ -6972,12 +6986,9 @@ Status DavinciModel::ConstructZeroCopyIoActiveBaseAddrs(const std::vector<std::p
     const bool is_planned_host_input = is_copy_host_input && input_h2d_overlap_plan_->IsPlannedInput(io_idx);
     if (pls == kPlaceHostData) {
       if (is_planned_host_input) {
-        GE_ASSERT_TRUE(io_idx < copy_host_input_infos_.size(), "invalid planned host input index:%u, host input size:%zu",
-                       io_idx, copy_host_input_infos_.size());
-        const auto &copy_info = copy_host_input_infos_[io_idx];
-        GE_ASSERT_TRUE(copy_info.device_addr != 0U, "host input device addr is null, input index:%u", io_idx);
-        if (allocation_ids_to_active_base_addr_[id] != copy_info.device_addr) {
-          allocation_ids_to_active_base_addr_[id] = copy_info.device_addr;
+        GE_ASSERT_SUCCESS(CheckHostPlacementZeroCopyMemory(is_input, io_idx, mem_base_size_, TotalMemSize()));
+        if (allocation_ids_to_active_base_addr_[id] != logical_mem_allocations_[id].logical_addr) {
+          allocation_ids_to_active_base_addr_[id] = logical_mem_allocations_[id].logical_addr;
           ret_up = std::max(ret_up, id_to_plicy[id]);
         }
         GELOGD("[InputH2DOverlap] skip hostInputIndexes staging for planned input:%u, model_id:%u.",
@@ -6996,19 +7007,7 @@ Status DavinciModel::ConstructZeroCopyIoActiveBaseAddrs(const std::vector<std::p
         ret_up = std::max(ret_up, static_cast<uint32_t>(ModelArgsManager::KUpdateHostInput));
       } else {
         // 支持零拷贝，但用户给的host内存，要校验fm内存有没有申请零拷贝段
-        if (mem_base_size_ < TotalMemSize()) {
-          const std::string reason = "Zero-copy memory reuse mode is enabled, requiring all I/O tensors to be allocated in device memory, but " +
-                                      std::string(is_input ? "input " : "output ") + std::to_string(io_idx) +
-                                      " is located in host memory, and the model's reusable device memory is insufficient(available: " +
-                                      std::to_string(mem_base_size_) + ", required: " + std::to_string(TotalMemSize()) + ")";
-          REPORT_PREDEFINED_ERR_MSG("E13025", std::vector<const char_t *>({"reason"}),
-                                    std::vector<const char_t *>({reason.c_str()}));
-          GELOGE(ACL_ERROR_GE_PARAM_INVALID,
-                "[Check][Param] %s[%u] placement is host when ge.exec.reuseZeroCopyMemory=1, "
-                "no enough memory for zero copy, mem_size:%u while required total_size:%u.",
-                is_input ? "input ":" output", io_idx, mem_base_size_, TotalMemSize());
-          return ACL_ERROR_GE_PARAM_INVALID;
-        }
+        GE_ASSERT_SUCCESS(CheckHostPlacementZeroCopyMemory(is_input, io_idx, mem_base_size_, TotalMemSize()));
         if (is_input) {
           host_pls_input_indexes_to_copy_info_[io_idx] = {id, 0U, logical_mem_allocations_[id].data_size};
         } else {
