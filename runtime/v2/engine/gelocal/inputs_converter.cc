@@ -248,7 +248,7 @@ LowerResult LoweringDataNode(const ge::NodePtr &node, const LowerInput &lower_in
     address->SetPlacement(kOnDeviceHbm);
   } else {
     bool is_host_tensor = false;
-    (void)AttrUtils::GetBool(node->GetOpDesc(), ATTR_NAME_HOST_TENSOR, is_host_tensor);
+    (void)ge::AttrUtils::GetBool(node->GetOpDesc(), ge::ATTR_NAME_HOST_TENSOR, is_host_tensor);
     auto placement = is_host_tensor ? kOnHost : kTensorPlacementEnd;
     GELOGI("[DEBUG-placement]Data node [%s] index=%d, is_host_tensor=%d, placement=%d",
            node->GetNamePtr(), index, static_cast<int>(is_host_tensor), static_cast<int>(placement));
