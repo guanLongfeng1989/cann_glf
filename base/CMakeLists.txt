@@ -85,6 +85,7 @@ set(SRC_BASE_LIST
     "common/ge_inner_error_codes.cc"
     "common/helper/model_helper.cc"
     "common/helper/custom_op_registry_builder.cc"
+    "common/helper/custom_op_load_context.cc"
     "common/helper/custom_op_so_loader.cc"
     "common/helper/model_custom_kernels_helper.cc"
     "common/helper/pre_model_helper.cc"
