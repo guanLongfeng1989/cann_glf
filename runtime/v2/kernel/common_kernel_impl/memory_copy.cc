@@ -83,8 +83,22 @@ ge::graphStatus CopyD2H(KernelContext *context) {
   KERNEL_CHECK_NOTNULL(host_block);
   KERNEL_CHECK(host_block->GetAddr() != nullptr, "malloc failed, tensor size=%zu", alloc_size);
   if (tensor_size > 0U) {
+    int32_t dev_peek[2] = {-1, -1};
+    if (tensor_size >= 2 * sizeof(int32_t)) {
+      (void)rtMemcpyEx(dev_peek, sizeof(dev_peek), tensor_data_ptr->GetAddr(),
+                       sizeof(dev_peek), RT_MEMCPY_DEVICE_TO_HOST);
+    }
+    GELOGI("[DEBUG-D2H-COPY] dev_addr=%p dev_data=[%d,%d] host_addr=%p size=%zu",
+           tensor_data_ptr->GetAddr(), dev_peek[0], dev_peek[1],
+           host_block->GetAddr(), tensor_size);
     GE_CHK_RT_RET(rtMemcpyEx(host_block->GetAddr(), static_cast<uint64_t>(tensor_size), tensor_data_ptr->GetAddr(),
                              static_cast<uint64_t>(tensor_size), RT_MEMCPY_DEVICE_TO_HOST));
+    int32_t host_raw[2] = {-1, -1};
+    if (tensor_size >= 2 * sizeof(int32_t)) {
+      host_raw[0] = reinterpret_cast<const int32_t *>(host_block->GetAddr())[0];
+      host_raw[1] = reinterpret_cast<const int32_t *>(host_block->GetAddr())[1];
+    }
+    GELOGI("[DEBUG-D2H-COPIED] host_addr=%p host_data=[%d,%d]", host_block->GetAddr(), host_raw[0], host_raw[1]);
   }
   host_tensor_data->ShareFrom(
       {tensor_size, host_tensor_data->GetPlacement(), gert_allocator->GetStreamId(), host_block});
@@ -210,12 +224,10 @@ ge::graphStatus CopyTensorDataToD(const StorageTensorDesc &tensor_desc, GertAllo
                                     : ACL_MEMCPY_DEVICE_TO_DEVICE;
     GE_CHK_RT_RET(aclrtMemcpyAsync(mem_block->GetAddr(), alloc_size, tensor_desc.tensor_data->GetAddr(),
         unaligned_tensor_size, copy_direction, stream));
-    KERNEL_TRACE(
-        "[MEM]StreamCopy, src addr %p, src tensor size %zu, src placement %s, dst addr %p,"
-        " alloc device size %zu, dst placement %s",
-        tensor_desc.tensor_data->GetAddr(), unaligned_tensor_size,
-        GetPlacementStr(tensor_desc.tensor_data->GetPlacement()), mem_block->GetAddr(), alloc_size,
-        GetPlacementStr(gert_allocator->GetPlacement()));
+    GELOGI("[DEBUG-COPY-TO-D-ASYNC] stream=%p src_addr=%p dst_addr=%p src_size=%zu copy_dir=%d src_placement=%s dst_placement=%s",
+           stream, tensor_desc.tensor_data->GetAddr(), mem_block->GetAddr(),
+           unaligned_tensor_size, static_cast<int>(copy_direction), GetPlacementStr(tensor_desc.tensor_data->GetPlacement()),
+           GetPlacementStr(gert_allocator->GetPlacement()));
   }
   return ge::GRAPH_SUCCESS;
 }
