@@ -405,7 +405,7 @@ Status DoComputeAndUpdate(const NodePtr &node) {
   return ge::GRAPH_SUCCESS;
 }
 
-Status UseStaticShapeIfWeCan(OpDescPtr &op_desc) {
+Status UseStaticShapeIfWeCan(const OpDescPtr &op_desc) {
   for (const auto &output_desc : op_desc->GetAllOutputsDescPtr()) {
     GE_ASSERT_NOTNULL(output_desc);
     if (!output_desc->IsOriginShapeInitialized()) {
