@@ -421,7 +421,7 @@ Status SingleStreamPass::Run(ComputeGraphPtr graph, const std::vector<SubgraphPt
         const std::string option_name = GetContext().GetReadableName(ENABLE_SINGLE_STREAM);
         const std::string reason =
             "Option " + option_name + "=true conflicts with stream label \"" + stream_label +
-            "\" on subgraph \"" + subgraph->name + "\"; set " + option_name + " to false";
+            "\"; set " + option_name + " to false";
         REPORT_PREDEFINED_ERR_MSG("E10055", std::vector<const char *>({"reason"}),
                                   std::vector<const char *>({reason.c_str()}));
         GELOGE(PARAM_INVALID, "[Check][StreamLabel] stream label %s on subgraph %s conflicts with option %s=true.",
