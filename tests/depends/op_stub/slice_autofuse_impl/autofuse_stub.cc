@@ -66,21 +66,6 @@ uint32_t TilingFunc(TilingSymbolEvalContext *context) {
 
 size_t GetTilingDataSize() { return 128; }
 
-uint32_t TilingFuncVec(TilingSymbolEvalContext *context) {
-  auto kernel_context = reinterpret_cast<KernelContext *>(context);
-  auto tiling_data_ptr = kernel_context->GetOutputPointer<TilingData *>(TilingContext::kOutputTilingData);
-  int64_t data1 = 11L;
-  (*tiling_data_ptr)->Append<int64_t>(data1);
-  int64_t data2 = 22L;
-  (*tiling_data_ptr)->Append<int64_t>(data2);
-
-  context->SetBlockDim(6);
-  *context->GetWorkspaceSizes(1) = 2048;
-  return 0;
-}
-
-size_t GetTilingDataSizeVec() { return 64; }
-
 graphStatus InferShape(InferShapeContext *context) {
   auto extend_kernel_context = reinterpret_cast<ExtendedKernelContext *>(context);
   auto input_num = extend_kernel_context->GetComputeNodeInputNum();

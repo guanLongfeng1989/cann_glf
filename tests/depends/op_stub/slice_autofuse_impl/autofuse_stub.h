@@ -21,9 +21,7 @@ struct AfTilingParseData {
 class TilingSymbolEvalContext;
 class SymbolTilingParseContext;
 extern "C" uint32_t TilingFunc(TilingSymbolEvalContext *context);
-extern "C" uint32_t TilingFuncVec(TilingSymbolEvalContext *context);
 extern "C" size_t GetTilingDataSize();
-extern "C" size_t GetTilingDataSizeVec();
 extern "C" ge::graphStatus InferShape(gert::InferShapeContext *context);
 extern "C" ge::graphStatus GetSymbolTilingCacheKey(TilingSymbolEvalContext *context);
 extern "C" ge::graphStatus TilingParse(SymbolTilingParseContext *context);
