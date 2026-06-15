@@ -53,6 +53,11 @@ Status RunAllocateStreamPass(const PassRegistrationData &reg_data, const GraphPt
     return FAILED;
   }
 
+  const auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph);
+  GE_ASSERT_NOTNULL(compute_graph);
+  const auto root_graph = GraphUtils::FindRootGraph(compute_graph);
+  GE_ASSERT_NOTNULL(root_graph);
+
   // DAG 模块开关判断：仅判断 option 是否存在，具体解析和错误处理由 RunMiniDAGStreamPass 负责
   if (reg_data.GetPassName() == "MiniDAGStreamPass") {
     std::string multi_stream_mode;
@@ -65,12 +70,11 @@ Status RunAllocateStreamPass(const PassRegistrationData &reg_data, const GraphPt
       GELOGI("MiniDAGStreamPass skipped: MiniDAGStreamPass not handle cv parallel.");
       return SUCCESS;
     }
+    if (root_graph->GetGraphUnknownFlag()) {
+      GELOGI("Dynamic graph doesn't support auto multi stream parallel mode");
+      return SUCCESS;
+    }
   }
-
-  const auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph);
-  GE_ASSERT_NOTNULL(compute_graph);
-  const auto root_graph = GraphUtils::FindRootGraph(compute_graph);
-  GE_ASSERT_NOTNULL(root_graph);
 
   GE_DUMP(root_graph, "RunCustomPass_BeforeAssignLogicStream" + reg_data.GetPassName());
   // 此处框架保证传入的custom_pass_context实例为stream_pass_context

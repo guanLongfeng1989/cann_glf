@@ -423,3 +423,4 @@ Pass 链架构的核心优势是**可扩展性**和**可维护性**。每种分�
 | 多线程安全 | `StreamAllocator` 支持多线程但需保护共享资源；`ScalableAllocator` 不支持多线程并发 |
 | 动态图 While 约束 | 动态图上 While 算子的静态 body 子图的 NetOutput 必须在 stream 0 |
 | 分档场景标签约束 | 分档场景下添加 StreamLabel 时需要加上档位信息以区分 |
+| 动态图不支持自动多流并行 | 动态图场景下不支持 MiniDAG 自动多流并行模式，编译时自动跳过 |

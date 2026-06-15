@@ -21,6 +21,7 @@
 #include "register/custom_pass_helper.h"
 #include "depends/mmpa/src/mmpa_stub.h"
 #include "graph/common/share_graph.h"
+#include "graph/ge_context.h"
 
 namespace ge {
 class UtestRegisterStreamPass : public testing::Test { 
@@ -255,5 +256,35 @@ TEST_F(UtestRegisterStreamPass, StreamPassContext_ImplNull_GetStreamId_failed) {
   for (const auto &node : const_graph->GetAllNodes()) {
     EXPECT_EQ(custom_pass_context.GetStreamId(node), INVALID_STREAM_ID);
   }
+}
+
+TEST_F(UtestRegisterStreamPass, MiniDAGStreamPass_DynamicGraph_Skipped) {
+  bool pass_called = false;
+  PassRegistrationData pass_reg_data("MiniDAGStreamPass");
+  pass_reg_data.CustomAllocateStreamPassFn(
+      [&pass_called](const ConstGraphPtr &graph, StreamPassContext &context) -> Status {
+        pass_called = true;
+        return SUCCESS;
+      }).Stage(CustomPassStage::kAfterAssignLogicStream);
+  CustomPassHelper::Instance().Unload();
+  CustomPassHelper::Instance().Insert(pass_reg_data);
+
+  auto compute_graph = SharedGraph<ComputeGraphPtr, ut::GraphBuilder>::BuildGraphWithControlEdge();
+  compute_graph->TopologicalSorting();
+  compute_graph->SetGraphUnknownFlag(true);
+  auto graph = GraphUtilsEx::CreateGraphFromComputeGraph(compute_graph);
+  auto graph_ptr = std::make_shared<Graph>(graph);
+
+  auto back_options = GetThreadLocalContext().GetAllSessionOptions();
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
+  GetThreadLocalContext().SetGlobalOption(options);
+
+  StreamPassContext custom_pass_context(-1);
+  EXPECT_EQ(CustomPassHelper::Instance().Run(graph_ptr, custom_pass_context,
+                                             CustomPassStage::kAfterAssignLogicStream), SUCCESS);
+  EXPECT_FALSE(pass_called);
+
+  GetThreadLocalContext().SetGlobalOption(back_options);
 }
 } // namespace ge
