@@ -51,14 +51,44 @@ class LLMDataDist(object):
         self._enable_free_comm = False
         self._enable_local_comm_res = False
 
-    def _check_flow_graph_max_size(self, options: Dict[str, str]) -> None:
-        mem_utilization = float(options.get("llm.MemoryUtilization", "0.95"))
-        value = options.get("ge.flowGraphMemMaxSize", None)
-        if value is None:
+    @property
+    def kv_cache_manager(self) -> KvCacheManager:
+        """
+        获取KvCacheManager
+
+        Returns:
+            KvCacheManager
+        """
+        self._check_is_inited()
+        self._check_is_not_cache_mgr_mode('kv_cache_manager')
+        return self._kv_cache_manager
+
+    @property
+    def cluster_id(self):
+        return self._cluster_id
+
+    @staticmethod
+    def _role_to_str(role: LLMRole) -> str:
+        role_mapping = {
+            LLMRole.PROMPT: 'Prompt',
+            LLMRole.DECODER: 'Decoder',
+            LLMRole.MIX: 'Mix',
+        }
+        return role_mapping[role]
+
+    @staticmethod
+    def _normalize_device_options(options: Dict[str, str]) -> None:
+        device_id = options.get("llm.DeviceId", options.get("ge.exec.deviceId", None))
+        if device_id is None:
             return
-        check_isinstance('ge.flowGraphMemMaxSize', value, str)
-        raise_if_false(len(value.split(",")) == 1, "ge.flowGraphMemMaxSize only support one mem pool in llm datadist")
-        raise_if_false(value.isdigit(), "ge.flowGraphMemMaxSize must be digit")
+        check_isinstance("llm.DeviceId", device_id, [str])
+        device_ids = device_id.split(";")
+        raise_if_false(len(device_ids) > 0 and all(dev_id.isdigit() for dev_id in device_ids),
+                       f'llm.DeviceId is invalid, value="{device_id}"')
+        options["llm.DeviceId"] = device_id
+        options["ge.exec.deviceId"] = device_ids[0]
+        if "ge.session_device_id" not in options:
+            options["ge.session_device_id"] = device_ids[0]
 
     def init(self, options: Dict[str, str]) -> None:
         """
@@ -74,6 +104,7 @@ class LLMDataDist(object):
         check_isinstance("options", options, dict)
         self._check_flow_graph_max_size(options)
         self._engine_options = options
+        self._normalize_device_options(self._engine_options)
         self._engine_options['llm.Role'] = self._role_to_str(self._role)
         self._enable_local_comm_res = "llm.LocalCommRes" in options
         if self._enable_local_comm_res and "llm.EnableCacheManager" not in options:
@@ -93,16 +124,6 @@ class LLMDataDist(object):
         LLMDataDist.llm_engine_instance = self
         self._is_initialized = True
 
-    def _check_is_cache_mgr_mode(self, func_name):
-        raise_if_false(self._enable_cache_mgr,
-                       '{0} is not supported when llm.EnableCacheManager is not configured.',
-                       func_name)
-
-    def _check_is_not_cache_mgr_mode(self, func_name):
-        raise_if_false(not self._enable_cache_mgr,
-                       '{0} is not supported when llm.EnableCacheManager is configured.',
-                       func_name)
-
     def finalize(self) -> None:
         """
         释放LLM Engine相关资源
@@ -115,12 +136,6 @@ class LLMDataDist(object):
         self._is_initialized = False
         LLMDataDist.llm_engine_instance = None
 
-    def _cluster_config(self):
-        if self._engine_config is None:
-            self._engine_config = EngineConfig.from_engine_options(self._role == LLMRole.PROMPT, self._engine_options)
-        return self._engine_config.cluster_config
-
-
     def check_link_status(self, remote_cluster_id: int):
         self._check_is_inited()
         self._check_is_not_cache_mgr_mode('check_link_status')
@@ -128,7 +143,6 @@ class LLMDataDist(object):
         ret = self._llm_datadist.check_link_status(remote_cluster_id)
         handle_llm_status(ret, '[check_link_status]', f"remote_cluster_id is {remote_cluster_id}")
         log.info('[check_link_status] success')
-
 
     def link_clusters(self, clusters: Union[List[LLMClusterInfo], Tuple[LLMClusterInfo]], timeout=3000):
         self._check_is_inited()
@@ -179,34 +193,33 @@ class LLMDataDist(object):
         log.info(f'[switch_role] [{self._role.name}->{role.name}] success')
         self._role = role
 
-    @staticmethod
-    def _role_to_str(role: LLMRole) -> str:
-        role_mapping = {
-            LLMRole.PROMPT: 'Prompt',
-            LLMRole.DECODER: 'Decoder',
-            LLMRole.MIX: 'Mix',
-        }
-        return role_mapping[role]
+    def _check_flow_graph_max_size(self, options: Dict[str, str]) -> None:
+        mem_utilization = float(options.get("llm.MemoryUtilization", "0.95"))
+        value = options.get("ge.flowGraphMemMaxSize", None)
+        if value is None:
+            return
+        check_isinstance('ge.flowGraphMemMaxSize', value, str)
+        raise_if_false(len(value.split(",")) == 1, "ge.flowGraphMemMaxSize only support one mem pool in llm datadist")
+        raise_if_false(value.isdigit(), "ge.flowGraphMemMaxSize must be digit")
+
+    def _check_is_cache_mgr_mode(self, func_name):
+        raise_if_false(self._enable_cache_mgr,
+                       '{0} is not supported when llm.EnableCacheManager is not configured.',
+                       func_name)
+
+    def _check_is_not_cache_mgr_mode(self, func_name):
+        raise_if_false(not self._enable_cache_mgr,
+                       '{0} is not supported when llm.EnableCacheManager is configured.',
+                       func_name)
+
+    def _cluster_config(self):
+        if self._engine_config is None:
+            self._engine_config = EngineConfig.from_engine_options(self._role == LLMRole.PROMPT, self._engine_options)
+        return self._engine_config.cluster_config
 
     def _check_is_inited(self):
         if not self._is_initialized:
             raise RuntimeError('llm datadist is not initialized')
-
-    @property
-    def kv_cache_manager(self) -> KvCacheManager:
-        """
-        获取KvCacheManager
-
-        Returns:
-            KvCacheManager
-        """
-        self._check_is_inited()
-        self._check_is_not_cache_mgr_mode('kv_cache_manager')
-        return self._kv_cache_manager
-
-    @property
-    def cluster_id(self):
-        return self._cluster_id
 
 
 def _shutdown_handler():

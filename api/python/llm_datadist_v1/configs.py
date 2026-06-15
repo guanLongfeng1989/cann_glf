@@ -136,11 +136,13 @@ class LlmConfig(object):
             self._options["llm.listenIpInfo"] = str(self.listen_ip_info)
         if self.device_id is not None:
             if check_type(self.device_id, int):
-                self._options["ge.exec.deviceId"] = str(self.device_id)
-                self._options["ge.session_device_id"] = str(self.device_id)
+                device_id = str(self.device_id)
             else:
-                self._options["ge.session_device_id"] = str(self.device_id[0])
-                self._options["ge.exec.deviceId"] = ";".join([str(dev) for dev in self.device_id])
+                device_id = ";".join([str(dev) for dev in self.device_id])
+            first_device_id = device_id.split(";")[0]
+            self._options["llm.DeviceId"] = device_id
+            self._options["ge.exec.deviceId"] = first_device_id
+            self._options["ge.session_device_id"] = first_device_id
         if self.sync_kv_timeout is not None:
             self._options["llm.SyncKvCacheWaitTime"] = str(self.sync_kv_timeout)
         if self.deploy_res_path:
@@ -348,4 +350,3 @@ class LlmConfig(object):
     def local_comm_res(self, local_comm_res):
         check_isinstance("local_comm_res", local_comm_res, str)
         self._local_comm_res = local_comm_res
-
