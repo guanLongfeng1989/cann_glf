@@ -9,7 +9,10 @@
  */
 
 #include <gtest/gtest.h>
+#include <cstdio>
+#include <fstream>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "graph/build/dag/dag_graph.h"
@@ -1219,6 +1222,67 @@ TEST_F(StreamMergerTest, Merge_UnitSortByPeakLevelLoad_LoadBalance) {
   auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
   EXPECT_EQ(status, graphStatus::SUCCESS);
   EXPECT_EQ(logical_to_physical.size(), 3);
+}
+
+TEST_F(StreamMergerTest, Merge_WeightedLoadBalance_ReturnsSuccess) {
+  const std::string runtime_json_path = "/tmp/dag_weighted_stream_merger_test.json";
+  {
+    std::ofstream runtime_json(runtime_json_path);
+    runtime_json << R"([
+      {"name":"node0","dur":3.0,"current_stream_id":0,"block_num":8,"mix_block_num":0,"task_type":"AI_CORE"},
+      {"name":"node1","dur":1.0,"current_stream_id":1,"block_num":16,"mix_block_num":0,"task_type":"AI_VECTOR_CORE"},
+      {"name":"node2","dur":2.0,"current_stream_id":2,"block_num":4,"mix_block_num":2,"task_type":"MIX_AIC"},
+      {"name":"node3","dur":4.0,"current_stream_id":3,"block_num":6,"mix_block_num":1,"task_type":"MIX_AIV"}
+    ])";
+  }
+
+  AddNodes(4);
+  std::vector<std::vector<int32_t>> logical_routes = {{0}, {1}, {2}, {3}};
+  std::vector<int32_t> logical_to_physical;
+
+  options_.strategy = StreamMergeStrategy::kWeightedLoadBalance;
+  options_.weighted_runtime_json_path = runtime_json_path;
+  options_.physical_stream_limit = 2;
+  StreamMerger merger(options_);
+
+  const auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  (void)std::remove(runtime_json_path.c_str());
+
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_EQ(logical_to_physical.size(), logical_routes.size());
+  for (const auto physical_stream : logical_to_physical) {
+    EXPECT_GE(physical_stream, 0);
+    EXPECT_LT(physical_stream, options_.physical_stream_limit);
+  }
+}
+
+TEST_F(StreamMergerTest, Merge_WeightedLoadBalanceWithoutCoreControl_AllowsDurationOnlyJson) {
+  const std::string runtime_json_path = "/tmp/dag_weighted_stream_merger_duration_only_test.json";
+  {
+    std::ofstream runtime_json(runtime_json_path);
+    runtime_json << R"([
+      {"name":"node0","dur":3.0},
+      {"name":"node1","dur":1.0},
+      {"name":"node2","dur":2.0},
+      {"name":"node3","dur":4.0}
+    ])";
+  }
+
+  AddNodes(4);
+  std::vector<std::vector<int32_t>> logical_routes = {{0}, {1}, {2}, {3}};
+  std::vector<int32_t> logical_to_physical;
+
+  options_.strategy = StreamMergeStrategy::kWeightedLoadBalance;
+  options_.weighted_runtime_json_path = runtime_json_path;
+  options_.weighted_enable_core_control = false;
+  options_.physical_stream_limit = 2;
+  StreamMerger merger(options_);
+
+  const auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
+  (void)std::remove(runtime_json_path.c_str());
+
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_EQ(logical_to_physical.size(), logical_routes.size());
 }
 
 }  // namespace test

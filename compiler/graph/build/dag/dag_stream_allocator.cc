@@ -285,6 +285,8 @@ graphStatus ByPathCoverCore(DAGGraph &graph, StreamAllocConfig &config) {
   options.physical_stream_limit = (config.max_stream_id >= 0)
                                    ? static_cast<int32_t>(config.max_stream_id + 1) : kDefaultMaxPhysicalStreams;
   options.strategy = config.merge_strategy;
+  options.weighted_runtime_json_path = config.weighted_runtime_json_path;
+  options.weighted_enable_core_control = config.weighted_enable_core_control;
   StreamMerger merger(options);
   std::vector<int32_t> logical_to_physical;
   MINIDAG_ASSERT_SUCCESS(merger.Merge(graph, index_routes, logical_to_physical),
@@ -316,9 +318,9 @@ graphStatus ByPathCoverWithStatus(DAGGraph &graph, StreamAllocConfig &config) {
 }  // namespace
 
 void DagStreamAllocator::ByPathCover(DAGGraph &graph, StreamAllocConfig &config) {
-  MINIDAG_LOG_INFO("ByPathCover start: graph=%s, nodes=%zu, max_stream_id=%ld, base_stream_id=%ld",
+  MINIDAG_LOG_INFO("ByPathCover start: graph=%s, nodes=%zu, max_stream_id=%ld, base_stream_id=%ld, weight json=%s", 
                    graph.GetName().c_str(), graph.GetNodeCount(),
-                   config.max_stream_id, config.base_stream_id);
+                   config.max_stream_id, config.base_stream_id, config.weighted_runtime_json_path.c_str());
 
   const auto ret = ByPathCoverWithStatus(graph, config);
   if (ret != graphStatus::SUCCESS) {

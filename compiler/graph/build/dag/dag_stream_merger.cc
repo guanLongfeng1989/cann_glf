@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 #include "graph/build/dag/dag_log.h"
+#include "graph/build/dag/dag_weighted_stream_merger.h"
 
 namespace minidag {
 namespace {
@@ -1000,7 +1001,7 @@ graphStatus StreamMerger::Merge(const DAGGraph& dag,
       MINIDAG_LOG_ERROR("LoadBalance light stream limit must be greater than 0.");
       return graphStatus::FAILED;
     }
-  } else {
+  } else if (options_.strategy == StreamMergeStrategy::kMainStream) {
     if (options_.low_conflict_limit <= 0) {
       MINIDAG_LOG_ERROR("MainStream low conflict limit must be greater than 0.");
       return graphStatus::FAILED;
@@ -1009,9 +1010,44 @@ graphStatus StreamMerger::Merge(const DAGGraph& dag,
       MINIDAG_LOG_ERROR("MainStream main stream must be greater than or equal to 0.");
       return graphStatus::FAILED;
     }
+  } else if (options_.strategy == StreamMergeStrategy::kWeightedLoadBalance) {
+    if (options_.weighted_runtime_json_path.empty()) {
+      MINIDAG_LOG_ERROR("WeightedLoadBalance runtime json path is empty.");
+      return graphStatus::FAILED;
+    }
+    if (options_.light_stream_limit <= 0) {
+      MINIDAG_LOG_ERROR("WeightedLoadBalance light stream limit must be greater than 0.");
+      return graphStatus::FAILED;
+    }
+    if (options_.low_conflict_limit <= 0) {
+      MINIDAG_LOG_ERROR("WeightedLoadBalance low core candidate limit must be greater than 0.");
+      return graphStatus::FAILED;
+    }
+  } else {
+    MINIDAG_LOG_ERROR("Unknown stream merge strategy: %d.", static_cast<int32_t>(options_.strategy));
+    return graphStatus::FAILED;
   }
   if (logical_stream_routes.empty()) {
     return graphStatus::SUCCESS;
+  }
+
+  if (options_.strategy == StreamMergeStrategy::kWeightedLoadBalance) {
+    WeightedStreamMergeOptions weighted_options;
+    weighted_options.runtime_json_path = options_.weighted_runtime_json_path;
+    weighted_options.enable_core_control = options_.weighted_enable_core_control;
+    weighted_options.physical_stream_limit = options_.physical_stream_limit;
+    weighted_options.window_width = options_.window_width;
+    weighted_options.candidate_limit = options_.candidate_limit;
+    weighted_options.light_stream_limit = options_.light_stream_limit;
+    weighted_options.low_core_candidate_limit = options_.low_conflict_limit;
+    weighted_options.repair_moves = options_.repair_moves;
+    weighted_options.event_local_weight = options_.event_local_weight;
+    weighted_options.time_conflict_weight = options_.parallel_conflict_weight;
+    weighted_options.time_load_weight = options_.total_load_weight;
+    weighted_options.new_flow_penalty_weight = options_.new_flow_penalty_weight;
+    MINIDAG_LOG_INFO("Use kWeightedLoadBalance strategy.");
+    WeightedStreamMerger merger(weighted_options);
+    return merger.Merge(dag, logical_stream_routes, logical_to_physical_stream);
   }
 
   StreamMergeSolver solver(dag, logical_stream_routes, options_);

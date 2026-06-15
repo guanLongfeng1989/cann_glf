@@ -12,6 +12,7 @@
 #define GE_GRAPH_BUILD_DAG_DAG_STREAM_MERGER_H_
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "graph/build/dag/dag_graph.h"
@@ -21,11 +22,14 @@ namespace minidag {
 
 enum class StreamMergeStrategy {
   kLoadBalance = 0,
-  kMainStream = 1
+  kMainStream = 1,
+  kWeightedLoadBalance = 2
 };
 
 struct StreamMergeOptions {
   StreamMergeStrategy strategy = StreamMergeStrategy::kMainStream;
+  std::string weighted_runtime_json_path;
+  bool weighted_enable_core_control = true;
   int32_t physical_stream_limit = 8;
   int32_t window_width = 6;
   int32_t candidate_limit = 6;
