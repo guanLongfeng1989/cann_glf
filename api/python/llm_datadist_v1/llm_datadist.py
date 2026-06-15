@@ -60,6 +60,20 @@ class LLMDataDist(object):
         raise_if_false(len(value.split(",")) == 1, "ge.flowGraphMemMaxSize only support one mem pool in llm datadist")
         raise_if_false(value.isdigit(), "ge.flowGraphMemMaxSize must be digit")
 
+    @staticmethod
+    def _normalize_device_options(options: Dict[str, str]) -> None:
+        device_id = options.get("llm.DeviceId", options.get("ge.exec.deviceId", None))
+        if device_id is None:
+            return
+        check_isinstance("llm.DeviceId", device_id, [str])
+        device_ids = device_id.split(";")
+        raise_if_false(len(device_ids) > 0 and all(dev_id.isdigit() for dev_id in device_ids),
+                       f'llm.DeviceId is invalid, value="{device_id}"')
+        options["llm.DeviceId"] = device_id
+        options["ge.exec.deviceId"] = device_ids[0]
+        if "ge.session_device_id" not in options:
+            options["ge.session_device_id"] = device_ids[0]
+
     def init(self, options: Dict[str, str]) -> None:
         """
         初始化LLM Engine
@@ -74,6 +88,7 @@ class LLMDataDist(object):
         check_isinstance("options", options, dict)
         self._check_flow_graph_max_size(options)
         self._engine_options = options
+        self._normalize_device_options(self._engine_options)
         self._engine_options['llm.Role'] = self._role_to_str(self._role)
         self._enable_local_comm_res = "llm.LocalCommRes" in options
         if self._enable_local_comm_res and "llm.EnableCacheManager" not in options:

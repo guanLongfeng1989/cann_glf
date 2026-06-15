@@ -33,6 +33,13 @@ class LlmConfigSt(unittest.TestCase):
     def testEnableRemoteCacheAccessible(self):
         self._llm_config.enable_remote_cache_accessible = True
         self.assertEqual(self._llm_config.enable_remote_cache_accessible, True)
+
+    def testMultiDeviceOptions(self):
+        self._llm_config.device_id = [1, 2]
+        options = self._llm_config.generate_options()
+        self.assertEqual(options["llm.DeviceId"], "1;2")
+        self.assertEqual(options["ge.exec.deviceId"], "1")
+        self.assertEqual(options["ge.session_device_id"], "1")
     
     def testMemPoolCfg(self):
         self._llm_config.mem_pool_cfg = "mem_pool_cfg"

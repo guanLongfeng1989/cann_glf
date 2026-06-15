@@ -274,7 +274,10 @@ Status LlmDataDist::LlmDataDistImpl::Initialize(const std::map<AscendString, Asc
                          llm_datadist::OPTION_DEVICE_ID);
   auto init_options = options;
   // set ge.exec.deviceId
-  init_options[ge::OPTION_EXEC_DEVICE_ID] = init_options[llm_datadist::OPTION_DEVICE_ID];
+  ge::AscendString first_device_id;
+  LLM_CHK_STATUS_RET(llm::LLMUtils::GetFirstDeviceId(options, first_device_id, llm_datadist::OPTION_DEVICE_ID),
+                    "Failed to get device_id from options");
+  init_options[ge::OPTION_EXEC_DEVICE_ID] = first_device_id;
   if (init_options.find(ge::OPTION_SESSION_DEVICE_ID) == init_options.end()) {
     // ensure array index before.
     init_options[ge::OPTION_SESSION_DEVICE_ID] = std::to_string(device_ids_[0U]).c_str();

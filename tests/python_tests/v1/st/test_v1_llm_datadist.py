@@ -445,10 +445,21 @@ class LlmEngineV2St(unittest.TestCase):
         llm_config.device_id = [1, 2]
         llm_config.listen_ip_info = "127.0.0.1:26000;127.0.0.1:26000"
         engine_options = llm_config.generate_options()
+        self.assertEqual(engine_options['llm.DeviceId'], '1;2')
+        self.assertEqual(engine_options['ge.exec.deviceId'], '1')
         print("engine_options:", engine_options)
         prompt_engine = LLMDataDist(LLMRole.PROMPT, 0)
         prompt_engine.init(engine_options)
+        cluster_info = json.loads(engine_options['llm.ClusterInfo'])
+        self.assertEqual(len(cluster_info['logic_device_id']), 2)
         print(engine_options['llm.ClusterInfo'])
+
+    def test_normalize_multi_device_options(self):
+        engine_options = {'ge.exec.deviceId': '1;2'}
+        LLMDataDist._normalize_device_options(engine_options)
+        self.assertEqual(engine_options['llm.DeviceId'], '1;2')
+        self.assertEqual(engine_options['ge.exec.deviceId'], '1')
+        self.assertEqual(engine_options['ge.session_device_id'], '1')
 
     def test_tensor_bf16(self):
         arr1 = np.array([1.875], np.float16)
