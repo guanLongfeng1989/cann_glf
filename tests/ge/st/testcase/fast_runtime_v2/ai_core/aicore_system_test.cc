@@ -174,37 +174,36 @@ void DeleteAutofuseCompileInfo(void *ptr) {
 }
 class OpImplGuard {
  public:
-  explicit OpImplGuard(const std::string &node_type) : node_type_(node_type) {
-    auto space_registry = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry();
-    op_impl_func_ = space_registry->CreateOrGetOpImpl(node_type_.c_str());
-    saved_func_ = *op_impl_func_;
+  OpImplGuard()
+      : saved_space_registry_(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry()) {
+    gert::DefaultOpImplSpaceRegistryV2::GetInstance().SetSpaceRegistry(
+        std::make_shared<gert::OpImplSpaceRegistryV2>());
   }
 
   OpImplGuard(const OpImplGuard &) = delete;
   OpImplGuard &operator=(const OpImplGuard &) = delete;
 
   OpImplGuard(OpImplGuard &&other) noexcept
-      : node_type_(std::move(other.node_type_)), op_impl_func_(other.op_impl_func_), saved_func_(other.saved_func_) {
-    other.op_impl_func_ = nullptr;
+      : saved_space_registry_(std::move(other.saved_space_registry_)), need_restore_(other.need_restore_) {
+    other.need_restore_ = false;
   }
 
   OpImplGuard &operator=(OpImplGuard &&) = delete;
 
   ~OpImplGuard() {
-    if (op_impl_func_ != nullptr) {
-      *op_impl_func_ = saved_func_;
+    if (need_restore_) {
+      gert::DefaultOpImplSpaceRegistryV2::GetInstance().SetSpaceRegistry(saved_space_registry_);
     }
   }
 
  private:
-  std::string node_type_;
-  gert::OpImplKernelRegistry::OpImplFunctionsV2 *op_impl_func_ = nullptr;
-  gert::OpImplKernelRegistry::OpImplFunctionsV2 saved_func_;
+  gert::OpImplSpaceRegistryV2Ptr saved_space_registry_;
+  bool need_restore_ = true;
 };
 OpImplGuard RegisterCubeTiling(const std::string &node_type) {
-  SpaceRegistryFaker::UpdateOpImplToDefaultSpaceRegistry();
-  OpImplGuard guard(node_type);
-  auto op_impl_func = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry()->CreateOrGetOpImpl(node_type.c_str());
+  OpImplGuard guard;
+  auto op_impl_func = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry()->CreateOrGetOpImpl(
+      node_type.c_str());
   op_impl_func->tiling = CubeTilingForAutofuse;
   op_impl_func->tiling_parse = CubeTilingParseForAutofuse;
   op_impl_func->compile_info_creator = CreateAutofuseCompileInfo;
