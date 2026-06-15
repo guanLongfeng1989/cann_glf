@@ -26,10 +26,10 @@ Status GenerateCMOWritebackTask::GenerateTask(std::vector<domi::TaskDef> &task_d
       FE_LOGW("[GenTask][GenWriteBackTask] Init node[%s] addrs failed.", cmo_attr.node->GetName().c_str());
       return FAILED;
     }
-    domi::TaskDef task_def;
-    task_def.set_stream_id(stream_id);
-    task_def.set_type(ACL_RT_MODEL_TASK_CMO);
-    domi::CmoTaskDef *cmo_task_def = task_def.mutable_cmo_task();
+    domi::TaskDef wb_task_def;
+    wb_task_def.set_stream_id(stream_id);
+    wb_task_def.set_type(ACL_RT_MODEL_TASK_CMO);
+    domi::CmoTaskDef *cmo_task_def = wb_task_def.mutable_cmo_task();
     if (cmo_task_def == nullptr) {
       FE_LOGW("Failed to create cmo task definition for node [%s].", node_.GetName().c_str());
       return FAILED;
@@ -71,7 +71,7 @@ Status GenerateCMOWritebackTask::GenerateTask(std::vector<domi::TaskDef> &task_d
     cmo_task_def->set_strider_outer(0);
     cmo_task_def->set_strider_inner(0);
 
-    task_defs.push_back(task_def);
+    task_defs.push_back(wb_task_def);
   }
   return SUCCESS;
 }

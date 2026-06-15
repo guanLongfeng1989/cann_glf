@@ -1663,6 +1663,42 @@ TEST_F(UTEST_TaskBuilder, tiling_sink_for_sk){
   EXPECT_NE(ret, fe::FAILED);
 }
 
+TEST_F(UTEST_TaskBuilder, mix_static_node_generate_task_with_notify_ids)
+{
+  PlatformInfoManager::Instance().opti_compilation_infos_.SetSocVersion("Ascend310P3");
+  std::vector<domi::TaskDef> task_defs;
+  ge::NodePtr node = CreateNormalNode(1);
+  ge::AttrUtils::SetStr(node->GetOpDesc(), fe::ATTR_NAME_CUBE_VECTOR_CORE_TYPE, kCoreTypeMixVectorCore);
+  (void)ge::AttrUtils::SetInt(node->GetOpDesc(), ge::TVM_ATTR_NAME_BLOCKDIM, 24);
+  std::vector<int32_t> notify_id_v = {100, 200};
+  (void)ge::AttrUtils::SetListInt(node->GetOpDesc(), ge::RECV_ATTR_NOTIFY_ID, notify_id_v);
+  auto graph = std::make_shared<ComputeGraph>("test");
+  (void)node->SetOwnerComputeGraph(graph);
+  graph->SetGraphUnknownFlag(false);
+  FillNodeParaType(node);
+  Status status = task_builder_->GenerateKernelTask(*node, context_, task_defs);
+  EXPECT_NE(status, fe::SUCCESS);
+  EXPECT_EQ(task_defs.size(), 2);
+}
+
+TEST_F(UTEST_TaskBuilder, mix_static_node_generate_task_aicore_type)
+{
+  PlatformInfoManager::Instance().opti_compilation_infos_.SetSocVersion("Ascend310P3");
+  std::vector<domi::TaskDef> task_defs;
+  ge::NodePtr node = CreateNormalNode(1);
+  ge::AttrUtils::SetStr(node->GetOpDesc(), fe::ATTR_NAME_CUBE_VECTOR_CORE_TYPE, kCoreTypeMixAICore);
+  (void)ge::AttrUtils::SetInt(node->GetOpDesc(), ge::TVM_ATTR_NAME_BLOCKDIM, 24);
+  std::vector<int32_t> notify_id_v = {100, 200};
+  (void)ge::AttrUtils::SetListInt(node->GetOpDesc(), ge::RECV_ATTR_NOTIFY_ID, notify_id_v);
+  auto graph = std::make_shared<ComputeGraph>("test");
+  (void)node->SetOwnerComputeGraph(graph);
+  graph->SetGraphUnknownFlag(false);
+  FillNodeParaType(node);
+  Status status = task_builder_->GenerateKernelTask(*node, context_, task_defs);
+  EXPECT_NE(status, fe::SUCCESS);
+  EXPECT_EQ(task_defs.size(), 2);
+}
+
 TEST_F(UTEST_TaskBuilder, tiling_sink_calc_param_with_impl_op){
   ComputeGraphPtr graph = std::make_shared<ComputeGraph>("test");
   OpDescPtr src_op = std::make_shared<OpDesc>("FIA", "FIA");
