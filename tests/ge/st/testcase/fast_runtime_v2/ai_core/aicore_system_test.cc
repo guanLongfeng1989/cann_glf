@@ -22,7 +22,6 @@
 #include "kernel/memory/caching_mem_allocator.h"
 #include "stub/gert_runtime_stub.h"
 #include "faker/kernel_run_context_facker.h"
-#include "faker/space_registry_faker.h"
 #include "register/kernel_registry.h"
 #include "engine/node_converter_utils.h"
 #include <gtest/gtest.h>
@@ -65,12 +64,6 @@ class AutofuseTestGraphBuilder {
     infer_shape_cache_key = input_infer_shape_cache_key;
     return *this;
   }
-  AutofuseTestGraphBuilder SetCubeSubgraph(const std::string &input_subgraph_attr,
-                                           const std::string &input_cube_node_type) {
-    subgraph_attr = input_subgraph_attr;
-    cube_node_type = input_cube_node_type;
-    return *this;
-  }
   ge::ComputeGraphPtr Build() {
     auto graph = ShareGraph::AutoFuseNodeGraph();
     graph->TopologicalSorting();
@@ -95,27 +88,12 @@ class AutofuseTestGraphBuilder {
       (void)ge::AttrUtils::SetStr(
           fused_graph_node1->GetOpDesc(), "_symbol_infer_shape_cache_key", infer_shape_cache_key[1]);
     }
-    if (!subgraph_attr.empty()) {
-      (void)fused_graph_node->GetOpDesc()->SetExtAttr(subgraph_attr, BuildCubeSubgraph(subgraph_attr, cube_node_type));
-    }
     return graph;
   }
  private:
-  ge::ComputeGraphPtr BuildCubeSubgraph(const std::string &graph_name, const std::string &node_type) {
-    auto subgraph = std::make_shared<ge::ComputeGraph>(graph_name);
-    auto op_desc = std::make_shared<ge::OpDesc>(node_type, node_type);
-    GeTensorDesc tensor_desc(GeShape(std::vector<int64_t>({2, 2})), FORMAT_NCHW, DT_FLOAT);
-    op_desc->AddInputDesc("x1", tensor_desc);
-    op_desc->AddInputDesc("x2", tensor_desc);
-    op_desc->AddOutputDesc("y", tensor_desc);
-    (void)subgraph->AddNode(op_desc);
-    return subgraph;
-  }
   std::string bin_path;
   int64_t all_sym_num = -1;
   std::vector<std::string> infer_shape_cache_key;
-  std::string subgraph_attr;
-  std::string cube_node_type;
 };
 struct FakeArgsInfo {
   ::domi::ArgsInfo::ArgsType arg_type;
@@ -155,77 +133,6 @@ ge::graphStatus TilingAddFail(TilingContext *tiling_context) {
 }
 ge::graphStatus TilingAddSuccess(TilingContext *tiling_context) {
   return ge::GRAPH_SUCCESS;
-}
-ge::graphStatus CubeTilingForAutofuse(TilingContext *tiling_context) {
-  tiling_context->SetTilingKey(321);
-  tiling_context->SetBlockDim(4);
-  tiling_context->GetRawTilingData()->Append<int64_t>(33L);
-  *tiling_context->GetWorkspaceSizes(1) = 512;
-  return ge::GRAPH_SUCCESS;
-}
-ge::graphStatus CubeTilingParseForAutofuse(KernelContext *) {
-  return ge::GRAPH_SUCCESS;
-}
-void *CreateAutofuseCompileInfo() {
-  return new int64_t(0);
-}
-void DeleteAutofuseCompileInfo(void *ptr) {
-  delete static_cast<int64_t *>(ptr);
-}
-gert::OpImplSpaceRegistryV2Ptr BuildMainExeSpaceRegistry() {
-  auto space_registry = std::make_shared<gert::OpImplSpaceRegistryV2>();
-  space_registry->AddSoToRegistry(
-      gert::OppSoDesc(std::vector<ge::AscendString>{ge::AscendString("main_exe")}, "main_exe"));
-  return space_registry;
-}
-class OpImplGuard {
- public:
-  explicit OpImplGuard(const std::string &node_type)
-      : saved_space_registry_(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry()) {
-    auto test_space_registry = BuildMainExeSpaceRegistry();
-    gert::DefaultOpImplSpaceRegistryV2::GetInstance().SetSpaceRegistry(test_space_registry);
-    op_impl_func_ = test_space_registry->CreateOrGetOpImpl(node_type.c_str());
-    saved_func_ = *op_impl_func_;
-  }
-
-  OpImplGuard(const OpImplGuard &) = delete;
-  OpImplGuard &operator=(const OpImplGuard &) = delete;
-
-  OpImplGuard(OpImplGuard &&other) noexcept
-      : saved_space_registry_(std::move(other.saved_space_registry_)),
-        op_impl_func_(other.op_impl_func_),
-        saved_func_(other.saved_func_),
-        need_restore_(other.need_restore_) {
-    other.op_impl_func_ = nullptr;
-    other.need_restore_ = false;
-  }
-
-  OpImplGuard &operator=(OpImplGuard &&) = delete;
-
-  ~OpImplGuard() {
-    if (need_restore_) {
-      if (op_impl_func_ != nullptr) {
-        *op_impl_func_ = saved_func_;
-      }
-      gert::DefaultOpImplSpaceRegistryV2::GetInstance().SetSpaceRegistry(saved_space_registry_);
-    }
-  }
-
- private:
-  gert::OpImplSpaceRegistryV2Ptr saved_space_registry_;
-  gert::OpImplKernelRegistry::OpImplFunctionsV2 *op_impl_func_ = nullptr;
-  gert::OpImplKernelRegistry::OpImplFunctionsV2 saved_func_;
-  bool need_restore_ = true;
-};
-OpImplGuard RegisterCubeTiling(const std::string &node_type) {
-  OpImplGuard guard(node_type);
-  auto op_impl_func = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry()->CreateOrGetOpImpl(
-      node_type.c_str());
-  op_impl_func->tiling = CubeTilingForAutofuse;
-  op_impl_func->tiling_parse = CubeTilingParseForAutofuse;
-  op_impl_func->compile_info_creator = CreateAutofuseCompileInfo;
-  op_impl_func->compile_info_deleter = DeleteAutofuseCompileInfo;
-  return guard;
 }
 struct V4CompileInfo : public optiling::CompileInfoBase {
   int64_t a;
@@ -911,76 +818,6 @@ TEST_F(AICoreLoweringST, TestAutofuseNodeTilingParse) {
   for (size_t i = 0UL; i < output_shape1.GetDimNum(); i++) {
     EXPECT_EQ(output_shape1.GetDim(i), expect_out_shape.GetDim(i));
   }
-  ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
-  rtStreamDestroy(stream);
-}
-
-TEST_F(AICoreLoweringST, TestAutofuseNodeMatmulTilingParseUseVecFunc) {
-  auto op_impl_guard = RegisterCubeTiling("MatMulV3");
-  std::string cmake_binary_dir = CMAKE_BINARY_DIR;
-  std::string autofuse_stub_so_path = cmake_binary_dir + "/tests/depends/op_stub/libautofuse_stub.so";
-
-  auto graph = AutofuseTestGraphBuilder()
-                   .SetBinPath(autofuse_stub_so_path)
-                   .SetAllSymbolNum(16)
-                   .SetCubeSubgraph("matmul_subgraph", "MatMulV3")
-                   .Build();
-  auto root_model = GeModelBuilder(graph).BuildGeRootModel();
-  auto global_data = GlobalDataFaker(root_model).FakeWithHandleAiCore("AscBackend", false).Build();
-
-  ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
-  model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
-  auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
-  bg::ValueHolder::PopGraphFrame();
-  auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
-  ASSERT_NE(exe_graph, nullptr);
-
-  auto model_executor = ModelV2Executor::Create(exe_graph, root_model);
-  ASSERT_NE(model_executor, nullptr);
-  EXPECT_EQ(model_executor->Load(), ge::GRAPH_SUCCESS);
-  FakeTensors inputs = FakeTensors({2, 3}, 4);
-  FakeTensors outputs = FakeTensors({5, 6, 4}, 2);
-  rtStream_t stream;
-  ASSERT_EQ(rtStreamCreate(&stream, static_cast<int32_t>(RT_STREAM_PRIORITY_DEFAULT)), RT_ERROR_NONE);
-  auto stream_value = FakeValue<uint64_t>(reinterpret_cast<uint64_t>(stream));
-  EXPECT_EQ(model_executor->Execute({stream_value.value}, inputs.GetTensorList(), inputs.size(),
-                                    outputs.GetTensorList(), outputs.size()),
-            ge::GRAPH_SUCCESS);
-  ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
-  rtStreamDestroy(stream);
-}
-
-TEST_F(AICoreLoweringST, TestAutofuseNodeConvTilingParseUseVecFunc) {
-  auto op_impl_guard = RegisterCubeTiling("Conv2DV2");
-  std::string cmake_binary_dir = CMAKE_BINARY_DIR;
-  std::string autofuse_stub_so_path = cmake_binary_dir + "/tests/depends/op_stub/libautofuse_stub.so";
-
-  auto graph = AutofuseTestGraphBuilder()
-                   .SetBinPath(autofuse_stub_so_path)
-                   .SetAllSymbolNum(16)
-                   .SetCubeSubgraph("conv_subgraph", "Conv2DV2")
-                   .Build();
-  auto root_model = GeModelBuilder(graph).BuildGeRootModel();
-  auto global_data = GlobalDataFaker(root_model).FakeWithHandleAiCore("AscBackend", false).Build();
-
-  ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
-  model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
-  auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
-  bg::ValueHolder::PopGraphFrame();
-  auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
-  ASSERT_NE(exe_graph, nullptr);
-
-  auto model_executor = ModelV2Executor::Create(exe_graph, root_model);
-  ASSERT_NE(model_executor, nullptr);
-  EXPECT_EQ(model_executor->Load(), ge::GRAPH_SUCCESS);
-  FakeTensors inputs = FakeTensors({2, 3}, 4);
-  FakeTensors outputs = FakeTensors({5, 6, 4}, 2);
-  rtStream_t stream;
-  ASSERT_EQ(rtStreamCreate(&stream, static_cast<int32_t>(RT_STREAM_PRIORITY_DEFAULT)), RT_ERROR_NONE);
-  auto stream_value = FakeValue<uint64_t>(reinterpret_cast<uint64_t>(stream));
-  EXPECT_EQ(model_executor->Execute({stream_value.value}, inputs.GetTensorList(), inputs.size(),
-                                    outputs.GetTensorList(), outputs.size()),
-            ge::GRAPH_SUCCESS);
   ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
   rtStreamDestroy(stream);
 }

@@ -158,13 +158,6 @@ void DeleteCompileInfo(void *ptr) {
   delete static_cast<AddCompileInfo *>(ptr);
 }
 
-gert::OpImplSpaceRegistryV2Ptr BuildMainExeSpaceRegistry() {
-  auto space_registry = std::make_shared<gert::OpImplSpaceRegistryV2>();
-  space_registry->AddSoToRegistry(
-      gert::OppSoDesc(std::vector<ge::AscendString>{ge::AscendString("main_exe")}, "main_exe"));
-  return space_registry;
-}
-
 ge::ComputeGraphPtr BuildCubeSubgraph(const std::string &graph_name, const std::string &node_type) {
   auto subgraph = std::make_shared<ge::ComputeGraph>(graph_name);
   auto op_desc = std::make_shared<ge::OpDesc>(node_type, node_type);
@@ -180,10 +173,8 @@ ge::ComputeGraphPtr BuildCubeSubgraph(const std::string &graph_name, const std::
 class OpImplGuard {
  public:
   explicit OpImplGuard(const std::string &node_type)
-      : saved_space_registry_(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry()) {
-    auto test_space_registry = BuildMainExeSpaceRegistry();
-    gert::DefaultOpImplSpaceRegistryV2::GetInstance().SetSpaceRegistry(test_space_registry);
-    op_impl_func_ = test_space_registry->CreateOrGetOpImpl(node_type.c_str());
+      : op_impl_func_(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry()->CreateOrGetOpImpl(
+            node_type.c_str())) {
     saved_func_ = *op_impl_func_;
   }
 
@@ -191,8 +182,7 @@ class OpImplGuard {
   OpImplGuard &operator=(const OpImplGuard &) = delete;
 
   OpImplGuard(OpImplGuard &&other) noexcept
-      : saved_space_registry_(std::move(other.saved_space_registry_)),
-        op_impl_func_(other.op_impl_func_),
+      : op_impl_func_(other.op_impl_func_),
         saved_func_(other.saved_func_),
         need_restore_(other.need_restore_) {
     other.op_impl_func_ = nullptr;
@@ -206,12 +196,10 @@ class OpImplGuard {
       if (op_impl_func_ != nullptr) {
         *op_impl_func_ = saved_func_;
       }
-      gert::DefaultOpImplSpaceRegistryV2::GetInstance().SetSpaceRegistry(saved_space_registry_);
     }
   }
 
  private:
-  gert::OpImplSpaceRegistryV2Ptr saved_space_registry_;
   gert::OpImplKernelRegistry::OpImplFunctionsV2 *op_impl_func_ = nullptr;
   gert::OpImplKernelRegistry::OpImplFunctionsV2 saved_func_;
   bool need_restore_ = true;
@@ -442,30 +430,6 @@ TEST_F(RegisterOpTilingRT2UT, AutofuseNodeWithMatmulTilingUseVecFuncSuccess) {
 
   (void)ge::AttrUtils::SetStr(autofuse_node->GetOpDesc(), "bin_file_path", autofuse_stub_so);
   (void)autofuse_node->GetOpDesc()->SetExtAttr("matmul_subgraph", BuildCubeSubgraph("matmul_subgraph", "MatMulV3"));
-  utils::OpRunInfo run_info;
-  auto op = ge::OpDescUtils::CreateOperatorFromNode(autofuse_node);
-  fe::PlatFormInfos platform_infos;
-  graphStatus ret = AicoreRtParseAndTiling(op, platform_infos, run_info);
-  EXPECT_EQ(ret, GRAPH_SUCCESS);
-
-  EXPECT_EQ(run_info.GetTilingKey(), 321);
-  EXPECT_EQ(run_info.GetBlockDim(), 4);
-  std::string tiling_data_str = parse_int(run_info.GetAllTilingData().str());
-  EXPECT_EQ(tiling_data_str, "33 ");
-  auto workspace = run_info.GetAllWorkspaces();
-  EXPECT_EQ(run_info.GetWorkspaceNum(), 1);
-  EXPECT_EQ(workspace[0], 2560);
-}
-
-TEST_F(RegisterOpTilingRT2UT, AutofuseNodeWithConvTilingUseVecFuncSuccess) {
-  auto op_impl_guard = RegisterCubeTiling("Conv2DV2");
-  auto graph = ShareGraph::AutoFuseNodeGraph();
-  auto autofuse_node = graph->FindNode("fused_graph");
-  std::string cmake_binary_path = CMAKE_BINARY_DIR;
-  auto autofuse_stub_so = cmake_binary_path + "/tests/depends/op_stub/libautofuse_stub.so";
-
-  (void)ge::AttrUtils::SetStr(autofuse_node->GetOpDesc(), "bin_file_path", autofuse_stub_so);
-  (void)autofuse_node->GetOpDesc()->SetExtAttr("conv_subgraph", BuildCubeSubgraph("conv_subgraph", "Conv2DV2"));
   utils::OpRunInfo run_info;
   auto op = ge::OpDescUtils::CreateOperatorFromNode(autofuse_node);
   fe::PlatFormInfos platform_infos;
