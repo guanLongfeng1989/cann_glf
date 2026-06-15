@@ -1190,7 +1190,7 @@ void BuildConv2DAttr(const OpDescPtr &op_desc, Conv2DAttr &conv2d_attr) {
   (void)AttrUtils::GetInt(op_desc, "groups", conv2d_attr.groups);
   (void)AttrUtils::GetStr(op_desc, "data_format", conv2d_attr.data_format);
   (void)AttrUtils::GetInt(op_desc, "offset_x", conv2d_attr.offset_x);
-  (void)AttrUtils::GetStr(op_desc, "padding", conv2d_attr.pad_mode);
+  (void)AttrUtils::GetStr(op_desc, "pad_mode", conv2d_attr.pad_mode);
   (void)AttrUtils::GetBool(op_desc, "enable_hf32", conv2d_attr.enable_hf32);
 }
 
@@ -1226,6 +1226,19 @@ void SetConv2DBiasAndOffsetW(const NodePtr &node, const OpDescPtr &op_desc, Conv
   }
 }
 
+void SetExtendConv2DFixpipeParams(const NodePtr &node, const OpDescPtr &op_desc, Conv2DAttr &conv2d_attr) {
+  auto scale0_index = op_desc->GetInputIndexByName("scale0");
+  std::cout << "mdc scale0_index: " << scale0_index << std::endl;
+  auto offset_index = op_desc->GetInputIndexByName("offset_w");
+  std::cout << "mdc offset_index: " << offset_index << std::endl;
+  if (scale0_index >= 0) {
+    const auto scale0_anchor = node->GetInDataAnchor(scale0_index);
+    if (scale0_anchor != nullptr && scale0_anchor->GetPeerOutAnchor() != nullptr) {
+      conv2d_attr.has_scale0 = true;
+    }
+  }
+}
+
 std::vector<ge::InDataAnchorPtr> CollectConv2DInputs(const NodePtr &node) {
   std::vector<ge::InDataAnchorPtr> inputs;
   for (const auto &in_anchor : node->GetAllInDataAnchors()) {
@@ -1239,7 +1252,7 @@ std::vector<ge::InDataAnchorPtr> CollectConv2DInputs(const NodePtr &node) {
 }
 }  // anonymous namespace
 
-graphStatus LowerConv2D(const NodePtr &node) {
+graphStatus InnerLowerConv2D(const NodePtr &node, bool is_extend_conv2d) {
   const auto x_anchor = node->GetInDataAnchor(0);
   const auto w_anchor = node->GetInDataAnchor(1);
   GE_ASSERT_NOTNULL(x_anchor);
@@ -1252,9 +1265,14 @@ graphStatus LowerConv2D(const NodePtr &node) {
   auto op_desc = node->GetOpDesc();
   GE_ASSERT_NOTNULL(op_desc);
 
+  conv2d_attr.is_extend_conv2d = is_extend_conv2d;
+  GELOGI("mdc lowering_impl 1266 %d", is_extend_conv2d);
   BuildConv2DAttr(op_desc, conv2d_attr);
   SetConv2DBiasAndOffsetW(node, op_desc, conv2d_attr);
-
+  if (is_extend_conv2d) {
+    (void)AttrUtils::GetBool(op_desc, "enable_relu0", conv2d_attr.enable_relu0);
+    SetExtendConv2DFixpipeParams(node, op_desc, conv2d_attr);
+  }
   auto output_desc = op_desc->GetOutputDescPtr(0);
   if (output_desc != nullptr) {
     conv2d_attr.output_dtype = output_desc->GetDataType();
@@ -1263,7 +1281,7 @@ graphStatus LowerConv2D(const NodePtr &node) {
   auto inputs = CollectConv2DInputs(node);
 
   GELOGI("Conv2D lowering: output_dtype=%s, strides=[%s], pads=[%s], dilations=[%s], "
-         "groups=%ld, data_format=%s, offset_x=%ld, pad_mode=%s, enable_hf32=%d, has_bias=%d, has_offset_w=%d",
+         "groups=%ld, data_format=%s, offset_x=%ld, pad_mode=%s, enable_hf32=%d, has_bias=%d, has_scale0=%d, has_offset_w=%d, is_extend_conv2d=%d",
          TypeUtils::DataTypeToSerialString(conv2d_attr.output_dtype).c_str(),
          loop::StrJoin(conv2d_attr.strides).c_str(),
          loop::StrJoin(conv2d_attr.pads).c_str(),
@@ -1274,10 +1292,20 @@ graphStatus LowerConv2D(const NodePtr &node) {
          conv2d_attr.pad_mode.c_str(),
          conv2d_attr.enable_hf32,
          conv2d_attr.has_bias,
-         conv2d_attr.has_offset_w);
+         conv2d_attr.has_scale0,
+         conv2d_attr.has_offset_w,
+         conv2d_attr.is_extend_conv2d);
 
   auto kernel_box = loop::StoreConv2D(node->GetOutDataAnchor(0), inputs, conv2d_attr);
   return GRAPH_SUCCESS;
+}
+
+graphStatus LowerConv2D(const NodePtr &node) {
+  return InnerLowerConv2D(node, false);
+}
+
+graphStatus LowerExtendConv2D(const NodePtr &node) {
+  return InnerLowerConv2D(node, true);
 }
 
 REGISTER_POINTWISE_LOWER(Abs, loop::Abs);
@@ -1359,6 +1387,7 @@ REGISTER_LOWERING_WITH_EXISTED(BatchMatMulV3, BatchLowerMatMul);
 
 REGISTER_LOWERING_WITH_EXISTED(Conv2D, LowerConv2D);
 REGISTER_LOWERING_WITH_EXISTED(Conv2DV2, LowerConv2D);
+REGISTER_LOWERING_WITH_EXISTED(ExtendConv2D, LowerExtendConv2D);
 
 REGISTER_LOWERING(ClipByValue) {
   loop::Index broadcasted;
