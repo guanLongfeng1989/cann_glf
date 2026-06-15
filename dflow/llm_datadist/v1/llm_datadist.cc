@@ -267,6 +267,13 @@ ge::Status LLMDataDist::Impl::InitFlowService(const std::map<ge::AscendString, g
   if (device_ids_.empty()) {
     device_ids_.emplace_back(0U);
   }
+  auto it = options.find(ge::OPTION_EXEC_DEVICE_ID);
+  if (it != options.cend()) {
+    ge::AscendString first_device_id;
+    LLM_CHK_STATUS_RET(llm::LLMUtils::GetFirstDeviceId(options, first_device_id, it->first.GetString()),
+                      "Failed to get device_id from options");
+    it->second = first_device_id;
+ 	}
   LLM_CHK_STATUS_RET(llm_flow_service_->Initialize(options, device_ids_), "Failed to initialize LLM flow service");
 
   cache_engine_ = llm::MakeUnique<CacheEngine>(llm_flow_service_.get());
