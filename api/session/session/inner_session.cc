@@ -599,8 +599,6 @@ Status InnerSession::BuildGraph(uint32_t graph_id, const std::vector<InputTensor
   Status ret = graph_manager_.BuildGraph(graph_id, ge_inputs, ge_root_model, session_id_, true);
   if (ret != SUCCESS) {
     GELOGE(ret, "[Build][Graph] failed, InnerSession:%" PRIu64 " graph_id=%u.", session_id_, graph_id);
-    REPORT_INNER_ERR_MSG("E19999",
-                      "GraphManager BuildGraph failed, InnerSession:%" PRIu64 " graph_id=%u.", session_id_, graph_id);
     return ret;
   }
   GELOGI("[InnerSession:%" PRIu64 "] build graph success, graph_id=%u.", session_id_, graph_id);
@@ -620,8 +618,6 @@ Status InnerSession::BuildGraph(uint32_t graph_id, const std::vector<ge::Tensor>
   Status ret = user_hybrid_graph_manager_->BuildGraph(graph_id, ge_inputs, session_id_);
   if (ret != SUCCESS) {
     GELOGE(ret, "[Build][Graph] failed, InnerSession:%" PRIu64 " graph_id=%u.", session_id_, graph_id);
-    REPORT_INNER_ERR_MSG("E19999",
-                      "GraphManager BuildGraph failed, InnerSession:%" PRIu64 " graph_id=%u.", session_id_, graph_id);
     return ret;
   }
   GELOGI("[InnerSession:%" PRIu64 "] build graph success, graph_id=%u.", session_id_, graph_id);
