@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cinttypes>
+#include <cstdlib>
 #include <limits>
 #include <map>
 #include <string>
@@ -45,6 +46,8 @@ enum class InputH2DOverlapOption {
   kForce
 };
 
+constexpr const char *kInputH2DOverlapEnvName = "INPUTH2D_OVERLAP";
+
 const char *InputH2DOverlapOptionToString(const InputH2DOverlapOption option) {
   switch (option) {
     case InputH2DOverlapOption::kAuto:
@@ -59,7 +62,14 @@ const char *InputH2DOverlapOptionToString(const InputH2DOverlapOption option) {
 Status GetInputH2DOverlapOption(InputH2DOverlapOption &option) {
   option = InputH2DOverlapOption::kDisabled;
   std::string option_value;
-  if (GetContext().GetOption(kInputH2DOverlapOptionName, option_value) != SUCCESS) {
+  const char *option_name = kInputH2DOverlapOptionName;
+  const char *const env_value = std::getenv(kInputH2DOverlapEnvName);
+  if ((env_value != nullptr) && (env_value[0] != '\0')) {
+    option_name = kInputH2DOverlapEnvName;
+    option_value = env_value;
+    GELOGI("[InputH2DOverlap] temporary env %s=%s overrides option %s.",
+           kInputH2DOverlapEnvName, option_value.c_str(), kInputH2DOverlapOptionName);
+  } else if (GetContext().GetOption(kInputH2DOverlapOptionName, option_value) != SUCCESS) {
     return SUCCESS;
   }
   if (option_value.empty() || (option_value == "0")) {
@@ -74,7 +84,7 @@ Status GetInputH2DOverlapOption(InputH2DOverlapOption &option) {
     return SUCCESS;
   }
   GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] option %s=%s is invalid.",
-         kInputH2DOverlapOptionName, option_value.c_str());
+         option_name, option_value.c_str());
   return PARAM_INVALID;
 }
 

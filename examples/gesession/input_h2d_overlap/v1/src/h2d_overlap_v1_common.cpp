@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <vector>
 
@@ -104,7 +105,7 @@ float ApplyComputeChain(float input, uint32_t depth) {
 void PrintCommonUsage(const char *program) {
   std::cout << "Usage: " << program
             << " [--dim N] [--overlap auto|force|1|0] [--profiling 0|1]"
-               " [--profiling-output DIR]\n";
+               " [--profiling-output DIR] [--iterations N]\n";
 }
 
 bool ParseCommonArgs(int argc, char *argv[], SampleOptions &options) {
@@ -118,6 +119,14 @@ bool ParseCommonArgs(int argc, char *argv[], SampleOptions &options) {
       options.enable_profiling = (std::string(argv[++i]) != "0");
     } else if ((arg == "--profiling-output") && (i + 1 < argc)) {
       options.profiling_output = argv[++i];
+    } else if ((arg == "--iterations") && (i + 1 < argc)) {
+      const int64_t iterations = std::strtoll(argv[++i], nullptr, 10);
+      if ((iterations <= 0) ||
+          (iterations > static_cast<int64_t>(std::numeric_limits<uint32_t>::max()))) {
+        std::cerr << "Invalid --iterations: " << iterations << "\n";
+        return false;
+      }
+      options.iterations = static_cast<uint32_t>(iterations);
     } else {
       PrintCommonUsage(argv[0]);
       return false;
@@ -126,6 +135,10 @@ bool ParseCommonArgs(int argc, char *argv[], SampleOptions &options) {
 
   if (options.dim <= 0) {
     std::cerr << "Invalid --dim: " << options.dim << "\n";
+    return false;
+  }
+  if (options.iterations == 0U) {
+    std::cerr << "Invalid --iterations: 0\n";
     return false;
   }
   return true;
@@ -138,7 +151,8 @@ void PrintSampleSummary(const std::string &mode, const SampleOptions &options) {
             << ", host_input_count=" << kHostInputCount
             << ", per_tensor_bytes=" << per_tensor_bytes
             << ", overlap_option=" << options.overlap_option
-            << ", profiling=" << (options.enable_profiling ? "on" : "off") << "\n";
+            << ", profiling=" << (options.enable_profiling ? "on" : "off")
+            << ", iterations=" << options.iterations << "\n";
 }
 
 bool CheckGeStatus(ge::Status status, const std::string &api) {
