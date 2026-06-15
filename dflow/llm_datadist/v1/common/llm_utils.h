@@ -52,6 +52,9 @@ class LLMUtils {
   static ge::Status ParseDeviceId(const std::map<ge::AscendString, ge::AscendString> &options,
                                   std::vector<int32_t> &device_ids, const char *option);
 
+  static ge::Status GetFirstDeviceId(const std::map<ge::AscendString, ge::AscendString> &options,
+                                     ge::AscendString &first_id, const char *option);
+
   static ge::Status GenerateClusterInfo(uint64_t cluster_id,
                                         bool need_listen_ip,
                                         size_t device_num,
