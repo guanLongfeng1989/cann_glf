@@ -635,3 +635,4 @@ TEST_F(AutofuseNodeUT, lowering_data_node_set_host_tensor_placement_test) {
   ASSERT_TRUE(data1_ret.result.IsSuccess());
   ASSERT_EQ(data1_ret.out_addrs[0]->GetPlacement(), static_cast<int32_t>(kOnDeviceHbm));
 }
+}
