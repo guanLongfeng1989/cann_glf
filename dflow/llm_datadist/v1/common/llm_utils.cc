@@ -178,6 +178,14 @@ ge::Status LLMUtils::ParseDeviceId(const std::map<ge::AscendString, ge::AscendSt
   return ge::SUCCESS;
 }
 
+ge::Status LLMUtils::GetFirstDeviceId(const std::map<ge::AscendString, ge::AscendString> &options,
+                                      ge::AscendString &first_id, const char *option) {
+  const auto it = options.find(option);
+  ge::AscendString str(llm::StringUtils::Split(it->second.GetString(), ';').at(0).c_str());
+  first_id = str;
+  return ge::SUCCESS;
+}
+
 ge::Status LLMUtils::GenerateClusterInfo(uint64_t cluster_id,
                                          bool need_listen_ip,
                                          size_t device_num,
