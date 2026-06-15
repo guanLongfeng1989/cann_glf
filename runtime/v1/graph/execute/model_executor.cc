@@ -961,7 +961,11 @@ Status ModelExecutor::CheckAndReleaseEvent(const GeRootModelPtr &ge_root_model, 
   }
 
   GE_CHK_RT_RET(aclrtResetDevice(static_cast<int32_t>(GetContext().DeviceId())));
-  GELOGE(FAILED, "Graph id[%u] check and release event failed, required event nums[%u], free event nums[%u]",
+  REPORT_INNER_ERR_MSG(
+      "E19999",
+      "Graph id[%u] check and release event failed, required event nums[%u], available event nums[%u]",
+      graph_node->GetGraphId(), required_event_num, free_event_num);
+  GELOGE(FAILED, "Graph id[%u] check and release event failed, required event nums[%u], available event nums[%u]",
          graph_node->GetGraphId(), required_event_num, free_event_num);
 
   return FAILED;
