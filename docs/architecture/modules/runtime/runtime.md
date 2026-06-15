@@ -346,6 +346,7 @@ ModelExecutor 需要处理"加载决策"——在资源不足时，需要卸载�
 ```
 
 同样的逻辑也用于流（`CheckAndReleaseStream`）和事件（`CheckAndReleaseEvent`）资源的回收。这种设计确保了在设备资源受限的情况下，系统仍然能够通过"以旧换新"的方式运行新模型。
+如果事件资源在尝试释放已有模型后仍不足，`CheckAndReleaseEvent` 会按内部错误上报 `E19999`，并记录 graph id、所需 event 数和空闲 event 数。
 
 HCCL（Huawei Collective Communication Library）涉及跨设备通信，卸载会破坏通信拓扑的完整性。这是分布式训练场景下的重要约束。
 
