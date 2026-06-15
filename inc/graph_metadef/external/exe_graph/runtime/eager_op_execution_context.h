@@ -124,11 +124,13 @@ public:
   enum class AdditionalInputIndex : uint32_t {
     kDeviceAllocator = 0,
     kStream,
-    kArgsHandler   // Args handler base class pointer
+    kCustomOpFunc,   // Internal use: v2 custom op instance pointer (v1 placeholder nullptr)
+    kNum
   };
 
   enum class AdditionalOutputIndex : uint32_t {
     kWorkSpace = 0,
+    kArgsHandler,    // Moved from input to output
     kNum
   };
 
