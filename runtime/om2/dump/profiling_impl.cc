@@ -22,7 +22,6 @@
 #include "framework/runtime/dump/profiling_config.h"
 #include "graph_metadef/common/opskernel/ops_kernel_info_types.h"
 #include "mmpa/mmpa_api.h"
-#include "aprof_pub.h"
 
 namespace ge {
 namespace dump {
@@ -58,7 +57,7 @@ Status CheckMsprofRet(int32_t ret, const char *action, const char *name) {
 }
 
 void FillProfTensorDesc(const TaskDescInfo &task_desc_info, size_t tensor_index, size_t offset_idx,
-                        MsprofTensorInfo *tensor_info) {
+                        const MsprofTensorInfo *tensor_info) {
   const bool is_input = tensor_index < task_desc_info.input_shape.size();
   const auto &formats = is_input ? task_desc_info.input_format : task_desc_info.output_format;
   const auto &data_types = is_input ? task_desc_info.input_data_type : task_desc_info.output_data_type;
