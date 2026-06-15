@@ -176,45 +176,46 @@ static bool RunAclblasGemm(aclrtStream stream,
   const uint16_t alpha = FloatToFp16(kAlpha);
   const uint16_t beta = FloatToFp16(kBeta);
 
-  ok = CheckAcl(aclrtMalloc(&devA, bytesA, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devA") &&
-       CheckAcl(aclrtMalloc(&devB, bytesB, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devB") &&
-       CheckAcl(aclrtMalloc(&devC, bytesC, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devC") &&
-       CheckAcl(aclrtMalloc(&devAlpha, sizeof(uint16_t), ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devAlpha") &&
-       CheckAcl(aclrtMalloc(&devBeta, sizeof(uint16_t), ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devBeta");
-  if (!ok) {
-    goto cleanup;
-  }
+  do {
+    ok = CheckAcl(aclrtMalloc(&devA, bytesA, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devA") &&
+         CheckAcl(aclrtMalloc(&devB, bytesB, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devB") &&
+         CheckAcl(aclrtMalloc(&devC, bytesC, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devC") &&
+         CheckAcl(aclrtMalloc(&devAlpha, sizeof(uint16_t), ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devAlpha") &&
+         CheckAcl(aclrtMalloc(&devBeta, sizeof(uint16_t), ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devBeta");
+    if (!ok) {
+      break;
+    }
 
-  ok = CheckAcl(aclrtMemcpy(devA, bytesA, hostA.data(), bytesA, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy devA") &&
-       CheckAcl(aclrtMemcpy(devB, bytesB, hostB.data(), bytesB, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy devB") &&
-       CheckAcl(aclrtMemcpy(devC, bytesC, hostC.data(), bytesC, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy devC") &&
-       CheckAcl(aclrtMemcpy(devAlpha, sizeof(uint16_t), &alpha, sizeof(uint16_t), ACL_MEMCPY_HOST_TO_DEVICE),
-                "aclrtMemcpy devAlpha") &&
-       CheckAcl(aclrtMemcpy(devBeta, sizeof(uint16_t), &beta, sizeof(uint16_t), ACL_MEMCPY_HOST_TO_DEVICE),
-                "aclrtMemcpy devBeta");
-  if (!ok) {
-    goto cleanup;
-  }
+    ok = CheckAcl(aclrtMemcpy(devA, bytesA, hostA.data(), bytesA, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy devA") &&
+         CheckAcl(aclrtMemcpy(devB, bytesB, hostB.data(), bytesB, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy devB") &&
+         CheckAcl(aclrtMemcpy(devC, bytesC, hostC.data(), bytesC, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy devC") &&
+         CheckAcl(aclrtMemcpy(devAlpha, sizeof(uint16_t), &alpha, sizeof(uint16_t), ACL_MEMCPY_HOST_TO_DEVICE),
+                  "aclrtMemcpy devAlpha") &&
+         CheckAcl(aclrtMemcpy(devBeta, sizeof(uint16_t), &beta, sizeof(uint16_t), ACL_MEMCPY_HOST_TO_DEVICE),
+                  "aclrtMemcpy devBeta");
+    if (!ok) {
+      break;
+    }
 
-  ok = CheckAcl(aclblasGemmEx(ACL_TRANS_N, ACL_TRANS_N, ACL_TRANS_N, kM, kN, kK,
-                              devAlpha, devA, -1, ACL_FLOAT16,
-                              devB, -1, ACL_FLOAT16,
-                              devBeta, devC, -1, ACL_FLOAT16,
-                              ACL_COMPUTE_HIGH_PRECISION, stream),
-                "aclblasGemmEx");
-  if (!ok) {
-    goto cleanup;
-  }
+    ok = CheckAcl(aclblasGemmEx(ACL_TRANS_N, ACL_TRANS_N, ACL_TRANS_N, kM, kN, kK,
+                                devAlpha, devA, -1, ACL_FLOAT16,
+                                devB, -1, ACL_FLOAT16,
+                                devBeta, devC, -1, ACL_FLOAT16,
+                                ACL_COMPUTE_HIGH_PRECISION, stream),
+                  "aclblasGemmEx");
+    if (!ok) {
+      break;
+    }
 
-  ok = CheckAcl(aclrtSynchronizeStream(stream), "aclrtSynchronizeStream");
-  if (!ok) {
-    goto cleanup;
-  }
+    ok = CheckAcl(aclrtSynchronizeStream(stream), "aclrtSynchronizeStream");
+    if (!ok) {
+      break;
+    }
 
-  ok = CheckAcl(aclrtMemcpy(result.data(), bytesC, devC, bytesC, ACL_MEMCPY_DEVICE_TO_HOST),
-                "aclrtMemcpy result");
+    ok = CheckAcl(aclrtMemcpy(result.data(), bytesC, devC, bytesC, ACL_MEMCPY_DEVICE_TO_HOST),
+                  "aclrtMemcpy result");
+  } while (0);
 
-cleanup:
   FreeDeviceMem(devA);
   FreeDeviceMem(devB);
   FreeDeviceMem(devC);
@@ -267,83 +268,84 @@ static bool RunAclopGemm(aclrtStream stream,
   const size_t bytesC = hostC.size() * sizeof(uint16_t);
   const uint16_t alpha = FloatToFp16(kAlpha);
   const uint16_t beta = FloatToFp16(kBeta);
-
-  ok = CheckAcl(aclrtMalloc(&devA, bytesA, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devA") &&
-       CheckAcl(aclrtMalloc(&devB, bytesB, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devB") &&
-       CheckAcl(aclrtMalloc(&devC, bytesC, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devC") &&
-       CheckAcl(aclrtMalloc(&devAlpha, sizeof(uint16_t), ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devAlpha") &&
-       CheckAcl(aclrtMalloc(&devBeta, sizeof(uint16_t), ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devBeta");
-  if (!ok) {
-    goto cleanup;
-  }
-
-  ok = CheckAcl(aclrtMemcpy(devA, bytesA, hostA.data(), bytesA, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy devA") &&
-       CheckAcl(aclrtMemcpy(devB, bytesB, hostB.data(), bytesB, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy devB") &&
-       CheckAcl(aclrtMemcpy(devC, bytesC, hostC.data(), bytesC, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy devC") &&
-       CheckAcl(aclrtMemcpy(devAlpha, sizeof(uint16_t), &alpha, sizeof(uint16_t), ACL_MEMCPY_HOST_TO_DEVICE),
-                "aclrtMemcpy devAlpha") &&
-       CheckAcl(aclrtMemcpy(devBeta, sizeof(uint16_t), &beta, sizeof(uint16_t), ACL_MEMCPY_HOST_TO_DEVICE),
-                "aclrtMemcpy devBeta");
-  if (!ok) {
-    goto cleanup;
-  }
-
   int64_t shapeA[2] = {kM, kK};
   int64_t shapeB[2] = {kK, kN};
   int64_t shapeC[2] = {kM, kN};
-  descA = aclCreateTensorDesc(ACL_FLOAT16, 2, shapeA, ACL_FORMAT_ND);
-  descB = aclCreateTensorDesc(ACL_FLOAT16, 2, shapeB, ACL_FORMAT_ND);
-  descC = aclCreateTensorDesc(ACL_FLOAT16, 2, shapeC, ACL_FORMAT_ND);
-  descAlpha = aclCreateTensorDesc(ACL_FLOAT16, 0, nullptr, ACL_FORMAT_ND);
-  descBeta = aclCreateTensorDesc(ACL_FLOAT16, 0, nullptr, ACL_FORMAT_ND);
-  if (descA == nullptr || descB == nullptr || descC == nullptr || descAlpha == nullptr || descBeta == nullptr) {
-    std::cerr << "[ERROR] create tensor desc failed" << std::endl;
-    ok = false;
-    goto cleanup;
-  }
 
-  bufA = aclCreateDataBuffer(devA, bytesA);
-  bufB = aclCreateDataBuffer(devB, bytesB);
-  bufC = aclCreateDataBuffer(devC, bytesC);
-  bufAlpha = aclCreateDataBuffer(devAlpha, sizeof(uint16_t));
-  bufBeta = aclCreateDataBuffer(devBeta, sizeof(uint16_t));
-  if (bufA == nullptr || bufB == nullptr || bufC == nullptr || bufAlpha == nullptr || bufBeta == nullptr) {
-    std::cerr << "[ERROR] create data buffer failed" << std::endl;
-    ok = false;
-    goto cleanup;
-  }
+  do {
+    ok = CheckAcl(aclrtMalloc(&devA, bytesA, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devA") &&
+         CheckAcl(aclrtMalloc(&devB, bytesB, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devB") &&
+         CheckAcl(aclrtMalloc(&devC, bytesC, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devC") &&
+         CheckAcl(aclrtMalloc(&devAlpha, sizeof(uint16_t), ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devAlpha") &&
+         CheckAcl(aclrtMalloc(&devBeta, sizeof(uint16_t), ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devBeta");
+    if (!ok) {
+      break;
+    }
 
-  attr = aclopCreateAttr();
-  if (attr == nullptr) {
-    std::cerr << "[ERROR] create aclop attr failed" << std::endl;
-    ok = false;
-    goto cleanup;
-  }
-  ok = CheckAcl(aclopSetAttrBool(attr, "transpose_a", false), "aclopSetAttrBool transpose_a") &&
-       CheckAcl(aclopSetAttrBool(attr, "transpose_b", false), "aclopSetAttrBool transpose_b");
-  if (!ok) {
-    goto cleanup;
-  }
+    ok = CheckAcl(aclrtMemcpy(devA, bytesA, hostA.data(), bytesA, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy devA") &&
+         CheckAcl(aclrtMemcpy(devB, bytesB, hostB.data(), bytesB, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy devB") &&
+         CheckAcl(aclrtMemcpy(devC, bytesC, hostC.data(), bytesC, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy devC") &&
+         CheckAcl(aclrtMemcpy(devAlpha, sizeof(uint16_t), &alpha, sizeof(uint16_t), ACL_MEMCPY_HOST_TO_DEVICE),
+                  "aclrtMemcpy devAlpha") &&
+         CheckAcl(aclrtMemcpy(devBeta, sizeof(uint16_t), &beta, sizeof(uint16_t), ACL_MEMCPY_HOST_TO_DEVICE),
+                  "aclrtMemcpy devBeta");
+    if (!ok) {
+      break;
+    }
 
-  aclTensorDesc *inputDescs[5] = {descA, descB, descC, descAlpha, descBeta};
-  aclDataBuffer *inputs[5] = {bufA, bufB, bufC, bufAlpha, bufBeta};
-  aclTensorDesc *outputDescs[1] = {descC};
-  aclDataBuffer *outputs[1] = {bufC};
-  ok = CheckAcl(aclopExecuteV2("GEMM", 5, inputDescs, inputs, 1, outputDescs, outputs, attr, stream),
-                "aclopExecuteV2 GEMM");
-  if (!ok) {
-    goto cleanup;
-  }
+    descA = aclCreateTensorDesc(ACL_FLOAT16, 2, shapeA, ACL_FORMAT_ND);
+    descB = aclCreateTensorDesc(ACL_FLOAT16, 2, shapeB, ACL_FORMAT_ND);
+    descC = aclCreateTensorDesc(ACL_FLOAT16, 2, shapeC, ACL_FORMAT_ND);
+    descAlpha = aclCreateTensorDesc(ACL_FLOAT16, 0, nullptr, ACL_FORMAT_ND);
+    descBeta = aclCreateTensorDesc(ACL_FLOAT16, 0, nullptr, ACL_FORMAT_ND);
+    if (descA == nullptr || descB == nullptr || descC == nullptr || descAlpha == nullptr || descBeta == nullptr) {
+      std::cerr << "[ERROR] create tensor desc failed" << std::endl;
+      ok = false;
+      break;
+    }
 
-  ok = CheckAcl(aclrtSynchronizeStream(stream), "aclrtSynchronizeStream");
-  if (!ok) {
-    goto cleanup;
-  }
+    bufA = aclCreateDataBuffer(devA, bytesA);
+    bufB = aclCreateDataBuffer(devB, bytesB);
+    bufC = aclCreateDataBuffer(devC, bytesC);
+    bufAlpha = aclCreateDataBuffer(devAlpha, sizeof(uint16_t));
+    bufBeta = aclCreateDataBuffer(devBeta, sizeof(uint16_t));
+    if (bufA == nullptr || bufB == nullptr || bufC == nullptr || bufAlpha == nullptr || bufBeta == nullptr) {
+      std::cerr << "[ERROR] create data buffer failed" << std::endl;
+      ok = false;
+      break;
+    }
 
-  ok = CheckAcl(aclrtMemcpy(result.data(), bytesC, devC, bytesC, ACL_MEMCPY_DEVICE_TO_HOST),
-                "aclrtMemcpy result");
+    attr = aclopCreateAttr();
+    if (attr == nullptr) {
+      std::cerr << "[ERROR] create aclop attr failed" << std::endl;
+      ok = false;
+      break;
+    }
+    ok = CheckAcl(aclopSetAttrBool(attr, "transpose_a", false), "aclopSetAttrBool transpose_a") &&
+         CheckAcl(aclopSetAttrBool(attr, "transpose_b", false), "aclopSetAttrBool transpose_b");
+    if (!ok) {
+      break;
+    }
 
-cleanup:
+    aclTensorDesc *inputDescs[5] = {descA, descB, descC, descAlpha, descBeta};
+    aclDataBuffer *inputs[5] = {bufA, bufB, bufC, bufAlpha, bufBeta};
+    aclTensorDesc *outputDescs[1] = {descC};
+    aclDataBuffer *outputs[1] = {bufC};
+    ok = CheckAcl(aclopExecuteV2("GEMM", 5, inputDescs, inputs, 1, outputDescs, outputs, attr, stream),
+                  "aclopExecuteV2 GEMM");
+    if (!ok) {
+      break;
+    }
+
+    ok = CheckAcl(aclrtSynchronizeStream(stream), "aclrtSynchronizeStream");
+    if (!ok) {
+      break;
+    }
+
+    ok = CheckAcl(aclrtMemcpy(result.data(), bytesC, devC, bytesC, ACL_MEMCPY_DEVICE_TO_HOST),
+                  "aclrtMemcpy result");
+  } while (0);
+
   if (attr != nullptr) {
     (void)aclopDestroyAttr(attr);
   }
@@ -418,93 +420,95 @@ static bool RunAclnnGemm(aclrtStream stream,
   const size_t bytesA = hostA.size() * sizeof(uint16_t);
   const size_t bytesB = hostB.size() * sizeof(uint16_t);
   const size_t bytesC = hostC.size() * sizeof(uint16_t);
-
-  ok = CheckAcl(aclrtMalloc(&devA, bytesA, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devA") &&
-       CheckAcl(aclrtMalloc(&devB, bytesB, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devB") &&
-       CheckAcl(aclrtMalloc(&devC, bytesC, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devC") &&
-       CheckAcl(aclrtMalloc(&devOut, bytesC, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devOut") &&
-       CheckAcl(aclrtMalloc(&devMulAlpha, bytesC, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devMulAlpha") &&
-       CheckAcl(aclrtMalloc(&devMulBeta, bytesC, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devMulBeta");
-  if (!ok) {
-    goto cleanup;
-  }
-
-  ok = CheckAcl(aclrtMemcpy(devA, bytesA, hostA.data(), bytesA, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy devA") &&
-       CheckAcl(aclrtMemcpy(devB, bytesB, hostB.data(), bytesB, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy devB") &&
-       CheckAcl(aclrtMemcpy(devC, bytesC, hostC.data(), bytesC, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy devC");
-  if (!ok) {
-    goto cleanup;
-  }
-
   int64_t shapeA[2] = {kM, kK};
   int64_t shapeB[2] = {kK, kN};
   int64_t shapeC[2] = {kM, kN};
   int64_t stride[2] = {64, 1};
-  tensorA = aclCreateTensor(shapeA, 2, ACL_FLOAT16, stride, 0, ACL_FORMAT_ND, shapeA, 2, devA);
-  tensorB = aclCreateTensor(shapeB, 2, ACL_FLOAT16, stride, 0, ACL_FORMAT_ND, shapeB, 2, devB);
-  tensorC = aclCreateTensor(shapeC, 2, ACL_FLOAT16, stride, 0, ACL_FORMAT_ND, shapeC, 2, devC);
-  tensorOut = aclCreateTensor(shapeC, 2, ACL_FLOAT16, stride, 0, ACL_FORMAT_ND, shapeC, 2, devOut);
-  tensorMulAlpha = aclCreateTensor(shapeC, 2, ACL_FLOAT16, stride, 0, ACL_FORMAT_ND, shapeC, 2, devMulAlpha);
-  tensorMulBeta = aclCreateTensor(shapeC, 2, ACL_FLOAT16, stride, 0, ACL_FORMAT_ND, shapeC, 2, devMulBeta);
-  if (tensorA == nullptr || tensorB == nullptr || tensorC == nullptr || tensorOut == nullptr ||
-      tensorMulAlpha == nullptr || tensorMulBeta == nullptr) {
-    std::cerr << "[ERROR] aclCreateTensor failed" << std::endl;
-    ok = false;
-    goto cleanup;
-  }
-
   float alpha = kAlpha;
   float beta = kBeta;
   float one = kOne;
-  scalarAlpha = aclCreateScalar(&alpha, ACL_FLOAT);
-  scalarBeta = aclCreateScalar(&beta, ACL_FLOAT);
-  scalarOne = aclCreateScalar(&one, ACL_FLOAT);
-  if (scalarAlpha == nullptr || scalarBeta == nullptr || scalarOne == nullptr) {
-    std::cerr << "[ERROR] aclCreateScalar failed" << std::endl;
-    ok = false;
-    goto cleanup;
-  }
-
   uint64_t wsMatmul = 0;
   uint64_t wsMulsAlpha = 0;
   uint64_t wsMulsBeta = 0;
   uint64_t wsAdd = 0;
-  ok = CheckAclnn(aclnnMatmulGetWorkspaceSize(tensorA, tensorB, tensorOut, 0, &wsMatmul, &execMatmul),
-                  "aclnnMatmulGetWorkspaceSize") &&
-       CheckAclnn(aclnnMulsGetWorkspaceSize(tensorOut, scalarAlpha, tensorMulAlpha, &wsMulsAlpha, &execMulsAlpha),
-                  "aclnnMulsGetWorkspaceSize alpha") &&
-       CheckAclnn(aclnnMulsGetWorkspaceSize(tensorC, scalarBeta, tensorMulBeta, &wsMulsBeta, &execMulsBeta),
-                  "aclnnMulsGetWorkspaceSize beta") &&
-       CheckAclnn(aclnnAddGetWorkspaceSize(tensorMulAlpha, tensorMulBeta, scalarOne, tensorOut, &wsAdd, &execAdd),
-                  "aclnnAddGetWorkspaceSize");
-  if (!ok) {
-    goto cleanup;
-  }
+  uint64_t maxWorkspace = 0;
 
-  const uint64_t maxWorkspace = std::max(std::max(wsMatmul, wsMulsAlpha), std::max(wsMulsBeta, wsAdd));
-  if (maxWorkspace > 0) {
-    ok = CheckAcl(aclrtMalloc(&workspace, maxWorkspace, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc workspace");
+  do {
+    ok = CheckAcl(aclrtMalloc(&devA, bytesA, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devA") &&
+         CheckAcl(aclrtMalloc(&devB, bytesB, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devB") &&
+         CheckAcl(aclrtMalloc(&devC, bytesC, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devC") &&
+         CheckAcl(aclrtMalloc(&devOut, bytesC, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devOut") &&
+         CheckAcl(aclrtMalloc(&devMulAlpha, bytesC, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devMulAlpha") &&
+         CheckAcl(aclrtMalloc(&devMulBeta, bytesC, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc devMulBeta");
     if (!ok) {
-      goto cleanup;
+      break;
     }
-  }
 
-  ok = CheckAclnn(aclnnMatmul(workspace, wsMatmul, execMatmul, stream), "aclnnMatmul") &&
-       CheckAclnn(aclnnMuls(workspace, wsMulsAlpha, execMulsAlpha, stream), "aclnnMuls alpha") &&
-       CheckAclnn(aclnnMuls(workspace, wsMulsBeta, execMulsBeta, stream), "aclnnMuls beta") &&
-       CheckAclnn(aclnnAdd(workspace, wsAdd, execAdd, stream), "aclnnAdd");
-  if (!ok) {
-    goto cleanup;
-  }
+    ok = CheckAcl(aclrtMemcpy(devA, bytesA, hostA.data(), bytesA, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy devA") &&
+         CheckAcl(aclrtMemcpy(devB, bytesB, hostB.data(), bytesB, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy devB") &&
+         CheckAcl(aclrtMemcpy(devC, bytesC, hostC.data(), bytesC, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy devC");
+    if (!ok) {
+      break;
+    }
 
-  ok = CheckAcl(aclrtSynchronizeStream(stream), "aclrtSynchronizeStream");
-  if (!ok) {
-    goto cleanup;
-  }
+    tensorA = aclCreateTensor(shapeA, 2, ACL_FLOAT16, stride, 0, ACL_FORMAT_ND, shapeA, 2, devA);
+    tensorB = aclCreateTensor(shapeB, 2, ACL_FLOAT16, stride, 0, ACL_FORMAT_ND, shapeB, 2, devB);
+    tensorC = aclCreateTensor(shapeC, 2, ACL_FLOAT16, stride, 0, ACL_FORMAT_ND, shapeC, 2, devC);
+    tensorOut = aclCreateTensor(shapeC, 2, ACL_FLOAT16, stride, 0, ACL_FORMAT_ND, shapeC, 2, devOut);
+    tensorMulAlpha = aclCreateTensor(shapeC, 2, ACL_FLOAT16, stride, 0, ACL_FORMAT_ND, shapeC, 2, devMulAlpha);
+    tensorMulBeta = aclCreateTensor(shapeC, 2, ACL_FLOAT16, stride, 0, ACL_FORMAT_ND, shapeC, 2, devMulBeta);
+    if (tensorA == nullptr || tensorB == nullptr || tensorC == nullptr || tensorOut == nullptr ||
+        tensorMulAlpha == nullptr || tensorMulBeta == nullptr) {
+      std::cerr << "[ERROR] aclCreateTensor failed" << std::endl;
+      ok = false;
+      break;
+    }
 
-  ok = CheckAcl(aclrtMemcpy(result.data(), bytesC, devOut, bytesC, ACL_MEMCPY_DEVICE_TO_HOST), "aclrtMemcpy result");
+    scalarAlpha = aclCreateScalar(&alpha, ACL_FLOAT);
+    scalarBeta = aclCreateScalar(&beta, ACL_FLOAT);
+    scalarOne = aclCreateScalar(&one, ACL_FLOAT);
+    if (scalarAlpha == nullptr || scalarBeta == nullptr || scalarOne == nullptr) {
+      std::cerr << "[ERROR] aclCreateScalar failed" << std::endl;
+      ok = false;
+      break;
+    }
 
-cleanup:
+    ok = CheckAclnn(aclnnMatmulGetWorkspaceSize(tensorA, tensorB, tensorOut, 0, &wsMatmul, &execMatmul),
+                    "aclnnMatmulGetWorkspaceSize") &&
+         CheckAclnn(aclnnMulsGetWorkspaceSize(tensorOut, scalarAlpha, tensorMulAlpha, &wsMulsAlpha, &execMulsAlpha),
+                    "aclnnMulsGetWorkspaceSize alpha") &&
+         CheckAclnn(aclnnMulsGetWorkspaceSize(tensorC, scalarBeta, tensorMulBeta, &wsMulsBeta, &execMulsBeta),
+                    "aclnnMulsGetWorkspaceSize beta") &&
+         CheckAclnn(aclnnAddGetWorkspaceSize(tensorMulAlpha, tensorMulBeta, scalarOne, tensorOut, &wsAdd, &execAdd),
+                    "aclnnAddGetWorkspaceSize");
+    if (!ok) {
+      break;
+    }
+
+    maxWorkspace = std::max(std::max(wsMatmul, wsMulsAlpha), std::max(wsMulsBeta, wsAdd));
+    if (maxWorkspace > 0) {
+      ok = CheckAcl(aclrtMalloc(&workspace, maxWorkspace, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc workspace");
+      if (!ok) {
+        break;
+      }
+    }
+
+    ok = CheckAclnn(aclnnMatmul(workspace, wsMatmul, execMatmul, stream), "aclnnMatmul") &&
+         CheckAclnn(aclnnMuls(workspace, wsMulsAlpha, execMulsAlpha, stream), "aclnnMuls alpha") &&
+         CheckAclnn(aclnnMuls(workspace, wsMulsBeta, execMulsBeta, stream), "aclnnMuls beta") &&
+         CheckAclnn(aclnnAdd(workspace, wsAdd, execAdd, stream), "aclnnAdd");
+    if (!ok) {
+      break;
+    }
+
+    ok = CheckAcl(aclrtSynchronizeStream(stream), "aclrtSynchronizeStream");
+    if (!ok) {
+      break;
+    }
+
+    ok = CheckAcl(aclrtMemcpy(result.data(), bytesC, devOut, bytesC, ACL_MEMCPY_DEVICE_TO_HOST), "aclrtMemcpy result");
+  } while (0);
+
   DestroyExecutor(execMatmul);
   DestroyExecutor(execMulsAlpha);
   DestroyExecutor(execMulsBeta);
