@@ -2553,7 +2553,7 @@ TEST_F(STEST_stream_allocator, UserDefinedStreamLabel_with_SingleStreamOption_fa
   std::vector<InputTensorInfo> inputs;
   // build_graph through session
   ret = session.BuildGraph(0, inputs);
-  EXPECT_EQ(ret, FAILED); // stream label conflicts with single stream option
+  EXPECT_EQ(ret, PARAM_INVALID);
   // Check ErrorMsg Print in Screen
   auto error_msg = std::string(error_message::GetErrMgrErrorMessage().get());
   EXPECT_TRUE(error_msg.find("conflicts with option") != std::string::npos);
