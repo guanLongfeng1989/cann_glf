@@ -62,13 +62,16 @@ public:
     if (operate_type == gert::TensorOperateType::kFreeTensor) {
       auto tensor_wrapper = reinterpret_cast<TensorWrapper<T> *>(addr);
       tensor_wrapper->Free();
+      GELOGI("GPA: TensorWrapper free: addr: %p, count: %d", addr, count_);
       if (tensor_wrapper->GetCount() == 0U) {
+        GELOGI("GPA: TensorWrapper free: start free addr: %p", addr);
         delete tensor_wrapper;
       }
       return GRAPH_SUCCESS;
     }
     if (operate_type == gert::TensorOperateType::kGetTensorAddress) {
       auto tensor_wrapper = reinterpret_cast<TensorWrapper<T> *>(addr);
+      GELOGI("GPA: TensorWrapper get addr: addr: %p, count: %d", addr, count_);
       GE_ASSERT_NOTNULL(out);
       GE_ASSERT_NOTNULL(tensor_wrapper);
       GE_ASSERT_NOTNULL(tensor_wrapper->GetTensor());
@@ -76,6 +79,7 @@ public:
       return GRAPH_SUCCESS;
     }
     if (operate_type == gert::TensorOperateType::kPlusShareCount) {
+      GELOGI("GPA: TensorWrapper share count: addr: %p, count: %d", addr, count_);
       auto tensor_wrapper = reinterpret_cast<TensorWrapper<T> *>(addr);
       (void)tensor_wrapper->AddCount();
       return GRAPH_SUCCESS;
@@ -86,6 +90,7 @@ public:
   void Free() {
     if (GetCount() > 0U) {
       if (SubCount() == 0U) {
+        GELOGI("GPA: TensorWrapper Free api: count: %d", count_);
         tensor_ = nullptr;
       }
     }
@@ -94,12 +99,14 @@ public:
     if (count_ < std::numeric_limits<size_t>::max()) {
       ++count_;
     }
+    GELOGI("GPA: TensorWrapper add count api: count: %d", count_);
     return count_;
   }
   size_t SubCount() {
     if (count_ > 0) {
       --count_;
     }
+    GELOGI("GPA: TensorWrapper sub count api: count: %d", count_);
     return count_;
   }
   size_t GetCount() const {
@@ -447,7 +454,9 @@ Status TensorTransUtils::GeTensor2GertTensor(const GeTensor &ge_tensor, gert::Te
 
   auto tensor_wrapper = new (std::nothrow) TensorWrapper(tensor_copy);
   GE_ASSERT_NOTNULL(tensor_wrapper);
-  GE_DISMISSABLE_GUARD(free_if_failed, [tensor_wrapper] () { delete tensor_wrapper;});
+  GE_DISMISSABLE_GUARD(free_if_failed, [tensor_wrapper] () {
+    delete tensor_wrapper;
+  });
   GE_ASSERT_GRAPH_SUCCESS(gert_tensor.MutableTensorData().SetAddr(reinterpret_cast<void *>(tensor_wrapper),
     &TensorWrapper<GeTensor>::Manager));
   gert_tensor.MutableTensorData().SetSize(ge_tensor.GetData().size());
