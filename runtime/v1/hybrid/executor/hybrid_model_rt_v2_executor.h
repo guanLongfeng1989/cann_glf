@@ -154,6 +154,11 @@ class HybridModelRtV2Executor : public HybridModelExecutor {
   Status InitCtx();
   Status CheckInputIsOnDevice();
   void InitHostInputFlags(const ge::ComputeGraphPtr &root_graph);
+  void InitModelIdentity(const std::shared_ptr<ge::GeRootModel> &ge_root_model,
+                         const ge::ComputeGraphPtr &root_graph);
+  Status InitExecutorAndProfiler(const std::shared_ptr<ge::GeRootModel> &ge_root_model);
+  void InitIoDescriptors(const ge::ComputeGraphPtr &root_graph);
+  Status InitModelArgsAndLoad();
   Status AllocatorRecycle(const aclrtStream stream) const;
   Status RecycleOutputs(std::vector<gert::Tensor> &outputs, const aclrtStream stream) const;
   Status TryUpdateStreamCoreLimits(const aclrtStream stream);

@@ -722,7 +722,7 @@ Status HybridModelRtV2Executor::CheckInputIsOnDevice() {
 void HybridModelRtV2Executor::InitHostInputFlags(const ge::ComputeGraphPtr &root_graph) {
   is_host_input_.resize(num_inputs_, false);
   for (const auto &node : root_graph->GetDirectNode()) {
-    if (node->GetType() != DATA) {
+    if (!OpTypeUtils::IsDataNode(node->GetType())) {
       continue;
     }
     int32_t data_index = -1;
@@ -799,6 +799,15 @@ Status HybridModelRtV2Executor::Init(CallbackManager *const callback_manager) {
   GE_ASSERT_NOTNULL(ge_root_model);
   auto root_graph = ge_root_model->GetRootGraph();
   GE_ASSERT_NOTNULL(root_graph);
+  InitModelIdentity(ge_root_model, root_graph);
+  GE_ASSERT_SUCCESS(InitExecutorAndProfiler(ge_root_model));
+  InitIoDescriptors(root_graph);
+  GE_ASSERT_SUCCESS(InitModelArgsAndLoad());
+  return ge::SUCCESS;
+}
+
+void HybridModelRtV2Executor::InitModelIdentity(
+    const std::shared_ptr<ge::GeRootModel> &ge_root_model, const ge::ComputeGraphPtr &root_graph) {
   name_ = root_graph->GetName();
   model_id_ = model_->GetModelId();
   ge_root_model->SetCurModelId(model_id_);
@@ -807,7 +816,10 @@ Status HybridModelRtV2Executor::Init(CallbackManager *const callback_manager) {
     GE_ASSERT_NOTNULL(named_model.second, "Compiled model of graph %s is nullptr", named_model.first.c_str());
     named_model.second->SetModelId(model_id_);
   }
+}
 
+Status HybridModelRtV2Executor::InitExecutorAndProfiler(
+    const std::shared_ptr<ge::GeRootModel> &ge_root_model) {
   executor_ =
       gert::RtV2ExecutorFactory::Create(ge_root_model, run_ctx_.dev_resource_allocator_, &run_ctx_.session_);
   GE_ASSERT_NOTNULL(executor_, "Failed create rt2 executor for model %s", name_.c_str());
@@ -821,7 +833,10 @@ Status HybridModelRtV2Executor::Init(CallbackManager *const callback_manager) {
     extend_info.stream = stream_;
     executor_->AddSubscriber(extend_info);
   }
+  return ge::SUCCESS;
+}
 
+void HybridModelRtV2Executor::InitIoDescriptors(const ge::ComputeGraphPtr &root_graph) {
   auto model_input_desc = executor_->GetAllInputsDesc(num_inputs_);
   auto model_output_desc = executor_->GetAllOutputsDesc(num_outputs_);
   bool enable_dynamic_batch = false;
@@ -863,6 +878,9 @@ Status HybridModelRtV2Executor::Init(CallbackManager *const callback_manager) {
     GE_ASSERT_NOTNULL(output_descs_.back(), "Failed create output %zu tensor desc", i);
     output_descs_.back()->SetOriginFormat(origin_format);
   }
+}
+
+Status HybridModelRtV2Executor::InitModelArgsAndLoad() {
   GELOGI("Load model of graph: %s, session: %lu, device: %u", run_ctx_.graph_name_.c_str(), run_ctx_.session_id_,
          run_ctx_.device_id_);
   gert::ModelExecuteArg model_args;
