@@ -172,19 +172,31 @@ void *CreateAutofuseCompileInfo() {
 void DeleteAutofuseCompileInfo(void *ptr) {
   delete static_cast<int64_t *>(ptr);
 }
+gert::OpImplSpaceRegistryV2Ptr BuildMainExeSpaceRegistry() {
+  auto space_registry = std::make_shared<gert::OpImplSpaceRegistryV2>();
+  space_registry->AddSoToRegistry(
+      gert::OppSoDesc(std::vector<ge::AscendString>{ge::AscendString("main_exe")}, "main_exe"));
+  return space_registry;
+}
 class OpImplGuard {
  public:
-  OpImplGuard()
+  explicit OpImplGuard(const std::string &node_type)
       : saved_space_registry_(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry()) {
-    gert::DefaultOpImplSpaceRegistryV2::GetInstance().SetSpaceRegistry(
-        std::make_shared<gert::OpImplSpaceRegistryV2>());
+    auto test_space_registry = BuildMainExeSpaceRegistry();
+    gert::DefaultOpImplSpaceRegistryV2::GetInstance().SetSpaceRegistry(test_space_registry);
+    op_impl_func_ = test_space_registry->CreateOrGetOpImpl(node_type.c_str());
+    saved_func_ = *op_impl_func_;
   }
 
   OpImplGuard(const OpImplGuard &) = delete;
   OpImplGuard &operator=(const OpImplGuard &) = delete;
 
   OpImplGuard(OpImplGuard &&other) noexcept
-      : saved_space_registry_(std::move(other.saved_space_registry_)), need_restore_(other.need_restore_) {
+      : saved_space_registry_(std::move(other.saved_space_registry_)),
+        op_impl_func_(other.op_impl_func_),
+        saved_func_(other.saved_func_),
+        need_restore_(other.need_restore_) {
+    other.op_impl_func_ = nullptr;
     other.need_restore_ = false;
   }
 
@@ -192,16 +204,21 @@ class OpImplGuard {
 
   ~OpImplGuard() {
     if (need_restore_) {
+      if (op_impl_func_ != nullptr) {
+        *op_impl_func_ = saved_func_;
+      }
       gert::DefaultOpImplSpaceRegistryV2::GetInstance().SetSpaceRegistry(saved_space_registry_);
     }
   }
 
  private:
   gert::OpImplSpaceRegistryV2Ptr saved_space_registry_;
+  gert::OpImplKernelRegistry::OpImplFunctionsV2 *op_impl_func_ = nullptr;
+  gert::OpImplKernelRegistry::OpImplFunctionsV2 saved_func_;
   bool need_restore_ = true;
 };
 OpImplGuard RegisterCubeTiling(const std::string &node_type) {
-  OpImplGuard guard;
+  OpImplGuard guard(node_type);
   auto op_impl_func = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry()->CreateOrGetOpImpl(
       node_type.c_str());
   op_impl_func->tiling = CubeTilingForAutofuse;
