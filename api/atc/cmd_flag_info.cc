@@ -98,7 +98,6 @@ public:
   bool& GetFlagValueBool() { return value_bool_; }
   int32_t& GetFlagValueInt32() { return value_int32_; }
   GfStatus CheckValue(const std::string &value) const;
-  void PrintTypeError(const char *type);
   void PrintTypeError(const std::string &value, const char *type) const;
   void PrintValueError(const std::string &value) const;
   std::string PrintValueRange() const;
@@ -151,10 +150,6 @@ CmdFlagInfo::CmdFlagInfo(int32_t has_arg, int32_t index, const std::string &flag
       data_type_(CmdFlagInfo::DataType::Int32),
       value_int32_(default_val) {}
 
-void CmdFlagInfo::PrintTypeError(const char *type) {
-  PrintTypeError(value_string_, type);
-}
-
 void CmdFlagInfo::PrintTypeError(const std::string &value, const char *type) const {
   std::string reason = "The value type must be [" + std::string(type) + "].";
   REPORT_PREDEFINED_ERR_MSG("E10003", std::vector<const char *>({"value", "parameter", "reason"}),
@@ -201,13 +196,11 @@ GfStatus CmdFlagInfo::SetFlagValue(const std::string &value)
 {
   value_string_ = value;
   GE_CHK_BOOL_EXEC(CheckValue(value) == GF_SUCCESS, return GF_FAILED, "[Check][FlagValue]failed.");
-  if ((data_type_ == DataType::Bool) && (StringToBool(value_string_, value_bool_) != GF_SUCCESS)) {
-    PrintTypeError("bool");
-    return GF_FAILED;
+  if (data_type_ == DataType::Bool) {
+    (void)StringToBool(value_string_, value_bool_);
   }
-  if ((data_type_ == DataType::Int32) && (StringToInt32(value_string_, value_int32_) != GF_SUCCESS)) {
-    PrintTypeError("int32");
-    return GF_FAILED;
+  if (data_type_ == DataType::Int32) {
+    (void)StringToInt32(value_string_, value_int32_);
   }
   if (kDeprecatedFlags.count(flag_name_) > 0U) {
     GELOG_DEPRECATED(flag_name_);
