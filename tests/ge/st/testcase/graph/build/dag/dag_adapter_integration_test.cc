@@ -12,6 +12,7 @@
 #include <ge_running_env/ge_running_env_faker.h>
 #include <ge_running_env/fake_op.h>
 #include <common/share_graph.h>
+#include <fstream>
 #include "api/gelib/gelib.h"
 #include "graph/build/stream/dag_adapter.h"
 #include "graph/build/dag/dag_stream_allocator.h"
@@ -457,5 +458,52 @@ TEST_F(DAGAdapterIntegrationTest, FillDeviceResource_ValuesReasonable) {
   EXPECT_GE(resource.vector_core_num, 0);
 }
 
+
+// --------------------
+// 场景 4：Profiling 集成测试
+// --------------------
+
+/**
+ * 场景 4-1: Profiling 数据集成验证
+ * 用例描述：测试环境变量 MINIDAG_PROFILING_PATH 设置后，DAGAdapter 正确解析 profiling 数据并设置节点开销
+ * 预置条件：
+ *   1. Fake AIcoreEngine 及 Add 算子信息
+ *   2. 创建 profiling CSV 文件
+ * 测试步骤：
+ *   1. 创建包含 add1 节点 profiling 数据的 CSV 文件
+ *   2. 设置 MINIDAG_PROFILING_PATH 环境变量
+ *   3. 将 GE 图转换为 MiniDAG 图
+ *   4. 验证 add1 节点的开销来自 profiling 数据
+ * 预期结果：
+ *   1. add1 节点的 execution_time、cube_block_num 正确设置
+ */
+TEST_F(DAGAdapterIntegrationTest, FromGEGraph_WithProfilingData_UsesProfilingCost) {
+  const char* profiling_path = "/tmp/test_minidag_profiling_integration.csv";
+  std::ofstream file(profiling_path);
+  file << "Op Name,Task Type,Task Duration (us),Block Num,Mix Block Num\n"
+       << "add1,AI_CORE,100.0,8,0\n";
+  file.close();
+
+  setenv("MINIDAG_PROFILING_PATH", profiling_path, 1);
+
+  auto compute_graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
+  ASSERT_NE(compute_graph, nullptr);
+  auto ge_graph = ToConstGraphPtr(compute_graph);
+  ASSERT_NE(ge_graph, nullptr);
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+  ASSERT_NE(dag, nullptr);
+
+  auto add_node = dag->FindNode("add1");
+  ASSERT_NE(add_node, nullptr);
+  const auto& cost = add_node->GetCost();
+  EXPECT_EQ(cost.execution_time, 100.0f);
+  EXPECT_EQ(cost.cube_block_num, 8U);
+
+  unsetenv("MINIDAG_PROFILING_PATH");
+  std::remove(profiling_path);
+}
 
 }  // namespace ge
