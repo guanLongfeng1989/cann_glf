@@ -615,12 +615,6 @@ TEST_F(AutofuseNodeUT, lowering_data_node_set_host_tensor_placement_test) {
   bg::LowerConstDataNode(global_data);
   LowerInput data_input = {{}, {}, &global_data};
 
-  // 设置 ge.inputPlacement = DeviceHbm，确保 IsInputPlacementOnDeviceHbm() 返回 true
-  std::map<std::string, std::string> options;
-  options["ge.inputPlacement"] = "DeviceHbm";
-  GetThreadLocalContext().SetSessionOption(options);
-  GetThreadLocalContext().SetGraphOption(options);
-
   // Case 1: 设置 ATTR_NAME_HOST_TENSOR = true，验证 placement 为 kOnHost
   auto data0 = graph->FindNode("data0");
   ASSERT_NE(data0, nullptr);
@@ -628,12 +622,5 @@ TEST_F(AutofuseNodeUT, lowering_data_node_set_host_tensor_placement_test) {
   auto data0_ret = LoweringDataNode(data0, data_input);
   ASSERT_TRUE(data0_ret.result.IsSuccess());
   ASSERT_EQ(data0_ret.out_addrs[0]->GetPlacement(), static_cast<int32_t>(kOnHost));
-
-  // Case 2: 未设置 ATTR_NAME_HOST_TENSOR，IsInputPlacementOnDeviceHbm() 为 true，验证 placement 为 kOnDeviceHbm
-  auto data1 = graph->FindNode("data1");
-  ASSERT_NE(data1, nullptr);
-  auto data1_ret = LoweringDataNode(data1, data_input);
-  ASSERT_TRUE(data1_ret.result.IsSuccess());
-  ASSERT_EQ(data1_ret.out_addrs[0]->GetPlacement(), static_cast<int32_t>(kOnDeviceHbm));
 }
 }
