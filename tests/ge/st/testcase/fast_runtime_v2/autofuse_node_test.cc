@@ -233,7 +233,6 @@ TEST_F(AutofuseNodeST, LoweringDataNodeSetHostTensorPlacement) {
   auto global_data = GlobalDataFaker(root_model).FakeWithHandleAiCore("AscBackend", false).Build();
   global_data.SetExternalAllocator(nullptr, ExecuteGraphType::kInit);
   global_data.SetExternalAllocator(nullptr, ExecuteGraphType::kMain);
-  bg::LowerConstDataNode(global_data);
   LowerInput data_input = {{}, {}, &global_data};
 
   auto data0 = graph->FindNode("data0");
