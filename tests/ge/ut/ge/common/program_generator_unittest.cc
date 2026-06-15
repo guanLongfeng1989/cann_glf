@@ -1387,7 +1387,7 @@ TEST_F(ProgramGeneratorUt, GenerateMakefile_Ok) {
   ASSERT_EQ(GenerateProgramFiles(generator, outputs), SUCCESS);
 
   const std::string expected = R"(CANN_ROOT ?= $(ASCEND_HOME_PATH)
-USE_STUB_LIB ?= 0
+USE_STUB_LIB ?= 1
 
 ifeq ($(origin CXX),default)
 CXX := c++

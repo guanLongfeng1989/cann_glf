@@ -904,6 +904,7 @@ void ExpectGeneratedMakefileSupportsEnvCompiler(const RAIIZipArchive &archive, c
   EXPECT_NE(makefile.find("ifeq ($(origin CXX),default)"), std::string::npos);
   EXPECT_NE(makefile.find("CXX := c++"), std::string::npos);
   EXPECT_NE(makefile.find("CXX ?= c++"), std::string::npos);
+  EXPECT_NE(makefile.find("USE_STUB_LIB ?= 1"), std::string::npos);
   EXPECT_NE(makefile.find("LIB_PATH ?= $(CANN_ROOT)/devlib"), std::string::npos);
   EXPECT_NE(makefile.find("LIB_PATH ?= $(CANN_ROOT)/lib64"), std::string::npos);
   EXPECT_NE(makefile.find("override CPPFLAGS +="), std::string::npos);

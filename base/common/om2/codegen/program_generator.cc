@@ -187,7 +187,7 @@ Status ProgramGenerator::GenerateMakeFile(Om2CodePrinter &code_printer) {
   const std::string model_name = codegen_model_.model_name;
   const std::string lib_name = model_name + "_om2";
   std::string cmakelists_content = R"(CANN_ROOT ?= $(ASCEND_HOME_PATH)
-USE_STUB_LIB ?= 0
+USE_STUB_LIB ?= 1
 
 ifeq ($(origin CXX),default)
 CXX := c++
