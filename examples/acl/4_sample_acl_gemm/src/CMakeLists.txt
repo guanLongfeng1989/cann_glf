@@ -14,4 +14,4 @@ include_directories(${INC_PATH}/include/)
 link_directories(${INC_PATH}/lib64 ${INC_PATH}/devlib)
 
 add_executable(main sample_acl_gemm.cpp)
-target_link_libraries(main ascendcl acl_cblas acl_op acl_op_executor nnopbase opapi opapi_nn stdc++)
+target_link_libraries(main ascendcl acl_cblas acl_op_executor nnopbase opapi opapi_nn stdc++)
