@@ -445,6 +445,30 @@ TEST_F(RegisterOpTilingRT2UT, AutofuseNodeWithMatmulTilingUseVecFuncSuccess) {
   EXPECT_EQ(workspace[0], 2560);
 }
 
+TEST_F(RegisterOpTilingRT2UT, AutofuseNodeWithConvTilingUseVecFuncSuccess) {
+  auto op_impl_guard = RegisterCubeTiling("Conv2DV2");
+  auto graph = ShareGraph::AutoFuseNodeGraph();
+  auto autofuse_node = graph->FindNode("fused_graph");
+  std::string cmake_binary_path = CMAKE_BINARY_DIR;
+  auto autofuse_stub_so = cmake_binary_path + "/tests/depends/op_stub/libautofuse_stub.so";
+
+  (void)ge::AttrUtils::SetStr(autofuse_node->GetOpDesc(), "bin_file_path", autofuse_stub_so);
+  (void)autofuse_node->GetOpDesc()->SetExtAttr("conv_subgraph", BuildCubeSubgraph("conv_subgraph", "Conv2DV2"));
+  utils::OpRunInfo run_info;
+  auto op = ge::OpDescUtils::CreateOperatorFromNode(autofuse_node);
+  fe::PlatFormInfos platform_infos;
+  graphStatus ret = AicoreRtParseAndTiling(op, platform_infos, run_info);
+  EXPECT_EQ(ret, GRAPH_SUCCESS);
+
+  EXPECT_EQ(run_info.GetTilingKey(), 321);
+  EXPECT_EQ(run_info.GetBlockDim(), 4);
+  std::string tiling_data_str = parse_int(run_info.GetAllTilingData().str());
+  EXPECT_EQ(tiling_data_str, "33 ");
+  auto workspace = run_info.GetAllWorkspaces();
+  EXPECT_EQ(run_info.GetWorkspaceNum(), 1);
+  EXPECT_EQ(workspace[0], 2560);
+}
+
 TEST_F(RegisterOpTilingRT2UT, AicoreParseAndTilingMemCheckDynamicInputDescSuccess) {
   SpaceRegistryFaker::UpdateOpImplToDefaultSpaceRegistry();
   auto graph = ShareGraph::IFASingleGraph();
