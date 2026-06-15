@@ -627,7 +627,7 @@ TEST_F(fusion_rule_manager_uttest, test_init_graph_rules_aicore)
     CreateFileAndFillContent(fileName, ori_json_value, true);
     Configuration::Instance(engine_name).lib_path_ = current_dir;
 
-    Configuration::Instance(engine_name).content_map_[CONFIG_KEY_GRAPH_FILE] = "lib64/plugin/opskernel/fusion_rules/ai_core/built_in_graph_rules.json";
+    Configuration::Instance(engine_name).content_map_[CONFIG_KEY_GRAPH_FILE] = "plugin/opskernel/fusion_rules/ai_core/built_in_graph_rules.json";
     FEOpsKernelInfoStorePtr aicore_ops_kernel_info_store_ptr_  = make_shared<fe::FEOpsKernelInfoStore>(engine_name);
     auto frm = std::make_shared<FusionRuleManager>(aicore_ops_kernel_info_store_ptr_);
     Status ret = frm->InitGraphRules(engine_name);
