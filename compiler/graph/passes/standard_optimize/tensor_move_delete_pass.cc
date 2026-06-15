@@ -351,7 +351,6 @@ bool IsSiblingConsumerDeletable(const NodePtr &tensor_move_node, const InDataAnc
     return false;
   }
   if ((sibling_node->GetType() == NETOUTPUT) ||
-      NodeUtils::IsMultiBranchControlFlowOp(sibling_node) ||
       NodeUtils::IsWrapperNode(sibling_node)) {
     GELOGI("Sibling consumer %s(type %s) is NetOutput/control-flow/subgraph wrapper, not supported by "
            "multi-consumer delete rule of tensor move %s.",
