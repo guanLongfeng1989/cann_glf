@@ -34,7 +34,7 @@ LLM-DataDist接口列表如下。
 | --- | --- |
 | [LLMConfig构造函数](LLMConfig构造函数.md) | 构造LLMConfig。 |
 | [generate_options](generate_options.md) | 生成配置项字典。 |
-| [device_id](device_id.md) | 设置当前进程Device ID，对应底层ge.exec.deviceId配置项。 |
+| [device_id](device_id.md) | 设置当前进程Device ID，对应底层llm.DeviceId配置项。 |
 | [sync_kv_timeout](sync_kv_timeout.md) | 配置拉取kv等接口超时时间，对应底层llm.SyncKvCacheWaitTime配置项。 |
 | [enable_switch_role](enable_switch_role.md) | 配置是否支持角色平滑切换，对应底层llm.EnableSwitchRole配置项。 |
 | [ge_options](ge_options.md) | 配置额外的GE配置项。 |
