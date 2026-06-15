@@ -617,8 +617,8 @@ TEST_F(AutofuseNodeUT, lowering_data_node_set_host_tensor_placement_test) {
   // 设置 ge.inputPlacement = DeviceHbm，确保 IsInputPlacementOnDeviceHbm() 返回 true
   std::map<std::string, std::string> options;
   options["ge.inputPlacement"] = "DeviceHbm";
-  ge::GetThreadLocalContext().SetSessionOption(options);
-  ge::GetThreadLocalContext().SetGraphOption(options);
+  GetThreadLocalContext().SetSessionOption(options);
+  GetThreadLocalContext().SetGraphOption(options);
 
   // Case 1: 设置 ATTR_NAME_HOST_TENSOR = true，验证 placement 为 kOnHost
   auto data0 = graph->FindNode("data0");
