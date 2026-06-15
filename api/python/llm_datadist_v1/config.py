@@ -143,10 +143,24 @@ class EngineConfig:
         return json.dumps(numa_config)
 
     @staticmethod
+    def get_llm_device_id(engine_options: Dict[str, str]) -> str:
+        device_id = engine_options.get('llm.DeviceId', engine_options.get('ge.exec.deviceId', None))
+        raise_if_false(device_id is not None, 'neither llm.DeviceId nor ge.exec.deviceId was specified')
+        check_isinstance('llm.DeviceId', device_id, [str])
+        for dev_id in device_id.split(";"):
+            raise_if_false(dev_id.isdigit(),
+                           f'llm.DeviceId is invalid, value="{device_id}",'
+                           f' it should be composed of numbers, separated by semicolons.')
+        raise_if_false(len(device_id.split(";")) > 0, f'llm.DeviceId is invalid, value="{device_id}",'
+                                                      f' At least one device id is required.')
+        return device_id
+
+    @staticmethod
     def gen_cluster_info_if_not_exist(cluster_id: int, role: LLMRole, engine_options: Dict[str, str]) -> None:
         if 'llm.ClusterInfo' in engine_options:
             return
-        device_num = len(engine_options["ge.exec.deviceId"].split(";"))
+        device_id = EngineConfig.get_llm_device_id(engine_options)
+        device_num = len(device_id.split(";"))
         cluster_info = {
             'cluster_id': cluster_id,
             'logic_device_id': [f'0:0:{i}:0' for i in range(device_num)]
@@ -174,16 +188,6 @@ class EngineConfig:
         if 'RESOURCE_CONFIG_PATH' in os.environ:
             numa_config_path = os.getenv('RESOURCE_CONFIG_PATH', "")
         else:
-            raise_if_false('ge.exec.deviceId' in engine_options,
-                           'neither llm.ClusterInfo nor ge.exec.deviceId was specified')
-            device_id = engine_options['ge.exec.deviceId']
-            check_isinstance('ge.exec.deviceId', device_id, [str])
-            for dev_id in device_id.split(";"):
-                raise_if_false(dev_id.isdigit(),
-                               f'ge.exec.deviceId is invalid, value="{device_id}",'
-                               f' it should be composed of numbers, separated by semicolons.')
-            raise_if_false(len(device_id.split(";")) > 0, f'ge.exec.deviceId is invalid, value="{device_id}",'
-                                                          f' At least one device id is required.')
             deploy_res_path = engine_options.get('llm.deployResPath', None)
             numa_config_str = EngineConfig.gen_numa_config(device_id, deploy_res_path)
             numa_config_path = f'/tmp/stub_numa_config_{role.name.lower()}_{"_".join(device_id.split(";"))}.json'
