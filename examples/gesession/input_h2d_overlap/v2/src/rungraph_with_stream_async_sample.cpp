@@ -35,17 +35,21 @@ int main(int argc, char *argv[]) {
     return 1;
   }
 
-  bool ok = h2d_overlap_sample::CheckGeStatus(
-      session.RunGraphWithStreamAsync(h2d_overlap_sample::kGraphId, stream.Get(),
-                                      resources.MutableInputs(), resources.MutableOutputs()),
-      "GeSession::RunGraphWithStreamAsync");
-  if (ok) {
-    ok = h2d_overlap_sample::CheckAclStatus(aclrtSynchronizeStream(stream.Get()),
-                                            "aclrtSynchronizeStream");
-  }
-  if (ok) {
-    ok = resources.VerifyDeviceOutput("RunGraphWithStreamAsync output",
-                                      h2d_overlap_sample::GraphKind::kDefault);
+  bool ok = true;
+  for (uint32_t i = 0U; (i < options.iterations) && ok; ++i) {
+    std::cout << "RunGraphWithStreamAsync iteration " << i << "\n";
+    ok = h2d_overlap_sample::CheckGeStatus(
+        session.RunGraphWithStreamAsync(h2d_overlap_sample::kGraphId, stream.Get(),
+                                        resources.MutableInputs(), resources.MutableOutputs()),
+        "GeSession::RunGraphWithStreamAsync");
+    if (ok) {
+      ok = h2d_overlap_sample::CheckAclStatus(aclrtSynchronizeStream(stream.Get()),
+                                              "aclrtSynchronizeStream");
+    }
+    if (ok) {
+      ok = resources.VerifyDeviceOutput("RunGraphWithStreamAsync output",
+                                        h2d_overlap_sample::GraphKind::kDefault);
+    }
   }
 
   if (!h2d_overlap_sample::RemoveGraph(session)) {

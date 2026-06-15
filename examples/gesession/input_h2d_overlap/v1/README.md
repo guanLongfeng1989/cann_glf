@@ -60,6 +60,13 @@ bash scripts/run_rungraph_with_stream_async.sh
 ./out/input_h2d_overlap_rungraph_with_stream_async --dim 2048 --overlap auto
 ```
 
+默认执行 1 次。需要在同一进程内区分首次执行的 load/profiling lazy 行为和稳定执行时，可增加执行次数：
+
+```bash
+H2D_OVERLAP_ITERATIONS=3 H2D_OVERLAP_PROFILING=1 bash scripts/run_rungraph_async_pipeline.sh
+./out/input_h2d_overlap_rungraph_with_stream_async --dim 2048 --overlap auto --iterations 3 --profiling 1
+```
+
 对比基线时关闭选项：
 
 ```bash
@@ -72,6 +79,8 @@ H2D_OVERLAP_OPTION=0 bash scripts/run_rungraph_with_stream_async.sh
 H2D_OVERLAP_PROFILING=1 bash scripts/run_rungraph_async.sh
 H2D_OVERLAP_PROFILING=1 bash scripts/run_rungraph_async_pipeline.sh
 ```
+
+分析 profiling 时应对齐同一 iteration 内的 `aclrtMemcpyAsync`、`aclrtRecordEvent`、`aclmdlRIExecuteAsync`、`aclrtSynchronizeStreamWithTimeout`、`Model@OutputCopy` 和 device task 时间戳。若 100ms 级 host/API 毛刺只出现在第 1 次执行，更可能是首次 load、profiling 或 runtime lazy 行为；若后续 iteration 仍稳定落在 planned H2D enqueue 阶段，再继续按 copy API 或 RTS 行为排查。
 
 ## 关键点
 

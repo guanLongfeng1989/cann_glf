@@ -73,7 +73,7 @@ GE 静态 Shape 执行器采用 Task Sink 模式，加载阶段预下发模型 t
 - 为控制主流程文件复杂度，编译期公共常量已集中到 `compiler/graph/build/input_h2d_overlap_constants.h`；编译期 plan 分析、准入、wait 登记和最终 attr 写入逻辑已收敛到 `compiler/graph/build/input_h2d_overlap_plan.cc` 与 `compiler/graph/build/input_h2d_overlap_planner.cc`；`DavinciModel` 侧 plan 初始化、planned input buffer 获取和 planned H2D 下发逻辑已收敛到 `runtime/v1/graph/load/model_manager/davinci_model_input_h2d_overlap_plan.cc`。
 - `DavinciModel::Init` 已通过 `InputH2DOverlapRuntimePlan::Init` 解析并校验 `_ge_input_h2d_overlap_plan`、copy stream、event wait task、copy-only 输入目标 slice，以及 refreshable 输入运行期 allocation 解析结果的一致性。
 - `NnExecute` 已在原有输入准备路径中跳过 planned 输入，并在模型执行触发前通过 `InputH2DOverlapRuntimePlan::Launch` 下发 planned H2D 和 record event；V1 `RunGraphWithStreamAsync(ge::Tensor)` 设置 `ge.exec.hostInputIndexes` 时，planned 输入只复用该 option 识别 host placement，不再进入 legacy host-input staging 链路；`RunGraphAsync` 的后台队列执行路径不走 `NnExecute`，已在 `DavinciModel::Run` 中接入同一 runtime plan 调度：legacy 输入准备路径跳过 planned 输入，模型执行前下发 planned H2D 和 record event，随后同步模型 stream 后触发 callback。
-- `ge.compile.inputH2DOverlap` 已作为公共 option 和内部校验项接入，支持 `""/0/1/auto/force`；缺省、空值和 `0` 保持关闭，`1/auto` 表示允许后续按 `auto` 策略尝试生成 plan，`force` 预留为专家策略。
+- `ge.compile.inputH2DOverlap` 已作为公共 option 和内部校验项接入，支持 `""/0/1/auto/force`；缺省、空值和 `0` 保持关闭，`1/auto` 表示允许后续按 `auto` 策略尝试生成 plan，`force` 预留为专家策略。当前为前端接入前的临时验证需求，编译期同时支持 `INPUTH2D_OVERLAP` 环境变量覆盖该 option，取值语义相同。
 - `ModelBuilder::BuildModelForGetTask` 已在 `CompileSingleOp` 之后、`InsertSyncNodesByLogicStream` 之前接入 feature gate。option 开启时会构建 pending plan，并把 wait request 登记到 `StreamAllocator`。
 - compiler plan builder 基于 Data index、Data output offset/size、下游 consumer 逻辑 stream 和拓扑顺序，筛选每条 consumer stream 的最早 wait point；显式 `_no_task=true` 和 `kEngineNameGeLocal` 节点会作为透明节点继续向后查找真实消费点，避免 wait 落在不生成 task 的节点上。
 - copy-only 目标映射已覆盖默认单 feature map 场景，以及带 `sub_mem_offsets_` 的基础分段 feature map allocation id/offset 映射；分段场景会跳过最后一个 zero-copy tail，并按 feature map allocation base id 加 segment index 生成目标 slice。未命中 copy-info 的候选输入会作为 runtime-resolved refreshable 输入写入 plan，由加载期从 `input_index_to_allocation_ids_` 解析真实输入 allocation。copy group 会合并 wait point 集合完全相同的多个输入，避免同一 consumer 前产生重复 event/wait；合并后按 group 内最早 `consumer_topo_index` 升序排列，作为首个 EDF/deadline-aware 代理，避免 input index 顺序把更早消费的 group 排到更晚拷贝。`auto/1` 模式当前已做最小收益准入：copy group 数少于 2 时不生成 feature OM，planned total bytes 小于 128 时不生成 feature OM，non-first group bytes 小于 128 时不生成 feature OM，首批次字节占比超过 75% 时不生成 feature OM；event/wait count 已有初始硬上限 96，copy stream enqueue count 已有初始硬上限 128，`force` 可绕过收益阈值，但不能绕过这些资源上限。真实 `wait_task_id` 位置校准和更广泛的相邻 group 合并策略仍未实现。
@@ -127,6 +127,12 @@ H2D overlap 的性能目标是把输入 H2D 推迟到模型执行期，并用前
 该样例中 staging async API 的单次平均耗时约为 staging device DMA task 的 9 倍，且这些 API 调用发生在 `rtModelExecute` 之前；即使 device 侧出现 `MEMCPY_ASYNC`，主要成本也已经无法与模型 compute overlap。direct async H2D 虽然要求异步接口的 host buffer 保持到执行完成边界，但避免了 16 MiB 级输入在 API 调用内发生约 11 ms 的 staging 快照成本，因此更符合本特性的性能目标。
 
 结论：`HOST_TO_BUF_TO_DEVICE` 能简化生命周期正确性，但与本特性的默认性能目标冲突，不应作为 `auto` 默认路径。当前 planned H2D 默认路径使用 direct async H2D（普通 `HOST_TO_DEVICE` 异步拷贝），并把异步接口的 planned host 输入生命周期明确为“异步执行完成前有效”。使能 H2D overlap 的异步接口可以比未使能或 staging 实现要求更长的 host 输入生命周期；这是换取真实 overlap 收益的用户契约变化，需要在接口资料中显式说明。如果后续某平台只能使用 staging copy kind，则 `auto` 应不生成 feature OM，`force` 也只适合作为专家验证路径，不承诺收益。
+
+#### Profiling 归因口径
+
+评估 `RunGraphAsync` 和 `RunGraphWithStreamAsync` 时，不能只用 API summary 的 max/avg 归因。需要在同一份 JSON trace 中按同一 iteration 对齐 `aclrtMemcpyAsync`、`aclrtRecordEvent`、`aclmdlRIExecuteAsync`、`aclrtSynchronizeStreamWithTimeout`、`Model@OutputCopy`、device `MEMCPY_ASYNC`、`EVENT_WAIT` 和 compute task 的 `ts/dur`。如果已经进入 `DavinciModel::Run` 的 `HandleInputData`、`InputH2DOverlapRuntimePlan::Launch` 或 `aclmdlRIExecuteAsync`，编译、模型加载、`DoTaskSink` 已完成；此后出现在多个 planned H2D group 之间的 100ms 级 host/API 毛刺不应再解释为加载线程未完成，而应优先按某次 `aclrtMemcpyAsync`、RTS/profiling lazy 初始化或 runtime enqueue 阻塞排查。
+
+`examples/gesession/input_h2d_overlap` 样例支持 `--iterations N` 和脚本环境变量 `H2D_OVERLAP_ITERATIONS`，用于在同一进程内采集多次执行。pipeline 样例构造更深的计算链，适合观察 copy stream 与 compute stream 的流水关系；建议 profiling 时至少采集 2 到 3 次执行。若 100ms 级毛刺只出现在第 1 次执行，更可能是首次执行或 profiling lazy 行为；若后续 iteration 仍稳定落在 planned H2D enqueue 阶段，再继续分析 direct H2D API 或 RTS 行为。
 
 ### 收益保护与退化场景
 
