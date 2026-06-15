@@ -47,6 +47,7 @@ static bool ShouldSkipLoweringForSmallLastAxis(const NodePtr &node,
                                               const std::vector<Expression> &src_dims,
                                               const std::vector<size_t> &reduce_axes_u,
                                               const InDataAnchorPtr &reduce_anchor) {
+  return false;
   // 输入tensor的dim>1
   if (src_dims.size() <= 1) {
     return false;
