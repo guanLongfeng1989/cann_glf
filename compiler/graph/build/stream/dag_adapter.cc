@@ -18,6 +18,9 @@
 #include "graph/ge_local_context.h"
 #include "external/ge_common/ge_common_api_types.h"
 #include "platform/platform_info.h"
+#include "graph/build/dag/dag_profiling_parser.h"
+#include <cstdlib>
+#include <cstring>
 
 namespace ge {
 graphStatus DAGAdapter::ToGEStatus(minidag::graphStatus status) {
@@ -66,6 +69,21 @@ graphStatus DAGAdapter::FromGEGraph(const ConstGraphPtr &ge_graph,
 }
 
 graphStatus DAGAdapter::ConvertNodes(const ConstGraphPtr &ge_graph, minidag::DAGGraph &dag) {
+  GE_ASSERT_NOTNULL(ge_graph);
+  
+  // 1. Parse profiling data if environment variable is set
+  std::unordered_map<std::string, minidag::ProfilingData> profiles;
+  const char* profiling_path = std::getenv("MINIDAG_PROFILING_PATH");
+  if (profiling_path != nullptr && strlen(profiling_path) > 0) {
+    auto ret = minidag::ProfilingParser::Parse(profiling_path, profiles);
+    if (ret != minidag::graphStatus::SUCCESS) {
+      GELOGW("Parse profiling data failed from %s, using default cost values.", profiling_path);
+      profiles.clear();
+    } else {
+      GELOGI("Parsed %zu profiling records from %s", profiles.size(), profiling_path);
+    }
+  }
+
   auto gnodes = ge_graph->GetDirectNode();
   int64_t topo_id = 0;
 
@@ -82,16 +100,28 @@ graphStatus DAGAdapter::ConvertNodes(const ConstGraphPtr &ge_graph, minidag::DAG
     GE_ASSERT_NOTNULL(node);
     auto op_desc = node->GetOpDesc();
     GE_ASSERT_NOTNULL(op_desc);
-    int32_t block_dim = -1;
+    
     minidag::NodeCost cost;
-    // 统计cube/vector核数
-    (void)AttrUtils::GetInt(op_desc, TVM_ATTR_NAME_BLOCKDIM, block_dim);
-    if (block_dim != -1) {
-      if (StreamUtils::IsAicNode(node)) {
-        cost.cube_block_num = block_dim;
-      }
-      if (StreamUtils::IsAivNode(node)) {
-        cost.vec_block_num = block_dim;
+    
+    // Priority: profiling data > ATTR block_dim
+    auto it = profiles.find(name.GetString());
+    if (it != profiles.end()) {
+      cost.execution_time = it->second.execution_time;
+      cost.cube_block_num = it->second.cube_block_num;
+      cost.vec_block_num = it->second.vec_block_num;
+      GELOGI("Use profiling cost for %s: time=%f, cube=%zu, vec=%zu",
+             name.GetString(), cost.execution_time, cost.cube_block_num, cost.vec_block_num);
+    } else {
+      // Fallback: get block_dim from ATTR (original logic)
+      int32_t block_dim = -1;
+      (void)AttrUtils::GetInt(op_desc, TVM_ATTR_NAME_BLOCKDIM, block_dim);
+      if (block_dim != -1) {
+        if (StreamUtils::IsAicNode(node)) {
+          cost.cube_block_num = block_dim;
+        }
+        if (StreamUtils::IsAivNode(node)) {
+          cost.vec_block_num = block_dim;
+        }
       }
     }
     // 设置串行标记
