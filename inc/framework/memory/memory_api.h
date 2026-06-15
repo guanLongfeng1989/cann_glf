@@ -13,7 +13,6 @@
 
 #include "ge/ge_api_error_codes.h"
 #include "graph/compute_graph.h"
-#include "runtime/mem.h"
 
 namespace ge {
 enum MemStorageType {
