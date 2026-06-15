@@ -8,7 +8,7 @@
 
 ## 函数功能
 
-设置当前进程Device ID，对应底层ge.exec.deviceId配置项。
+设置当前进程Device ID，对应底层llm.DeviceId配置项。多Device场景下，ge.exec.deviceId配置项会使用首个Device ID。
 
 ## 函数原型
 
