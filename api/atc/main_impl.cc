@@ -59,6 +59,7 @@ const char *const kCaffeSupport = "Caffe is not supported in the current soc ver
 const char *const kTFFormatSupport =
     "The value must be NCHW, NHWC, ND, NCDHW or NDHWC in TF model.";
 const char *const kONNXFormatSupport = "The value must be NCHW, ND or NCDHW in ONNX model.";
+const char *const kOptionBuildConfig = "ge.buildConfig";
 // limit available mem size 2G
 const long kMinAvailableMem = 2097152;  // 2 * 1024 * 1024
 
@@ -159,6 +160,7 @@ void SetOptionNameMap(std::map<std::string, std::string> &options) {
   option_name_map.emplace(ge::QUANT_DUMPABLE, "--quant_dumpable");
   option_name_map.emplace(ge::OO_LEVEL, "--oo_level");
   option_name_map.emplace(ge::INPUT_HINT_SHAPE, "--input_hint_shape");
+  option_name_map.emplace(kOptionBuildConfig, "--build_config");
   SetRegOptionNameMap(option_name_map);
   options.emplace(ge::OPTION_NAME_MAP, option_name_map.dump());
 }
@@ -405,6 +407,9 @@ DEFINE_string(is_weight_clip, "1",
 "Ensure weight is finite by cliped when its datatype is floating-point data. 1(default): enable; 0: disable.");
 
 DEFINE_string(oo_level, "O3", "Optional; The optimization level of the graph optimizer");
+DEFINE_string(build_config, "",
+"Optional; make command template for generated source compilation. "
+"Format: \"make -s -j16 CXX=/usr/bin/clang++\".");
 
 const std::unordered_set<std::string> kOm2UnsuppotedFlag = {
     "input_hint_shape",
@@ -648,6 +653,9 @@ class GFlagUtils {
         "  --op_compiler_cache_mode   Set the operator compilation cache mode. "
         "Options are disable(default), enable and force(force to refresh the cache)\n"
         "  --display_model_info     enable for display model info; 0(default): close display, 1: open display.\n"
+        "  --build_config           Make command template for generated source compilation. "
+        "GE adds the generated Makefile path automatically. "
+        "E.g.: \"make -s -j16 USE_STUB_LIB=0 CXX=/usr/bin/clang++\"\n"
         "  --shape_generalized_build_mode    For selecting the mode of shape generalization when build graph.\n"
         "                                    shape_generalized: Shape will be generalized during graph build\n"
         "                                    shape_precise(default): Shape will not be generalized, use precise shape\n"
@@ -1891,6 +1899,9 @@ Status GenerateOmModel() {
   options.insert(std::pair<std::string, std::string>("ge.is_weight_clip", FLAGS_is_weight_clip));
   options.insert(std::pair<std::string, std::string>(std::string(CLUSTER_CONFIG), FLAGS_cluster_config));
   options.insert(std::pair<std::string, std::string>(std::string("ge.hccl_sub_comm_config"), FLAGS_hccl_sub_comm_config));
+  if (!FLAGS_build_config.empty()) {
+    options.insert(std::pair<std::string, std::string>(std::string(kOptionBuildConfig), FLAGS_build_config));
+  }
   if (!FLAGS_input_hint_shape.empty()) {
     options.insert(std::pair<std::string, std::string>(std::string(INPUT_HINT_SHAPE), FLAGS_input_hint_shape));
   }

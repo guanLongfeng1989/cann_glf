@@ -22,6 +22,7 @@ const std::string LLM_OPTION_CLUSTER_INFO = "llm.ClusterInfo";
 const std::string LLM_OPTION_ROLE = "llm.Role";
 const std::string LLM_OPTION_SYNC_KV_CACHE_WAIT_TIME = "llm.SyncKvCacheWaitTime";
 const std::string LLM_OPTION_OUTPUT_MAX_SIZE = "llm.OutputMaxSize";
+const std::string kOptionBuildConfig = "ge.buildConfig";
 
 // 目前有5个白名单，有4个在这个CC文件，还有1个是ir_builder_suppported_options(for aclgrphBuildModel)
 namespace ir_option {
@@ -211,6 +212,7 @@ const std::set<std::string> ge_init_global_options = {OPTION_GRAPH_RUN_MODE,
   AC_PARALLEL_ENABLE,
   TILING_SCHEDULE_OPTIMIZE,
   GRAPH_MAX_PARALLEL_MODEL_NUM,
+  kOptionBuildConfig,
   ENABLE_SINGLE_STREAM,
   OPTION_HOST_SCHEDULING_MAX_THRESHOLD,
   OPTION_EXEC_GRAPH_EXEC_TIMEOUT,
@@ -778,6 +780,7 @@ const std::set<std::string> graph_options = {OPTION_EXEC_DEVICE_ID,
   OPTION_EXEC_HCOM_RANK_MAPPING,
   OPTION_NUMA_CONFIG,
   OPTION_BUILD_GRAPH_MODE,
+  kOptionBuildConfig,
   OPTION_EXEC_FORMAT_MODEL,
   AICORE_NUM,
   OPTION_EXEC_INPUT_FUSION_SIZE,

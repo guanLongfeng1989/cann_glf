@@ -18,12 +18,16 @@
 #include <unistd.h>
 #include <vector>
 #include "mmpa/mmpa_api.h"
+#include "common/ge_common/ge_types.h"
 #include "common/ge_common/debug/ge_log.h"
 #include "common/checker.h"
 #include "framework/common/scope_guard.h"
+#include "graph/ge_context.h"
 
 namespace ge {
 namespace {
+constexpr const char_t *kOptionBuildConfig = "ge.buildConfig";
+
 struct MemFdFile {
   int32_t fd = -1;
   std::string file_name;
@@ -141,6 +145,136 @@ std::string JoinFdPaths(const std::vector<MemFdFile> &files) {
   return oss.str();
 }
 
+Status CheckBuildConfigValue(const std::string &value) {
+  for (const auto c : value) {
+    // Keep build_config as make arguments instead of opening a general shell command surface.
+    const bool is_allowed = std::isalnum(static_cast<uint8_t>(c)) || (c == ' ') || (c == '_') || (c == '-') ||
+                            (c == '.') || (c == '/') || (c == '+') || (c == ',') || (c == ':') || (c == '=') ||
+                            (c == '@') || (c == '%') || (c == '\'') || (c == '"');
+    GE_ASSERT_TRUE(is_allowed, "[OM2] Invalid character in build_config");
+  }
+  return SUCCESS;
+}
+
+Status CheckShellQuoteBalanced(const std::string &command) {
+  char_t quote = '\0';
+  for (const auto c : command) {
+    if ((c != '\'') && (c != '"')) {
+      continue;
+    }
+    if (quote == '\0') {
+      quote = c;
+    } else if (quote == c) {
+      quote = '\0';
+    }
+  }
+  GE_ASSERT_TRUE(quote == '\0', "[OM2] Unbalanced quote in build_config");
+  return SUCCESS;
+}
+
+size_t FindFirstTokenBegin(const std::string &value) {
+  size_t pos = 0U;
+  while ((pos < value.size()) && std::isspace(static_cast<uint8_t>(value[pos]))) {
+    ++pos;
+  }
+  return pos;
+}
+
+size_t FindFirstTokenEnd(const std::string &value) {
+  size_t pos = FindFirstTokenBegin(value);
+  while ((pos < value.size()) && !std::isspace(static_cast<uint8_t>(value[pos]))) {
+    ++pos;
+  }
+  return pos;
+}
+
+std::string GetFirstToken(const std::string &command) {
+  const size_t begin = FindFirstTokenBegin(command);
+  const size_t end = FindFirstTokenEnd(command);
+  return command.substr(begin, end - begin);
+}
+
+std::vector<std::string> SplitCommandTokens(const std::string &command) {
+  std::vector<std::string> tokens;
+  std::string token;
+  char_t quote = '\0';
+  for (const auto c : command) {
+    if (quote != '\0') {
+      token.push_back(c);
+      if (c == quote) {
+        quote = '\0';
+      }
+      continue;
+    }
+    if ((c == '\'') || (c == '"')) {
+      quote = c;
+      token.push_back(c);
+      continue;
+    }
+    if (std::isspace(static_cast<uint8_t>(c))) {
+      if (!token.empty()) {
+        tokens.emplace_back(token);
+        token.clear();
+      }
+      continue;
+    }
+    token.push_back(c);
+  }
+  if (!token.empty()) {
+    tokens.emplace_back(token);
+  }
+  return tokens;
+}
+
+bool IsMakeCommand(const std::string &first_token) {
+  constexpr const char_t *kMake = "make";
+  constexpr const char_t *kMakeSuffix = "/make";
+  if (first_token == kMake) {
+    return true;
+  }
+  const std::string make_suffix = kMakeSuffix;
+  return (first_token.size() > make_suffix.size()) && (first_token[0] == '/') &&
+         (first_token.compare(first_token.size() - make_suffix.size(), make_suffix.size(), make_suffix) == 0);
+}
+
+bool IsMakefileOption(const std::string &token) {
+  return (token == "-f") || (token.rfind("-f", 0U) == 0U) || (token == "--file") ||
+         (token.rfind("--file=", 0U) == 0U) || (token == "--makefile") ||
+         (token.rfind("--makefile=", 0U) == 0U);
+}
+
+Status AddGeneratedMakefileOption(const std::string &makefile_path, std::string &command) {
+  const auto tokens = SplitCommandTokens(command);
+  for (auto iter = tokens.begin() + 1; iter != tokens.end(); ++iter) {
+    GE_ASSERT_TRUE(!IsMakefileOption(*iter), "[OM2] build_config does not support custom Makefile option");
+  }
+  // The generated Makefile lives on a memfd path, so GE must inject it instead of relying on cwd lookup.
+  command.insert(FindFirstTokenEnd(command), " -f " + makefile_path);
+  return SUCCESS;
+}
+
+std::string BuildDefaultMakeCommand(const std::string &makefile_path) {
+  return "make -s -f " + makefile_path;
+}
+
+Status BuildMakeCommand(const std::string &makefile_path, std::string &command) {
+  std::string build_config;
+  const bool has_build_config = ge::GetContext().GetOption(kOptionBuildConfig, build_config) == GRAPH_SUCCESS;
+  if ((!has_build_config) || (FindFirstTokenBegin(build_config) == build_config.size())) {
+    command = BuildDefaultMakeCommand(makefile_path);
+    return SUCCESS;
+  }
+
+  GE_ASSERT_SUCCESS(CheckBuildConfigValue(build_config));
+  GE_ASSERT_SUCCESS(CheckShellQuoteBalanced(build_config));
+  const std::string first_token = GetFirstToken(build_config);
+  // build_config is a make command template; compile-time customizations should be passed as make variables.
+  GE_ASSERT_TRUE(IsMakeCommand(first_token), "[OM2] build_config must start with make command");
+  GE_ASSERT_SUCCESS(AddGeneratedMakefileOption(makefile_path, build_config));
+  command = build_config;
+  return SUCCESS;
+}
+
 bool IsMakefileLineContinued(const std::string &data, const size_t line_begin, const size_t line_end) {
   size_t pos = line_end;
   while ((pos > line_begin) && std::isspace(static_cast<uint8_t>(data[pos - 1U]))) {
@@ -237,10 +371,9 @@ Status CompileWithMemFdMakefile(const Om2CodegenArtifact &makefile_artifact, con
   GE_ASSERT_SUCCESS(CreateMemFdFile("Makefile", compile_makefile_data, makefile_file));
   GE_ASSERT_SUCCESS(CheckSafePath(makefile_file.fd_path));
 
-  const char_t *const use_stub_lib = is_release ? "0" : "1";
-  std::ostringstream oss;
-  oss << "make -s -f " << makefile_file.fd_path << " USE_STUB_LIB=" << use_stub_lib;
-  const std::string command = oss.str();
+  (void)is_release;
+  std::string command;
+  GE_ASSERT_SUCCESS(BuildMakeCommand(makefile_file.fd_path, command));
   GELOGI("[OM2] Compile generated cpp artifacts to so by Makefile, command: %s", command.c_str());
   GE_CHK_BOOL_RET_STATUS(system(command.c_str()) == 0, FAILED, "[OM2] Failed to compile so artifact: %s",
                          so_artifact.file_name.c_str());

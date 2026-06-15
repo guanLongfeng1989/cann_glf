@@ -15,18 +15,23 @@
 #include "common/om2/codegen/emitter/stable_parts/stable_part_provider.h"
 #include "common/om2/codegen/task_code_builder/task_code_builder_util.h"
 #include "common/helper/om2/om2_utils.h"
+#include "common/ge_common/ge_types.h"
+#include "graph/ge_local_context.h"
 
 #include <gtest/gtest.h>
 
 #include <cstdlib>
 #include <cstdint>
 #include <cstdio>
+#include <map>
 #include <string>
 #include <vector>
 #include <unistd.h>
 
 namespace ge {
 namespace {
+constexpr const char_t *kOptionBuildConfig = "ge.buildConfig";
+
 class ScopedEnvVar {
  public:
   ScopedEnvVar(const char *name, const char *value) : name_(name) {
@@ -50,6 +55,17 @@ class ScopedEnvVar {
   std::string name_;
   std::string old_value_;
   bool has_old_value_ = false;
+};
+
+class ScopedGraphOptions {
+ public:
+  ScopedGraphOptions() : old_options_(GetThreadLocalContext().GetAllGraphOptions()) {}
+  ~ScopedGraphOptions() {
+    GetThreadLocalContext().SetGraphOption(old_options_);
+  }
+
+ private:
+  std::map<std::string, std::string> old_options_;
 };
 
 class ScopedStdoutCapture {
@@ -850,6 +866,119 @@ $(TARGET): $(SRC_FILES)
   EXPECT_EQ(compile_stdout.find("g++ -std=c++17 -fPIC"), std::string::npos);
   EXPECT_EQ(compile_stdout.find("c++ -DCONTINUATION_TEST_CPPFLAGS -std=c++17 -fPIC"),
             std::string::npos);
+}
+
+TEST_F(Om2CodegenUt, CompileGeneratedCppToSo_DefaultUseStubLib_Ok) {
+  ScopedEnvVar asan_guard("ASAN_OPTIONS", "detect_leaks=0:halt_on_error=0");
+  ScopedEnvVar lsan_guard("LSAN_OPTIONS", "exitcode=0");
+  ScopedGraphOptions graph_options_guard;
+  GetThreadLocalContext().SetGraphOption({});
+  const std::string model_name = "default_use_stub_lib_test";
+  const std::string interface_name = model_name + "_interface.h";
+  const std::string include_line = "#include \"" + interface_name + "\"\n";
+  Om2CodegenArtifacts artifacts = {
+      {interface_name,
+       R"(#pragma once
+#ifndef OM2_USE_STUB_LIB
+#error OM2_USE_STUB_LIB is not defined
+#endif
+)"},
+      {model_name + "_load_and_run.cpp",
+       include_line + "extern \"C\" int DefaultUseStubLibTest() { return OM2_USE_STUB_LIB; }\n"},
+      {"Makefile", R"(USE_STUB_LIB ?= 1
+TARGET := libdefault_use_stub_lib_test_om2.so
+SRC_FILES := default_use_stub_lib_test_load_and_run.cpp
+
+ifeq ($(USE_STUB_LIB),1)
+override CPPFLAGS += -DOM2_USE_STUB_LIB=1
+endif
+override CXXFLAGS += -std=c++17 -fPIC
+override LDFLAGS += -shared
+override LDLIBS +=
+
+all: $(TARGET)
+
+$(TARGET): $(SRC_FILES)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -o $@ $^ $(LDFLAGS) $(LDLIBS)
+)"},
+  };
+
+  Om2CodegenArtifact so_artifact;
+  ASSERT_EQ(Om2Utils::CompileGeneratedCppToSo(artifacts, model_name, so_artifact, false), SUCCESS);
+  EXPECT_EQ(so_artifact.file_name, "lib" + model_name + "_om2.so");
+  EXPECT_FALSE(so_artifact.data.empty());
+}
+
+TEST_F(Om2CodegenUt, CompileGeneratedCppToSo_BuildConfigMakeCommand_Ok) {
+  ScopedEnvVar asan_guard("ASAN_OPTIONS", "detect_leaks=0:halt_on_error=0");
+  ScopedEnvVar lsan_guard("LSAN_OPTIONS", "exitcode=0");
+  ScopedGraphOptions graph_options_guard;
+  GetThreadLocalContext().SetGraphOption(
+      {{kOptionBuildConfig, "make -s USE_STUB_LIB=0 CPPFLAGS='-DOM2_BUILD_CONFIG_VALUE=11'"}});
+  const std::string model_name = "build_config_test";
+  const std::string interface_name = model_name + "_interface.h";
+  const std::string include_line = "#include \"" + interface_name + "\"\n";
+  Om2CodegenArtifacts artifacts = {
+      {interface_name,
+       R"(#pragma once
+#ifndef OM2_BUILD_CONFIG_VALUE
+#error OM2_BUILD_CONFIG_VALUE is not defined
+#endif
+#if OM2_USE_STUB_LIB != 0
+#error USE_STUB_LIB is not overridden
+#endif
+)"},
+      {model_name + "_load_and_run.cpp",
+       include_line + "extern \"C\" int BuildConfigTest() { return OM2_BUILD_CONFIG_VALUE; }\n"},
+      {"Makefile", R"(USE_STUB_LIB ?= 1
+TARGET := libbuild_config_test_om2.so
+SRC_FILES := build_config_test_load_and_run.cpp
+
+override CPPFLAGS += -DOM2_USE_STUB_LIB=$(USE_STUB_LIB)
+override CXXFLAGS += -std=c++17 -fPIC
+override LDFLAGS += -shared
+override LDLIBS +=
+
+all: $(TARGET)
+
+$(TARGET): $(SRC_FILES)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -o $@ $^ $(LDFLAGS) $(LDLIBS)
+)"},
+  };
+
+  Om2CodegenArtifact so_artifact;
+  ASSERT_EQ(Om2Utils::CompileGeneratedCppToSo(artifacts, model_name, so_artifact, false), SUCCESS);
+  EXPECT_EQ(so_artifact.file_name, "lib" + model_name + "_om2.so");
+  EXPECT_FALSE(so_artifact.data.empty());
+}
+
+TEST_F(Om2CodegenUt, CompileGeneratedCppToSo_BuildConfigWithMakefileOption_Failed) {
+  ScopedEnvVar asan_guard("ASAN_OPTIONS", "detect_leaks=0:halt_on_error=0");
+  ScopedEnvVar lsan_guard("LSAN_OPTIONS", "exitcode=0");
+  ScopedGraphOptions graph_options_guard;
+  GetThreadLocalContext().SetGraphOption({{kOptionBuildConfig, "make -s -f custom_makefile"}});
+  const std::string model_name = "build_config_invalid_test";
+  const std::string interface_name = model_name + "_interface.h";
+  const std::string include_line = "#include \"" + interface_name + "\"\n";
+  Om2CodegenArtifacts artifacts = {
+      {interface_name, "#pragma once\n#define BUILD_CONFIG_INVALID_VALUE 1\n"},
+      {model_name + "_load_and_run.cpp",
+       include_line + "extern \"C\" int BuildConfigInvalidTest() { return BUILD_CONFIG_INVALID_VALUE; }\n"},
+      {"Makefile", R"(TARGET := libbuild_config_invalid_test_om2.so
+SRC_FILES := build_config_invalid_test_load_and_run.cpp
+
+override CXXFLAGS += -std=c++17 -fPIC
+override LDFLAGS += -shared
+
+all: $(TARGET)
+
+$(TARGET): $(SRC_FILES)
+	$(CXX) $(CXXFLAGS) -o $@ $^ $(LDFLAGS)
+)"},
+  };
+
+  Om2CodegenArtifact so_artifact;
+  EXPECT_NE(Om2Utils::CompileGeneratedCppToSo(artifacts, model_name, so_artifact, false), SUCCESS);
 }
 
 TEST_F(Om2CodegenUt, StablePartProvider_AllIds_Ok) {
