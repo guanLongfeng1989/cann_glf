@@ -12,6 +12,7 @@
 #include "common/mem_utils.h"
 #include "llm_tensor.h"
 #include "common/llm_checker.h"
+#include "common/llm_utils.h"
 
 namespace py = pybind11;
 
@@ -181,6 +182,13 @@ ge::Status LLMDataDistWrapper::Init(uint64_t cluster_id, const std::map<std::str
   std::map<ge::AscendString, ge::AscendString> engine_options;
   for (const auto &option : options) {
     (void) engine_options.emplace(option.first.c_str(), option.second.c_str());
+  }
+  auto it = engine_options.find(ge::OPTION_EXEC_DEVICE_ID);
+  if (it != engine_options.cend()) {
+    ge::AscendString first_device_id;
+    LLM_CHK_STATUS_RET(llm::LLMUtils::GetFirstDeviceId(engine_options, first_device_id, (it->first).c_str()),
+                      "Failed to get device_id from options");
+    it->second = first_device_id;
   }
   LLM_CHK_STATUS_RET(instance->LLMDataDistInitialize(engine_options));
   llm_data_dist = std::move(instance);
