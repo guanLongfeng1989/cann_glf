@@ -1,0 +1,7 @@
+build/
+out/
+model/*
+output/*
+!.gitignore
+!model/.gitkeep
+!output/.gitkeep
