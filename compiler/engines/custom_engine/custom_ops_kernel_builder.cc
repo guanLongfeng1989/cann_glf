@@ -9,8 +9,10 @@
  */
 
 #include "engines/custom_engine/custom_ops_kernel_builder.h"
+#include <cinttypes>
 #include <limits>
 #include <memory>
+#include <new>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,6 +31,8 @@
 #include "exe_graph/runtime/custom_kernel_launch_info.h"
 #include "exe_graph/runtime/eager_op_execution_context.h"
 #include "exe_graph/runtime/gert_mem_allocator.h"
+#include "exe_graph/runtime/gert_mem_block.h"
+#include "exe_graph/runtime/gert_tensor_data.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "graph/buffer.h"
 #include "graph/custom_op.h"
@@ -38,6 +42,7 @@
 #include "graph/op_kernel_bin.h"
 #include "graph/utils/args_format_desc_utils.h"
 #include "graph/utils/attr_utils.h"
+#include "graph/utils/math_util.h"
 #include "graph_metadef/graph/debug/ge_util.h"
 
 namespace ge {
@@ -45,6 +50,9 @@ namespace {
   // A5上没有sqe的限制，此处后续要打开限制
   constexpr uint32_t kMaxCustomOpSqeNum = 5;
   constexpr uint32_t kKernelArgSlotSize = sizeof(uint64_t);
+  constexpr const char_t *kCustomOmcAppendWs = "_custom_omc_append_ws";
+  constexpr const char_t *kAppendWs = "_append_ws";
+  constexpr size_t kWorkspaceAlignment = 512U;
 
 void GetStorageShape(const GeTensorDesc &tensor_desc, gert::StorageShape &storage_shape) {
   const auto &storage_dims = tensor_desc.GetShape().GetDims();
@@ -96,6 +104,20 @@ Status BuildTensorHolder(const GeTensorDesc &tensor_desc, void *const address,
 
 void *GetLogicAddr(const uint8_t *const base, const int64_t offset) {
   return ValueToPtr(PtrToValue(base) + static_cast<uint64_t>(offset));
+}
+
+Status SizeToInt64(const size_t size, int64_t &value) {
+  GE_ASSERT_TRUE(size <= static_cast<size_t>(std::numeric_limits<int64_t>::max()),
+                 "Size %zu overflow int64.", size);
+  value = static_cast<int64_t>(size);
+  return SUCCESS;
+}
+
+Status AlignWorkspaceSize(const size_t size, int64_t &aligned_size) {
+  size_t aligned = size;
+  GE_ASSERT_TRUE(!RoundUpOverflow(size, kWorkspaceAlignment, aligned),
+                 "Workspace size %zu align overflow.", size);
+  return SizeToInt64(aligned, aligned_size);
 }
 
 Status GetInputLogicAddr(const OpDescPtr &op_desc, const RunContext &context, const uint32_t index,
@@ -154,6 +176,220 @@ Status ConstructOutputTensors(const OpDescPtr &op_desc, const RunContext &contex
                                         tensor_holder));
     (void)outputs.emplace_back(std::move(tensor_holder));
   }
+  return SUCCESS;
+}
+
+class OmcWorkspaceMemBlock : public gert::GertMemBlock {
+ public:
+  explicit OmcWorkspaceMemBlock(void *addr) : addr_(addr) {}
+  ~OmcWorkspaceMemBlock() override = default;
+
+  void Free(int64_t stream_id) override {
+    (void)stream_id;
+  }
+
+  void *GetAddr() override {
+    return addr_;
+  }
+
+ private:
+  void *addr_;
+};
+
+class OmcWorkspaceAllocator : public gert::GertAllocator {
+ public:
+  enum class Mode {
+    kProbe,
+    kFinal,
+  };
+
+  OmcWorkspaceAllocator(const OpDescPtr &op_desc, const RunContext &context, const Mode mode)
+      : GertAllocator(static_cast<int64_t>(op_desc->GetStreamId()), gert::kOnDeviceHbm),
+        op_desc_(op_desc),
+        context_(context),
+        mode_(mode) {}
+
+  ~OmcWorkspaceAllocator() noexcept override {
+    for (auto *block : blocks_) {
+      delete block;
+    }
+    blocks_.clear();
+  }
+
+  gert::GertMemBlock *Malloc(size_t size) override;
+  gert::GertTensorData MallocTensorData(size_t size) override;
+  gert::TensorData MallocTensorDataFromL1(size_t size) override;
+  void Free(gert::GertMemBlock *block) override;
+  ge::graphStatus FreeAt(int64_t stream_id, gert::GertMemBlock *block) override;
+  ge::graphStatus ShareFromTensorData(const gert::TensorData &td, gert::GertTensorData &gtd) override;
+  int64_t GetStreamNum() override;
+  ge::graphStatus SetL1Allocator(ge::Allocator *allocator) override;
+
+  const std::vector<int64_t> &GetProbeWorkspaceSizes() const {
+    return probe_workspace_sizes_;
+  }
+
+  size_t GetFinalWorkspaceCount() const {
+    return final_workspace_index_;
+  }
+
+ private:
+  gert::GertMemBlock *CreateBlock(void *addr);
+  gert::GertMemBlock *MallocProbe(size_t size);
+  gert::GertMemBlock *MallocFinal(size_t size);
+
+  OpDescPtr op_desc_;
+  const RunContext &context_;
+  Mode mode_;
+  int64_t probe_offset_ = 0;
+  size_t final_workspace_index_ = 0U;
+  std::vector<int64_t> probe_workspace_sizes_;
+  std::vector<gert::GertMemBlock *> blocks_;
+};
+
+void OmcWorkspaceAllocator::Free(gert::GertMemBlock *block) {
+  (void)block;
+}
+
+gert::GertTensorData OmcWorkspaceAllocator::MallocTensorData(size_t size) {
+  (void)size;
+  GELOGE(FAILED, "OmcWorkspaceAllocator::MallocTensorData is not supported.");
+  return {};
+}
+
+gert::TensorData OmcWorkspaceAllocator::MallocTensorDataFromL1(size_t size) {
+  (void)size;
+  GELOGE(FAILED, "OmcWorkspaceAllocator::MallocTensorDataFromL1 is not supported.");
+  return gert::TensorData();
+}
+
+ge::graphStatus OmcWorkspaceAllocator::ShareFromTensorData(const gert::TensorData &td,
+                                                           gert::GertTensorData &gtd) {
+  (void)td;
+  (void)gtd;
+  GELOGE(GRAPH_FAILED, "OmcWorkspaceAllocator::ShareFromTensorData is not supported.");
+  return GRAPH_FAILED;
+}
+
+ge::graphStatus OmcWorkspaceAllocator::SetL1Allocator(ge::Allocator *allocator) {
+  (void)allocator;
+  GELOGE(GRAPH_FAILED, "OmcWorkspaceAllocator::SetL1Allocator is not supported.");
+  return GRAPH_FAILED;
+}
+
+ge::graphStatus OmcWorkspaceAllocator::FreeAt(int64_t stream_id, gert::GertMemBlock *block) {
+  (void)stream_id;
+  (void)block;
+  return GRAPH_SUCCESS;
+}
+
+int64_t OmcWorkspaceAllocator::GetStreamNum() {
+  return 1;
+}
+
+gert::GertMemBlock *OmcWorkspaceAllocator::CreateBlock(void *addr) {
+  auto *block = new (std::nothrow) OmcWorkspaceMemBlock(addr);
+  GE_ASSERT_NOTNULL(block, "Create OMC workspace memory block failed.");
+  blocks_.push_back(block);
+  return block;
+}
+
+gert::GertMemBlock *OmcWorkspaceAllocator::MallocProbe(size_t size) {
+  int64_t aligned_size = 0;
+  GE_ASSERT_SUCCESS(AlignWorkspaceSize(size, aligned_size));
+  probe_workspace_sizes_.emplace_back(aligned_size);
+  GE_ASSERT_NOTNULL(context_.dataMemBase, "Custom op %s(%s) dataMemBase is null.",
+                    op_desc_->GetNamePtr(), op_desc_->GetTypePtr());
+  GE_ASSERT_TRUE(context_.dataMemSize <= static_cast<uint64_t>(std::numeric_limits<int64_t>::max()),
+                 "Custom op %s(%s) dataMemSize %" PRIu64 " overflow int64.",
+                 op_desc_->GetNamePtr(), op_desc_->GetTypePtr(), context_.dataMemSize);
+  GE_ASSERT_TRUE(probe_offset_ <= std::numeric_limits<int64_t>::max() - static_cast<int64_t>(context_.dataMemSize),
+                 "Custom op %s(%s) probe workspace logic offset overflow.",
+                 op_desc_->GetNamePtr(), op_desc_->GetTypePtr());
+  GE_ASSERT_TRUE(aligned_size <= std::numeric_limits<int64_t>::max() - probe_offset_,
+                 "Custom op %s(%s) probe workspace offset overflow.",
+                 op_desc_->GetNamePtr(), op_desc_->GetTypePtr());
+  void *addr = GetLogicAddr(context_.dataMemBase, static_cast<int64_t>(context_.dataMemSize) + probe_offset_);
+  probe_offset_ += aligned_size;
+  return CreateBlock(addr);
+}
+
+gert::GertMemBlock *OmcWorkspaceAllocator::MallocFinal(size_t size) {
+  std::vector<int64_t> append_ws;
+  GE_ASSERT_TRUE(AttrUtils::GetListInt(op_desc_, kAppendWs, append_ws),
+                 "Custom op %s(%s) has no %s in final workspace capture.",
+                 op_desc_->GetNamePtr(), op_desc_->GetTypePtr(), kAppendWs);
+  GE_ASSERT_TRUE(final_workspace_index_ < append_ws.size(),
+                 "Custom op %s(%s) workspace malloc count %zu exceeds recorded count %zu.",
+                 op_desc_->GetNamePtr(), op_desc_->GetTypePtr(), final_workspace_index_, append_ws.size());
+
+  int64_t aligned_size = 0;
+  GE_ASSERT_SUCCESS(AlignWorkspaceSize(size, aligned_size));
+  GE_ASSERT_TRUE(aligned_size == append_ws[final_workspace_index_],
+                 "Custom op %s(%s) workspace[%zu] size mismatch, current %ld, recorded %ld.",
+                 op_desc_->GetNamePtr(), op_desc_->GetTypePtr(), final_workspace_index_, aligned_size,
+                 append_ws[final_workspace_index_]);
+
+  const auto workspace_offsets = op_desc_->GetWorkspace();
+  const auto workspace_bytes = op_desc_->GetWorkspaceBytes();
+  GE_ASSERT_TRUE(workspace_offsets.size() >= append_ws.size(),
+                 "Custom op %s(%s) workspace offset size %zu is less than append workspace size %zu.",
+                 op_desc_->GetNamePtr(), op_desc_->GetTypePtr(), workspace_offsets.size(), append_ws.size());
+  GE_ASSERT_TRUE(workspace_bytes.size() >= append_ws.size(),
+                 "Custom op %s(%s) workspace byte size %zu is less than append workspace size %zu.",
+                 op_desc_->GetNamePtr(), op_desc_->GetTypePtr(), workspace_bytes.size(), append_ws.size());
+  const size_t append_start = workspace_offsets.size() - append_ws.size();
+  const size_t append_bytes_start = workspace_bytes.size() - append_ws.size();
+  GE_ASSERT_TRUE(workspace_bytes[append_bytes_start + final_workspace_index_] == aligned_size,
+                 "Custom op %s(%s) workspace[%zu] byte size mismatch, current %ld, recorded %ld.",
+                 op_desc_->GetNamePtr(), op_desc_->GetTypePtr(), final_workspace_index_,
+                 workspace_bytes[append_bytes_start + final_workspace_index_], aligned_size);
+  const int64_t offset = workspace_offsets[append_start + final_workspace_index_];
+  GE_ASSERT_TRUE(offset >= 0, "Custom op %s(%s) workspace offset %ld is invalid.",
+                 op_desc_->GetNamePtr(), op_desc_->GetTypePtr(), offset);
+  GE_ASSERT_TRUE(static_cast<uint64_t>(offset) <= context_.dataMemSize,
+                 "Custom op %s(%s) workspace offset %ld exceeds dataMemSize %" PRIu64 ".",
+                 op_desc_->GetNamePtr(), op_desc_->GetTypePtr(), offset, context_.dataMemSize);
+  GE_ASSERT_TRUE(static_cast<uint64_t>(aligned_size) <= context_.dataMemSize - static_cast<uint64_t>(offset),
+                 "Custom op %s(%s) workspace[%zu] range [%ld, %ld) exceeds dataMemSize %" PRIu64 ".",
+                 op_desc_->GetNamePtr(), op_desc_->GetTypePtr(), final_workspace_index_, offset,
+                 offset + aligned_size, context_.dataMemSize);
+
+  ++final_workspace_index_;
+  return CreateBlock(GetLogicAddr(context_.dataMemBase, offset));
+}
+
+gert::GertMemBlock *OmcWorkspaceAllocator::Malloc(size_t size) {
+  GE_ASSERT_TRUE(size > 0U, "Custom op %s(%s) MallocWorkSpace size is zero.",
+                 op_desc_->GetNamePtr(), op_desc_->GetTypePtr());
+  if (mode_ == Mode::kFinal) {
+    return MallocFinal(size);
+  }
+  return MallocProbe(size);
+}
+
+bool IsCustomOmcWorkspaceFinalMode(const OpDescPtr &op_desc) {
+  bool custom_append_ws = false;
+  if (!AttrUtils::GetBool(op_desc, kCustomOmcAppendWs, custom_append_ws) || !custom_append_ws) {
+    return false;
+  }
+  std::vector<int64_t> append_ws;
+  if (!AttrUtils::GetListInt(op_desc, kAppendWs, append_ws) || append_ws.empty()) {
+    return false;
+  }
+  return (op_desc->GetWorkspace().size() >= append_ws.size()) &&
+         (op_desc->GetWorkspaceBytes().size() >= append_ws.size());
+}
+
+Status CheckFinalWorkspaceCount(const OpDescPtr &op_desc, const OmcWorkspaceAllocator &workspace_allocator) {
+  std::vector<int64_t> append_ws;
+  GE_ASSERT_TRUE(AttrUtils::GetListInt(op_desc, kAppendWs, append_ws),
+                 "Custom op %s(%s) has no %s in final workspace capture.",
+                 op_desc->GetNamePtr(), op_desc->GetTypePtr(), kAppendWs);
+  GE_ASSERT_TRUE(workspace_allocator.GetFinalWorkspaceCount() == append_ws.size(),
+                 "Custom op %s(%s) final workspace malloc count %zu does not match recorded count %zu.",
+                 op_desc->GetNamePtr(), op_desc->GetTypePtr(), workspace_allocator.GetFinalWorkspaceCount(),
+                 append_ws.size());
   return SUCCESS;
 }
 
@@ -283,8 +519,12 @@ Status CustomOpsKernelBuilder::GenerateTask(const Node &node,
   GE_ASSERT_SUCCESS(ConstructInputTensors(op_desc, context, input_tensor_holders));
   GE_ASSERT_SUCCESS(ConstructOutputTensors(op_desc, context, output_tensor_holders));
 
+  const auto workspace_mode = IsCustomOmcWorkspaceFinalMode(op_desc) ?
+      OmcWorkspaceAllocator::Mode::kFinal : OmcWorkspaceAllocator::Mode::kProbe;
+  OmcWorkspaceAllocator workspace_allocator(op_desc, context, workspace_mode);
+
   std::vector<void *> inputs = GetHoldersRawPtr(input_tensor_holders);
-  inputs.push_back(nullptr);  // device allocator is not needed when static output addresses are prefilled.
+  inputs.push_back(&workspace_allocator);
   inputs.push_back(nullptr);  // stream is unused for compile-time launch capture.
 
   auto workspace_mems = std::make_shared<std::vector<gert::GertMemBlock *>>();
@@ -306,6 +546,19 @@ Status CustomOpsKernelBuilder::GenerateTask(const Node &node,
                     op_desc->GetNamePtr(), op_desc->GetTypePtr());
   GE_ASSERT_TRUE(launch_info.launched, "Custom op did not call LaunchKernel, op_name:%s, op_type:%s",
                  op_desc->GetNamePtr(), op_desc->GetTypePtr());
+  if (workspace_mode == OmcWorkspaceAllocator::Mode::kProbe) {
+    const auto &append_ws = workspace_allocator.GetProbeWorkspaceSizes();
+    if (!append_ws.empty()) {
+      GE_ASSERT_TRUE(AttrUtils::SetListInt(op_desc, kAppendWs, append_ws),
+                     "Set %s failed for custom op %s(%s).",
+                     kAppendWs, op_desc->GetNamePtr(), op_desc->GetTypePtr());
+      GE_ASSERT_TRUE(AttrUtils::SetBool(op_desc, kCustomOmcAppendWs, true),
+                     "Set %s failed for custom op %s(%s).",
+                     kCustomOmcAppendWs, op_desc->GetNamePtr(), op_desc->GetTypePtr());
+    }
+  } else {
+    GE_ASSERT_SUCCESS(CheckFinalWorkspaceCount(op_desc, workspace_allocator));
+  }
 
   domi::TaskDef task_def = {};
   GE_ASSERT_SUCCESS(FillKernelTask(node, launch_info, task_def));

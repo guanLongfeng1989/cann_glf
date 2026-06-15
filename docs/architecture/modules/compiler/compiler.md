@@ -507,6 +507,8 @@ GE 的内存规划是一种静态分析，需要处理多种内存类型（HBM�
 - Stream ID
 - 工作空间大小和偏移
 
+任务生成后，`GraphBuilder::ProcessAppendWs` 会处理节点私有 `_append_ws` 追加 workspace 需求，扩展模型 `ATTR_MODEL_MEMORY_SIZE` 并写回 `OpDesc::Workspace/WorkspaceBytes`。OMC 自定义算子通过 `_custom_omc_append_ws` 标记动态申请的 workspace，append workspace 处理完成后会触发相关 custom 节点二次生成 task，使最终 `KernelDef.args` 捕获到扩容后的 FM 逻辑地址。
+
 ### 5.6 编译产物：GeRootModel
 
 编译的最终产物是 `GeRootModel`，它包含：
