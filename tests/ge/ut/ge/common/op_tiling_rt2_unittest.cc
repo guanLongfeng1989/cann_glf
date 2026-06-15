@@ -170,14 +170,45 @@ ge::ComputeGraphPtr BuildCubeSubgraph(const std::string &graph_name, const std::
   return subgraph;
 }
 
-void RegisterCubeTiling(const std::string &node_type) {
+class OpImplGuard {
+ public:
+  explicit OpImplGuard(const std::string &node_type) : node_type_(node_type) {
+    auto space_registry = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry();
+    op_impl_func_ = space_registry->CreateOrGetOpImpl(node_type_.c_str());
+    saved_func_ = *op_impl_func_;
+  }
+
+  OpImplGuard(const OpImplGuard &) = delete;
+  OpImplGuard &operator=(const OpImplGuard &) = delete;
+
+  OpImplGuard(OpImplGuard &&other) noexcept
+      : node_type_(std::move(other.node_type_)), op_impl_func_(other.op_impl_func_), saved_func_(other.saved_func_) {
+    other.op_impl_func_ = nullptr;
+  }
+
+  OpImplGuard &operator=(OpImplGuard &&) = delete;
+
+  ~OpImplGuard() {
+    if (op_impl_func_ != nullptr) {
+      *op_impl_func_ = saved_func_;
+    }
+  }
+
+ private:
+  std::string node_type_;
+  gert::OpImplKernelRegistry::OpImplFunctionsV2 *op_impl_func_ = nullptr;
+  gert::OpImplKernelRegistry::OpImplFunctionsV2 saved_func_;
+};
+
+OpImplGuard RegisterCubeTiling(const std::string &node_type) {
   SpaceRegistryFaker::UpdateOpImplToDefaultSpaceRegistry();
-  auto space_registry = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry();
-  auto op_impl_func = space_registry->CreateOrGetOpImpl(node_type.c_str());
+  OpImplGuard guard(node_type);
+  auto op_impl_func = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry()->CreateOrGetOpImpl(node_type.c_str());
   op_impl_func->tiling = CubeTilingForAutofuse;
   op_impl_func->tiling_parse = TilingParseForAdd;
   op_impl_func->compile_info_creator = CreateCompileInfo;
   op_impl_func->compile_info_deleter = DeleteCompileInfo;
+  return guard;
 }
 
 IMPL_OP(ConcatV2).TilingParse<DummyCompileInfo>(DummyTilingParse).Tiling(DummyTiling);
@@ -386,7 +417,7 @@ TEST_F(RegisterOpTilingRT2UT, AutofuseNodeAicoreParseAndTilingSuccess) {
 }
 
 TEST_F(RegisterOpTilingRT2UT, AutofuseNodeWithMatmulTilingUseVecFuncSuccess) {
-  RegisterCubeTiling("MatMulV3");
+  auto op_impl_guard = RegisterCubeTiling("MatMulV3");
   auto graph = ShareGraph::AutoFuseNodeGraph();
   auto autofuse_node = graph->FindNode("fused_graph");
   std::string cmake_binary_path = CMAKE_BINARY_DIR;
@@ -410,7 +441,7 @@ TEST_F(RegisterOpTilingRT2UT, AutofuseNodeWithMatmulTilingUseVecFuncSuccess) {
 }
 
 TEST_F(RegisterOpTilingRT2UT, AutofuseNodeWithConvTilingUseVecFuncSuccess) {
-  RegisterCubeTiling("Conv2DV2");
+  auto op_impl_guard = RegisterCubeTiling("Conv2DV2");
   auto graph = ShareGraph::AutoFuseNodeGraph();
   auto autofuse_node = graph->FindNode("fused_graph");
   std::string cmake_binary_path = CMAKE_BINARY_DIR;

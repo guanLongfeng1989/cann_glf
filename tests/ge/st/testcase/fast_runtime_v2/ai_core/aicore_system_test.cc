@@ -172,14 +172,44 @@ void *CreateAutofuseCompileInfo() {
 void DeleteAutofuseCompileInfo(void *ptr) {
   delete static_cast<int64_t *>(ptr);
 }
-void RegisterCubeTiling(const std::string &node_type) {
+class OpImplGuard {
+ public:
+  explicit OpImplGuard(const std::string &node_type) : node_type_(node_type) {
+    auto space_registry = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry();
+    op_impl_func_ = space_registry->CreateOrGetOpImpl(node_type_.c_str());
+    saved_func_ = *op_impl_func_;
+  }
+
+  OpImplGuard(const OpImplGuard &) = delete;
+  OpImplGuard &operator=(const OpImplGuard &) = delete;
+
+  OpImplGuard(OpImplGuard &&other) noexcept
+      : node_type_(std::move(other.node_type_)), op_impl_func_(other.op_impl_func_), saved_func_(other.saved_func_) {
+    other.op_impl_func_ = nullptr;
+  }
+
+  OpImplGuard &operator=(OpImplGuard &&) = delete;
+
+  ~OpImplGuard() {
+    if (op_impl_func_ != nullptr) {
+      *op_impl_func_ = saved_func_;
+    }
+  }
+
+ private:
+  std::string node_type_;
+  gert::OpImplKernelRegistry::OpImplFunctionsV2 *op_impl_func_ = nullptr;
+  gert::OpImplKernelRegistry::OpImplFunctionsV2 saved_func_;
+};
+OpImplGuard RegisterCubeTiling(const std::string &node_type) {
   SpaceRegistryFaker::UpdateOpImplToDefaultSpaceRegistry();
-  auto space_registry = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry();
-  auto op_impl_func = space_registry->CreateOrGetOpImpl(node_type.c_str());
+  OpImplGuard guard(node_type);
+  auto op_impl_func = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry()->CreateOrGetOpImpl(node_type.c_str());
   op_impl_func->tiling = CubeTilingForAutofuse;
   op_impl_func->tiling_parse = CubeTilingParseForAutofuse;
   op_impl_func->compile_info_creator = CreateAutofuseCompileInfo;
   op_impl_func->compile_info_deleter = DeleteAutofuseCompileInfo;
+  return guard;
 }
 struct V4CompileInfo : public optiling::CompileInfoBase {
   int64_t a;
@@ -870,7 +900,7 @@ TEST_F(AICoreLoweringST, TestAutofuseNodeTilingParse) {
 }
 
 TEST_F(AICoreLoweringST, TestAutofuseNodeMatmulTilingParseUseVecFunc) {
-  RegisterCubeTiling("MatMulV3");
+  auto op_impl_guard = RegisterCubeTiling("MatMulV3");
   std::string cmake_binary_dir = CMAKE_BINARY_DIR;
   std::string autofuse_stub_so_path = cmake_binary_dir + "/tests/depends/op_stub/libautofuse_stub.so";
 
@@ -905,7 +935,7 @@ TEST_F(AICoreLoweringST, TestAutofuseNodeMatmulTilingParseUseVecFunc) {
 }
 
 TEST_F(AICoreLoweringST, TestAutofuseNodeConvTilingParseUseVecFunc) {
-  RegisterCubeTiling("Conv2DV2");
+  auto op_impl_guard = RegisterCubeTiling("Conv2DV2");
   std::string cmake_binary_dir = CMAKE_BINARY_DIR;
   std::string autofuse_stub_so_path = cmake_binary_dir + "/tests/depends/op_stub/libautofuse_stub.so";
 
