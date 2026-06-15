@@ -268,13 +268,15 @@ Status LlmDataDist::LlmDataDistImpl::Initialize(const std::map<AscendString, Asc
   LLM_DISMISSABLE_GUARD(clear_guard, [this]() {
     device_ids_.clear();
   });
-  LLM_CHK_STATUS_RET(llm::LLMUtils::ParseDeviceId(options, device_ids_, llm_datadist::OPTION_DEVICE_ID),
+  std::vector<int32_t> device_ids;
+  LLM_CHK_STATUS_RET(llm::LLMUtils::ParseDeviceId(options, device_ids, llm_datadist::OPTION_DEVICE_ID),
                     "Failed to get device_id from options");
-  LLM_CHK_BOOL_RET_STATUS(!device_ids_.empty(), ge::LLM_PARAM_INVALID, "option %s cannot be empty.",
+  LLM_CHK_BOOL_RET_STATUS(!device_ids.empty(), ge::LLM_PARAM_INVALID, "option %s cannot be empty.",
                          llm_datadist::OPTION_DEVICE_ID);
   auto init_options = options;
   // set ge.exec.deviceId
-  init_options[ge::OPTION_EXEC_DEVICE_ID] = init_options[llm_datadist::OPTION_DEVICE_ID];
+  init_options[ge::OPTION_EXEC_DEVICE_ID] = std::to_string(device_ids[0]).c_str();
+  device_ids_ = device_ids;
   if (init_options.find(ge::OPTION_SESSION_DEVICE_ID) == init_options.end()) {
     // ensure array index before.
     init_options[ge::OPTION_SESSION_DEVICE_ID] = std::to_string(device_ids_[0U]).c_str();
