@@ -440,6 +440,8 @@ LoopVar Permute(const LoopVar &op, std::vector<size_t> order) {
 bool AreDescriptorsStatic(const ge::OpDesc *op_desc, bool check_inputs) {
   if (check_inputs) {
     for (size_t i = 0; i < op_desc->GetInputsSize(); i++) {
+      const auto input_name = op_desc->GetInputNameByIndex(static_cast<uint32_t>(i));
+      GELOGI("AreDescriptorsStatic check input desc, index=%zu, name=%s", i, input_name.c_str());
       const auto input_desc = op_desc->MutableInputDesc(i);
       GE_ASSERT_NOTNULL(input_desc);
       if (input_desc->GetOriginShape().IsUnknownShape()) {

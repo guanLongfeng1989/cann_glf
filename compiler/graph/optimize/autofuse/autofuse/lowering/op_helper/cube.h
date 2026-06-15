@@ -38,8 +38,11 @@ struct Conv2DAttr {
   int64_t offset_x = 0;
   std::string pad_mode = "SPECIFIC";
   bool enable_hf32 = false;
+  bool enable_relu0 = false;
   bool has_bias = false;
   bool has_offset_w = false;
+  bool has_scale0 = false;
+  bool is_extend_conv2d = false;
 };
 }  // namespace ge
 
