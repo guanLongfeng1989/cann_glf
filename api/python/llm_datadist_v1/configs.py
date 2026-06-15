@@ -140,7 +140,7 @@ class LlmConfig(object):
                 self._options["ge.session_device_id"] = str(self.device_id)
             else:
                 self._options["ge.session_device_id"] = str(self.device_id[0])
-                self._options["ge.exec.deviceId"] = ";".join([str(dev) for dev in self.device_id])
+                self._options["ge.exec.deviceId"] = str(self.device_id[0])
         if self.sync_kv_timeout is not None:
             self._options["llm.SyncKvCacheWaitTime"] = str(self.sync_kv_timeout)
         if self.deploy_res_path:
