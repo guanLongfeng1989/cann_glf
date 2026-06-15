@@ -26,6 +26,7 @@ AlignedPtr::AlignedPtr(const size_t buffer_size, const size_t alignment) {
 
   base_ =
     std::unique_ptr<uint8_t[], AlignedPtr::Deleter>(new (std::nothrow) uint8_t[alloc_size], [](const uint8_t *ptr) {
+    GELOGI("GPA: release aligned addr: %p", ptr);
     delete[] ptr;
     ptr = nullptr;
   });
@@ -33,7 +34,7 @@ AlignedPtr::AlignedPtr(const size_t buffer_size, const size_t alignment) {
     GELOGW("[Allocate][Buffer] Allocate buffer failed, size=%zu", alloc_size);
     return;
   }
-
+  GELOGI("GPA: alloc aligned addr: %p", base_.get());
   if (alignment == 0U) {
     aligned_addr_ = base_.get();
   } else {

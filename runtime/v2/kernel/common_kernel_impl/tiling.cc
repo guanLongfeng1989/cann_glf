@@ -850,6 +850,7 @@ ge::graphStatus BuildCacheableTilingFwkDataOutput(const ge::FastNode *node, Kern
   (void)node;
   auto fwk_data_av = context->GetOutput(0UL);
   GE_ASSERT_NOTNULL(fwk_data_av);
+  
   std::unique_ptr<TilingCacheStrategy> tiling_cache_strategy(
       new (std::nothrow) TilingCacheLruStrategy(kTilingCacheSizePerOp, kTilingCacheEvictNum));
   GE_ASSERT_NOTNULL(tiling_cache_strategy);
