@@ -127,8 +127,6 @@ void MarkHostTensorOnDataNodes(const std::vector<gert::Tensor> &inputs, const Ex
     }
     if (inputs[data_index].GetPlacement() == gert::TensorPlacement::kOnHost) {
       (void)AttrUtils::SetBool(node->GetOpDesc(), ATTR_NAME_HOST_TENSOR, true);
-      GELOGD("SET-HOST-TENSOR]Set attr host_tensor=true on Data node [%s], index=%d, EP[%ld]", node->GetName().c_str(),
-             data_index, ep.GetId());
     }
   }
 }
