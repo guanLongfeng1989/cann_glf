@@ -462,6 +462,19 @@ TEST_F(UTEST_TaskBuilder, fill_taskdef_after_gentask_2)
   EXPECT_EQ(status, fe::SUCCESS);
 }
 
+TEST_F(UTEST_TaskBuilder, fill_taskdef_after_gentask_kernel_type)
+{
+  TaskBuilder task_builder;
+  ge::NodePtr node = CreateNormalNode(1);
+  FillNodeParaType(node);
+  domi::TaskDef task_def = {};
+  task_def.set_type(static_cast<uint32_t>(ACL_RT_MODEL_TASK_KERNEL));
+  std::string args_format = "";
+  Status status = task_builder.FillTaskDefAfterGenTask(node->GetOpDesc(), task_def, args_format);
+  EXPECT_EQ(status, fe::SUCCESS);
+  EXPECT_EQ(task_def.kernel().kernel_name(), "kernelname");
+}
+
 TEST_F(UTEST_TaskBuilder, fill_taskdef_cust_log)
 {
   SetFunctionState(FuncParamType::FUSION_L2, false);

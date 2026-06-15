@@ -1215,6 +1215,18 @@ TEST_F(UtestGeHybrid, TestHybridDavinciModelMethods) {
   ASSERT_EQ(user_input_shape_order.size(), 0);
 }
 
+TEST_F(UtestGeHybrid, Synchronize_StreamSyncTimeout_ReturnsFailed) {
+  const char_t *const kTimeoutEnvPath = "TIMEOUT";
+  char_t record_path[MMPA_MAX_PATH] = "timeout";
+  mmSetEnv(kTimeoutEnvPath, &record_path[0U], MMPA_MAX_PATH);
+
+  GraphExecutionContext execution_context;
+  auto ret = execution_context.Synchronize(nullptr);
+  EXPECT_EQ(ret, FAILED);
+
+  unsetenv(kTimeoutEnvPath);
+}
+
 TEST_F(UtestGeHybrid, index_taskdefs_no_task) {
   GeModelPtr ge_model = make_shared<GeModel>();
 
