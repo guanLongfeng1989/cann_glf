@@ -30,13 +30,17 @@ int main(int argc, char *argv[]) {
     return 1;
   }
 
-  bool ok = h2d_overlap_sample::CheckGeStatus(
-      session.RunGraph(h2d_overlap_sample::kGraphId, resources.MutableInputs(),
-                       resources.MutableOutputs()),
-      "GeSession::RunGraph");
-  if (ok) {
-    ok = resources.VerifyDeviceOutput("RunGraph output",
-                                      h2d_overlap_sample::GraphKind::kDefault);
+  bool ok = true;
+  for (uint32_t i = 0U; (i < options.iterations) && ok; ++i) {
+    std::cout << "RunGraph iteration " << i << "\n";
+    ok = h2d_overlap_sample::CheckGeStatus(
+        session.RunGraph(h2d_overlap_sample::kGraphId, resources.MutableInputs(),
+                         resources.MutableOutputs()),
+        "GeSession::RunGraph");
+    if (ok) {
+      ok = resources.VerifyDeviceOutput("RunGraph output",
+                                        h2d_overlap_sample::GraphKind::kDefault);
+    }
   }
   if (!h2d_overlap_sample::RemoveGraph(session)) {
     ok = false;
