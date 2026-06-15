@@ -36,17 +36,21 @@ int main(int argc, char *argv[]) {
     return 1;
   }
 
-  bool ok = h2d_overlap_sample_v1::CheckGeStatus(
-      session.RunGraphWithStreamAsync(h2d_overlap_sample_v1::kGraphId, stream.Get(),
-                                      resources.MutableInputs(), resources.MutableOutputs()),
-      "Session::RunGraphWithStreamAsync");
-  if (ok) {
-    ok = h2d_overlap_sample_v1::CheckAclStatus(aclrtSynchronizeStream(stream.Get()),
-                                               "aclrtSynchronizeStream");
-  }
-  if (ok) {
-    ok = resources.VerifyDeviceOutput("V1 RunGraphWithStreamAsync output",
-                                      h2d_overlap_sample_v1::GraphKind::kDefault);
+  bool ok = true;
+  for (uint32_t i = 0U; (i < options.iterations) && ok; ++i) {
+    std::cout << "V1 RunGraphWithStreamAsync iteration " << i << "\n";
+    ok = h2d_overlap_sample_v1::CheckGeStatus(
+        session.RunGraphWithStreamAsync(h2d_overlap_sample_v1::kGraphId, stream.Get(),
+                                        resources.MutableInputs(), resources.MutableOutputs()),
+        "Session::RunGraphWithStreamAsync");
+    if (ok) {
+      ok = h2d_overlap_sample_v1::CheckAclStatus(aclrtSynchronizeStream(stream.Get()),
+                                                 "aclrtSynchronizeStream");
+    }
+    if (ok) {
+      ok = resources.VerifyDeviceOutput("V1 RunGraphWithStreamAsync output",
+                                        h2d_overlap_sample_v1::GraphKind::kDefault);
+    }
   }
 
   if (!h2d_overlap_sample_v1::RemoveGraph(session)) {

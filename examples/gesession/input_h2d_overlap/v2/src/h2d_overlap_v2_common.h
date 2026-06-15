@@ -34,6 +34,7 @@ struct SampleOptions {
   std::string overlap_option = "auto";
   bool enable_profiling = false;
   std::string profiling_output = "./profiling";
+  uint32_t iterations = 1U;
 };
 
 void PrintCommonUsage(const char *program);
