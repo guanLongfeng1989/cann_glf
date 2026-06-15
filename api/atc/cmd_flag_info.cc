@@ -100,7 +100,6 @@ public:
   GfStatus CheckValue(const std::string &value) const;
   void PrintTypeError(const char *type);
   void PrintTypeError(const std::string &value, const char *type) const;
-  void PrintValueError();
   void PrintValueError(const std::string &value) const;
   std::string PrintValueRange() const;
 
@@ -173,10 +172,6 @@ std::string CmdFlagInfo::PrintValueRange() const {
     return result;
   }
   return "";
-}
-
-void CmdFlagInfo::PrintValueError() {
-  PrintValueError(value_string_);
 }
 
 void CmdFlagInfo::PrintValueError(const std::string &value) const {
