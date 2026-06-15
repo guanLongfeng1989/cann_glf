@@ -262,7 +262,7 @@ ge::Status LLMDataDist::Impl::InitFlowService(const std::map<ge::AscendString, g
   LLM_CHK_STATUS_RET(LLMUtils::ParseFlag(LLM_OPTION_ENABLE_SWITCH_ROLE, options, enable_switch_role_));
   llm_flow_service_ = llm::MakeUnique<LlmFlowService>(role_, enable_switch_role_, cluster_id_);
   LLM_CHECK_NOTNULL(llm_flow_service_);
-  LLM_CHK_STATUS_RET(LLMUtils::ParseDeviceId(options, device_ids_, ge::OPTION_EXEC_DEVICE_ID),
+  LLM_CHK_STATUS_RET(LLMUtils::ParseDeviceId(options, device_ids_, llm_datadist::OPTION_DEVICE_ID),
                     "Failed to get device id");
   if (device_ids_.empty()) {
     device_ids_.emplace_back(0U);
