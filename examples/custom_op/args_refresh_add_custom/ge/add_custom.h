@@ -15,15 +15,17 @@
 
 namespace ge {
 REG_OP(AddRefreshOp)
-    .INPUT(x, TensorType({DT_FLOAT}))
-    .INPUT(y, TensorType({DT_FLOAT}))
-    .OUTPUT(z, TensorType({DT_FLOAT}))
+    .INPUT(x, "T")
+    .INPUT(y, "T")
+    .OUTPUT(z, "T")
+    .DATATYPE(T, TensorType({DT_FLOAT}))
     .OP_END_FACTORY_REG(AddRefreshOp);
 
 REG_OP(AddNoRefreshOp)
-    .INPUT(x, TensorType({DT_FLOAT}))
-    .INPUT(y, TensorType({DT_FLOAT}))
-    .OUTPUT(z, TensorType({DT_FLOAT}))
+    .INPUT(x, "T")
+    .INPUT(y, "T")
+    .OUTPUT(z, "T")
+    .DATATYPE(T, TensorType({DT_FLOAT}))
     .OP_END_FACTORY_REG(AddNoRefreshOp);
 }  // namespace ge
 

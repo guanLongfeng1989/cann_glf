@@ -1,10 +1,9 @@
 cmake_minimum_required(VERSION 3.14)
-project(args_refresh_add_custom LANGUAGES CXX)
+find_package(ASC REQUIRED)
+project(args_refresh_add_custom LANGUAGES ASC CXX)
 
 option(ARGS_REFRESH_BUILD_CUSTOM_OP "Build libcust_opapi.so" ON)
 option(ARGS_REFRESH_BUILD_SESSION_RUN "Build session_run" ON)
-option(ARGS_REFRESH_BUILD_GRAPH_BUILD "Build graph_build" ON)
-option(ARGS_REFRESH_BUILD_MODEL_EXEC "Build model_exec" ON)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -57,28 +56,49 @@ else()
   message(WARNING "ASCEND_HOME_PATH is empty. Configure succeeds, but compilation requires a valid CANN toolkit path.")
 endif()
 
+add_definitions(-D__ASCEND_C__)
+
 if(ARGS_REFRESH_BUILD_CUSTOM_OP)
   add_library(cust_opapi SHARED
+    add_custom_kernel/add_custom.asc
     ge/custom_op.cpp
   )
-  target_compile_options(cust_opapi PRIVATE ${COMMON_COMPILE_OPTIONS})
-  target_compile_definitions(cust_opapi PRIVATE _GLIBCXX_USE_CXX11_ABI=0)
+  target_compile_options(cust_opapi PRIVATE
+    ${COMMON_COMPILE_OPTIONS}
+    $<$<COMPILE_LANGUAGE:ASC>:--npu-arch=dav-2201>
+  )
+  target_compile_definitions(cust_opapi PRIVATE
+    _GLIBCXX_USE_CXX11_ABI=0
+    __ASCEND_C__
+  )
 
   if(ASCEND_HOME_PATH)
     target_include_directories(cust_opapi PRIVATE
+      "${CMAKE_SOURCE_DIR}/add_custom_kernel"
       "${ASCEND_HOME_PATH}/include"
       "${ASCEND_HOME_PATH}/include/graph"
       "${ASCEND_HOME_PATH}/include/register"
       "${ASCEND_HOME_PATH}/include/external"
     )
-    target_link_directories(cust_opapi PRIVATE "${ASCEND_HOME_PATH}/lib64")
+    target_link_directories(cust_opapi PRIVATE
+      "${ASCEND_HOME_PATH}/lib64"
+    )
     target_link_libraries(cust_opapi PRIVATE
       -Wl,--no-as-needed
       ascendcl
-      lowering
+      ascendc_runtime
+      acl_rt
+      ge_compiler
+      ge_common
+      ge_executor
+      ge_runner
+      ge_runner_v2
+      runtime
       register
       gert
+      pthread
       dl
+      lowering
       -Wl,--as-needed
     )
   endif()
@@ -92,6 +112,14 @@ if(ARGS_REFRESH_BUILD_CUSTOM_OP)
 
   install(FILES "${OP_PROTO_HEADER_SOURCE_FILE}"
     DESTINATION "${CUSTOM_OP_INCLUDE_DIR}"
+  )
+
+  set(CUSTOM_INSTALL_PATH ${CMAKE_SOURCE_DIR}/build)
+  set(OPS_INFO_PATH ${CMAKE_SOURCE_DIR}/add_custom_kernel)
+
+  add_npu_support_target(
+      OPS_INFO_DIR ${OPS_INFO_PATH}
+      OUT_DIR ${CUSTOM_INSTALL_PATH}
   )
 endif()
 
@@ -123,59 +151,6 @@ if(ARGS_REFRESH_BUILD_SESSION_RUN)
   endif()
 
   set_target_properties(args_refresh_session_run PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
-  )
-endif()
-
-if(ARGS_REFRESH_BUILD_GRAPH_BUILD)
-  add_executable(args_refresh_graph_build
-    graph_build/main.cc
-  )
-  target_compile_options(args_refresh_graph_build PRIVATE ${COMMON_COMPILE_OPTIONS})
-  target_compile_definitions(args_refresh_graph_build PRIVATE
-    _GLIBCXX_USE_CXX11_ABI=0
-  )
-
-  if(ASCEND_HOME_PATH)
-    target_include_directories(args_refresh_graph_build PRIVATE
-      "${CUSTOM_OP_INCLUDE_DIR}"
-      "${ASCEND_HOME_PATH}/include"
-      "${ASCEND_HOME_PATH}/include/graph"
-      "${ASCEND_HOME_PATH}/include/ge"
-      "${ASCEND_HOME_PATH}/opp/built-in/op_proto/inc"
-    )
-    target_link_directories(args_refresh_graph_build PRIVATE "${ASCEND_HOME_PATH}/lib64")
-    target_link_libraries(args_refresh_graph_build PRIVATE
-      graph
-      ge_compiler
-      ascendcl
-      graph_base
-    )
-  endif()
-
-  set_target_properties(args_refresh_graph_build PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
-  )
-endif()
-
-if(ARGS_REFRESH_BUILD_MODEL_EXEC)
-  add_executable(args_refresh_model_exec
-    model_exec/main.cc
-  )
-  target_compile_options(args_refresh_model_exec PRIVATE ${COMMON_COMPILE_OPTIONS})
-  target_compile_definitions(args_refresh_model_exec PRIVATE _GLIBCXX_USE_CXX11_ABI=0)
-
-  if(ASCEND_HOME_PATH)
-    target_include_directories(args_refresh_model_exec PRIVATE
-      "${ASCEND_HOME_PATH}/include"
-    )
-    target_link_directories(args_refresh_model_exec PRIVATE "${ASCEND_HOME_PATH}/lib64")
-    target_link_libraries(args_refresh_model_exec PRIVATE
-      ascendcl
-    )
-  endif()
-
-  set_target_properties(args_refresh_model_exec PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
   )
 endif()

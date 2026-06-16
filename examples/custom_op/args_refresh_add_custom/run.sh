@@ -15,9 +15,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="${SCRIPT_DIR}"
 BUILD_DIR="${PROJECT_DIR}/build"
 OUTPUT_DIR="${PROJECT_DIR}/output"
-AIR_PATH="${PROJECT_DIR}/output/single_add.air"
-OM_PATH="${PROJECT_DIR}/output/single_add.om"
-ATC_BIN="atc"
 
 info() {
   echo "[INFO] $*"
@@ -82,39 +79,6 @@ Options:
 EOF
 }
 
-run_atc() {
-  if [[ -n "${ASCEND_HOME_PATH:-}" && -x "${ASCEND_HOME_PATH}/bin/atc" ]]; then
-    ATC_BIN="${ASCEND_HOME_PATH}/bin/atc"
-  fi
-
-  if [[ ! -f "${AIR_PATH}" ]]; then
-    error "AIR file not found: ${AIR_PATH}"
-    error "Please generate ${AIR_PATH} first."
-    exit 1
-  fi
-
-  local atc_rc=0
-  set +e
-  "${ATC_BIN}" \
-    --model="${AIR_PATH}" \
-    --framework=1 \
-    --output="${OM_PATH%.*}" \
-    --soc_version=Ascend910B1
-  atc_rc=$?
-  set -e
-
-  if [[ ${atc_rc} -ne 0 ]]; then
-    if [[ -s "${OM_PATH}" ]]; then
-      echo "[WARN] atc exited with code ${atc_rc}, but OM was generated: ${OM_PATH}. Continue pipeline."
-      return 0
-    fi
-    error "ATC failed with exit code ${atc_rc}, and OM file was not generated: ${OM_PATH}"
-    exit "${atc_rc}"
-  fi
-
-  info "ATC done: ${OM_PATH}"
-}
-
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -h|--help)
@@ -142,7 +106,7 @@ mkdir -p "${BUILD_DIR}" "${OUTPUT_DIR}" "${CUSTOM_OP_DIR}"
 
 JOBS="$(detect_jobs)"
 
-info "Step 1/5: configure and build sample targets"
+info "Step 1/2: configure and build sample targets"
 cmake -S "${PROJECT_DIR}" -B "${BUILD_DIR}" -DCMAKE_BUILD_TYPE=Release
 cmake --build "${BUILD_DIR}" -j"${JOBS}"
 cmake --install "${BUILD_DIR}"
@@ -154,37 +118,10 @@ if [[ ! -f "${CUSTOM_OP_LIBRARY_PATH}" ]]; then
   exit 1
 fi
 
-info "Step 2/5: run session_run (online perf comparison)"
+info "Step 2/2: run session_run (online perf comparison)"
 (
   cd "${BUILD_DIR}"
   ./args_refresh_session_run
-)
-
-info "Step 3/5: run graph_build exporter"
-rm -f "${AIR_PATH}"
-(
-  cd "${OUTPUT_DIR}"
-  "${BUILD_DIR}/args_refresh_graph_build"
-)
-
-if [[ ! -f "${AIR_PATH}" ]]; then
-  error "AIR file was not generated: ${AIR_PATH}"
-  exit 1
-fi
-
-info "Step 4/5: convert AIR to OM by ATC"
-rm -f "${OM_PATH}"
-run_atc
-
-if [[ ! -f "${OM_PATH}" ]]; then
-  error "OM file was not generated: ${OM_PATH}"
-  exit 1
-fi
-
-info "Step 5/5: run model_exec"
-(
-  cd "${BUILD_DIR}"
-  ./args_refresh_model_exec "${OM_PATH}"
 )
 
 info "Sample pipeline finished."
