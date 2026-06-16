@@ -56,12 +56,7 @@ ResourceGuardPtr MultiThreadExecutionDataBuilder::Build(GraphNode &graph_nodes) 
 
   TaskSchedulerConfig cfg;
   cfg.producer_cfg.type = TaskProducerFactory::GetInstance().GetProducerType();
-  cfg.AddWorkers(1, ExecTaskType::MEMORY, TaskThreadMode::URGENT, 1);
-  if (thread_num > kLeastThreadNumber) {
-    cfg.AddWorkers(1, ExecTaskType::LAUNCH, TaskThreadMode::URGENT, 1);
-    thread_num--;
-  }
-  cfg.AddWorkers(1, ExecTaskType::NORMAL, TaskThreadMode::URGENT, thread_num - 1); // one for memory worker
+  cfg.AddLogicalThreadWorkers(thread_num, TaskThreadMode::URGENT);
 
   execution_data->scheduler = resource_guard->ResetTaskScheduler(
       std::unique_ptr<TaskScheduler>(TaskSchedulerFactory::GetInstance().Create(cfg)));

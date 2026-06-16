@@ -16,13 +16,14 @@ namespace gert {
 constexpr uint32_t kInvalidTaskId = 100000U;
 constexpr uint32_t kInvalidWatcherPtr = 20000U;
 
-OpTaskProducer::OpTaskProducer(size_t task_capacity) {
+OpTaskProducer::OpTaskProducer(size_t task_capacity, size_t thread_num) : thread_num_(thread_num) {
   (void)task_capacity;
 }
 
 ge::Status OpTaskProducer::Prepare(const void *execution_data) {
   GE_ASSERT_TRUE(execution_data != nullptr);
   execution_data_ = reinterpret_cast<const ExecutionData *>(execution_data);
+  ResetLogicalThreadAssignment(thread_num_);
   GE_ASSERT_SUCCESS(Init());
   return ge::SUCCESS;
 }
@@ -138,6 +139,7 @@ void OpTaskProducer::Dump() const {
 void OpTaskProducer::InsertExeTask(Node *node, ExecTaskType type) {
   auto task_id = all_tasks_.size();
   all_tasks_.emplace_back(task_id, type, node);
+  AssignLogicalThreadIdByType(all_tasks_.back());
   watchers_.push_back({kInvalidTaskId, kInvalidWatcherPtr});
   in_degrees_.emplace_back(0U);
   wait_in_degrees_.emplace_back(0U);

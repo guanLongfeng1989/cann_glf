@@ -15,12 +15,15 @@
 #include "core/execution_data.h"
 
 namespace gert {
-ChainTaskProducer::ChainTaskProducer(size_t task_capacity) : task_allocator_(task_capacity) {}
+ChainTaskProducer::ChainTaskProducer(size_t task_capacity, size_t thread_num)
+    : task_allocator_(task_capacity), thread_num_(thread_num) {}
 
 ge::Status ChainTaskProducer::Prepare(const void *execution_data) {
   GE_ASSERT_TRUE(execution_data != nullptr);
   execution_data_ = execution_data;
-  tags_.Reset(reinterpret_cast<const ExecutionData *>(execution_data_)->base_ed.node_num);
+  const auto execution_data_ptr = reinterpret_cast<const ExecutionData *>(execution_data_);
+  ResetLogicalThreadAssignment(thread_num_);
+  tags_.Reset(execution_data_ptr->base_ed.node_num, thread_num_);
   return ge::SUCCESS;
 }
 
@@ -40,10 +43,12 @@ bool ChainTaskProducer::AddKernel(ExecTask &task, Node *node) {
   auto kernel_tag = tags_.GetByNode(node);
   if (kernel_tag == ExecTaskType::NORMAL) {
     task.AddKernel(node);
+    AssignLogicalThreadIdByType(task);
     return true;
   }
   task.SetType(kernel_tag);
   task.AddKernel(node);
+  AssignLogicalThreadIdByType(task);
   return true;
 }
 

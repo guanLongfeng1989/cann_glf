@@ -73,6 +73,59 @@ TEST_F(KernelTaskProducerUnitTest, should_run_all_kernel_for_two_nodes) {
   delete producer;
 }
 
+TEST_F(KernelTaskProducerUnitTest, should_assign_logical_thread_id_by_default_mapping) {
+  FakeExecutionData executionData(10);
+  executionData
+      .KernelAttr({{0, {"memory", "AllocMemHbm"}},
+                   {1, {"launch", "LaunchKernelWithHandle"}},
+                   {2, {"normal", "Tiling"}}})
+      .Chain({0, 1, 2})
+      .StartNodes({0});
+  auto producer = TaskProducerFactory::GetInstance().Create(TaskProducerConfig{TaskProducerType::KERNEL, 10, 3});
+  ASSERT_NE(producer, nullptr);
+  ASSERT_EQ(ge::SUCCESS, producer->Prepare(executionData.Data()));
+  ASSERT_EQ(ge::SUCCESS, producer->StartUp());
+  TaskPackage package = producer->Produce();
+  ASSERT_EQ(package.size(), 3);
+
+  auto memory_task = package.pop_front();
+  auto launch_task = package.pop_front();
+  auto normal_task = package.pop_front();
+  ASSERT_NE(memory_task, nullptr);
+  ASSERT_NE(launch_task, nullptr);
+  ASSERT_NE(normal_task, nullptr);
+  EXPECT_EQ(memory_task->GetLogicalThreadId(), 0U);
+  EXPECT_EQ(launch_task->GetLogicalThreadId(), 1U);
+  EXPECT_EQ(normal_task->GetLogicalThreadId(), 2U);
+
+  delete producer;
+}
+
+TEST_F(KernelTaskProducerUnitTest, should_assign_launch_to_normal_logical_thread_when_thread_num_is_two) {
+  FakeExecutionData executionData(10);
+  executionData
+      .KernelAttr({{0, {"memory", "AllocMemHbm"}},
+                   {1, {"launch", "LaunchKernelWithHandle"}},
+                   {2, {"normal", "Tiling"}}})
+      .Chain({0, 1, 2})
+      .StartNodes({0});
+  auto producer = TaskProducerFactory::GetInstance().Create(TaskProducerConfig{TaskProducerType::KERNEL, 10, 2});
+  ASSERT_NE(producer, nullptr);
+  ASSERT_EQ(ge::SUCCESS, producer->Prepare(executionData.Data()));
+  ASSERT_EQ(ge::SUCCESS, producer->StartUp());
+  TaskPackage package = producer->Produce();
+  ASSERT_EQ(package.size(), 2);
+
+  auto memory_task = package.pop_front();
+  auto launch_task = package.pop_front();
+  ASSERT_NE(memory_task, nullptr);
+  ASSERT_NE(launch_task, nullptr);
+  EXPECT_EQ(memory_task->GetLogicalThreadId(), 0U);
+  EXPECT_EQ(launch_task->GetLogicalThreadId(), 1U);
+
+  delete producer;
+}
+
 TEST_F(KernelTaskProducerUnitTest, should_run_all_kernel_for_two_nodes_failed) {
   FakeExecutionData executionData(10);
   executionData.Chain({0, 1}).StartNodes({0});

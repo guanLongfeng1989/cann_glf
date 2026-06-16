@@ -18,14 +18,26 @@
 
 namespace gert {
 namespace {
+size_t CountWorkerThreads(const std::vector<TaskWorkerConfig> &workerConfigs) {
+  size_t totalThreadCount = 0U;
+  for (auto &workerCfg : workerConfigs) {
+    totalThreadCount += workerCfg.thread_count;
+  }
+  return totalThreadCount;
+}
+
 void ConfigWorkers(TaskScheduler *scheduler, const std::vector<TaskWorkerConfig> &workerConfigs) {
   size_t totalThreadCount = 1U;  // Main Thread
 
   for (auto &workerCfg : workerConfigs) {
-    auto worker = TaskWorkerFactory::GetInstance().Create(workerCfg);
-    if (worker != nullptr) {
-      scheduler->AddWorker(*worker, workerCfg.bind_task_type);
-      totalThreadCount += workerCfg.thread_count;
+    for (size_t i = 0U; i < workerCfg.thread_count; ++i) {
+      auto logical_worker_cfg = workerCfg;
+      logical_worker_cfg.thread_count = 1U;
+      auto worker = TaskWorkerFactory::GetInstance().Create(logical_worker_cfg);
+      if (worker != nullptr) {
+        scheduler->AddWorker(*worker, ExecTaskType::NORMAL);
+        totalThreadCount++;
+      }
     }
   }
 
@@ -37,7 +49,9 @@ void ConfigWorkers(TaskScheduler *scheduler, const std::vector<TaskWorkerConfig>
 }  // namespace
 
 TaskScheduler *TaskSchedulerFactory::Create(const TaskSchedulerConfig &cfg) {
-  auto producer = TaskProducerFactory::GetInstance().Create(cfg.producer_cfg);
+  auto producer_cfg = cfg.producer_cfg;
+  producer_cfg.thread_num = CountWorkerThreads(cfg.worker_cfgs);
+  auto producer = TaskProducerFactory::GetInstance().Create(producer_cfg);
   GE_ASSERT_NOTNULL(producer);
 
   auto scheduler = new (std::nothrow) TaskScheduler(*producer);

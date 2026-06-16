@@ -66,7 +66,7 @@ class TaskScheduler {
   void RecycleTaskWhenExecuteFailed();
   void SetExecuteStreamForWorkers();
   aclrtStream GetExecuteMainStream() const;
-  bool ExecuteTasks(TaskWorkerId *curr_worker_group_ids);
+  bool ExecuteTasks();
   ge::Status RecycleTasks();
   void GetAllThreadId(std::vector<uint32_t> &all_thread_id);
 
@@ -84,6 +84,7 @@ class TaskScheduler {
   bool has_launched_{false};
   size_t schedule_limit_{0U};
   bool force_quit_{false};
+  bool schedule_failed_{false};
   const ExecutionData *execution_data_{nullptr};
 
  private:
