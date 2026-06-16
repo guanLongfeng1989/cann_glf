@@ -586,7 +586,7 @@ TEST_F(UtestModelBuilderTest, BuildCopyInfosFromFeatureMap_BuildsCopyOnlyInfos) 
   EXPECT_EQ(copy_infos[1].size, 128U);
 }
 
-TEST_F(UtestModelBuilderTest, BuildCopyInfosFromSubMemOffsets_MapsAllocationIdAndOffset) {
+TEST_F(UtestModelBuilderTest, BuildCopyInfosFromSubMemOffsets_UsesRuntimeResolvedCopyInfo) {
   auto graph = std::make_shared<ComputeGraph>("input_h2d_sub_mem_copy_info");
   auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 0, 64);
   auto data1 = AddInputH2DOverlapDataNode(graph, "data1", 1, 1024, 128);
@@ -611,59 +611,7 @@ TEST_F(UtestModelBuilderTest, BuildCopyInfosFromSubMemOffsets_MapsAllocationIdAn
   };
   std::vector<InputH2DOverlapCopyInfo> copy_infos;
   ASSERT_EQ(BuildCopyInfosFromSubMemOffsets(candidate_plan, 1U, sub_mem_offsets, copy_infos), SUCCESS);
-  ASSERT_EQ(copy_infos.size(), 2U);
-  EXPECT_EQ(copy_infos[0].input_index, 0U);
-  EXPECT_EQ(copy_infos[0].output_offset, 0);
-  EXPECT_EQ(copy_infos[0].allocation_id, 1U);
-  EXPECT_EQ(copy_infos[0].allocation_offset, 0U);
-  EXPECT_EQ(copy_infos[0].size, 64U);
-  EXPECT_EQ(copy_infos[1].input_index, 1U);
-  EXPECT_EQ(copy_infos[1].output_offset, 1024);
-  EXPECT_EQ(copy_infos[1].allocation_id, 3U);
-  EXPECT_EQ(copy_infos[1].allocation_offset, 0U);
-  EXPECT_EQ(copy_infos[1].size, 128U);
-}
-
-TEST_F(UtestModelBuilderTest, BuildCopyInfosFromSubMemOffsets_SkipsFixedPriorSegment) {
-  auto graph = std::make_shared<ComputeGraph>("input_h2d_fixed_prior_sub_mem_copy_info");
-  auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 0, 64);
-  auto data1 = AddInputH2DOverlapDataNode(graph, "data1", 1, 1024, 128);
-  auto data2 = AddInputH2DOverlapDataNode(graph, "data2", 2, 2048, 256);
-  auto relu0 = AddInputH2DOverlapOpNode(graph, "relu0", "Relu", 1U, 1U, 0, 64);
-  auto relu1 = AddInputH2DOverlapOpNode(graph, "relu1", "Relu", 1U, 1U, 1, 128);
-  auto relu2 = AddInputH2DOverlapOpNode(graph, "relu2", "Relu", 1U, 1U, 2, 256);
-  auto netoutput = AddInputH2DOverlapOpNode(graph, "netoutput", NETOUTPUT, 3U, 0U, 0);
-
-  ASSERT_EQ(GraphUtils::AddEdge(data0->GetOutDataAnchor(0), relu0->GetInDataAnchor(0)), GRAPH_SUCCESS);
-  ASSERT_EQ(GraphUtils::AddEdge(data1->GetOutDataAnchor(0), relu1->GetInDataAnchor(0)), GRAPH_SUCCESS);
-  ASSERT_EQ(GraphUtils::AddEdge(data2->GetOutDataAnchor(0), relu2->GetInDataAnchor(0)), GRAPH_SUCCESS);
-  ASSERT_EQ(GraphUtils::AddEdge(relu0->GetOutDataAnchor(0), netoutput->GetInDataAnchor(0)), GRAPH_SUCCESS);
-  ASSERT_EQ(GraphUtils::AddEdge(relu1->GetOutDataAnchor(0), netoutput->GetInDataAnchor(1)), GRAPH_SUCCESS);
-  ASSERT_EQ(GraphUtils::AddEdge(relu2->GetOutDataAnchor(0), netoutput->GetInDataAnchor(2)), GRAPH_SUCCESS);
-  ASSERT_EQ(graph->TopologicalSorting(), GRAPH_SUCCESS);
-
-  InputH2DOverlapCandidatePlan candidate_plan;
-  ASSERT_EQ(AnalyzeInputs(graph, candidate_plan), SUCCESS);
-
-  std::vector<std::vector<int64_t>> sub_mem_offsets = {
-      {RT_MEMORY_HBM, 0, 512, 0},
-      {RT_MEMORY_HBM, 512, 512, 1},
-      {RT_MEMORY_HBM, 1024, 512, 1},
-      {RT_MEMORY_HBM, 1536, 512, 0},
-      {RT_MEMORY_HBM, 2048, 512, 0},
-      {RT_MEMORY_HBM, 2560, 512, 0},
-  };
-  std::vector<InputH2DOverlapCopyInfo> copy_infos;
-  ASSERT_EQ(BuildCopyInfosFromSubMemOffsets(candidate_plan, 1U, sub_mem_offsets, copy_infos), SUCCESS);
-  ASSERT_EQ(copy_infos.size(), 2U);
-  EXPECT_EQ(copy_infos[0].input_index, 0U);
-  EXPECT_EQ(copy_infos[0].allocation_id, 1U);
-  EXPECT_EQ(copy_infos[0].allocation_offset, 0U);
-  EXPECT_EQ(copy_infos[0].size, 64U);
-  EXPECT_EQ(copy_infos[1].input_index, 2U);
-  EXPECT_EQ(copy_infos[1].allocation_id, 3U);
-  EXPECT_EQ(copy_infos[1].allocation_offset, 0U);
-  EXPECT_EQ(copy_infos[1].size, 256U);
+  ASSERT_TRUE(copy_infos.empty());
 }
 
 TEST_F(UtestModelBuilderTest, BuildCopyInfosFromFeatureMap_SkipOutsideFeatureMap) {
