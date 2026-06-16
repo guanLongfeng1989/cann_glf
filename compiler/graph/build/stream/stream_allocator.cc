@@ -661,7 +661,7 @@ Status StreamAllocator::InsertSyncNodesByLogicStream(int64_t &stream_num, int64_
   GE_ASSERT_SUCCESS(CoverAllStreamByNetoutput());
   GE_ASSERT_SUCCESS(GenerateSyncEventNodes(), "[GenerateSyncEventNodes] failed! graph:%s",
                     whole_graph_->GetName().c_str());
-  notify_types_.resize(notify_num_, RT_NOTIFY_DEFAULT);
+  notify_types_.resize(notify_num_, ACL_NOTIFY_DEFAULT);
   GE_ASSERT_SUCCESS(AssignAttachedNotifyResource());
   GE_ASSERT_SUCCESS(AssignAttachedEventResource());
 
