@@ -17,10 +17,14 @@ namespace ge {
 class MemcpyAsyncTaskCodeBuilder : public TaskCodeBuilder {
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
+  std::string GetFuncName() const override;
   Status Contribute(TaskSemanticContributeContext &context) override;
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
+  static constexpr const char *kDispatchFuncName = "DispatchMemcpyAsync";
+  static constexpr uint32_t kDispatchType = 16U;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
+  OpDefBuildData GetOpDefBuildData() const override;
+  Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
   void ResolveInternalIndex(TaskSemanticContributeContext &context);

@@ -11,7 +11,9 @@
 #ifndef AIR_CXX_BASE_COMMON_OM2_CODEGEN_TASK_CODE_BUILDER_FE_KERNEL_TASK_CODE_BUILDER_H_
 #define AIR_CXX_BASE_COMMON_OM2_CODEGEN_TASK_CODE_BUILDER_FE_KERNEL_TASK_CODE_BUILDER_H_
 
+#include <set>
 #include "common/om2/codegen/task_code_builder/task_code_builder.h"
+#include "rts/rts_kernel.h"
 #include "fwk_adpt_struct.h"
 #include "graph/utils/args_format_desc_utils.h"
 #include "framework/common/taskdown_common.h"
@@ -29,32 +31,22 @@ constexpr uint64_t kMaxTilingDataSize = 16UL * 1024UL;
 
 class KernelTaskCodeBuilder : public TaskCodeBuilder {
  public:
+  static constexpr const char *kDispatchFuncName = "DispatchKernel";
   explicit KernelTaskCodeBuilder(AstBuildContext &ast)
       : TaskCodeBuilder(ast) {}
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
   Status Contribute(TaskSemanticContributeContext &context) override;
   const KernelTaskSemantic &GetTaskSemantic() const {
     return semantic_;
   }
   ModelTaskType GetTaskType() const override { return semantic_.task_type; }
   OpDefBuildData GetOpDefBuildData() const override;
-  Status RenderDispatchOpCaseBody(std::vector<BodyItem> &items) override;
-  Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields, uint32_t dispatch_type) override;
-
-  bool SupportsTableDriven() const override;
+  std::string GetFuncName() const override;
+  Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
 
  private:
-  struct RenderedAddrInfo {
-    std::string var_name;
-    std::string tensor_var_name;
-    Om2MemoryAppType mem_type{Om2MemoryAppType::kMemoryTypeFix};
-    int64_t compile_state_io_addr_offset{0};
-    std::vector<BodyItem> nodes;
-  };
-
   struct ArgsFormatInfo {
     std::map<size_t, std::pair<size_t, size_t>> ir_input_2_range;
     std::map<size_t, std::pair<size_t, size_t>> ir_output_2_range;
@@ -69,8 +61,6 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
   FunctionDef *BuildAssembleAicpuArgs() const;
   FunctionDef *BuildAicpuKernelTaskDistribute() const;
   FunctionDef *BuildGetEventIdAddr() const;
-  Status AppendAicpuArgsCode(Arg iow_addr, const VarRef &args_var, std::vector<BodyItem> &items);
-  Status GenArgsCode();
   Status InitAicpuTaskExtInfo(uint8_t *ext_info, size_t ext_info_len, const OpDescPtr op_desc,
                               int32_t &session_info_offset) const;
   Status BuildLaunchSemantic(const TaskSemanticContributeContext &context);
@@ -128,19 +118,7 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
   Status BuildOrderedArgValuesWithoutArgsFormat(const TaskSemanticContributeContext &context);
   Status BuildAicpuArgsSemantic(const TaskSemanticContributeContext &context);
   Status BuildAicpuExtInfoSemantic(const TaskSemanticContributeContext &context);
-  Status BuildAddrGenInfoFromSemantic(const AddrSemantic &semantic, RenderedAddrInfo &addr_gen_info) const;
-  Status BuildAddrGenInfoForConstTensor(const AddrSemantic &semantic, RenderedAddrInfo &addr_gen_info) const;
-  Status BuildAddrGenInfoForIoTensor(const AddrSemantic &semantic, RenderedAddrInfo &addr_gen_info) const;
-  Status BuildAddrGenInfoForShapeInfoBuffer(const AddrSemantic &semantic, RenderedAddrInfo &addr_gen_info) const;
-  Status BuildAddrGenInfoForLevel1DescPtr(const AddrSemantic &semantic,
-                                                           RenderedAddrInfo &addr_gen_info) const;
-  Status BuildAddrGenInfoForInstance(const AddrSemantic &semantic, RenderedAddrInfo &addr_gen_info) const;
-  Status BuildAddrGenInfoForFftsAddr(const AddrSemantic &semantic, RenderedAddrInfo &addr_gen_info) const;
-  Status BuildAddrGenInfoForEventAddr(const AddrSemantic &semantic, RenderedAddrInfo &addr_gen_info) const;
-  Status BuildAddrGenInfoForTiling(const AddrSemantic &semantic, RenderedAddrInfo &addr_gen_info) const;
-  ExprRef BuildReportTaskPreprocessCall(Arg l0_info) const;
-
-  // ── RenderDispatchOpCaseBody 拆分方法 ──
+  // ── dispatch 辅助方法 ──
   std::vector<BodyItem> BuildDispatchSetup(const VarRef &op, const VarRef &ctx);
   BodyItem BuildDispatchLoop(const VarRef &op, const VarRef &ctx);
   std::vector<BodyItem> BuildDistribution(const VarRef &op, const VarRef &ctx);
@@ -157,7 +135,6 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
   std::vector<BodyItem> HandleOverflowAddrArg(const VarRef &ctx);
   std::vector<BodyItem> HandleTilingArg(const VarRef &a, const VarRef &ctx);
   std::vector<BodyItem> HandleDefaultArg();
-
   void AssignTaskLocalIoNames();
   Status CheckTaskSupport() const;
   Status GetKernelTaskMeta(const domi::TaskDef &task_def, domi::KernelContext &kernel_context,
@@ -173,7 +150,6 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
   Status ParseExtInfo(uint8_t *ext_info, const size_t ext_info_len, const OpDescPtr &op_desc,
     int32_t &session_info_offset, const uint32_t num_inputs, const uint32_t num_outputs, const std::string &node_name,
     const bool all_shape) const;
-  Status AppendDistributionForAicpu(const std::vector<Arg> &args_vars, std::vector<BodyItem> &items);
 
   // GetOpDefBuildData 子构建器（表驱动）
   void BuildInputInstanceArg(const AddrSemantic &addr, OpArgBuildData &arg) const;
@@ -194,7 +170,6 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
   AicoreTaskData BuildAicoreTaskData(uint32_t args_idx, uint32_t num_io_addrs) const;
 
  private:
-  std::vector<RenderedAddrInfo> args_addr_nodes_;
   int32_t cust_value_var_index_{0};
   int32_t place_holder_var_index_{0};
   std::vector<size_t> materialized_output_indices_;
@@ -205,9 +180,11 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
   bool is_separately_clean_task_{false};
   bool is_blocking_aicpu_op_{false};
   uint64_t current_args_offset_{0U};
+  uint32_t dispatch_type_{0U};
   KernelTaskSemantic semantic_;
   bool has_tiling_{false};
   std::string tiling_data_{""};
+  static std::set<uint32_t> seen_dispatch_types_;
 };
 }  // namespace ge
 

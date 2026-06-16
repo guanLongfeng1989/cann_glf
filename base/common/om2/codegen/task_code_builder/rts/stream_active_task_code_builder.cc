@@ -54,15 +54,6 @@ Status StreamActiveTaskCodeBuilder::Contribute(TaskSemanticContributeContext &co
   return SUCCESS;
 }
 
-Status StreamActiveTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
-  items.push_back(ast_.Comment("============================= " + header_.op_name + " ==============================="));
-  items.push_back(ChkStatus(ast_.Call("KernelStreamActiveDistribute", {
-      ast_.Str(header_.op_name),
-      stream_list_[static_cast<int32_t>(active_stream_id_)],
-      stream_list_[static_cast<int32_t>(header_.stream_id)],
-  })));
-  return SUCCESS;
-}
 
 Status StreamActiveTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
   auto op_name = ast_.Var("const char_t *const", "op_name");
@@ -73,11 +64,40 @@ Status StreamActiveTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &it
       ChkStatus(AclrtActiveStream(active_stream, stream)),
       ast_.Return("ACL_SUCCESS"),
   }));
+  std::vector<BodyItem> body;
+  auto op = ast_.Var("const OpDef *", "op");
+  auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+  body.push_back(ChkStatus(ast_.Call("KernelStreamActiveDistribute", {
+      op.Arrow("op_name"),
+      ctx.Attr("stream_list")[op.Arrow("task_data").Attr("stream_active").Attr("active_stream_id")],
+      ctx.Attr("stream_list")[op.Arrow("task_data").Attr("stream_active").Attr("stream_id")],
+  })));
+  GE_ASSERT_SUCCESS(AppendDispatchFunc(kDispatchFuncName, body, items));
   return SUCCESS;
 }
 
 int64_t StreamActiveTaskCodeBuilder::ParseOpIndex(const domi::TaskDef &task_def) {
   return static_cast<int64_t>(task_def.stream_active().op_index());
+}
+
+OpDefBuildData StreamActiveTaskCodeBuilder::GetOpDefBuildData() const {
+  OpDefBuildData data{};
+  data.task_specific = StreamActiveTaskData{active_stream_id_, header_.stream_id};
+  return data;
+}
+
+std::string StreamActiveTaskCodeBuilder::GetFuncName() const { return kDispatchFuncName; }
+
+Status StreamActiveTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) {
+  const auto &header = GetHeader();
+  const auto &opdef_data = GetOpDefBuildData();
+  fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
+  fields.push_back({"op_name", Arg::StringLiteral(header.op_name)});
+  fields.push_back({"argsInfo", BuildOpArgList(opdef_data.ordered_args)});
+  const auto data = std::get<StreamActiveTaskData>(GetOpDefBuildData().task_specific);
+  fields.push_back({"task_data", ast_.InitListWithDesignators(
+      {{"stream_active", ast_.InitList({data.active_stream_id, data.stream_id})}})});
+  return SUCCESS;
 }
 
 REGISTER_TASK_CODE_BUILDER(MODEL_TASK_STREAM_ACTIVE, StreamActiveTaskCodeBuilder);

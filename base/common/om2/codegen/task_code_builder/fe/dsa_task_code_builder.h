@@ -41,11 +41,15 @@ struct DsaSqeSemantic {
 
 class DSATaskCodeBuilder : public TaskCodeBuilder {
  public:
+  static constexpr const char *kDispatchFuncName = "DispatchDsa";
+  static constexpr uint32_t kDispatchType = 19;
   using TaskCodeBuilder::TaskCodeBuilder;
   Status Contribute(TaskSemanticContributeContext &context) override;
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
+  OpDefBuildData GetOpDefBuildData() const override;
+  std::string GetFuncName() const override;
+  Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
   Status InitSqe(const domi::DSATaskDef &dsa_task);

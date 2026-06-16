@@ -19,10 +19,14 @@ constexpr size_t kTrueBranchStreamNum_1 = 1U;
 class StreamSwitchTaskCodeBuilder : public TaskCodeBuilder {
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
+  std::string GetFuncName() const override;
   Status Contribute(TaskSemanticContributeContext &context) override;
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
+  static constexpr const char *kDispatchFuncName = "DispatchStreamSwitch";
+  static constexpr uint32_t kDispatchType = 11U;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
+  OpDefBuildData GetOpDefBuildData() const override;
+  Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
   std::vector<AddrSemantic> input_addr_nodes_;

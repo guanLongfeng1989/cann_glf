@@ -22,15 +22,6 @@ Status NotifyRecordTaskCodeBuilder::Contribute(TaskSemanticContributeContext &co
   return SUCCESS;
 }
 
-Status NotifyRecordTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
-  items.push_back(ast_.Comment("============================= " + header_.op_name + " ==============================="));
-  items.push_back(ChkStatus(ast_.Call("KernelNotifyRecordDistribute", {
-      ast_.Str(header_.op_name),
-      notify_list_[static_cast<int32_t>(notify_id_)],
-      stream_list_[static_cast<int32_t>(header_.stream_id)],
-  })));
-  return SUCCESS;
-}
 
 Status NotifyRecordTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
   auto op_name = ast_.Var("const char_t *const", "op_name");
@@ -41,11 +32,42 @@ Status NotifyRecordTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &it
       ChkStatus(AclrtRecordNotify(notify, stream)),
       ast_.Return("ACL_SUCCESS"),
   }));
+
+  // dispatch function (merged from RenderDispatchOpCaseBody)
+  std::vector<BodyItem> body;
+  auto op = ast_.Var("const OpDef *", "op");
+  auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+  body.push_back(ChkStatus(ast_.Call("KernelNotifyRecordDistribute", {
+      op.Arrow("op_name"),
+      ctx.Attr("notify_list")[op.Arrow("task_data").Attr("notify").Attr("notify_id")],
+      ctx.Attr("stream_list")[op.Arrow("task_data").Attr("notify").Attr("stream_id")],
+  })));
+  GE_ASSERT_SUCCESS(AppendDispatchFunc(kDispatchFuncName, body, items));
   return SUCCESS;
 }
 
 int64_t NotifyRecordTaskCodeBuilder::ParseOpIndex(const domi::TaskDef &task_def) {
   return static_cast<int64_t>(task_def.id());
+}
+
+OpDefBuildData NotifyRecordTaskCodeBuilder::GetOpDefBuildData() const {
+  OpDefBuildData data{};
+  data.task_specific = NotifyTaskData{notify_id_, header_.stream_id};
+  return data;
+}
+
+std::string NotifyRecordTaskCodeBuilder::GetFuncName() const { return kDispatchFuncName; }
+
+Status NotifyRecordTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) {
+  const auto &header = GetHeader();
+  const auto &opdef_data = GetOpDefBuildData();
+  fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
+  fields.push_back({"op_name", Arg::StringLiteral(header.op_name)});
+  fields.push_back({"argsInfo", BuildOpArgList(opdef_data.ordered_args)});
+  const auto data = std::get<NotifyTaskData>(GetOpDefBuildData().task_specific);
+  fields.push_back({"task_data", ast_.InitListWithDesignators(
+      {{"notify", ast_.InitList({data.notify_id, data.stream_id})}})});
+  return SUCCESS;
 }
 
 REGISTER_TASK_CODE_BUILDER(MODEL_TASK_NOTIFY_RECORD, NotifyRecordTaskCodeBuilder);

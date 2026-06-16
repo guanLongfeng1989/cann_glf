@@ -12,18 +12,15 @@
 #include "common/om2/codegen/task_code_builder_factory.h"
 
 namespace ge {
+std::string EndGraphTaskCodeBuilder::GetFuncName() const {
+  return kDispatchFuncName;
+}
+
 Status EndGraphTaskCodeBuilder::Contribute(TaskSemanticContributeContext &context) {
   FillTaskSemanticHeader(context, header_);
   return SUCCESS;
 }
 
-Status EndGraphTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
-  auto model_handle = ast_.Var("aclmdlRI", "model_handle_");
-  auto stream_list = ast_.Var("std::vector<aclrtStream>", "stream_list_");
-  items.push_back(ast_.Comment("EndGraph"));
-  items.push_back(ChkStatus(ast_.Call("EndGraphTaskDistribute", {model_handle, stream_list[header_.stream_id]})));
-  return SUCCESS;
-}
 
 Status EndGraphTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
   auto mdl = ast_.Var("aclmdlRI", "mdl");
@@ -32,7 +29,13 @@ Status EndGraphTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items)
       ChkStatus(AclmdlRIEndTask(mdl, stream)),
       ast_.Return("ACL_SUCCESS"),
   }));
+  std::vector<BodyItem> body;
+  auto op = ast_.Var("const OpDef *", "op");
+  auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+  body.push_back(ChkStatus(ast_.Call("EndGraphTaskDistribute", {ctx.Attr("model_handle"), ctx.Attr("stream")})));
+  GE_ASSERT_SUCCESS(AppendDispatchFunc(kDispatchFuncName, body, items));
   return SUCCESS;
 }
+
 REGISTER_TASK_CODE_BUILDER(MODEL_TASK_END_GRAPH, EndGraphTaskCodeBuilder);
 }  // namespace ge

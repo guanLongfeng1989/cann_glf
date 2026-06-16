@@ -17,10 +17,14 @@
 namespace ge {
 class BarrierTaskCodeBuilder : public TaskCodeBuilder {
  public:
+  static constexpr const char *kDispatchFuncName = "DispatchBarrier";
+  static constexpr uint32_t kDispatchType = 14;
   using TaskCodeBuilder::TaskCodeBuilder;
   Status Contribute(TaskSemanticContributeContext &context) override;
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
+  OpDefBuildData GetOpDefBuildData() const override;
+  std::string GetFuncName() const override;
+  Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
   rtBarrierTaskInfo_t barrier_task_info_{};

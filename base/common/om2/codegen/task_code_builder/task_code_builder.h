@@ -50,7 +50,7 @@ enum OpArgType : int32_t {
 
 struct OpArgBuildData {
   int32_t type{0};
-  uint32_t mem_src{0U};              // 内存来源（0=设备内存，0xFFFFFFFF=session，≥1=常量数组索引）
+  uint32_t mem_src{0U};
   uint64_t offset{0U};
   uint64_t size{0U};
   int32_t data_type{0};
@@ -76,16 +76,112 @@ struct AicoreTaskData {
   uint32_t local_memory_size{0U};
   uint32_t task_type{0U};
   uint32_t need_assert_or_printf{0U};
-  std::vector<AddrSemantic> ordered_arg_values;  // 供 BuildL0ArgSlotEntries 使用
+  std::vector<AddrSemantic> ordered_arg_values;
   uint32_t num_io_addrs{0U};  // ordered_args 中地址条目数（blob 条目紧随其后）
 };
+
+// AICPU 专属（与 AICORE 共享 DISPATCH_AICORE，但 dispatch 路径不同）
+struct AicpuTaskData {
+  uint32_t kernel_type{1U};  // 1=AICPU
+  uint32_t args_idx{0U};
+  uint32_t num_io_addrs{0U};  // ordered_args 中地址条目数（blob 条目紧随其后）
+  uint32_t func_idx{0U};
+  uint32_t block_dim{0U};
+  uint8_t schedule_mode{0U};
+  uint32_t engine_type{0U};
+  uint32_t block_dim_offset{0U};
+  bool is_block_task_prefetch{false};
+  uint16_t time_out{0U};
+  uint32_t local_memory_size{0U};
+  uint32_t ext_info_len{0U};
+  int32_t session_info_offset{-1};
+  uint32_t aicpu_task_index{0U};  // dev_ext_info_mem_ptrs 索引
+  uint32_t task_type{0U};
+  std::vector<uint8_t> args_blob;    // 序列化 AICPU args 二进制数据
+  std::vector<uint8_t> ext_info_blob; // 序列化 AICPU ext_info 二进制数据
+};
+
+// EVENT_RECORD / EVENT_WAIT 专属
+struct EventRecordTaskData { uint32_t event_id; };
+struct EventWaitTaskData   { uint32_t event_id; };
+
+// 各 task 专属数据结构体（镜像 OpDef 的 union task_data）
+struct LabelSetTaskData     { uint32_t label_index; uint32_t stream_id; };
+struct NotifyTaskData       { uint32_t notify_id; uint32_t stream_id; };
+struct StreamActiveTaskData { uint32_t active_stream_id; uint32_t stream_id; };
+struct StreamSwitchTaskData { uint32_t true_stream_id; uint32_t stream_id; int32_t cond; int32_t data_type; };
+struct LabelGotoTaskData    { uint32_t label_index; uint32_t stream_id; uint32_t memory_type; };
+struct LabelSwitchTaskData  { uint32_t branch_max; uint32_t stream_id; std::vector<uint32_t> label_indices; };
+struct BarrierCmoEntry      { uint32_t cmo_type; uint32_t logic_id; };
+struct BarrierTaskData      { uint32_t stream_id; uint32_t logic_id_num;
+                              std::vector<BarrierCmoEntry> cmo_info; };
+struct CmoTaskData          { uint32_t qos, part_id, pmg, cmo_type, op_code, num_inner, num_outer,
+                              logic_id, length_inner;
+                             uint64_t source_addr;
+                             uint32_t strider_outer, strider_inner, stream_id; };
+struct MemcpyAsyncTaskData  { uint64_t dst_max, count; uint32_t kind, stream_id, args_table_idx; bool io_refresh{false}; };
+struct MemcpyAddrTaskData   { uint64_t dst_max, count; uint32_t kind, align_offset, args_size, stream_id,
+                              args_table_idx; uint32_t aligned_io_offset; bool io_refresh{false}; };
+struct CmoAddrTaskData      { uint32_t args_size, align_offset, cmo_op_code, stream_id, args_table_idx;
+                              uint32_t io_offset, num_io_addrs; bool io_refresh{false}; };
+struct DsaTaskData          { uint32_t sqe_type, sqe_size, stream_id; uint8_t dump_flag;
+                              uint32_t start, distribution_type, data_type, alg_type,
+                              param_vld_bitmap, param_addr_val_bitmap;
+                              uint64_t seed_value;
+                              bool seed_is_addr;
+                              uint64_t random_count_value;
+                              bool random_count_is_addr;
+                              uint64_t input1_value;
+                              bool input1_is_addr;
+                              uint64_t input2_value;
+                              bool input2_is_addr;
+                              uint32_t hbm_table_index, hbm_args_size;
+                              // Address indices into ordered_args for SQE address slots
+                              uint32_t idx_output;    // output_addrs_[0] for dsaCfgResultAddr
+                              uint32_t idx_state;     // workspace[0]/last_input for dsaCfgStateAddr
+                              uint32_t idx_seed;      // input_addrs_[1] for dsaCfgSeed (when seed_is_addr)
+                              uint32_t idx_count;     // input_addrs_[0] for dsaCfgNumber (when random_count_is_addr)
+                              uint32_t idx_input1;    // input_addrs_[2] for input1 (when input1_is_addr)
+                              uint32_t idx_input2;    // input_addrs_[3] for input2 (when input2_is_addr)
+                              bool state_from_workspace;  // true = workspace, false = last input
+                              bool has_input2{true};    // whether input2 is included in iov (matches BuildIoArgsVars condition)
+                              uint32_t task_type;
+                              std::vector<uint8_t> sqe_raw_data; };
+struct KernelExTaskData     { uint32_t block_dim, stream_id;
+                              uint32_t func_idx, tf_session_func_idx;
+                              uint32_t args_table_idx;
+                              uint32_t num_io_addrs;
+                              uint32_t deploy_type, mem_type, memcpy_kind;
+                              uint32_t schedule_mode;
+                              uint32_t block_dim_offset;
+                              uint32_t is_block_task_prefetch;
+                              uint32_t time_out;
+                              std::string engine_type;
+                              uint32_t task_type;
+                              std::vector<uint8_t> args_blob, task_info_blob, ext_info_blob; };
 
 // OpDefBuildData 只持有一个 variant，零公共字段
 struct OpDefBuildData {
   std::vector<OpArgBuildData> ordered_args;  // 参数列表（多个 task 类型需要地址解析）
   std::variant<
-    std::monostate,
-    AicoreTaskData            // KERNEL (AICORE)
+    std::monostate,           // FUSION_START / FUSION_END / END_GRAPH / NOP
+    AicoreTaskData,           // KERNEL (AICORE)
+    AicpuTaskData,            // KERNEL (AICPU)
+    EventRecordTaskData,      // EVENT_RECORD
+    EventWaitTaskData,        // EVENT_WAIT
+    LabelSetTaskData,
+    NotifyTaskData,
+    StreamActiveTaskData,
+    StreamSwitchTaskData,
+    LabelGotoTaskData,
+    LabelSwitchTaskData,
+    BarrierTaskData,
+    CmoTaskData,
+    MemcpyAsyncTaskData,
+    MemcpyAddrTaskData,
+    CmoAddrTaskData,
+    DsaTaskData,
+    KernelExTaskData
   > task_specific;
 };
 
@@ -137,35 +233,18 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
     return SUCCESS;
   }
 
-  virtual Status RenderDistribution(std::vector<BodyItem> &items) = 0;
-
   virtual Status RenderDistHelper(std::vector<DeclNode *> &items) = 0;
 
-  // SupportsTableDriven: 判断当前 task 是否支持表驱动模式
-  virtual bool SupportsTableDriven() const {
-    return false;  // 默认不支持
-  }
-
-  virtual Status RenderDispatchOpCaseBody(std::vector<BodyItem> &items) {
-    (void)items;
-    return SUCCESS;
-  }
-
-  // 生成完整的 OpDef 表项（公共顶层字段 + task_data union）
-  // 默认实现生成公共顶层字段（NOP 类型用此即可），各 builder 重写后调用基类再加 task_data
-  virtual Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields,
-                                        uint32_t dispatch_type) {
-    const auto &header = GetHeader();
-    const auto &opdef_data = GetOpDefBuildData();
-    fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(dispatch_type))});
-    fields.push_back({"op_name", Arg::StringLiteral(header.op_name)});
-    fields.push_back({"argsInfo", BuildOpArgList(opdef_data.ordered_args)});
+  virtual Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) {
+    (void)fields;
     return SUCCESS;
   }
 
   virtual ModelTaskType GetTaskType() const {
     return task_type_;
   }
+
+  virtual std::string GetFuncName() const = 0;
 
   const TaskSemanticHeader &GetHeader() const {
     return header_;
@@ -201,6 +280,19 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
       (void)args.emplace_back(value);
     }
     return args;
+  }
+
+  // 将 case body 包装为独立的 dispatch 函数并添加到 items（供子类 RenderDistHelper 末尾调用）
+  Status AppendDispatchFunc(const std::string &func_name,
+                            const std::vector<BodyItem> &body,
+                            std::vector<DeclNode *> &items) {
+    std::vector<BodyItem> func_body = body;
+    func_body.push_back(ast_.Return("ACL_SUCCESS"));
+    auto op = ast_.Var("const OpDef *", "op");
+    auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+    items.push_back(ast_.DefineFunction(func_name, {op, ctx}, "aclError",
+                                         ast_.Body(func_body)));
+    return SUCCESS;
   }
 
   // 将 OpArgBuildData 列表转换为 OpArgInfo 数组的 AST 表达式（表驱动优化）

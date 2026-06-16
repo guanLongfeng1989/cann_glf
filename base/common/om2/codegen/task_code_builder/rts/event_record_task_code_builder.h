@@ -17,10 +17,15 @@ namespace ge {
 class EventRecordTaskCodeBuilder : public TaskCodeBuilder {
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
+  std::string GetFuncName() const override;
   Status Contribute(TaskSemanticContributeContext &context) override;
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
+  static constexpr const char *kDispatchFuncName = "DispatchEventRecord";
+  static constexpr uint32_t kDispatchType = 2U;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
+  ModelTaskType GetTaskType() const override { return ModelTaskType::MODEL_TASK_EVENT_RECORD; }
+  OpDefBuildData GetOpDefBuildData() const override;
+  Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
   uint32_t event_id_{0U};

@@ -18,10 +18,14 @@ namespace ge {
 class CmoAddrTaskCodeBuilder : public TaskCodeBuilder {
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
+  std::string GetFuncName() const override;
   Status Contribute(TaskSemanticContributeContext &context) override;
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
+  static constexpr const char *kDispatchFuncName = "DispatchCmoAddr";
+  static constexpr uint32_t kDispatchType = 18U;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
+  OpDefBuildData GetOpDefBuildData() const override;
+  Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
   Status BuildOrderedArgs(TaskSemanticContributeContext &context, const AddrSemantic &src_addr_node);
@@ -48,6 +52,7 @@ class CmoAddrTaskCodeBuilder : public TaskCodeBuilder {
   size_t total_args_size_{0U};
   uint32_t cmo_op_code_{0U};
   std::optional<ArgsTableEntrySemantic> entry_;
+  std::vector<CustomValueEntry> custom_values_;
 };
 }  // namespace ge
 

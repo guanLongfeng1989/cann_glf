@@ -12,13 +12,13 @@
 #include "common/om2/codegen/task_code_builder_factory.h"
 
 namespace ge {
-Status NpuGetFloatStatusTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
-  (void)items;
-  return SUCCESS;
+
+std::string NpuGetFloatStatusTaskCodeBuilder::GetFuncName() const {
+  return kDispatchFuncName;
 }
 
 Status NpuGetFloatStatusTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
-  (void)items;
+  GE_ASSERT_SUCCESS(AppendDispatchFunc(kDispatchFuncName, {}, items));
   return SUCCESS;
 }
 
