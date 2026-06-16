@@ -778,6 +778,23 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapOptionOffSkipsFeaturePlan) {
   EXPECT_FALSE(AttrUtils::GetNamedAttrs(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
 }
 
+TEST_F(GraphBuilderTest, BuildInputH2DOverlapDynamicShapeGraphFails) {
+  GraphBuilder graph_builder;
+  auto root_graph = BuildInputH2DOverlapGraph();
+  AttrUtils::SetStr(root_graph, ATTR_NAME_SESSION_GRAPH_ID, kSessionId);
+  (void)AttrUtils::SetBool(root_graph, ATTR_NAME_DYNAMIC_SHAPE_PARTITIONED, true);
+
+  const auto old_graph_options = GetThreadLocalContext().GetAllGraphOptions();
+  auto graph_options = old_graph_options;
+  graph_options["ge.compile.inputH2DOverlap"] = "1";
+  GetThreadLocalContext().SetGraphOption(graph_options);
+  GeRootModelPtr root_model;
+  const auto ret = graph_builder.Build(root_graph, root_model);
+  GetThreadLocalContext().SetGraphOption(old_graph_options);
+
+  EXPECT_EQ(ret, UNSUPPORTED);
+}
+
 TEST_F(GraphBuilderTest, BuildInputH2DOverlapAutoSingleGroupSkipsFeaturePlan) {
   GraphBuilder graph_builder;
   auto root_graph = BuildInputH2DOverlapSingleGroupGraph();
