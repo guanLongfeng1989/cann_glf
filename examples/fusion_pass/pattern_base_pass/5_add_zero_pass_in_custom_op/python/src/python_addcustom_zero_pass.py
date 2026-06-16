@@ -109,7 +109,9 @@ def _build_pattern1():
     return create_pattern(pattern_builder.build_and_reset())
 
 
-@register_fusion_pass(name="PythonAddCustomZeroPass", stage=PassStage.BEFORE_INFER_SHAPE)
+@register_fusion_pass(
+    name="PythonAddCustomZeroPass", stage=PassStage.BEFORE_INFER_SHAPE
+)
 class PythonAddCustomZeroPass(PatternFusionPass):
     """Recognize AddCustom(AddCustom(x, zero), y) and replace it with AddCustom(x, y)."""
 

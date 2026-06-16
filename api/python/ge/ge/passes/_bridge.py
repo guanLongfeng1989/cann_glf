@@ -21,7 +21,14 @@ from typing import Dict, Optional, cast, List
 from ge.graph import Graph
 from ge.graph import Node
 
-from .base import DecomposePass, FusionBasePass, PassContext, PatternFusionPass, PatternMatcherConfig, StatusLike
+from .base import (
+    DecomposePass,
+    FusionBasePass,
+    PassContext,
+    PatternFusionPass,
+    PatternMatcherConfig,
+    StatusLike,
+)
 from .bootstrap import get_registered_passes, load_pass_plugins
 from .pattern import ensure_pattern
 from .registry import get_registered_pass_by_descriptor_key
@@ -93,7 +100,9 @@ def destroy_pass_holder(instance_id: str) -> bool:
         return _PASS_HOLDERS.pop(instance_id, None) is not None
 
 
-def run_fusion_base_pass(instance_id: str, graph: Graph, context: Optional[PassContext] = None) -> StatusLike:
+def run_fusion_base_pass(
+    instance_id: str, graph: Graph, context: Optional[PassContext] = None
+) -> StatusLike:
     pass_instance = _get_fusion_base_pass(instance_id)
     if context is not None and not isinstance(context, PassContext):
         raise TypeError("context type error")
@@ -112,7 +121,9 @@ def get_pass_patterns(instance_id: str) -> List[int]:
     if patterns is None:
         return []
     if not isinstance(patterns, Iterable) or isinstance(patterns, (str, bytes)):
-        raise TypeError("PatternFusionPass.patterns must return an iterable of Pattern or Graph")
+        raise TypeError(
+            "PatternFusionPass.patterns must return an iterable of Pattern or Graph"
+        )
 
     released_patterns = []
     for item in patterns:
@@ -127,7 +138,9 @@ def get_pattern_matcher_config(instance_id: str) -> Optional[int]:
     if matcher_config is None:
         return None
     if not isinstance(matcher_config, PatternMatcherConfig):
-        raise TypeError("PatternFusionPass.matcher_config must be PatternMatcherConfig or None")
+        raise TypeError(
+            "PatternFusionPass.matcher_config must be PatternMatcherConfig or None"
+        )
     return clone_pattern_matcher_config(matcher_config)
 
 

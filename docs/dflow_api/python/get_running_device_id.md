@@ -33,4 +33,3 @@ get_running_device_id(self) -> int
 ## 约束说明
 
 无
-

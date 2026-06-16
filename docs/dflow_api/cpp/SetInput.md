@@ -38,4 +38,3 @@ FlowNode &SetInput(uint32_t dst_index, const FlowOperator &src_op, uint32_t src_
 ## 约束说明
 
 无。
-
