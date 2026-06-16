@@ -689,10 +689,30 @@ class H2CC(object):
         logging.info("Added %s functions", len(self.func_list_exist))
         logging.info("Successfully converted,please see " + self.output_file)
 
+    @staticmethod
+    def _remove_template_content(line):
+        result = []
+        depth = 0
+        for char in line:
+            if char == '<':
+                depth += 1
+            elif char == '>':
+                depth -= 1
+            elif depth == 0:
+                result.append(char)
+        return ''.join(result)
+
     def handle_func(self, line):
         # determine which cases are not possible for a function
         match_left_bracket = re.search(r"(?<!.{7}\)|decltype)\((?!\*)", line)
         if not match_left_bracket:
+            self.line_index += 1
+            return "continue", line, None
+
+        # skip member variable declarations with template types containing parentheses
+        # e.g. std::array<void *, static_cast<size_t>(...)> var_name_;
+        stripped_line = H2CC._remove_template_content(line)
+        if '(' not in stripped_line:
             self.line_index += 1
             return "continue", line, None
 
