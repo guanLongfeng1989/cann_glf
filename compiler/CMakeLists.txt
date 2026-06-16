@@ -528,6 +528,7 @@ target_link_libraries(ge_python_pass_bridge
         unified_dlog
         ge_python_embed
         pybind_options
+        slog_headers
     PUBLIC
         ge_common
         air_headers
