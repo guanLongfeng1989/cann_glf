@@ -44,17 +44,17 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
       return GRAPH_FAILED;
     }
 
-    const uint32_t tensor_size = static_cast<uint32_t>(input_x->GetSize());
+    const uint32_t n_elements = static_cast<uint32_t>(input_x->GetShapeSize());
 
     struct __attribute__((packed)) AddArgs {
       void *x_ptr __attribute__((aligned(8)));
       void *y_ptr __attribute__((aligned(8)));
       void *z_ptr __attribute__((aligned(8)));
-      uint32_t tensor_size __attribute__((aligned(4)));
+      uint32_t n_elements __attribute__((aligned(4)));
     };
 
     AddArgs args = {const_cast<void *>(input_x->GetAddr()), const_cast<void *>(input_y->GetAddr()),
-                    const_cast<void *>(output_z->GetAddr()), tensor_size};
+                    const_cast<void *>(output_z->GetAddr()), n_elements};
 
     const gert::KernelArgs *dev_args = ctx->MallocReadOnlyDevArgs(&args, sizeof(args));
     if (dev_args == nullptr) {
@@ -64,7 +64,7 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
 
     launch_add_custom(static_cast<uint8_t *>(const_cast<void *>(input_x->GetAddr())),
                       static_cast<uint8_t *>(const_cast<void *>(input_y->GetAddr())),
-                      static_cast<uint8_t *>(const_cast<void *>(output_z->GetAddr())), tensor_size, kNumBlocks,
+                      static_cast<uint8_t *>(const_cast<void *>(output_z->GetAddr())), n_elements, kNumBlocks,
                       ctx->GetStream());
 
     return GRAPH_SUCCESS;
@@ -88,7 +88,7 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
       void *x_ptr __attribute__((aligned(8)));
       void *y_ptr __attribute__((aligned(8)));
       void *z_ptr __attribute__((aligned(8)));
-      uint32_t tensor_size __attribute__((aligned(4)));
+      uint32_t n_elements __attribute__((aligned(4)));
     };
 
     auto *args = static_cast<AddArgs *>(host_args->args_data);
@@ -148,11 +148,11 @@ class AddNoRefreshOp : public EagerExecuteOp, public ShapeInferOp {
       return GRAPH_FAILED;
     }
 
-    const uint32_t tensor_size = static_cast<uint32_t>(input_x->GetSize());
+    const uint32_t n_elements = static_cast<uint32_t>(input_x->GetShapeSize());
 
     launch_add_custom(static_cast<uint8_t *>(const_cast<void *>(input_x->GetAddr())),
                       static_cast<uint8_t *>(const_cast<void *>(input_y->GetAddr())),
-                      static_cast<uint8_t *>(const_cast<void *>(output_z->GetAddr())), tensor_size, kNumBlocks,
+                      static_cast<uint8_t *>(const_cast<void *>(output_z->GetAddr())), n_elements, kNumBlocks,
                       ctx->GetStream());
 
     return GRAPH_SUCCESS;
