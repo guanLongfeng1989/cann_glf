@@ -22,15 +22,6 @@ Status NotifyWaitTaskCodeBuilder::Contribute(TaskSemanticContributeContext &cont
   return SUCCESS;
 }
 
-Status NotifyWaitTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
-  items.push_back(ast_.Comment("============================= " + header_.op_name + " ==============================="));
-  items.push_back(ChkStatus(ast_.Call("KernelNotifyWaitDistribute", {
-      ast_.Str(header_.op_name),
-      notify_list_[static_cast<int32_t>(notify_id_)],
-      stream_list_[static_cast<int32_t>(header_.stream_id)],
-  })));
-  return SUCCESS;
-}
 
 Status NotifyWaitTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
   auto op_name = ast_.Var("const char_t *const", "op_name");
@@ -41,11 +32,41 @@ Status NotifyWaitTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &item
       ChkStatus(AclrtWaitAndResetNotify(notify, stream, "UINT32_MAX")),
       ast_.Return("ACL_SUCCESS"),
   }));
+
+  // dispatch function (merged from RenderDispatchOpCaseBody)
+  std::vector<BodyItem> body;
+  auto op = ast_.Var("const OpDef *", "op");
+  auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+  body.push_back(ChkStatus(ast_.Call("KernelNotifyWaitDistribute", {
+      op.Arrow("op_name"),
+      ctx.Attr("notify_list")[op.Arrow("task_data").Attr("notify").Attr("notify_id")],
+      ctx.Attr("stream_list")[op.Arrow("task_data").Attr("notify").Attr("stream_id")],
+  })));
+  GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::AppendDispatchFunc(ast_, kDispatchFuncName, body, items));
   return SUCCESS;
 }
 
 int64_t NotifyWaitTaskCodeBuilder::ParseOpIndex(const domi::TaskDef &task_def) {
   return static_cast<int64_t>(task_def.id());
+}
+
+
+NotifyBuildData &NotifyWaitTaskCodeBuilder::GetBuildData() {
+  build_data_.notify_id = notify_id_;
+  build_data_.stream_id = header_.stream_id;
+  return build_data_;
+}
+
+std::string NotifyWaitTaskCodeBuilder::GetFuncName() const { return kDispatchFuncName; }
+
+Status NotifyWaitTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) {
+  auto &bd = GetBuildData();
+  fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
+  fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
+  fields.push_back({"argsInfo", TaskCodeBuilderUtil::RenderOpArgDesc(ast_, bd.ordered_args)});
+  fields.push_back({"task_data", ast_.InitListWithDesignators(
+      {{"notify", ast_.InitList({bd.notify_id, bd.stream_id})}})});
+  return SUCCESS;
 }
 
 REGISTER_TASK_CODE_BUILDER(MODEL_TASK_NOTIFY_WAIT, NotifyWaitTaskCodeBuilder);

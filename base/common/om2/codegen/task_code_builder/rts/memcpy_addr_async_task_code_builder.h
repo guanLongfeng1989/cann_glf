@@ -16,15 +16,28 @@
 #include "graph/utils/args_format_desc_utils.h"
 
 namespace ge {
+struct MemcpyAddrBuildData {
+  std::vector<OpArgDesc> ordered_args;
+  uint64_t dst_max{0U}, count{0U};
+  uint32_t kind{0U}, align_offset{0U}, args_size{0U}, stream_id{0U};
+  uint32_t args_table_idx{0U}, aligned_io_offset{0U};
+  bool io_refresh{false};
+};
+
 class MemcpyAddrAsyncTaskCodeBuilder : public TaskCodeBuilder {
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
+  std::string GetFuncName() const override;
   Status Contribute(TaskSemanticContributeContext &context) override;
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
+  static constexpr const char *kDispatchFuncName = "DispatchMemcpyAddrAsync";
+  static constexpr uint32_t kDispatchType = 17U;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
+  Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
+  MemcpyAddrBuildData &GetBuildData();
+  MemcpyAddrBuildData build_data_;
   void AppendOrderedArgValue(const AddrSemantic &semantic, uint64_t current_host_offset);
   void ResolveInternalIndex(TaskSemanticContributeContext &context);
   Status CalcArgSizes(const TaskSemanticContributeContext &context);
@@ -32,6 +45,7 @@ class MemcpyAddrAsyncTaskCodeBuilder : public TaskCodeBuilder {
                           const AddrSemantic &src_addr_node, const AddrSemantic &dst_addr_node);
   Status CollectIoAddrVars(std::vector<BodyItem> &items, std::vector<Arg> &args_vars);
   void RenderCustomValueWriteback(std::vector<BodyItem> &items);
+  std::vector<CustomValueEntry> custom_values_;
 
   std::vector<AddrSemantic> ordered_arg_values_;
   std::vector<ArgDesc> arg_descs_;

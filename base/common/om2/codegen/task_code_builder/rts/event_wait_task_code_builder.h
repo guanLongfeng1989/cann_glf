@@ -14,15 +14,25 @@
 #include "common/om2/codegen/task_code_builder/task_code_builder.h"
 
 namespace ge {
+struct EventWaitBuildData {
+  uint32_t event_id{0U};
+  uint32_t stream_id{0U};
+};
+
 class EventWaitTaskCodeBuilder : public TaskCodeBuilder {
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
+  std::string GetFuncName() const override;
   Status Contribute(TaskSemanticContributeContext &context) override;
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
+  static constexpr const char *kDispatchFuncName = "DispatchEventWait";
+  static constexpr uint32_t kDispatchType = 3U;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
+  Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
+  EventWaitBuildData &GetBuildData();
+  EventWaitBuildData build_data_;
   uint32_t event_id_{0U};
 };
 }  // namespace ge

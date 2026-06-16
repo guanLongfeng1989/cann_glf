@@ -15,14 +15,31 @@
 #include "common/om2/codegen/task_code_builder/task_code_builder.h"
 
 namespace ge {
+struct KernelExBuildData {
+  std::vector<OpArgDesc> ordered_args;
+  uint32_t block_dim{0U}, stream_id{0U}, func_idx{0U}, tf_session_func_idx{0U};
+  uint32_t args_table_idx{0U}, num_io_addrs{0U};
+  uint32_t deploy_type{0U}, mem_type{0U}, memcpy_kind{0U};
+  uint32_t schedule_mode{0U}, block_dim_offset{0U};
+  uint32_t is_block_task_prefetch{0U}, time_out{0U};
+  std::string engine_type;
+  uint32_t task_type{0U};
+  std::vector<uint8_t> args_blob, task_info_blob, ext_info_blob;
+};
+
 class KernelExTaskCodeBuilder : public TaskCodeBuilder {
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
+  static constexpr const char *kDispatchFuncName = "DispatchKernelEx";
+  static constexpr uint32_t kDispatchType = 20;
+  std::string GetFuncName() const override { return kDispatchFuncName; }
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
   Status Contribute(TaskSemanticContributeContext &context) override;
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
+  Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
+  KernelExBuildData &GetBuildData();
+  KernelExBuildData build_data_;
 private:
   static std::string SerializeBytesToOctalString(const std::vector<uint8_t> &buffer);
   Status InitIowAddrRefreshInfo(uint64_t current_offset);
@@ -30,9 +47,6 @@ private:
   Status InitTaskExtInfo(const TaskSemanticContributeContext &context);
   Status InitTaskExInfo(const TaskSemanticContributeContext &context);
   Status InitArgsTableInfo(const TaskSemanticContributeContext &context);
-  Status RenderGetAddrInfo(std::vector<BodyItem> &items, std::vector<Arg> &flatten_args_vars) const;
-  Status AppendOm2TensorAddrInfo(const AddrSemantic &addr, const char *addr_type, std::vector<BodyItem> &items,
-                                 std::vector<Arg> &flatten_args_vars) const;
   Expr *BuildLaunchConfigExpr(const LaunchConfigSemantic &launch_config, Arg is_data_dump = {}) const;
   VarRef AppendLaunchConfigSetup(size_t op_index, std::vector<BodyItem> &items, Arg is_data_dump = {}) const;
   FunctionDef *BuildAssembleTfAicpuArgs() const;

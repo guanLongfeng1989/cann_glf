@@ -14,15 +14,25 @@
 #include "common/om2/codegen/task_code_builder/task_code_builder.h"
 
 namespace ge {
+struct NotifyBuildData {
+  uint32_t notify_id{0U};
+  uint32_t stream_id{0U};
+};
+
 class NotifyRecordTaskCodeBuilder : public TaskCodeBuilder {
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
+  std::string GetFuncName() const override;
   Status Contribute(TaskSemanticContributeContext &context) override;
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
+  static constexpr const char *kDispatchFuncName = "DispatchNotifyRecord";
+  static constexpr uint32_t kDispatchType = 8U;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
+  Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
+  NotifyBuildData &GetBuildData();
+  NotifyBuildData build_data_;
   uint32_t notify_id_{0U};
 };
 }  // namespace ge

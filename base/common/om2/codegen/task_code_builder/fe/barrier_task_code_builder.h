@@ -15,14 +15,27 @@
 #include "runtime/rt.h"
 
 namespace ge {
+struct BarrierCmoEntry { uint32_t cmo_type; uint32_t logic_id; };
+
+struct BarrierBuildData {
+  uint32_t stream_id{0U};
+  uint32_t logic_id_num{0U};
+  std::vector<BarrierCmoEntry> cmo_info;
+};
+
 class BarrierTaskCodeBuilder : public TaskCodeBuilder {
  public:
+  static constexpr const char *kDispatchFuncName = "DispatchBarrier";
+  static constexpr uint32_t kDispatchType = 14;
   using TaskCodeBuilder::TaskCodeBuilder;
   Status Contribute(TaskSemanticContributeContext &context) override;
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
+  std::string GetFuncName() const override;
+  Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
+  BarrierBuildData &GetBuildData();
+  BarrierBuildData build_data_;
   rtBarrierTaskInfo_t barrier_task_info_{};
   int32_t barrier_info_count_{0};
 };
