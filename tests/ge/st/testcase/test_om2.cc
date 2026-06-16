@@ -20,6 +20,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <memory>
 #include "common/env_path.h"
 #include "mmpa/mmpa_api.h"
@@ -28,6 +29,7 @@
 #include "graph/utils/file_utils.h"
 #include "graph_metadef/depends/checker/tensor_check_utils.h"
 
+#include "graph/ge_local_context.h"
 #include "ge_runtime_stub/include/common/share_graph.h"
 #include "ge_runtime_stub/include/faker/ge_model_builder.h"
 #include "ge_runtime_stub/include/faker/aicore_taskdef_faker.h"
@@ -895,6 +897,30 @@ void ExpectOm2ArchiveFiles(const RAIIZipArchive &archive, const std::set<std::st
   }
 }
 
+void ExpectGeneratedMakefileSupportsEnvCompiler(const RAIIZipArchive &archive, const std::string &zip_base_name) {
+  size_t makefile_size = 0U;
+  const auto makefile_data = archive.ExtractToMem(zip_base_name + "/data/model_0/runtime/Makefile", makefile_size);
+  ASSERT_NE(makefile_data, nullptr);
+  const std::string makefile(reinterpret_cast<const char *>(makefile_data.get()), makefile_size);
+  EXPECT_EQ(makefile.find("CXX := g++"), std::string::npos);
+  EXPECT_NE(makefile.find("ifeq ($(origin CXX),default)"), std::string::npos);
+  EXPECT_NE(makefile.find("CXX := c++"), std::string::npos);
+  EXPECT_NE(makefile.find("CXX ?= c++"), std::string::npos);
+  EXPECT_NE(makefile.find("USE_STUB_LIB ?= 1"), std::string::npos);
+  EXPECT_NE(makefile.find("LIB_PATH ?= $(CANN_ROOT)/devlib"), std::string::npos);
+  EXPECT_NE(makefile.find("LIB_PATH ?= $(CANN_ROOT)/lib64"), std::string::npos);
+  EXPECT_NE(makefile.find("ifndef CPPFLAGS"), std::string::npos);
+  EXPECT_NE(makefile.find("CPPFLAGS :="), std::string::npos);
+  EXPECT_NE(makefile.find("ifndef CXXFLAGS"), std::string::npos);
+  EXPECT_NE(makefile.find("CXXFLAGS := -std=c++17 -O2 -fPIC"), std::string::npos);
+  EXPECT_NE(makefile.find("ifndef LDFLAGS"), std::string::npos);
+  EXPECT_NE(makefile.find("LDFLAGS := -shared -L$(LIB_PATH) -Wl,--no-as-needed"), std::string::npos);
+  EXPECT_NE(makefile.find("ifndef LDLIBS"), std::string::npos);
+  EXPECT_NE(makefile.find("LDLIBS := -lacl_rt -Wl,--as-needed"), std::string::npos);
+  EXPECT_NE(makefile.find("$(CXX) $(CPPFLAGS) $(CXXFLAGS) -o $@ $^ $(LDFLAGS) $(LDLIBS)"),
+            std::string::npos);
+}
+
 JsonFile ExtractConstantsConfig(const RAIIZipArchive &archive, const std::string &zip_base_name) {
   size_t constants_config_size = 0U;
   const auto constants_config_buf =
@@ -1155,6 +1181,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAicoreNode) {
       "fake_test/manifest.json",
   };
   ExpectOm2ArchiveFiles(archive, expect_files);
+  ExpectGeneratedMakefileSupportsEnvCompiler(archive, kZipFileBaseName);
 }
 
 TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAtomicAicoreNode) {
@@ -1949,5 +1976,93 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithSeparatelyCleanTask) {
   };
   ExpectOm2ArchiveFiles(archive, expect_files);
   GELOGI("Om2St: separately-clean atomic task packaging succeeded.");
+}
+
+// build_config 校验 ST：通过 SetGraphOption 注入 ge.buildConfig，走 SaveToOmRootModel 触发校验
+class ScopedGraphOptions {
+ public:
+  explicit ScopedGraphOptions(const std::map<std::string, std::string> &options)
+      : old_options_(GetThreadLocalContext().GetAllGraphOptions()) {
+    GetThreadLocalContext().SetGraphOption(options);
+  }
+  ~ScopedGraphOptions() { GetThreadLocalContext().SetGraphOption(old_options_); }
+ private:
+  std::map<std::string, std::string> old_options_;
+};
+
+TEST_F(Om2St, BuildConfig_InvalidCharacter_Rejected) {
+  Om2PackageHelper om2_packager;
+  const auto ge_root_model = CreateGeRootModelWithAicoreOp();
+  ASSERT_NE(ge_root_model, nullptr);
+  SyncKernelNameForAllModels(ge_root_model);
+
+  // ';' 不在 build_config 允许字符集内
+  ScopedGraphOptions guard({{OPTION_BUILD_CONFIG, "make -s; rm -rf /"}});
+  ModelBufferData model_data;
+  const std::string output_file = PathUtils::Join({test_work_dir, "bc_invalid_char.om2"});
+  EXPECT_NE(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
+}
+
+TEST_F(Om2St, BuildConfig_NonWhitelistedVariable_Rejected) {
+  Om2PackageHelper om2_packager;
+  const auto ge_root_model = CreateGeRootModelWithAicoreOp();
+  ASSERT_NE(ge_root_model, nullptr);
+  SyncKernelNameForAllModels(ge_root_model);
+
+  // SHELL 不在白名单（只允许 CXX/CXXFLAGS/CPPFLAGS/LDFLAGS/LDLIBS）
+  ScopedGraphOptions guard({{OPTION_BUILD_CONFIG, "make -s SHELL=/bin/bash"}});
+  ModelBufferData model_data;
+  const std::string output_file = PathUtils::Join({test_work_dir, "bc_invalid_var.om2"});
+  EXPECT_NE(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
+}
+
+TEST_F(Om2St, BuildConfig_UnbalancedQuote_Rejected) {
+  Om2PackageHelper om2_packager;
+  const auto ge_root_model = CreateGeRootModelWithAicoreOp();
+  ASSERT_NE(ge_root_model, nullptr);
+  SyncKernelNameForAllModels(ge_root_model);
+
+  // 引号不配对
+  ScopedGraphOptions guard({{OPTION_BUILD_CONFIG, "make -s CXXFLAGS='-O2"}});
+  ModelBufferData model_data;
+  const std::string output_file = PathUtils::Join({test_work_dir, "bc_invalid_quote.om2"});
+  EXPECT_NE(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
+}
+
+TEST_F(Om2St, BuildConfig_WhitelistedVariables_Accepted) {
+  Om2PackageHelper om2_packager;
+  const auto ge_root_model = CreateGeRootModelWithAicoreOp();
+  ASSERT_NE(ge_root_model, nullptr);
+  SyncKernelNameForAllModels(ge_root_model);
+
+  // 白名单内变量：CXX 被显式指定为 c++（与 Makefile 默认一致），验证白名单放行
+  ScopedGraphOptions guard({{OPTION_BUILD_CONFIG, "make -s -j8 CXX=c++"}});
+  ModelBufferData model_data;
+  const std::string output_file = PathUtils::Join({test_work_dir, "bc_valid.om2"});
+  EXPECT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
+}
+
+TEST_F(Om2St, BuildConfig_EnvVariableIsolation_Ok) {
+  Om2PackageHelper om2_packager;
+  const auto ge_root_model = CreateGeRootModelWithAicoreOp();
+  ASSERT_NE(ge_root_model, nullptr);
+  SyncKernelNameForAllModels(ge_root_model);
+
+  // 设置会破坏编译的环境变量，验证 env -u 隔离生效
+  const char *old_cxx = getenv("CXX");
+  const char *old_cxxflags = getenv("CXXFLAGS");
+  setenv("CXX", "/nonexistent/compiler", 1);
+  setenv("CXXFLAGS", "-invalid-flag-xyz", 1);
+  auto cleanup = [&old_cxx, &old_cxxflags]() {
+    if (old_cxx != nullptr) { setenv("CXX", old_cxx, 1); } else { unsetenv("CXX"); }
+    if (old_cxxflags != nullptr) { setenv("CXXFLAGS", old_cxxflags, 1); } else { unsetenv("CXXFLAGS"); }
+  };
+
+  ModelBufferData model_data;
+  const std::string output_file = PathUtils::Join({test_work_dir, "bc_env_isolation.om2"});
+  Status ret = om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false);
+  cleanup();
+  // env -u 剥离了 CXX/CXXFLAGS，Makefile 默认值生效，编译应成功
+  EXPECT_EQ(ret, SUCCESS);
 }
 }  // namespace ge
