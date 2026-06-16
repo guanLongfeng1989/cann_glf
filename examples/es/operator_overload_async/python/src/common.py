@@ -10,6 +10,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 """样例公共逻辑：常量、图构建、输入张量创建、GE 生命周期管理。"""
+
 import traceback
 from typing import Callable, Tuple
 
@@ -36,9 +37,15 @@ def check_ret(name: str, ret: int) -> None:
 def build_overload_graph() -> Graph:
     """使用操作符重载构建静态 shape 加法图（shape 固定为 [2, 3]）。"""
     builder = GraphBuilder("MakeAddGraph")
-    h1 = builder.create_input(index=0, name="input1", data_type=DataType.DT_FLOAT, shape=[2, 3])
-    h2 = builder.create_input(index=1, name="input2", data_type=DataType.DT_INT64, shape=[2, 3])
-    h3 = builder.create_input(index=2, name="input3", data_type=DataType.DT_INT64, shape=[2, 3])
+    h1 = builder.create_input(
+        index=0, name="input1", data_type=DataType.DT_FLOAT, shape=[2, 3]
+    )
+    h2 = builder.create_input(
+        index=1, name="input2", data_type=DataType.DT_INT64, shape=[2, 3]
+    )
+    h3 = builder.create_input(
+        index=2, name="input3", data_type=DataType.DT_INT64, shape=[2, 3]
+    )
     builder.set_graph_output(h1 + h2 + h3, 0)
     return builder.build_and_reset()
 
@@ -49,16 +56,28 @@ def dump_overload_graph(graph: Graph) -> None:
 
 def create_input_tensors() -> Tuple[Tensor, Tensor, Tensor]:
     input0 = Tensor(
-        [1.0, 1.0, 2.0, 2.0, 3.0, 3.0], None,
-        DataType.DT_FLOAT, Format.FORMAT_ND, [2, 3], Placement.PLACEMENT_DEVICE,
+        [1.0, 1.0, 2.0, 2.0, 3.0, 3.0],
+        None,
+        DataType.DT_FLOAT,
+        Format.FORMAT_ND,
+        [2, 3],
+        Placement.PLACEMENT_DEVICE,
     )
     input1 = Tensor(
-        [1, 1, 2, 2, 3, 3], None,
-        DataType.DT_INT64, Format.FORMAT_ND, [2, 3], Placement.PLACEMENT_DEVICE,
+        [1, 1, 2, 2, 3, 3],
+        None,
+        DataType.DT_INT64,
+        Format.FORMAT_ND,
+        [2, 3],
+        Placement.PLACEMENT_DEVICE,
     )
     input2 = Tensor(
-        [1, 1, 2, 2, 3, 3], None,
-        DataType.DT_INT64, Format.FORMAT_ND, [2, 3], Placement.PLACEMENT_DEVICE,
+        [1, 1, 2, 2, 3, 3],
+        None,
+        DataType.DT_INT64,
+        Format.FORMAT_ND,
+        [2, 3],
+        Placement.PLACEMENT_DEVICE,
     )
     return input0, input1, input2
 

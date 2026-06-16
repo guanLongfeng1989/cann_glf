@@ -2,10 +2,10 @@
 # -*- coding: utf-8 -*-
 # -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
@@ -15,7 +15,6 @@ import json
 import re
 import shutil
 import inspect
-import sys
 from typing import Optional
 import dataflow.utils.log as log
 from dataflow.tools.tpl.tpl_wrapper_code import gen_wrapper_code
@@ -28,7 +27,7 @@ MSG_TYPE_PICKLED_MSG = 65535
 
 class FuncWsCreator:
     def __init__(
-            self, funcs_param, clz_name="", ws_dir="", flow_func_infos: Optional = None
+        self, funcs_param, clz_name="", ws_dir="", flow_func_infos: Optional = None
     ) -> None:
         if ws_dir != "":
             self.ws_dir = os.path.abspath(ws_dir)
@@ -91,8 +90,8 @@ class FuncWsCreator:
 
     def _has_func_object(self):
         return (
-                self.flow_func_infos is not None
-                and self.flow_func_infos.get_func_object() is not None
+            self.flow_func_infos is not None
+            and self.flow_func_infos.get_func_object() is not None
         )
 
     def _extract_func_indexes(self, funcs_param):

@@ -71,10 +71,14 @@ setup(
     zip_safe=False,
 )
 """
-    (project_dir / "setup.py").write_text(textwrap.dedent(setup_content).lstrip(), encoding="utf-8")
+    (project_dir / "setup.py").write_text(
+        textwrap.dedent(setup_content).lstrip(), encoding="utf-8"
+    )
 
 
-def _run_bdist_wheel(project_dir: Path, output_dir: Path, python_tag: str, wheel_platform: str) -> None:
+def _run_bdist_wheel(
+    project_dir: Path, output_dir: Path, python_tag: str, wheel_platform: str
+) -> None:
     env = os.environ.copy()
     env["GE_PY_PASS_WHEEL_PYTHON_TAG"] = python_tag
     command = [
@@ -100,7 +104,9 @@ def build_wheel(args: argparse.Namespace) -> Path:
     project_dir = output_dir.parent / f"_build_{DIST_NAME}_{artifact_set_name}"
     if project_dir.exists():
         shutil.rmtree(project_dir)
-    artifact_root = project_dir / "ge" / "passes" / "python_pass_artifacts" / artifact_set_name
+    artifact_root = (
+        project_dir / "ge" / "passes" / "python_pass_artifacts" / artifact_set_name
+    )
     artifact_root.mkdir(parents=True, exist_ok=True)
     _copy_artifact_files(artifact_dir, artifact_root)
     _write_setup_py(project_dir, args.version)

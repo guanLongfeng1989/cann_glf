@@ -23,7 +23,7 @@
 typedef struct rtFunctionInfo {
   void *pcAddr;
   uint32_t prefetchCnt;
-  uint8_t mixType;                  // 0:NO_MIX; 1:MIX_AIC; 2:MIX_AIV; 3:MIX_AIC_AIV
+  uint8_t mixType;  // 0:NO_MIX; 1:MIX_AIC; 2:MIX_AIV; 3:MIX_AIC_AIV
   uint8_t reserved[3];
 } rtFunctionInfo_t;
 

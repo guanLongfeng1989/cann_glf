@@ -119,7 +119,9 @@ class TensorDesc:
         dims = _normalize_dims(shape, "shape")
         dims_num = len(dims)
         dims_arr = (ctypes.c_int64 * dims_num)(*dims) if dims_num > 0 else None
-        self._handle = graph_lib.GeApiWrapper_TensorDesc_Create(dims_arr, dims_num, format, data_type)
+        self._handle = graph_lib.GeApiWrapper_TensorDesc_Create(
+            dims_arr, dims_num, format, data_type
+        )
         if not self._handle:
             raise RuntimeError("Failed to create TensorDesc")
 
@@ -164,7 +166,7 @@ class TensorDesc:
         return self.get_data_type()
 
     @classmethod
-    def _create_from(cls, handle: ctypes.c_void_p) -> 'TensorDesc':
+    def _create_from(cls, handle: ctypes.c_void_p) -> "TensorDesc":
         """Create TensorDesc object from an existing C++ pointer.
 
         Takes ownership of the pointer and destroys it on garbage collection.
@@ -195,7 +197,7 @@ class TensorDesc:
         """
         return self._get_shape(graph_lib.GeApiWrapper_TensorDesc_GetShape, "shape")
 
-    def set_shape(self, shape: List[int]) -> 'TensorDesc':
+    def set_shape(self, shape: List[int]) -> "TensorDesc":
         """Set the shape.
 
         Args:
@@ -220,9 +222,11 @@ class TensorDesc:
         Raises:
             RuntimeError: If origin shape retrieval fails.
         """
-        return self._get_shape(graph_lib.GeApiWrapper_TensorDesc_GetOriginShape, "origin shape")
+        return self._get_shape(
+            graph_lib.GeApiWrapper_TensorDesc_GetOriginShape, "origin shape"
+        )
 
-    def set_origin_shape(self, shape: List[int]) -> 'TensorDesc':
+    def set_origin_shape(self, shape: List[int]) -> "TensorDesc":
         """Set the original shape.
 
         Args:
@@ -235,7 +239,9 @@ class TensorDesc:
             TypeError: If shape is not a list of integers.
             RuntimeError: If setting origin shape fails.
         """
-        self._set_dims(graph_lib.GeApiWrapper_TensorDesc_SetOriginShape, shape, "origin shape")
+        self._set_dims(
+            graph_lib.GeApiWrapper_TensorDesc_SetOriginShape, shape, "origin shape"
+        )
         return self
 
     def get_format(self) -> Format:
@@ -246,7 +252,7 @@ class TensorDesc:
         """
         return Format(graph_lib.GeApiWrapper_TensorDesc_GetFormat(self._handle))
 
-    def set_format(self, format: Format) -> 'TensorDesc':
+    def set_format(self, format: Format) -> "TensorDesc":
         """Set the data format.
 
         Args:
@@ -274,7 +280,7 @@ class TensorDesc:
         """
         return Format(graph_lib.GeApiWrapper_TensorDesc_GetOriginFormat(self._handle))
 
-    def set_origin_format(self, format: Format) -> 'TensorDesc':
+    def set_origin_format(self, format: Format) -> "TensorDesc":
         """Set the original data format.
 
         Args:
@@ -302,7 +308,7 @@ class TensorDesc:
         """
         return DataType(graph_lib.GeApiWrapper_TensorDesc_GetDataType(self._handle))
 
-    def set_data_type(self, data_type: DataType) -> 'TensorDesc':
+    def set_data_type(self, data_type: DataType) -> "TensorDesc":
         """Set the element data type.
 
         Args:

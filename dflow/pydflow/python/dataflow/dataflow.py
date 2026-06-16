@@ -2,10 +2,10 @@
 # -*- coding: utf-8 -*-
 # -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
@@ -359,7 +359,7 @@ class Tensor(BaseData):
         if isinstance(self._impl, flowfunc_wrapper.Tensor):
             return self._impl.get_shape()
         else:
-            raise utils.DfException(f"None flow func tensor is not supported.")
+            raise utils.DfException("None flow func tensor is not supported.")
 
     def get_data_type(self):
         if isinstance(self._impl, flowfunc_wrapper.Tensor):
@@ -367,25 +367,25 @@ class Tensor(BaseData):
             wrapper_type = df_dt.get_python_dtype_from_dwrapper_dtype(ge_data_type)
             return df_dt._dflow_dtype_to_np_dtype.get(wrapper_type, None)
         else:
-            raise utils.DfException(f"None flow func tensor is not supported.")
+            raise utils.DfException("None flow func tensor is not supported.")
 
     def get_data_size(self):
         if isinstance(self._impl, flowfunc_wrapper.Tensor):
             return self._impl.get_data_size()
         else:
-            raise utils.DfException(f"None flow func tensor is not supported.")
+            raise utils.DfException("None flow func tensor is not supported.")
 
     def get_element_cnt(self):
         if isinstance(self._impl, flowfunc_wrapper.Tensor):
             return self._impl.get_element_cnt()
         else:
-            raise utils.DfException(f"None flow func tensor is not supported.")
+            raise utils.DfException("None flow func tensor is not supported.")
 
     def reshape(self, shape: Union[List[int], Tuple[int]]):
         if isinstance(self._impl, flowfunc_wrapper.Tensor):
             return self._impl.reshape(shape)
         else:
-            raise utils.DfException(f"None flow func tensor is not supported.")
+            raise utils.DfException("None flow func tensor is not supported.")
 
     def _is_origin_dtype_str(self, dtype):
         return np.issubdtype(dtype, np.str_) or np.issubdtype(dtype, np.bytes_)
@@ -520,8 +520,9 @@ class FuncProcessPoint(object):
             register_params = FlowFuncRegister.get_flow_func(module_name, class_name)
             if register_params is None:
                 raise utils.DfException(
-                    "flow func {} is not decorator "
-                    "by flow_func_annotation".format(py_def),
+                    "flow func {} is not decorator by flow_func_annotation".format(
+                        py_def
+                    ),
                     flowfunc_wrapper.FLOW_FUNC_FAILED,
                 )
             ws_dir = ""
@@ -588,7 +589,7 @@ class FuncProcessPoint(object):
     def add_invoked_closure(self, graph_key: str, graph_pp: GraphProcessPoint) -> None:
         self._impl.add_invoked_closure(graph_key, graph_pp._impl)
 
-    def add_invoked_closure(
+    def add_invoked_closure(  # noqa: F811
         self, graph_key: str, flow_graph_pp: FlowGraphProcessPoint
     ) -> None:
         self._impl.add_invoked_closure(graph_key, flow_graph_pp._impl)
@@ -605,7 +606,7 @@ class FlowData(object):
             raise utils.DfException(
                 f"Argument data_cls must be equal to Tensor, but got {data_cls}"
             )
-        if schema and type(schema) != TensorDesc:
+        if schema and not isinstance(schema, TensorDesc):
             raise utils.DfException(
                 f"Argument schema type must be TensorDesc, but got {type(schema)}"
             )
@@ -1346,7 +1347,7 @@ class FlowGraph(object):
     def fetch(
         self, indexes: Optional[List[int]] = None, timeout: Optional[int] = -1
     ) -> Tuple[List[Any], int]:
-        flow_info = FlowInfo()
+        _flow_info = FlowInfo()
         outputs = []
         if indexes is None:
             ret = _global_context.session.fetch_flow_msg(

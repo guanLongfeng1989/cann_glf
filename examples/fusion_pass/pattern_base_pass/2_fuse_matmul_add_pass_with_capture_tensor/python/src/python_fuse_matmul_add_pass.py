@@ -10,10 +10,10 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 """Python PatternFusionPass aligned with C++ FuseMatMulAndAddPass (capture tensor sample)."""
+
 from __future__ import annotations
 from ge.es.graph_builder import GraphBuilder
 from ge.graph.types import DataType
-from ge.graph.node import Node
 from ge.passes import (
     PassStage,
     PatternFusionPass,
@@ -63,7 +63,6 @@ def _require_es_apis() -> None:
     stage=PassStage.BEFORE_INFER_SHAPE,
 )
 class PythonFuseMatMulAndAddCaptureTensorPass(PatternFusionPass):
-
     def patterns(self):
         print("Define pattern for FuseMatMulAndAddPass in capture tensor sample")
         _require_es_apis()
@@ -82,7 +81,9 @@ class PythonFuseMatMulAndAddCaptureTensorPass(PatternFusionPass):
         return [pat0, pat1]
 
     def meet_requirements(self, match_result):
-        print("Define MeetRequirements for FuseMatMulAndAddPass in capture tensor sample")
+        print(
+            "Define MeetRequirements for FuseMatMulAndAddPass in capture tensor sample"
+        )
         add_io = match_result.get_captured_tensor(_K_ADD_CAPTURE_IDX)
         add_node = add_io.node
         add_input0_dt = add_node.get_input_desc(0).get_data_type()

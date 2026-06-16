@@ -58,9 +58,10 @@ def _require_es_apis() -> None:
         )
 
 
-@register_fusion_pass(name="PythonFuseMatMulAndAddPass", stage=PassStage.BEFORE_INFER_SHAPE)
+@register_fusion_pass(
+    name="PythonFuseMatMulAndAddPass", stage=PassStage.BEFORE_INFER_SHAPE
+)
 class PythonFuseMatMulAndAddPass(PatternFusionPass):
-
     def patterns(self):
         print("Define pattern for FuseMatMulAndAddPass")
         _require_es_apis()

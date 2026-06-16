@@ -71,16 +71,17 @@ class DAGAdapterIntegrationTest : public testing::Test {
 
     ge::GetThreadLocalContext().SetGraphOption(options);
 
-    ge::GeRunningEnvFaker().Reset()
-      .Install(ge::FakeEngine("DNN_VM_GE_LOCAL").KernelInfoStore("DNN_VM_GE_LOCAL_OP_STORE"))
-      .Install(ge::FakeEngine("AIcoreEngine").KernelInfoStore("AIcoreEngine"))
-      .Install(ge::FakeOp(ge::DATA).InfoStoreAndBuilder("DNN_VM_GE_LOCAL_OP_STORE"))
-      .Install(ge::FakeOp(ge::NETOUTPUT).InfoStoreAndBuilder("DNN_VM_GE_LOCAL_OP_STORE"))
-      .Install(ge::FakeOp("Add").InfoStoreAndBuilder("AIcoreEngine"))
-      .Install(ge::FakeOp("Conv").InfoStoreAndBuilder("AIcoreEngine"))
-      .Install(ge::FakeOp("Relu").InfoStoreAndBuilder("AIcoreEngine"))
-      .Install(ge::FakeOp("Pool").InfoStoreAndBuilder("AIcoreEngine"))
-      .Install(ge::FakeOp("Abs").InfoStoreAndBuilder("AIcoreEngine"));
+    ge::GeRunningEnvFaker()
+        .Reset()
+        .Install(ge::FakeEngine("DNN_VM_GE_LOCAL").KernelInfoStore("DNN_VM_GE_LOCAL_OP_STORE"))
+        .Install(ge::FakeEngine("AIcoreEngine").KernelInfoStore("AIcoreEngine"))
+        .Install(ge::FakeOp(ge::DATA).InfoStoreAndBuilder("DNN_VM_GE_LOCAL_OP_STORE"))
+        .Install(ge::FakeOp(ge::NETOUTPUT).InfoStoreAndBuilder("DNN_VM_GE_LOCAL_OP_STORE"))
+        .Install(ge::FakeOp("Add").InfoStoreAndBuilder("AIcoreEngine"))
+        .Install(ge::FakeOp("Conv").InfoStoreAndBuilder("AIcoreEngine"))
+        .Install(ge::FakeOp("Relu").InfoStoreAndBuilder("AIcoreEngine"))
+        .Install(ge::FakeOp("Pool").InfoStoreAndBuilder("AIcoreEngine"))
+        .Install(ge::FakeOp("Abs").InfoStoreAndBuilder("AIcoreEngine"));
 
     ge::EngineConfPtr conf1 = std::make_shared<ge::EngineConf>();
     conf1->id = "AIcoreEngine";
@@ -105,11 +106,11 @@ class DAGAdapterIntegrationTest : public testing::Test {
     ge::GELib::GetInstance()->Finalize();
   }
 
-  static ge::ConstGraphPtr ToConstGraphPtr(const ge::ComputeGraphPtr& compute_graph) {
+  static ge::ConstGraphPtr ToConstGraphPtr(const ge::ComputeGraphPtr &compute_graph) {
     return ge::GraphUtilsEx::CreateGraphPtrFromComputeGraph(compute_graph);
   }
 
-  static int64_t GetGNodeStreamId(const ge::GNode& gnode) {
+  static int64_t GetGNodeStreamId(const ge::GNode &gnode) {
     ge::NodePtr node = ge::NodeAdapter::GNode2Node(gnode);
     if (node == nullptr || node->GetOpDesc() == nullptr) {
       return ge::INVALID_STREAM_ID;
@@ -249,7 +250,7 @@ TEST_F(DAGAdapterIntegrationTest, RefreshStreamIdsToGE_StreamIdSet) {
 
   auto nodes = dag->GetAllNodes();
   int64_t stream_idx = 0;
-  for (auto& node : nodes) {
+  for (auto &node : nodes) {
     node->SetStreamId(stream_idx++);
   }
 
@@ -345,7 +346,6 @@ TEST_F(DAGAdapterIntegrationTest, RefreshStreamIdsToGE_VariousStreamIds) {
   EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
 }
 
-
 // --------------------
 // 场景 3：DeviceResourceInfo 测试
 // --------------------
@@ -360,7 +360,7 @@ TEST_F(DAGAdapterIntegrationTest, DeviceResourceInfo_DefaultValues) {
 
   auto dag = std::make_shared<minidag::DAGGraph>("test_dag");
   dag->AddNode("node1", "Conv");
-  const auto& default_resource = dag->GetDeviceResource();
+  const auto &default_resource = dag->GetDeviceResource();
   EXPECT_EQ(default_resource.cube_core_num, -1);
   EXPECT_EQ(default_resource.vector_core_num, -1);
 }
@@ -376,7 +376,7 @@ TEST_F(DAGAdapterIntegrationTest, DeviceResourceInfo_SetAndGet) {
   auto dag = std::make_shared<minidag::DAGGraph>("test_dag");
   dag->SetDeviceResource(resource);
 
-  const auto& retrieved = dag->GetDeviceResource();
+  const auto &retrieved = dag->GetDeviceResource();
   EXPECT_EQ(retrieved.cube_core_num, 30);
   EXPECT_EQ(retrieved.vector_core_num, 15);
 }
@@ -396,7 +396,7 @@ TEST_F(DAGAdapterIntegrationTest, FromGEGraph_DeviceResourcePopulated) {
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
 
-  const auto& resource = dag->GetDeviceResource();
+  const auto &resource = dag->GetDeviceResource();
   EXPECT_GT(resource.cube_core_num, 0);
   EXPECT_GT(resource.vector_core_num, 0);
 }
@@ -411,7 +411,7 @@ TEST_F(DAGAdapterIntegrationTest, FillDeviceResource_Success) {
   auto ret = DAGAdapter::FillDeviceResource(*dag);
   EXPECT_EQ(ret, ge::SUCCESS);
 
-  const auto& resource = dag->GetDeviceResource();
+  const auto &resource = dag->GetDeviceResource();
   // stub 实现固定返回 32
   EXPECT_GT(resource.cube_core_num, 0);
   EXPECT_GT(resource.vector_core_num, 0);
@@ -428,14 +428,14 @@ TEST_F(DAGAdapterIntegrationTest, DeviceResourceInfo_FieldVerification) {
   auto dag = std::make_shared<minidag::DAGGraph>("field_test_dag");
   dag->SetDeviceResource(resource);
 
-  const auto& r1 = dag->GetDeviceResource();
+  const auto &r1 = dag->GetDeviceResource();
   EXPECT_EQ(r1.cube_core_num, 32);
   EXPECT_EQ(r1.vector_core_num, 64);
 
   // 覆盖多次设置场景
   resource.cube_core_num = 48;
   dag->SetDeviceResource(resource);
-  const auto& r2 = dag->GetDeviceResource();
+  const auto &r2 = dag->GetDeviceResource();
   EXPECT_EQ(r2.cube_core_num, 48);
 }
 
@@ -452,10 +452,9 @@ TEST_F(DAGAdapterIntegrationTest, FillDeviceResource_ValuesReasonable) {
   auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
 
-  const auto& resource = dag->GetDeviceResource();
+  const auto &resource = dag->GetDeviceResource();
   EXPECT_GT(resource.cube_core_num, 0);
   EXPECT_GE(resource.vector_core_num, 0);
 }
-
 
 }  // namespace ge
