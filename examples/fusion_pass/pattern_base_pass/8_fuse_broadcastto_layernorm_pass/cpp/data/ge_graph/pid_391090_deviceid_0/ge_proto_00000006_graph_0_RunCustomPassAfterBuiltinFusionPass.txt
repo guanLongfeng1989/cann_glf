@@ -1,0 +1,4689 @@
+graph {
+  name: "tmp"
+  input: "x:0"
+  input: "gamma_small:0"
+  input: "beta_small:0"
+  output: "PartitionedCall_LayerNormalization_2_LayerNorm_7:0"
+  op {
+    name: "x"
+    type: "Data"
+    input: ""
+    attr {
+      key: "_input_name_key"
+      value {
+        list {
+          s: "x"
+        }
+      }
+    }
+    attr {
+      key: "_input_name_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_attr_names"
+      value {
+        list {
+          s: "index"
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_key"
+      value {
+        list {
+          s: "x"
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_output_name_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_output_name_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_src_out_peer_index_for_ge_txt_load"
+      value {
+        list {
+          i: -1
+        }
+      }
+    }
+    attr {
+      key: "data_type"
+      value {
+        i: 0
+      }
+    }
+    attr {
+      key: "index"
+      value {
+        i: 0
+      }
+    }
+    has_out_attr: true
+    input_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 128
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_format_is_set"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 128
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      attr {
+        key: "placement"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+    }
+    output_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 128
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_format_is_set"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 128
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      attr {
+        key: "placement"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 3
+    }
+  }
+  op {
+    name: "dynamic_const_391090_0"
+    type: "Const"
+    input: "x:-1"
+    attr {
+      key: "_datadump_original_op_names"
+      value {
+        list {
+          val_type: VT_LIST_STRING
+        }
+      }
+    }
+    attr {
+      key: "_is_from_constant_folding"
+      value {
+        b: true
+      }
+    }
+    attr {
+      key: "_output_name_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_output_name_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_src_out_peer_index_for_ge_txt_load"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    has_out_attr: true
+    id: 1
+    output_desc {
+      dtype: DT_INT32
+      shape {
+        dim: 3
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_INT32"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_format_is_set"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 3
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      attr {
+        key: "placement"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 1
+    }
+  }
+  op {
+    name: "gamma_small"
+    type: "Data"
+    input: ""
+    attr {
+      key: "_input_name_key"
+      value {
+        list {
+          s: "x"
+        }
+      }
+    }
+    attr {
+      key: "_input_name_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_attr_names"
+      value {
+        list {
+          s: "index"
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_key"
+      value {
+        list {
+          s: "x"
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_output_name_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_output_name_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_src_out_peer_index_for_ge_txt_load"
+      value {
+        list {
+          i: -1
+        }
+      }
+    }
+    attr {
+      key: "data_type"
+      value {
+        i: 0
+      }
+    }
+    attr {
+      key: "index"
+      value {
+        i: 1
+      }
+    }
+    has_out_attr: true
+    id: 2
+    input_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 128
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_format_is_set"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 128
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      attr {
+        key: "placement"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+    }
+    output_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 128
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_format_is_set"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 128
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      attr {
+        key: "placement"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 1
+    }
+  }
+  op {
+    name: "beta_small"
+    type: "Data"
+    input: ""
+    attr {
+      key: "_input_name_key"
+      value {
+        list {
+          s: "x"
+        }
+      }
+    }
+    attr {
+      key: "_input_name_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_attr_names"
+      value {
+        list {
+          s: "index"
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_key"
+      value {
+        list {
+          s: "x"
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_output_name_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_output_name_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_src_out_peer_index_for_ge_txt_load"
+      value {
+        list {
+          i: -1
+        }
+      }
+    }
+    attr {
+      key: "data_type"
+      value {
+        i: 0
+      }
+    }
+    attr {
+      key: "index"
+      value {
+        i: 2
+      }
+    }
+    has_out_attr: true
+    id: 3
+    input_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 128
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_format_is_set"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 128
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      attr {
+        key: "placement"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+    }
+    output_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 128
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_format_is_set"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 128
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      attr {
+        key: "placement"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 1
+    }
+  }
+  op {
+    name: "shape_Initializer_0"
+    type: "Const"
+    attr {
+      key: "_ir_attr_names"
+      value {
+        list {
+          s: "value"
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_output_name_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_output_name_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_src_out_peer_index_for_ge_txt_load"
+      value {
+      }
+    }
+    has_out_attr: true
+    id: 4
+    output_desc {
+      dtype: DT_INT64
+      shape {
+        dim: 3
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_INT64"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_format_is_set"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 3
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      attr {
+        key: "placement"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 1
+    }
+  }
+  op {
+    name: "Expand_1"
+    type: "Expand"
+    input: "beta_small:0"
+    input: "shape_Initializer_0:0"
+    attr {
+      key: "_engine_type"
+      value {
+        s: "DSAEngine"
+      }
+    }
+    attr {
+      key: "_input_name_key"
+      value {
+        list {
+          s: "shape"
+          s: "x"
+        }
+      }
+    }
+    attr {
+      key: "_input_name_value"
+      value {
+        list {
+          i: 1
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_key"
+      value {
+        list {
+          s: "x"
+          s: "shape"
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_value"
+      value {
+        list {
+          i: 0
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_op_infer_depends"
+      value {
+        list {
+          s: "shape"
+          val_type: VT_LIST_STRING
+        }
+      }
+    }
+    attr {
+      key: "_output_name_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_output_name_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_src_out_peer_index_for_ge_txt_load"
+      value {
+        list {
+          i: 0
+          i: 1
+        }
+      }
+    }
+    attr {
+      key: "is_input_const"
+      value {
+        list {
+          b: false
+          b: true
+          val_type: VT_LIST_BOOL
+        }
+      }
+    }
+    has_out_attr: true
+    id: 5
+    is_input_const: false
+    is_input_const: true
+    input_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 128
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 128
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 1
+    }
+    input_desc {
+      dtype: DT_INT64
+      shape {
+        dim: 3
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_INT64"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 3
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 1
+    }
+    output_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 128
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_format_is_set"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 128
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+            list_list_i {
+              list_i: 2
+              list_i: 2
+            }
+            list_list_i {
+              list_i: 32
+              list_i: 32
+            }
+            list_list_i {
+              list_i: 128
+              list_i: 128
+            }
+          }
+        }
+      }
+      attr {
+        key: "placement"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+            list_list_i {
+              list_i: 2
+              list_i: 2
+            }
+            list_list_i {
+              list_i: 32
+              list_i: 32
+            }
+            list_list_i {
+              list_i: 128
+              list_i: 128
+            }
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 3
+    }
+  }
+  op {
+    name: "PartitionedCall_LayerNormalization_2_broadcastto2_9"
+    type: "BroadcastTo"
+    input: "Expand_1:0"
+    input: "dynamic_const_391090_0:0"
+    attr {
+      key: "_align_64_bytes_flag"
+      value {
+        b: true
+      }
+    }
+    attr {
+      key: "_datadump_original_op_names"
+      value {
+        list {
+          s: "LayerNormalization_2"
+          val_type: VT_LIST_STRING
+        }
+      }
+    }
+    attr {
+      key: "_engine_type"
+      value {
+        s: "DSAEngine"
+      }
+    }
+    attr {
+      key: "_input_name_key"
+      value {
+        list {
+          s: "shape"
+          s: "x"
+        }
+      }
+    }
+    attr {
+      key: "_input_name_value"
+      value {
+        list {
+          i: 1
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_key"
+      value {
+        list {
+          s: "x"
+          s: "shape"
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_value"
+      value {
+        list {
+          i: 0
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_op_infer_depends"
+      value {
+        list {
+          s: "shape"
+          val_type: VT_LIST_STRING
+        }
+      }
+    }
+    attr {
+      key: "_output_name_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_output_name_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_src_out_peer_index_for_ge_txt_load"
+      value {
+        list {
+          i: 0
+          i: 1
+        }
+      }
+    }
+    attr {
+      key: "is_input_const"
+      value {
+        list {
+          b: false
+          b: true
+          val_type: VT_LIST_BOOL
+        }
+      }
+    }
+    has_out_attr: true
+    id: 6
+    is_input_const: false
+    is_input_const: true
+    input_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 128
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 128
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+            list_list_i {
+              list_i: 2
+              list_i: 2
+            }
+            list_list_i {
+              list_i: 32
+              list_i: 32
+            }
+            list_list_i {
+              list_i: 128
+              list_i: 128
+            }
+          }
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+            list_list_i {
+              list_i: 2
+              list_i: 2
+            }
+            list_list_i {
+              list_i: 32
+              list_i: 32
+            }
+            list_list_i {
+              list_i: 128
+              list_i: 128
+            }
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 3
+    }
+    input_desc {
+      dtype: DT_INT32
+      shape {
+        dim: 3
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_INT32"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 3
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 1
+    }
+    output_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 128
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 128
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+            list_list_i {
+              list_i: 2
+              list_i: 2
+            }
+            list_list_i {
+              list_i: 32
+              list_i: 32
+            }
+            list_list_i {
+              list_i: 128
+              list_i: 128
+            }
+          }
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+            list_list_i {
+              list_i: 2
+              list_i: 2
+            }
+            list_list_i {
+              list_i: 32
+              list_i: 32
+            }
+            list_list_i {
+              list_i: 128
+              list_i: 128
+            }
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 3
+    }
+  }
+  op {
+    name: "Expand_0"
+    type: "Expand"
+    input: "gamma_small:0"
+    input: "shape_Initializer_0:0"
+    attr {
+      key: "_engine_type"
+      value {
+        s: "DSAEngine"
+      }
+    }
+    attr {
+      key: "_input_name_key"
+      value {
+        list {
+          s: "shape"
+          s: "x"
+        }
+      }
+    }
+    attr {
+      key: "_input_name_value"
+      value {
+        list {
+          i: 1
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_key"
+      value {
+        list {
+          s: "x"
+          s: "shape"
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_value"
+      value {
+        list {
+          i: 0
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_op_infer_depends"
+      value {
+        list {
+          s: "shape"
+          val_type: VT_LIST_STRING
+        }
+      }
+    }
+    attr {
+      key: "_output_name_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_output_name_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_src_out_peer_index_for_ge_txt_load"
+      value {
+        list {
+          i: 0
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "is_input_const"
+      value {
+        list {
+          b: false
+          b: true
+          val_type: VT_LIST_BOOL
+        }
+      }
+    }
+    has_out_attr: true
+    id: 7
+    is_input_const: false
+    is_input_const: true
+    input_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 128
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 128
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 1
+    }
+    input_desc {
+      dtype: DT_INT64
+      shape {
+        dim: 3
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_INT64"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 3
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 1
+    }
+    output_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 128
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_format_is_set"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 128
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+            list_list_i {
+              list_i: 2
+              list_i: 2
+            }
+            list_list_i {
+              list_i: 32
+              list_i: 32
+            }
+            list_list_i {
+              list_i: 128
+              list_i: 128
+            }
+          }
+        }
+      }
+      attr {
+        key: "placement"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+            list_list_i {
+              list_i: 2
+              list_i: 2
+            }
+            list_list_i {
+              list_i: 32
+              list_i: 32
+            }
+            list_list_i {
+              list_i: 128
+              list_i: 128
+            }
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 3
+    }
+  }
+  op {
+    name: "LayerNormV3_0_PartitionedCall_LayerNormalization_2_LayerNorm_7_PartitionedCall_LayerNormalization_2_broadcastto1_8_PartitionedCall_LayerNormalization_2_broadcastto2_9_0"
+    type: "LayerNormV3"
+    input: "x:0"
+    input: "Expand_0:0"
+    input: "Expand_1:0"
+    attr {
+      key: "_datadump_original_op_names"
+      value {
+        list {
+          s: "LayerNormalization_2"
+          s: "LayerNormalization_2"
+          s: "LayerNormalization_2"
+          val_type: VT_LIST_STRING
+        }
+      }
+    }
+    attr {
+      key: "_datadump_original_op_types"
+      value {
+        list {
+          s: "LayerNorm"
+          s: "BroadcastTo"
+          s: "BroadcastTo"
+          val_type: VT_LIST_STRING
+        }
+      }
+    }
+    attr {
+      key: "_engine_type"
+      value {
+        s: "DSAEngine"
+      }
+    }
+    attr {
+      key: "_input_name_key"
+      value {
+        list {
+          s: "beta"
+          s: "gamma"
+          s: "x"
+        }
+      }
+    }
+    attr {
+      key: "_input_name_value"
+      value {
+        list {
+          i: 2
+          i: 1
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_attr_names"
+      value {
+        list {
+          s: "begin_norm_axis"
+          s: "begin_params_axis"
+          s: "epsilon"
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_key"
+      value {
+        list {
+          s: "x"
+          s: "gamma"
+          s: "beta"
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_value"
+      value {
+        list {
+          i: 0
+          i: 0
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_key"
+      value {
+        list {
+          s: "y"
+          s: "mean"
+          s: "rstd"
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_value"
+      value {
+        list {
+          i: 0
+          i: 0
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_op_impl_mode_enum"
+      value {
+        i: 2
+      }
+    }
+    attr {
+      key: "_output_name_key"
+      value {
+        list {
+          s: "mean"
+          s: "rstd"
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_output_name_value"
+      value {
+        list {
+          i: 1
+          i: 2
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_src_out_peer_index_for_ge_txt_load"
+      value {
+        list {
+          i: 1
+          i: 1
+          i: 1
+        }
+      }
+    }
+    attr {
+      key: "begin_norm_axis"
+      value {
+        i: -1
+      }
+    }
+    attr {
+      key: "begin_params_axis"
+      value {
+        i: -1
+      }
+    }
+    attr {
+      key: "epsilon"
+      value {
+        f: 1e-06
+      }
+    }
+    attr {
+      key: "pass_name"
+      value {
+        list {
+          s: "FuseBroadcastToLayerNormPass"
+          val_type: VT_LIST_STRING
+        }
+      }
+    }
+    has_out_attr: true
+    id: 8
+    input_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 128
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 128
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 3
+    }
+    input_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 128
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 128
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+            list_list_i {
+              list_i: 2
+              list_i: 2
+            }
+            list_list_i {
+              list_i: 32
+              list_i: 32
+            }
+            list_list_i {
+              list_i: 128
+              list_i: 128
+            }
+          }
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+            list_list_i {
+              list_i: 2
+              list_i: 2
+            }
+            list_list_i {
+              list_i: 32
+              list_i: 32
+            }
+            list_list_i {
+              list_i: 128
+              list_i: 128
+            }
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 3
+    }
+    input_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 128
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 128
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+            list_list_i {
+              list_i: 2
+              list_i: 2
+            }
+            list_list_i {
+              list_i: 32
+              list_i: 32
+            }
+            list_list_i {
+              list_i: 128
+              list_i: 128
+            }
+          }
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+            list_list_i {
+              list_i: 2
+              list_i: 2
+            }
+            list_list_i {
+              list_i: 32
+              list_i: 32
+            }
+            list_list_i {
+              list_i: 128
+              list_i: 128
+            }
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 3
+    }
+    output_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 128
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 128
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 3
+    }
+    output_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 1
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 1
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 3
+    }
+    output_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 1
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 1
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 3
+    }
+  }
+  op {
+    name: "PartitionedCall_LayerNormalization_2_broadcastto1_8"
+    type: "BroadcastTo"
+    input: "Expand_0:0"
+    input: "dynamic_const_391090_0:0"
+    attr {
+      key: "_align_64_bytes_flag"
+      value {
+        b: true
+      }
+    }
+    attr {
+      key: "_datadump_original_op_names"
+      value {
+        list {
+          s: "LayerNormalization_2"
+          val_type: VT_LIST_STRING
+        }
+      }
+    }
+    attr {
+      key: "_engine_type"
+      value {
+        s: "DSAEngine"
+      }
+    }
+    attr {
+      key: "_input_name_key"
+      value {
+        list {
+          s: "shape"
+          s: "x"
+        }
+      }
+    }
+    attr {
+      key: "_input_name_value"
+      value {
+        list {
+          i: 1
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_key"
+      value {
+        list {
+          s: "x"
+          s: "shape"
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_value"
+      value {
+        list {
+          i: 0
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_op_infer_depends"
+      value {
+        list {
+          s: "shape"
+          val_type: VT_LIST_STRING
+        }
+      }
+    }
+    attr {
+      key: "_output_name_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_output_name_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_src_out_peer_index_for_ge_txt_load"
+      value {
+        list {
+          i: 0
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "is_input_const"
+      value {
+        list {
+          b: false
+          b: true
+          val_type: VT_LIST_BOOL
+        }
+      }
+    }
+    has_out_attr: true
+    id: 9
+    is_input_const: false
+    is_input_const: true
+    input_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 128
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 128
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+            list_list_i {
+              list_i: 2
+              list_i: 2
+            }
+            list_list_i {
+              list_i: 32
+              list_i: 32
+            }
+            list_list_i {
+              list_i: 128
+              list_i: 128
+            }
+          }
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+            list_list_i {
+              list_i: 2
+              list_i: 2
+            }
+            list_list_i {
+              list_i: 32
+              list_i: 32
+            }
+            list_list_i {
+              list_i: 128
+              list_i: 128
+            }
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 3
+    }
+    input_desc {
+      dtype: DT_INT32
+      shape {
+        dim: 3
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_INT32"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 3
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 1
+    }
+    output_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 128
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 128
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+            list_list_i {
+              list_i: 2
+              list_i: 2
+            }
+            list_list_i {
+              list_i: 32
+              list_i: 32
+            }
+            list_list_i {
+              list_i: 128
+              list_i: 128
+            }
+          }
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+            list_list_i {
+              list_i: 2
+              list_i: 2
+            }
+            list_list_i {
+              list_i: 32
+              list_i: 32
+            }
+            list_list_i {
+              list_i: 128
+              list_i: 128
+            }
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 3
+    }
+  }
+  op {
+    name: "PartitionedCall_LayerNormalization_2_LayerNorm_7"
+    type: "LayerNorm"
+    input: "x:0"
+    input: "PartitionedCall_LayerNormalization_2_broadcastto1_8:0"
+    input: "PartitionedCall_LayerNormalization_2_broadcastto2_9:0"
+    attr {
+      key: "_datadump_original_op_names"
+      value {
+        list {
+          s: "LayerNormalization_2"
+          val_type: VT_LIST_STRING
+        }
+      }
+    }
+    attr {
+      key: "_engine_type"
+      value {
+        s: "DSAEngine"
+      }
+    }
+    attr {
+      key: "_input_name_key"
+      value {
+        list {
+          s: "beta"
+          s: "gamma"
+          s: "x"
+        }
+      }
+    }
+    attr {
+      key: "_input_name_value"
+      value {
+        list {
+          i: 2
+          i: 1
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_attr_names"
+      value {
+        list {
+          s: "begin_norm_axis"
+          s: "begin_params_axis"
+          s: "epsilon"
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_key"
+      value {
+        list {
+          s: "x"
+          s: "gamma"
+          s: "beta"
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_value"
+      value {
+        list {
+          i: 0
+          i: 0
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_key"
+      value {
+        list {
+          s: "y"
+          s: "mean"
+          s: "variance"
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_value"
+      value {
+        list {
+          i: 0
+          i: 0
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_op_impl_mode_enum"
+      value {
+        i: 2
+      }
+    }
+    attr {
+      key: "_output_name_key"
+      value {
+        list {
+          s: "mean"
+          s: "variance"
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_output_name_value"
+      value {
+        list {
+          i: 1
+          i: 2
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_src_out_peer_index_for_ge_txt_load"
+      value {
+        list {
+          i: 0
+          i: 0
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "begin_norm_axis"
+      value {
+        i: -1
+      }
+    }
+    attr {
+      key: "begin_params_axis"
+      value {
+        i: 0
+      }
+    }
+    attr {
+      key: "epsilon"
+      value {
+        f: 1e-06
+      }
+    }
+    attr {
+      key: "is_input_const"
+      value {
+        list {
+          b: false
+          b: false
+          b: false
+          val_type: VT_LIST_BOOL
+        }
+      }
+    }
+    has_out_attr: true
+    id: 10
+    is_input_const: false
+    is_input_const: false
+    is_input_const: false
+    input_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 128
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 128
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 3
+    }
+    input_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 128
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 128
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+            list_list_i {
+              list_i: 2
+              list_i: 2
+            }
+            list_list_i {
+              list_i: 32
+              list_i: 32
+            }
+            list_list_i {
+              list_i: 128
+              list_i: 128
+            }
+          }
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+            list_list_i {
+              list_i: 2
+              list_i: 2
+            }
+            list_list_i {
+              list_i: 32
+              list_i: 32
+            }
+            list_list_i {
+              list_i: 128
+              list_i: 128
+            }
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 3
+    }
+    input_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 128
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 128
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+            list_list_i {
+              list_i: 2
+              list_i: 2
+            }
+            list_list_i {
+              list_i: 32
+              list_i: 32
+            }
+            list_list_i {
+              list_i: 128
+              list_i: 128
+            }
+          }
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+            list_list_i {
+              list_i: 2
+              list_i: 2
+            }
+            list_list_i {
+              list_i: 32
+              list_i: 32
+            }
+            list_list_i {
+              list_i: 128
+              list_i: 128
+            }
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 3
+    }
+    output_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 128
+      }
+      layout: "NCHW"
+      attr {
+        key: "_origin_output_tensor_name"
+        value {
+          s: "y"
+        }
+      }
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 128
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 3
+    }
+    output_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 1
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 1
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 3
+    }
+    output_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 1
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 1
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 3
+    }
+  }
+  op {
+    name: "PartitionedCall_LayerNormalization_2_Adds_11"
+    type: "Adds"
+    input: "PartitionedCall_LayerNormalization_2_LayerNorm_7:2"
+    attr {
+      key: "_datadump_original_op_names"
+      value {
+        list {
+          s: "LayerNormalization_2"
+          val_type: VT_LIST_STRING
+        }
+      }
+    }
+    attr {
+      key: "_engine_type"
+      value {
+        s: "DSAEngine"
+      }
+    }
+    attr {
+      key: "_input_name_key"
+      value {
+        list {
+          s: "x"
+        }
+      }
+    }
+    attr {
+      key: "_input_name_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_attr_names"
+      value {
+        list {
+          s: "value"
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_key"
+      value {
+        list {
+          s: "x"
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_output_name_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_output_name_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_src_out_peer_index_for_ge_txt_load"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "is_input_const"
+      value {
+        list {
+          b: false
+          val_type: VT_LIST_BOOL
+        }
+      }
+    }
+    attr {
+      key: "value"
+      value {
+        f: 1e-06
+      }
+    }
+    has_out_attr: true
+    id: 11
+    is_input_const: false
+    input_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 1
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 1
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 3
+    }
+    output_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 1
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 1
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 3
+    }
+  }
+  op {
+    name: "PartitionedCall_LayerNormalization_2_Rsqrt_13"
+    type: "Rsqrt"
+    input: "PartitionedCall_LayerNormalization_2_Adds_11:0"
+    attr {
+      key: "_datadump_original_op_names"
+      value {
+        list {
+          s: "LayerNormalization_2"
+          val_type: VT_LIST_STRING
+        }
+      }
+    }
+    attr {
+      key: "_engine_type"
+      value {
+        s: "DSAEngine"
+      }
+    }
+    attr {
+      key: "_input_name_key"
+      value {
+        list {
+          s: "x"
+        }
+      }
+    }
+    attr {
+      key: "_input_name_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_key"
+      value {
+        list {
+          s: "x"
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_output_name_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_output_name_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_src_out_peer_index_for_ge_txt_load"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "is_input_const"
+      value {
+        list {
+          b: false
+          val_type: VT_LIST_BOOL
+        }
+      }
+    }
+    has_out_attr: true
+    id: 12
+    is_input_const: false
+    input_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 1
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 1
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 3
+    }
+    output_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 1
+      }
+      layout: "NCHW"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 1
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 3
+    }
+  }
+  op {
+    name: "Node_Output"
+    type: "NetOutput"
+    input: "LayerNormV3_0_PartitionedCall_LayerNormalization_2_LayerNorm_7_PartitionedCall_LayerNormalization_2_broadcastto1_8_PartitionedCall_LayerNormalization_2_broadcastto2_9_0:0"
+    input: "PartitionedCall_LayerNormalization_2_Rsqrt_13:-1"
+    input: "PartitionedCall_LayerNormalization_2_LayerNorm_7:-1"
+    attr {
+      key: "_datadump_original_op_names"
+      value {
+        list {
+          val_type: VT_LIST_STRING
+        }
+      }
+    }
+    attr {
+      key: "_engine_type"
+      value {
+        s: "DSAEngine"
+      }
+    }
+    attr {
+      key: "_inner_net_output"
+      value {
+        b: true
+      }
+    }
+    attr {
+      key: "_input_name_key"
+      value {
+        list {
+          s: "__input0"
+        }
+      }
+    }
+    attr {
+      key: "_input_name_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_src_out_peer_index_for_ge_txt_load"
+      value {
+        list {
+          i: 0
+          i: 0
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "is_input_const"
+      value {
+        list {
+          b: false
+          val_type: VT_LIST_BOOL
+        }
+      }
+    }
+    attr {
+      key: "true_branch_stream"
+      value {
+        i: 0
+      }
+    }
+    has_out_attr: true
+    id: 13
+    is_input_const: false
+    input_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 32
+        dim: 128
+      }
+      layout: "NCHW"
+      attr {
+        key: "_origin_output_tensor_name"
+        value {
+          s: "y"
+        }
+      }
+      attr {
+        key: "format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_data_type"
+        value {
+          s: "DT_FLOAT"
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "NCHW"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "origin_shape"
+        value {
+          list {
+            i: 2
+            i: 32
+            i: 128
+            val_type: VT_LIST_INT
+          }
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: true
+        }
+      }
+      attr {
+        key: "origin_shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 3
+    }
+  }
+  attr {
+    key: "GlobalOptions"
+    value {
+      func {
+        name: "GlobalOptions"
+        attr {
+          key: "MULTI_THREAD_COMPILE"
+          value {
+            s: "1"
+          }
+        }
+        attr {
+          key: "ac_parallel_enable"
+          value {
+            s: "0"
+          }
+        }
+        attr {
+          key: "ge.aicoreNum"
+          value {
+            s: ""
+          }
+        }
+        attr {
+          key: "ge.bufferOptimize"
+          value {
+            s: "l2_optimize"
+          }
+        }
+        attr {
+          key: "ge.buildGraphMode"
+          value {
+            s: "offline"
+          }
+        }
+        attr {
+          key: "ge.calibrationConfFile"
+          value {
+            s: ""
+          }
+        }
+        attr {
+          key: "ge.cluster_config"
+          value {
+            s: ""
+          }
+        }
+        attr {
+          key: "ge.compressionOptimizeConf"
+          value {
+            s: ""
+          }
+        }
+        attr {
+          key: "ge.customizeDtypes"
+          value {
+            s: ""
+          }
+        }
+        attr {
+          key: "ge.debugDir"
+          value {
+            s: ""
+          }
+        }
+        attr {
+          key: "ge.deterministic"
+          value {
+            s: "0"
+          }
+        }
+        attr {
+          key: "ge.deterministicLevel"
+          value {
+            s: "0"
+          }
+        }
+        attr {
+          key: "ge.display_model_info"
+          value {
+            s: "0"
+          }
+        }
+        attr {
+          key: "ge.enableAttrCompression"
+          value {
+            s: "true"
+          }
+        }
+        attr {
+          key: "ge.enableCompressWeight"
+          value {
+            s: "0"
+          }
+        }
+        attr {
+          key: "ge.enableSingleStream"
+          value {
+            s: ""
+          }
+        }
+        attr {
+          key: "ge.enableSmallChannel"
+          value {
+            s: "0"
+          }
+        }
+        attr {
+          key: "ge.enableSparseMatrixWeight"
+          value {
+            s: "0"
+          }
+        }
+        attr {
+          key: "ge.engineType"
+          value {
+            s: "AiCore"
+          }
+        }
+        attr {
+          key: "ge.evaluateGraphResourceMode"
+          value {
+            s: "1"
+          }
+        }
+        attr {
+          key: "ge.exec.allow_hf32"
+          value {
+            s: ""
+          }
+        }
+        attr {
+          key: "ge.exec.atomicCleanPolicy"
+          value {
+            s: "0"
+          }
+        }
+        attr {
+          key: "ge.exec.disableReuseMemory"
+          value {
+            s: "0"
+          }
+        }
+        attr {
+          key: "ge.exec.hcclFlag"
+          value {
+            s: "1"
+          }
+        }
+        attr {
+          key: "ge.exec.modify_mixlist"
+          value {
+            s: ""
+          }
+        }
+        attr {
+          key: "ge.exec.op_precision_mode"
+          value {
+            s: ""
+          }
+        }
+        attr {
+          key: "ge.exec.precision_mode"
+          value {
+            s: ""
+          }
+        }
+        attr {
+          key: "ge.exec.precision_mode_v2"
+          value {
+            s: ""
+          }
+        }
+        attr {
+          key: "ge.exec.tuneDeviceIds"
+          value {
+            s: "0"
+          }
+        }
+        attr {
+          key: "ge.externalWeight"
+          value {
+            s: "0"
+          }
+        }
+        attr {
+          key: "ge.fpCeilingMode"
+          value {
+            s: "2"
+          }
+        }
+        attr {
+          key: "ge.frameworkType"
+          value {
+            s: "5"
+          }
+        }
+        attr {
+          key: "ge.fusionSwitchFile"
+          value {
+            s: ""
+          }
+        }
+        attr {
+          key: "ge.graphRunMode"
+          value {
+            s: "0"
+          }
+        }
+        attr {
+          key: "ge.hardwareInfo"
+          value {
+            s: "ai_core_cnt:20;cube_core_cnt:20;vector_core_cnt:40;l2_size:176160768;memory_size:34359738368"
+          }
+        }
+        attr {
+          key: "ge.hccl_sub_comm_config"
+          value {
+            s: ""
+          }
+        }
+        attr {
+          key: "ge.host_env_cpu"
+          value {
+            s: "aarch64"
+          }
+        }
+        attr {
+          key: "ge.host_env_os"
+          value {
+            s: "linux"
+          }
+        }
+        attr {
+          key: "ge.insertOpFile"
+          value {
+            s: ""
+          }
+        }
+        attr {
+          key: "ge.is_weight_clip"
+          value {
+            s: "1"
+          }
+        }
+        attr {
+          key: "ge.jit_compile"
+          value {
+            s: "1"
+          }
+        }
+        attr {
+          key: "ge.mdl_bank_path"
+          value {
+            s: ""
+          }
+        }
+        attr {
+          key: "ge.oo.level"
+          value {
+            s: "O3"
+          }
+        }
+        attr {
+          key: "ge.opDebugLevel"
+          value {
+            s: "0"
+          }
+        }
+        attr {
+          key: "ge.opSelectImplmode"
+          value {
+            s: "high_performance"
+          }
+        }
+        attr {
+          key: "ge.op_bank_path"
+          value {
+            s: ""
+          }
+        }
+        attr {
+          key: "ge.op_compiler_cache_dir"
+          value {
+            s: ""
+          }
+        }
+        attr {
+          key: "ge.op_compiler_cache_mode"
+          value {
+            s: "disable"
+          }
+        }
+        attr {
+          key: "ge.optimizationSwitch"
+          value {
+            s: "forbidden_close_pass:on"
+          }
+        }
+        attr {
+          key: "ge.optionNameMap"
+          value {
+            s: "{\"ac_parallel_enable\":\"--ac_parallel_enable\",\"ge.INPUT_NODES_SET_FP16\":\"--input_fp16_nodes\",\"ge.aicoreNum\":\"--aicore_num\",\"ge.bufferOptimize\":\"--buffer_optimize\",\"ge.calibrationConfFile\":\"--cal_conf\",\"ge.compressionOptimizeConf\":\"--compression_optimize_conf\",\"ge.customizeDtypes\":\"--customize_dtypes\",\"ge.debugDir\":\"--debug_dir\",\"ge.deterministic\":\"--deterministic\",\"ge.deterministicLevel\":\"--deterministic_level\",\"ge.enableAttrCompression\":\"--enable_attr_compression\",\"ge.enableCompressWeight\":\"--enable_compress_weight\",\"ge.enableSingleStream\":\"--enable_single_stream\",\"ge.enableSmallChannel\":\"--enable_small_channel\",\"ge.enableSparseMatrixWeight\":\"--sparsity\",\"ge.engineType\":\"--core_type\",\"ge.exec.allow_hf32\":\"--allow_hf32\",\"ge.exec.atomicCleanPolicy\":\"--atomic_clean_policy\",\"ge.exec.disableReuseMemory\":\"--disable_reuse_memory\",\"ge.exec.modify_mixlist\":\"--modify_mixlist\",\"ge.exec.op_precision_mode\":\"--op_precision_mode\",\"ge.exec.precision_mode\":\"--precision_mode\",\"ge.exec.precision_mode_v2\":\"--precision_mode_v2\",\"ge.exec.tuneDeviceIds\":\"--device_id\",\"ge.exportCompileStat\":\"--export_compile_stat\",\"ge.externalWeight\":\"--external_weight\",\"ge.frameworkType\":\"--framework\",\"ge.fusionSwitchFile\":\"--fusion_switch_file\",\"ge.host_env_cpu\":\"--host_env_cpu\",\"ge.host_env_os\":\"--host_env_os\",\"ge.inputHintShape\":\"--input_hint_shape\",\"ge.insertOpFile\":\"--insert_op_conf\",\"ge.mdl_bank_path\":\"--mdl_bank_path\",\"ge.oo.constantFolding\":\"--oo_constant_folding\",\"ge.oo.deadCodeElimination\":\"--oo_dead_code_elimination\",\"ge.oo.level\":\"--oo_level\",\"ge.opDebugLevel\":\"--op_debug_level\",\"ge.opSelectImplmode\":\"--op_select_implmode\",\"ge.op_bank_path\":\"--op_bank_path\",\"ge.op_compiler_cache_dir\":\"--op_compiler_cache_dir\",\"ge.op_compiler_cache_mode\":\"--op_compiler_cache_mode\",\"ge.optypelistForImplmode\":\"--optypelist_for_implmode\",\"ge.outputDatatype\":\"--output_type\",\"ge.outputNodeName\":\"--out_nodes\",\"ge.quant_dumpable\":\"--quant_dumpable\",\"ge.saveOriginalModel\":\"--save_original_model\",\"ge.shape_generalized_build_mode\":\"--shape_generalized_build_mode\",\"ge.socVersion\":\"--soc_version\",\"ge.status_check\":\"--status_check\",\"ge.tiling_schedule_optimize\":\"--tiling_schedule_optimize\",\"ge.topoSortingMode\":\"--topo_sorting_mode\",\"ge.virtual_type\":\"--virtual_type\",\"op_debug_config\":\"--op_debug_config\"}"
+          }
+        }
+        attr {
+          key: "ge.optypelistForImplmode"
+          value {
+            s: ""
+          }
+        }
+        attr {
+          key: "ge.outputNodeName"
+          value {
+            s: ""
+          }
+        }
+        attr {
+          key: "ge.quant_dumpable"
+          value {
+            s: ""
+          }
+        }
+        attr {
+          key: "ge.runFlag"
+          value {
+            s: "0"
+          }
+        }
+        attr {
+          key: "ge.shape_generalized_build_mode"
+          value {
+            s: "shape_precise"
+          }
+        }
+        attr {
+          key: "ge.socVersion"
+          value {
+            s: "Ascend910_9362"
+          }
+        }
+        attr {
+          key: "ge.status_check"
+          value {
+            s: "false"
+          }
+        }
+        attr {
+          key: "ge.streamNum"
+          value {
+            s: "1"
+          }
+        }
+        attr {
+          key: "ge.tiling_schedule_optimize"
+          value {
+            s: "0"
+          }
+        }
+        attr {
+          key: "ge.trainFlag"
+          value {
+            s: "0"
+          }
+        }
+        attr {
+          key: "ge.virtual_type"
+          value {
+            s: "0"
+          }
+        }
+        attr {
+          key: "op_debug_config"
+          value {
+            s: ""
+          }
+        }
+      }
+    }
+  }
+  attr {
+    key: "GraphOptions"
+    value {
+      func {
+        name: "GraphOptions"
+        attr {
+          key: "opt_module.aoe"
+          value {
+            s: "ALL"
+          }
+        }
+        attr {
+          key: "opt_module.fe"
+          value {
+            s: "ALL"
+          }
+        }
+        attr {
+          key: "opt_module.op_tune"
+          value {
+            s: "ALL"
+          }
+        }
+        attr {
+          key: "opt_module.pass"
+          value {
+            s: "ALL"
+          }
+        }
+        attr {
+          key: "opt_module.rl_tune"
+          value {
+            s: "ALL"
+          }
+        }
+      }
+    }
+  }
+  attr {
+    key: "SessionOptions"
+    value {
+      func {
+        name: "SessionOptions"
+      }
+    }
+  }
+  attr {
+    key: "_graph_has_been_added"
+    value {
+      b: true
+    }
+  }
+  attr {
+    key: "_is_graph_inferred"
+    value {
+      b: true
+    }
+  }
+  attr {
+    key: "_session_graph_id"
+    value {
+      s: "-1_0"
+    }
+  }
+  attr {
+    key: "ge.modelFileNamePrefix"
+    value {
+      s: "./tmp.om"
+    }
+  }
+  attr {
+    key: "run_count"
+    value {
+      i: 506
+    }
+  }
+}
+attr {
+  key: "event_num"
+  value {
+    i: 0
+  }
+}
+attr {
+  key: "label_num"
+  value {
+    i: 0
+  }
+}
+attr {
+  key: "memory_size"
+  value {
+    i: 0
+  }
+}
+attr {
+  key: "p2p_memory_size"
+  value {
+    i: 0
+  }
+}
+attr {
+  key: "stream_num"
+  value {
+    i: 0
+  }
+}
+attr {
+  key: "target_type"
+  value {
+    s: "MINI"
+  }
+}
+attr {
+  key: "weight_size"
+  value {
+    i: 0
+  }
+}
