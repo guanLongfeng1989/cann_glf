@@ -75,6 +75,7 @@ GE 静态 Shape 执行器采用 Task Sink 模式，加载阶段预下发模型 t
 - `NnExecute` 已在原有输入准备路径中跳过 planned 输入，并在模型执行触发前通过 `InputH2DOverlapRuntimePlan::Launch` 下发 planned H2D 和 record event；V1 `RunGraphWithStreamAsync(ge::Tensor)` 设置 `ge.exec.hostInputIndexes` 时，planned 输入只复用该 option 识别 host placement，不再进入 legacy host-input staging 链路；`RunGraphAsync` 的后台队列执行路径不走 `NnExecute`，已在 `DavinciModel::Run` 中接入同一 runtime plan 调度：legacy 输入准备路径跳过 planned 输入，模型执行前下发 planned H2D 和 record event，随后同步模型 stream 后触发 callback。
 - `ge.compile.inputH2DOverlap` 已作为公共 option 和内部校验项接入，支持 `""/0/1/auto/force`；缺省、空值和 `0` 保持关闭，`1/auto` 表示允许后续按 `auto` 策略尝试生成 plan，`force` 预留为专家策略。当前为前端接入前的临时验证需求，编译期同时支持 `INPUTH2D_OVERLAP` 环境变量覆盖该 option，取值语义相同。
 - `ModelBuilder::BuildModelForGetTask` 已在 `CompileSingleOp` 之后、`InsertSyncNodesByLogicStream` 之前接入 feature gate。option 开启时会构建 pending plan，并把 wait request 登记到 `StreamAllocator`。
+- 动态 shape 和 unknown shape 不支持本特性。`GraphBuilder::Build` 在动态根图入口显式返回 `UNSUPPORTED`；动态根图拆出的 known 子图若进入 known-shape build，`InputH2DOverlapPlanner` 会沿父图链路识别动态标记并返回 `UNSUPPORTED`，避免生成运行时才失败的 feature OM。
 - compiler plan builder 基于 Data index、Data output offset/size、下游 consumer 逻辑 stream 和拓扑顺序，筛选每条 consumer stream 的最早 wait point；显式 `_no_task=true` 和 `kEngineNameGeLocal` 节点会作为透明节点继续向后查找真实消费点，避免 wait 落在不生成 task 的节点上。
 - copy-only 目标映射已覆盖默认单 feature map 场景，以及带 `sub_mem_offsets_` 的基础分段 feature map allocation id/offset 映射；分段场景会跳过最后一个 zero-copy tail，并按 feature map allocation base id 加 segment index 生成目标 slice。未命中 copy-info 的候选输入会作为 runtime-resolved refreshable 输入写入 plan，由加载期从 `input_index_to_allocation_ids_` 解析真实输入 allocation。copy group 会合并 wait point 集合完全相同的多个输入，避免同一 consumer 前产生重复 event/wait；合并后按 group 内最早 `consumer_topo_index` 升序排列，作为首个 EDF/deadline-aware 代理，避免 input index 顺序把更早消费的 group 排到更晚拷贝。`auto/1` 模式当前已做最小收益准入：copy group 数少于 2 时不生成 feature OM，planned total bytes 小于 128 时不生成 feature OM，non-first group bytes 小于 128 时不生成 feature OM，首批次字节占比超过 75% 时不生成 feature OM；event/wait count 已有初始硬上限 96，copy stream enqueue count 已有初始硬上限 128，`force` 可绕过收益阈值，但不能绕过这些资源上限。真实 `wait_task_id` 位置校准和更广泛的相邻 group 合并策略仍未实现。
 - `StreamAllocator` 已提供通用 external wait request：外部调用可登记 consumer node，由 `InsertSyncNodesByLogicStream` 分配连续 event id，并在生成同步节点阶段只插入 standalone `Recv` wait 节点，不生成配对 `Send`。
@@ -156,7 +157,7 @@ H2D overlap 的性能目标是把输入 H2D 推迟到模型执行期，并用前
 
 单输入正确性准入：
 
-1. 输入属于首期范围内的静态 shape v1 known-shape `DavinciModel` 普通模型输入；动态 shape、控制流、no-tiling 等场景不纳入首期 plan。
+1. 输入属于首期范围内的静态 shape v1 known-shape `DavinciModel` 普通模型输入；动态 shape 和 unknown shape 显式开启本特性时报 `UNSUPPORTED`，控制流、no-tiling 等场景不纳入首期 plan。
 2. 输入必须能在加载期解析出稳定的目标 device slice：copy-only 输入使用 `input_indexes_to_copy_info_` 中的 `allocation_id + offset + size`；refreshable 输入使用 `input_index_to_allocation_ids_` 指向的输入 allocation，offset 固定为 0。若两者都无法解析，则 feature OM 加载失败。
 3. Analyzer 能证明该输入的 first consumer，即首个真正读取该输入 device 数据的模型 task；仅修改元数据、无 device task 或不读输入数据的节点不能作为 first consumer。
 4. 能在 first consumer 前插入参与 GenTask、流分配和资源统计的模型内 `EventWait`；如果 wait 插入点无法证明早于真实读取，则该输入不进入 plan。
@@ -680,7 +681,7 @@ runtime execute:
 
 #### 系统错误
 
-编译期 option 开启后，单个输入未通过 [plan 准入条件](#plan-准入条件不满足优化条件) 时，该输入不进入优化计划，不插入 wait task，也不写入 plan attr，执行期仍由原有输入准备路径处理。若没有任何输入进入优化计划，则不生成带 wait task 的 feature OM，模型沿用原有输入准备流程。已经纳入 plan 的输入在执行期必须是 host placement 普通输入；如果用户本次执行传入 device placement 或其他非 host placement，`InputH2DOverlapRuntimePlan::Launch` 直接返回 `PARAM_INVALID`，不做运行时 fallback。原因是模型内已经存在对应 `EventWait`，不能简单跳过 planned H2D；若后续要支持 device/zero-copy fallback，必须额外保证 event record、地址刷新或 D2D copy 语义完整。新 runtime 加载期发现 plan attr 解析失败、`copy_stream_id` 或 event 索引非法，wait task 与 plan 不一致，或统一 stream/event 资源创建失败时直接加载失败；这类错误不能回退，否则模型内已有 wait task 可能死等或读取未完成拷贝的数据。
+编译期 option 开启后，如果整图或父图链路属于 dynamic/unknown shape，编译期直接返回 `UNSUPPORTED`，不生成普通 OM 或 feature OM。单个输入未通过 [plan 准入条件](#plan-准入条件不满足优化条件) 时，该输入不进入优化计划，不插入 wait task，也不写入 plan attr，执行期仍由原有输入准备路径处理。若没有任何输入进入优化计划，则不生成带 wait task 的 feature OM，模型沿用原有输入准备流程。已经纳入 plan 的输入在执行期必须是 host placement 普通输入；如果用户本次执行传入 device placement 或其他非 host placement，`InputH2DOverlapRuntimePlan::Launch` 直接返回 `PARAM_INVALID`，不做运行时 fallback。原因是模型内已经存在对应 `EventWait`，不能简单跳过 planned H2D；若后续要支持 device/zero-copy fallback，必须额外保证 event record、地址刷新或 D2D copy 语义完整。新 runtime 加载期发现 plan attr 解析失败、`copy_stream_id` 或 event 索引非法，wait task 与 plan 不一致，或统一 stream/event 资源创建失败时直接加载失败；这类错误不能回退，否则模型内已有 wait task 可能死等或读取未完成拷贝的数据。
 
 执行期 `InputH2DOverlapRuntimePlan::Launch` 必须在模型执行触发前完成所有 planned H2D 和 record event 入队。若某个 planned H2D 批次或 record event 入队失败，直接返回现有 runtime 错误，不调用 `rtModelExecute`/`aclmdlRIExecuteAsync`，也不尝试回退到原有输入准备路径或隐式恢复 copy stream/event 状态。失败只影响本次调用，不维护额外的模型实例失败状态；下一次执行按新的调用重新入队 planned H2D 和 record event。
 
