@@ -36,3 +36,7 @@ __pycache__
 
 # Log files
 *.log
+
+oat_reports/
+
+log/

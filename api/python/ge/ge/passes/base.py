@@ -19,11 +19,6 @@ from typing import TYPE_CHECKING, Iterable, List, Optional, Union
 from ._native import MatchResult
 from ._native import PassContext
 from ._native import PatternMatcherConfig
-from ._native import PatternMatcherConfigBuilder
-from ._native import SubgraphInput
-from ._native import SubgraphOutput
-from ._native import SubgraphBoundary
-from ._native import SubgraphRewriter
 
 if TYPE_CHECKING:
     from ge.graph.graph import Graph
@@ -88,6 +83,7 @@ class PatternFusionPass(FusionBasePass):
         from .pattern import _adapt_decorated_pattern_methods
         from .pattern import _adapt_expression_replacement
         from .pattern import _has_decorated_pattern_methods
+
         if _has_decorated_pattern_methods(cls):
             if "patterns" in cls.__dict__:
                 raise TypeError(

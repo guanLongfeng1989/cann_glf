@@ -16,7 +16,15 @@ from __future__ import annotations
 
 from ge.es import GraphBuilder, TensorHolder
 from ge.graph import Graph, Node
-from ge.passes import FusionBasePass, PassStage, register_fusion_pass, SubgraphBoundary, SubgraphInput, SubgraphOutput, SubgraphRewriter
+from ge.passes import (
+    FusionBasePass,
+    PassStage,
+    register_fusion_pass,
+    SubgraphBoundary,
+    SubgraphInput,
+    SubgraphOutput,
+    SubgraphRewriter,
+)
 
 try:
     from ge.es.math import ConcatV2
@@ -99,7 +107,9 @@ def _build_boundary(concat_node: Node) -> SubgraphBoundary:
     return boundary
 
 
-@register_fusion_pass(name="PythonMoveReluBeforeConcatPass", stage=PassStage.BEFORE_INFER_SHAPE)
+@register_fusion_pass(
+    name="PythonMoveReluBeforeConcatPass", stage=PassStage.BEFORE_INFER_SHAPE
+)
 class PythonMoveReluBeforeConcatPass(FusionBasePass):
     def run(self, graph: Graph, context) -> bool:
         print("PythonMoveReluBeforeConcatPass")
@@ -121,4 +131,6 @@ class PythonMoveReluBeforeConcatPass(FusionBasePass):
 if __name__ == "__main__":
     print("PythonMoveReluBeforeConcatPass 已注册。")
     print("请通过 ASCEND_GE_PY_PASS_PATH 指向本文件，例如：")
-    print("  export ASCEND_GE_PY_PASS_PATH=$PWD/python/src/python_move_relu_before_concat_pass.py")
+    print(
+        "  export ASCEND_GE_PY_PASS_PATH=$PWD/python/src/python_move_relu_before_concat_pass.py"
+    )

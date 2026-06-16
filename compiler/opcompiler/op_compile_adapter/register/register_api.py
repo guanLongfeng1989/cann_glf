@@ -2,10 +2,10 @@
 # -*- coding: utf-8 -*-
 # -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
@@ -14,6 +14,7 @@
 tbe register API:
 To make it easy to manage operator registration information, TBE provides a set of register APIs.
 """
+
 from tbe.common.register import fusion_build_config_mgr
 from tbe.common.register import fusion_pass_mgr
 from tbe.common.register import operation_func_mgr
@@ -111,7 +112,9 @@ def register_op_compute(op_type, op_mode="dynamic", support_fusion=True, **kwarg
         decorator to return output_tensor
     """
 
-    return operation_func_mgr.register_op_compute(op_type, op_mode, support_fusion, **kwargs)
+    return operation_func_mgr.register_op_compute(
+        op_type, op_mode, support_fusion, **kwargs
+    )
 
 
 def get_op_compute(op_type, op_mode="dynamic"):
@@ -239,7 +242,9 @@ def get_all_fusion_pass():
     return fusion_pass_mgr.get_all_fusion_pass()
 
 
-def register_pass_for_fusion(match_condition, stage=InvokeStage.STAGE_BUILD, priority=Priority.NORMAL):
+def register_pass_for_fusion(
+    match_condition, stage=InvokeStage.STAGE_BUILD, priority=Priority.NORMAL
+):
     return fusion_pass_mgr.register_pass_for_fusion(match_condition, stage, priority)
 
 
@@ -316,7 +321,9 @@ def register_classify_processor(pattern=None, op_type=None, support_type="input"
     decorator : decorator
         decorator to register classify func
     """
-    return operation_func_mgr.register_classify_processor(pattern, op_type, support_type)
+    return operation_func_mgr.register_classify_processor(
+        pattern, op_type, support_type
+    )
 
 
 def get_classify_processor(pattern=None, op_type=None):

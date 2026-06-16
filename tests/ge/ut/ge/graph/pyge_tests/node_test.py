@@ -3,10 +3,10 @@
 # -------------------------------------------------------------------
 # -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
@@ -18,8 +18,6 @@ Node 功能测试 - 使用 pytest 框架
 
 from typing import List
 import pytest
-import sys
-import os
 import ctypes
 
 # 需要添加 ge 到 Python 路径，否则会报错
@@ -49,7 +47,7 @@ class TestNode:
             index=0,
             name="test_input",
             data_type=DataType.DT_FLOAT,
-            shape=[1, 3, 224, 224]
+            shape=[1, 3, 224, 224],
         )
 
         # 创建常量节点
@@ -87,7 +85,9 @@ class TestNode:
     @staticmethod
     def test_get_and_update_input_desc(graph):
         """测试获取和更新输入 TensorDesc"""
-        net_output = next(node for node in graph.get_all_nodes() if node.type == "NetOutput")
+        net_output = next(
+            node for node in graph.get_all_nodes() if node.type == "NetOutput"
+        )
         desc = net_output.get_input_desc(0)
         assert isinstance(desc, TensorDesc)
         shape = desc.get_shape()
@@ -197,7 +197,9 @@ class TestNode:
 
     def test_get_out_data_nodes_and_port_indexes(self, node_first):
         """测试获取输出数据节点和端口索引"""
-        out_data_nodes_and_port_indexes = node_first.get_out_data_nodes_and_port_indexes(0)
+        out_data_nodes_and_port_indexes = (
+            node_first.get_out_data_nodes_and_port_indexes(0)
+        )
         assert isinstance(out_data_nodes_and_port_indexes, List)
         out_node, port_index = out_data_nodes_and_port_indexes[0]
         assert isinstance(port_index, int)
@@ -205,21 +207,23 @@ class TestNode:
         assert out_node.type == "Add"
         assert port_index == 0
 
-
     def test_get_out_data_nodes_and_port_indexes_error(self, node_first):
         handle = node_first._handle
         try:
-            with pytest.raises(RuntimeError, match="Failed to get output data node for index 0"):
+            with pytest.raises(
+                RuntimeError, match="Failed to get output data node for index 0"
+            ):
                 node_first._handle = ctypes.c_void_p(None)
-                out_data_nodes_and_port_indexes = node_first.get_out_data_nodes_and_port_indexes(0)
+                out_data_nodes_and_port_indexes = (
+                    node_first.get_out_data_nodes_and_port_indexes(0)
+                )
         finally:
             node_first._handle = handle
-        
+
     def test_get_out_data_nodes_and_port_indexes_invalid_index(self, node):
         """测试获取输出数据节点无效索引"""
         with pytest.raises(TypeError, match="Output index must be an integer"):
             node.get_out_data_nodes_and_port_indexes("invalid")
-
 
     def test_get_attr(self, node):
         """测试获取属性"""
@@ -232,7 +236,9 @@ class TestNode:
 
     def test_get_tensor_attr_for_const_value(self, graph):
         """测试获取 Const.value Tensor 属性"""
-        const_node = next(node for node in graph.get_all_nodes() if node.type == "Const")
+        const_node = next(
+            node for node in graph.get_all_nodes() if node.type == "Const"
+        )
         const_value = const_node.get_attr("value")
         assert isinstance(const_value, Tensor)
         assert const_value.data_type == DataType.DT_FLOAT
@@ -301,7 +307,6 @@ class TestNode:
         with pytest.raises(TypeError, match="Input index must be an integer"):
             node.set_input_attr("attr", "invalid", "input_value")
 
-
     def test_get_output_attr(self, node):
         """测试获取输出属性"""
         # 先设置一个输出属性
@@ -342,7 +347,6 @@ class TestNode:
         with pytest.raises(TypeError, match="Output index must be an integer"):
             node.set_output_attr("attr", "invalid", "output_value")
 
-
     def test_node_attr_operations_with_different_types(self, node):
         """测试不同属性类型的操作"""
         # 测试字符串属性
@@ -364,7 +368,7 @@ class TestNode:
         node.set_attr("bool_attr", True)
         retrieved_bool = node.get_attr("bool_attr")
         assert retrieved_bool is True
-    
+
     def test_get_inputs_size(self, node):
         # 获取输入数量
         inputs_size = node.get_inputs_size()
@@ -386,7 +390,7 @@ class TestNode:
         # 测试HasAttr
         has_attr = node.has_attr("test_attr")
         assert has_attr is True
-    
+
     def test_has_attr_invalid(self, node):
         with pytest.raises(TypeError, match="attr_name must be a string"):
             node.has_attr(True)

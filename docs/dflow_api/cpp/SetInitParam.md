@@ -48,4 +48,3 @@ FunctionPp &SetInitParam(const char_t *attr_name, const std::vector<ge::DataType
 ## 约束说明
 
 无。
-

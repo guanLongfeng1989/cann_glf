@@ -2,10 +2,10 @@
 # -*- coding: utf-8 -*-
 # -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
@@ -19,7 +19,6 @@ import dataflow.data_type as dt
 import dataflow.dataflow as df
 import dataflow.flow_func as ff
 import dataflow.utils.utils as utils
-import dataflow.utils.log as log
 from dataflow.flow_func import flowfunc_wrapper as fw
 from dataflow.utils.msg_type_register import msg_type_register
 from dataflow.pyflow import PyActorProcessPoint, PyFunctionProcessPoint
@@ -97,7 +96,6 @@ def _convert_torch_to_df_tensor_dtype(torch_dtype):
 
 def _prepare_inputs(inputs: Union[List[fw.FlowMsg]], input_num):
     import torch
-    import torch_npu
     import torchair
 
     # make sure device is running device
@@ -183,7 +181,6 @@ def _prepare_outputs(runtime_context, outputs, output_num):
 
 def _dynamo_export(class_ins, input_descs, workspace_dir):
     import torch
-    import torch_npu
     import torchair
 
     model = class_ins._decorated_class(
@@ -395,10 +392,6 @@ class NpuFunctionProcessPoint(PyFunctionProcessPoint):
 
 
 def _make_npu_model(function_or_class, options):
-    import torch
-    import torch_npu
-    import torchair
-
     _register_torch_tensor()
     if inspect.isfunction(function_or_class):
         return NpuFunctionProcessPoint(function_or_class, options)
@@ -407,7 +400,7 @@ def _make_npu_model(function_or_class, options):
         return NpuActorProcessPoint._df_from_class(function_or_class, options)
 
     raise TypeError(
-        f"The @npu_model decorator must be applied to either a function or a class."
+        "The @npu_model decorator must be applied to either a function or a class."
     )
 
 

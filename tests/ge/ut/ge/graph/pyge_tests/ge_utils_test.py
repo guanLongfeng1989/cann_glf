@@ -45,11 +45,14 @@ class TestGeUtils:
             GeUtils.infer_shape(graph, [[1]])
 
     @staticmethod
-    @pytest.mark.parametrize("input_shapes", [
-        "bad",
-        [1, 2],
-        [[1, "bad"]],
-    ])
+    @pytest.mark.parametrize(
+        "input_shapes",
+        [
+            "bad",
+            [1, 2],
+            [[1, "bad"]],
+        ],
+    )
     def test_infer_shape_rejects_invalid_input_shapes(input_shapes):
         with pytest.raises(TypeError):
             GeUtils.infer_shape(Graph("ge_utils_invalid_input_shapes"), input_shapes)
@@ -61,14 +64,20 @@ class TestGeUtils:
         builder.set_graph_output(const_tensor, 0)
         graph = builder.build_and_reset()
         node = next(node for node in graph.get_all_nodes() if node.type == "Const")
-        reason_buffer = ctypes.create_string_buffer("mock unsupported reason".encode("utf-8"))
+        reason_buffer = ctypes.create_string_buffer(
+            "mock unsupported reason".encode("utf-8")
+        )
         freed_reasons = []
 
-        def mock_check_node_support_on_aicore(node_handle, is_supported, unsupported_reason):
+        def mock_check_node_support_on_aicore(
+            node_handle, is_supported, unsupported_reason
+        ):
             assert node_handle == node._handle
             ctypes.cast(is_supported, ctypes.POINTER(ctypes.c_bool))[0] = False
             reason_ptr = ctypes.cast(reason_buffer, ctypes.POINTER(ctypes.c_char))
-            ctypes.cast(unsupported_reason, ctypes.POINTER(ctypes.POINTER(ctypes.c_char)))[0] = reason_ptr
+            ctypes.cast(
+                unsupported_reason, ctypes.POINTER(ctypes.POINTER(ctypes.c_char))
+            )[0] = reason_ptr
             return 0
 
         def mock_free_string(reason_ptr):
@@ -79,7 +88,11 @@ class TestGeUtils:
             "GeApiWrapper_GeUtils_CheckNodeSupportOnAicore",
             mock_check_node_support_on_aicore,
         )
-        monkeypatch.setattr(ge_utils_module.ge_utils_lib, "GeApiWrapper_GeUtils_FreeString", mock_free_string)
+        monkeypatch.setattr(
+            ge_utils_module.ge_utils_lib,
+            "GeApiWrapper_GeUtils_FreeString",
+            mock_free_string,
+        )
 
         is_supported, reason = GeUtils.check_node_support_on_aicore(node)
 

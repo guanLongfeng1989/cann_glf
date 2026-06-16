@@ -18,7 +18,7 @@ from common import (
     copy_inputs_to_acl_dataset,
     create_sample_inputs,
     prepare_acl_mdl_dataset,
-    release_acl_mdl_dataset
+    release_acl_mdl_dataset,
 )
 
 
@@ -46,13 +46,20 @@ class AclModelRunner:
         self.model_desc = acl.mdl.create_desc()
         check_ret("acl.mdl.get_desc", acl.mdl.get_desc(self.model_desc, self.model_id))
 
-        self.input_dataset, self.input_data = prepare_acl_mdl_dataset(self.model_desc, "input")
-        self.output_dataset, self.output_data = prepare_acl_mdl_dataset(self.model_desc, "output")
+        self.input_dataset, self.input_data = prepare_acl_mdl_dataset(
+            self.model_desc, "input"
+        )
+        self.output_dataset, self.output_data = prepare_acl_mdl_dataset(
+            self.model_desc, "output"
+        )
 
     def forward(self, inputs):
         print("[Info] 执行模型推理")
         copy_inputs_to_acl_dataset(self.input_data, inputs)
-        check_ret("acl.mdl.execute", acl.mdl.execute(self.model_id, self.input_dataset, self.output_dataset))
+        check_ret(
+            "acl.mdl.execute",
+            acl.mdl.execute(self.model_id, self.input_dataset, self.output_dataset),
+        )
         return collect_acl_model_outputs(self.model_desc, self.output_data)
 
     def release(self) -> None:

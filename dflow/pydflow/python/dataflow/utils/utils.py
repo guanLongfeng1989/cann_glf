@@ -2,10 +2,10 @@
 # -*- coding: utf-8 -*-
 # -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
@@ -15,7 +15,7 @@ __all__ = ["assert_args_type"]
 import inspect
 from inspect import signature
 from functools import wraps
-from typing import Dict, Union, List, Tuple, Optional
+from typing import Dict, Union, List
 from dataflow.flow_func import flow_func as ff
 from dataflow.utils.msg_type_register import msg_type_register
 import dataflow.dflow_wrapper as dwrapper
@@ -58,7 +58,7 @@ def _is_instance(value, dtype):
         if not isinstance(value, dtype):
             return False
     elif hasattr(dtype, "__origin__") and (
-            dtype.__origin__ in _global_type_checker_functions
+        dtype.__origin__ in _global_type_checker_functions
     ):
         return _global_type_checker_functions[dtype.__origin__](value, dtype)
     else:
@@ -72,7 +72,7 @@ def _check_dict_key_value_type(arg, dtype):
     dict_key_value_type = dtype.__args__
     for key, value in arg.items():
         if not _is_instance(key, dict_key_value_type[0]) or not _is_instance(
-                value, dict_key_value_type[1]
+            value, dict_key_value_type[1]
         ):
             return False
     return True
