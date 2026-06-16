@@ -20,7 +20,7 @@
 #include <string>
 #include <vector>
 #include "graph/types.h"
-#include "external/ge_common/ge_error_codes.h"
+#include "graph/ge_error_codes.h"
 
 namespace ge {
 class GE_FUNC_VISIBILITY StringUtils {
