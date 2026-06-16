@@ -20,7 +20,8 @@ namespace {
 constexpr size_t kInputX = 0U;
 constexpr size_t kInputY = 1U;
 constexpr size_t kOutputZ = 0U;
-constexpr uint32_t kNumBlocks = 8;
+constexpr uint32_t kBlockSize = 1024;
+constexpr uint32_t kMaxBlocks = 65535;
 }  // namespace
 
 namespace ge {
@@ -45,6 +46,7 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
     }
 
     const uint32_t n_elements = static_cast<uint32_t>(input_x->GetShapeSize());
+    const uint32_t num_blocks = std::min((n_elements + kBlockSize - 1) / kBlockSize, kMaxBlocks);
 
     struct __attribute__((packed)) AddArgs {
       void *x_ptr __attribute__((aligned(8)));
@@ -64,7 +66,7 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
 
     launch_add_custom(static_cast<uint8_t *>(const_cast<void *>(input_x->GetAddr())),
                       static_cast<uint8_t *>(const_cast<void *>(input_y->GetAddr())),
-                      static_cast<uint8_t *>(const_cast<void *>(output_z->GetAddr())), n_elements, kNumBlocks,
+                      static_cast<uint8_t *>(const_cast<void *>(output_z->GetAddr())), n_elements, num_blocks,
                       ctx->GetStream());
 
     return GRAPH_SUCCESS;
@@ -149,10 +151,11 @@ class AddNoRefreshOp : public EagerExecuteOp, public ShapeInferOp {
     }
 
     const uint32_t n_elements = static_cast<uint32_t>(input_x->GetShapeSize());
+    const uint32_t num_blocks = std::min((n_elements + kBlockSize - 1) / kBlockSize, kMaxBlocks);
 
     launch_add_custom(static_cast<uint8_t *>(const_cast<void *>(input_x->GetAddr())),
                       static_cast<uint8_t *>(const_cast<void *>(input_y->GetAddr())),
-                      static_cast<uint8_t *>(const_cast<void *>(output_z->GetAddr())), n_elements, kNumBlocks,
+                      static_cast<uint8_t *>(const_cast<void *>(output_z->GetAddr())), n_elements, num_blocks,
                       ctx->GetStream());
 
     return GRAPH_SUCCESS;
