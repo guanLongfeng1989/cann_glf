@@ -16,6 +16,7 @@
 #include <limits>
 #include <map>
 #include <string>
+#include <unordered_set>
 #include <utility>
 
 #include <google/protobuf/io/coded_stream.h>
@@ -86,6 +87,23 @@ Status GetInputH2DOverlapOption(InputH2DOverlapOption &option) {
   GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] option %s=%s is invalid.",
          option_name, option_value.c_str());
   return PARAM_INVALID;
+}
+
+bool IsInputH2DOverlapDynamicShapeGraph(const ComputeGraphPtr &compute_graph, std::string &dynamic_graph_name) {
+  dynamic_graph_name.clear();
+  std::unordered_set<const ComputeGraph *> visited_graphs;
+  for (auto graph = compute_graph; graph != nullptr; graph = graph->GetParentGraph()) {
+    if (!visited_graphs.insert(graph.get()).second) {
+      break;
+    }
+    bool is_dynamic_shape_partitioned = false;
+    (void)AttrUtils::GetBool(graph, ATTR_NAME_DYNAMIC_SHAPE_PARTITIONED, is_dynamic_shape_partitioned);
+    if (is_dynamic_shape_partitioned || graph->GetGraphUnknownFlag()) {
+      dynamic_graph_name = graph->GetName();
+      return true;
+    }
+  }
+  return false;
 }
 
 uint64_t GetDefaultFeatureMapMemorySize(const std::map<uint64_t, size_t> &mem_type_to_mem_offset,
@@ -304,6 +322,13 @@ Status BuildPendingPlanIfEnabled(
   if (selected_option == InputH2DOverlapOption::kDisabled) {
     return SUCCESS;
   }
+  std::string dynamic_graph_name;
+  if (IsInputH2DOverlapDynamicShapeGraph(compute_graph, dynamic_graph_name)) {
+    GELOGE(UNSUPPORTED, "[Check][InputH2DOverlap] dynamic shape is not supported, graph:%s, dynamic graph:%s, mode:%s.",
+           compute_graph->GetName().c_str(), dynamic_graph_name.c_str(),
+           InputH2DOverlapOptionToString(selected_option));
+    return UNSUPPORTED;
+  }
   InputH2DOverlapCandidatePlan candidate_plan;
   GE_ASSERT_SUCCESS(AnalyzeInputs(compute_graph, candidate_plan), "[Analyze][InputH2DOverlapInputs] failed.");
   if (candidate_plan.empty()) {
@@ -394,6 +419,14 @@ Status SetInputH2DOverlapModelTaskResourceCounts(const int64_t stream_num, const
 }
 
 }  // namespace
+
+Status IsInputH2DOverlapEnabled(bool &enabled) {
+  enabled = false;
+  InputH2DOverlapOption selected_option = InputH2DOverlapOption::kDisabled;
+  GE_CHK_STATUS_RET(GetInputH2DOverlapOption(selected_option), "[Get][InputH2DOverlapOption] failed.");
+  enabled = (selected_option != InputH2DOverlapOption::kDisabled);
+  return SUCCESS;
+}
 
 Status InputH2DOverlapPlanner::Prepare(const ComputeGraphPtr &compute_graph,
                                         const std::map<uint64_t, size_t> &mem_type_to_mem_offset,
