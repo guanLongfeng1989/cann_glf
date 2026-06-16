@@ -8181,7 +8181,7 @@ TEST_F(UtestDavinciModel, NnExecute_InputH2DOverlapSkipsHostInputIndexesStaging)
   ASSERT_EQ(call_log.memcpy_calls.size(), 1U);
   const auto &memcpy_call = call_log.memcpy_calls[0];
   EXPECT_EQ(memcpy_call.dst, static_cast<void *>(device_memory.data()));
-  EXPECT_EQ(memcpy_call.src, static_cast<const void *>(host_input.data()));
+  EXPECT_EQ(memcpy_call.src, static_cast<const void *>(input_tensors[0].GetData().data()));
   EXPECT_EQ(memcpy_call.kind, ACL_MEMCPY_HOST_TO_DEVICE);
   EXPECT_EQ(memcpy_call.stream, copy_stream);
   EXPECT_EQ(memcmp(device_memory.data(), host_input.data(), kOverlapInputSize), 0);
