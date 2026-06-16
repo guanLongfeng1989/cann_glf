@@ -15,12 +15,15 @@
 #include "common/om2/codegen/emitter/stable_parts/stable_part_provider.h"
 #include "common/om2/codegen/task_code_builder/task_code_builder_util.h"
 #include "common/helper/om2/om2_utils.h"
+#include "common/ge_common/ge_types.h"
+#include "graph/ge_local_context.h"
 
 #include <gtest/gtest.h>
 
 #include <cstdlib>
 #include <cstdint>
 #include <cstdio>
+#include <map>
 #include <string>
 #include <vector>
 #include <unistd.h>
@@ -50,6 +53,16 @@ class ScopedEnvVar {
   std::string name_;
   std::string old_value_;
   bool has_old_value_ = false;
+};
+
+constexpr const char_t *kOptionBuildConfig = "ge.buildConfig";
+
+class ScopedGraphOptions {
+ public:
+  ScopedGraphOptions() : old_options_(GetThreadLocalContext().GetAllGraphOptions()) {}
+  ~ScopedGraphOptions() { GetThreadLocalContext().SetGraphOption(old_options_); }
+ private:
+  std::map<std::string, std::string> old_options_;
 };
 
 class ScopedStdoutCapture {
@@ -843,6 +856,89 @@ $(TARGET): $(SRC_FILES)
   EXPECT_EQ(so_artifact.file_name, "lib" + model_name + "_om2.so");
   EXPECT_FALSE(so_artifact.data.empty());
   EXPECT_EQ(compile_stdout.find("g++ -std=c++17 -fPIC"), std::string::npos);
+}
+
+// build_config 校验 UT：通过 SetGraphOption 注入 ge.buildConfig，走 CompileGeneratedCppToSo 触发校验
+static Om2CodegenArtifacts MakeBuildConfigTestArtifacts(const std::string &model_name) {
+  const std::string interface_name = model_name + "_interface.h";
+  const std::string include_line = "#include \"" + interface_name + "\"\n";
+  return {
+      {interface_name, "#pragma once\n#define BC_TEST_VALUE 1\n"},
+      {model_name + "_load_and_run.cpp",
+       include_line + "extern \"C\" int BcTest() { return BC_TEST_VALUE; }\n"},
+      {"Makefile", R"(CXX := c++
+TARGET := libbc_test_om2.so
+SRC_FILES := bc_test_load_and_run.cpp
+
+CXXFLAGS := -std=c++17 -fPIC
+LDFLAGS := -shared
+
+all: $(TARGET)
+
+$(TARGET): $(SRC_FILES)
+	$(CXX) $(CXXFLAGS) -o $@ $^ $(LDFLAGS)
+)"},
+  };
+}
+
+TEST_F(Om2CodegenUt, CompileGeneratedCppToSo_BuildConfigInvalidChar_Rejected) {
+  ScopedEnvVar asan_guard("ASAN_OPTIONS", "detect_leaks=0:halt_on_error=0");
+  ScopedEnvVar lsan_guard("LSAN_OPTIONS", "exitcode=0");
+  ScopedGraphOptions graph_guard;
+  GetThreadLocalContext().SetGraphOption({{kOptionBuildConfig, "make -s; rm -rf /"}});
+
+  const std::string model_name = "bc_invalid_char";
+  Om2CodegenArtifact so_artifact;
+  EXPECT_NE(Om2Utils::CompileGeneratedCppToSo(MakeBuildConfigTestArtifacts(model_name),
+                                               model_name, so_artifact, false), SUCCESS);
+}
+
+TEST_F(Om2CodegenUt, CompileGeneratedCppToSo_BuildConfigNonWhitelisted_Rejected) {
+  ScopedEnvVar asan_guard("ASAN_OPTIONS", "detect_leaks=0:halt_on_error=0");
+  ScopedEnvVar lsan_guard("LSAN_OPTIONS", "exitcode=0");
+  ScopedGraphOptions graph_guard;
+  GetThreadLocalContext().SetGraphOption({{kOptionBuildConfig, "make -s SHELL=/bin/bash"}});
+
+  const std::string model_name = "bc_invalid_var";
+  Om2CodegenArtifact so_artifact;
+  EXPECT_NE(Om2Utils::CompileGeneratedCppToSo(MakeBuildConfigTestArtifacts(model_name),
+                                               model_name, so_artifact, false), SUCCESS);
+}
+
+TEST_F(Om2CodegenUt, CompileGeneratedCppToSo_BuildConfigUnbalancedQuote_Rejected) {
+  ScopedEnvVar asan_guard("ASAN_OPTIONS", "detect_leaks=0:halt_on_error=0");
+  ScopedEnvVar lsan_guard("LSAN_OPTIONS", "exitcode=0");
+  ScopedGraphOptions graph_guard;
+  GetThreadLocalContext().SetGraphOption({{kOptionBuildConfig, "make -s CXXFLAGS='-O2"}});
+
+  const std::string model_name = "bc_invalid_quote";
+  Om2CodegenArtifact so_artifact;
+  EXPECT_NE(Om2Utils::CompileGeneratedCppToSo(MakeBuildConfigTestArtifacts(model_name),
+                                               model_name, so_artifact, false), SUCCESS);
+}
+
+TEST_F(Om2CodegenUt, CompileGeneratedCppToSo_BuildConfigNotMakeCommand_Rejected) {
+  ScopedEnvVar asan_guard("ASAN_OPTIONS", "detect_leaks=0:halt_on_error=0");
+  ScopedEnvVar lsan_guard("LSAN_OPTIONS", "exitcode=0");
+  ScopedGraphOptions graph_guard;
+  GetThreadLocalContext().SetGraphOption({{kOptionBuildConfig, "gcc -o out main.c"}});
+
+  const std::string model_name = "bc_not_make";
+  Om2CodegenArtifact so_artifact;
+  EXPECT_NE(Om2Utils::CompileGeneratedCppToSo(MakeBuildConfigTestArtifacts(model_name),
+                                               model_name, so_artifact, false), SUCCESS);
+}
+
+TEST_F(Om2CodegenUt, CompileGeneratedCppToSo_BuildConfigUseStubLib_Rejected) {
+  ScopedEnvVar asan_guard("ASAN_OPTIONS", "detect_leaks=0:halt_on_error=0");
+  ScopedEnvVar lsan_guard("LSAN_OPTIONS", "exitcode=0");
+  ScopedGraphOptions graph_guard;
+  GetThreadLocalContext().SetGraphOption({{kOptionBuildConfig, "make -s USE_STUB_LIB=0"}});
+
+  const std::string model_name = "bc_stub_lib";
+  Om2CodegenArtifact so_artifact;
+  EXPECT_NE(Om2Utils::CompileGeneratedCppToSo(MakeBuildConfigTestArtifacts(model_name),
+                                               model_name, so_artifact, false), SUCCESS);
 }
 
 TEST_F(Om2CodegenUt, StablePartProvider_AllIds_Ok) {
