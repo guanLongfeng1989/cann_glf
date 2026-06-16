@@ -241,7 +241,7 @@ void LogInputH2DOverlapPlanSummary(const InputH2DOverlapOption option,
   const uint64_t planned_total_bytes = GetInputH2DOverlapPlannedTotalBytes(group_plan);
   const uint64_t non_first_group_bytes = GetInputH2DOverlapNonFirstGroupBytes(group_plan);
   const size_t copy_stream_enqueue_count = group_plan.InputCount() + group_plan.WaitPointCount();
-  GELOGI("[InputH2DOverlap] plan admitted graph:%s, mode:%s, group_count:%zu, input_count:%zu, "
+  GELOGD("[InputH2DOverlap] plan admitted graph:%s, mode:%s, group_count:%zu, input_count:%zu, "
          "wait_point_count:%zu, planned_total_bytes:%" PRIu64 ", non_first_group_bytes:%" PRIu64
          ", copy_stream_enqueue_count:%zu.",
          graph_name.c_str(), InputH2DOverlapOptionToString(option), group_plan.groups.size(),
@@ -251,7 +251,7 @@ void LogInputH2DOverlapPlanSummary(const InputH2DOverlapOption option,
     const auto &group = group_plan.groups[group_index];
     const auto inputs = BuildInputH2DOverlapInputSummary(group);
     const auto wait_points = BuildInputH2DOverlapWaitSummary(group);
-    GELOGI("[InputH2DOverlap] plan group[%zu], bytes:%" PRIu64 ", first_consumer_topo:%" PRId64
+    GELOGD("[InputH2DOverlap] plan group[%zu], bytes:%" PRIu64 ", first_consumer_topo:%" PRId64
            ", inputs:%s, wait_points:%s.",
            group_index, GetInputH2DOverlapCopyGroupBytes(group),
            GetInputH2DOverlapCopyGroupFirstConsumerTopoIndex(group), inputs.c_str(), wait_points.c_str());
