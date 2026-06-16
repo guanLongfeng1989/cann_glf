@@ -258,25 +258,34 @@ void LogInputH2DOverlapPlanSummary(const InputH2DOverlapOption option,
   }
 }
 
-bool IsInputH2DOverlapPlanAdmittedByPolicy(const InputH2DOverlapOption option,
-                                           const InputH2DOverlapCopyGroupPlan &group_plan,
-                                           const std::string &graph_name) {
+Status CheckInputH2DOverlapHardwareLimit(const InputH2DOverlapCopyGroupPlan &group_plan,
+                                         const StreamAllocator &stream_allocator,
+                                         const std::string &graph_name,
+                                         bool &admitted) {
+  admitted = false;
   const size_t copy_stream_enqueue_count = group_plan.InputCount() + group_plan.WaitPointCount();
+  uint32_t max_normal_stream_count = 0U;
+  uint32_t max_normal_task_count = 0U;
+  GE_CHK_STATUS_RET(stream_allocator.GetMaxStreamAndTask(false, max_normal_stream_count, max_normal_task_count),
+                    "[Get][MaxStreamAndTask] failed, graph:%s.", graph_name.c_str());
+  if (copy_stream_enqueue_count > static_cast<size_t>(max_normal_task_count)) {
+    GELOGI("[InputH2DOverlap] hardware rejects graph:%s because copy stream enqueue count:%zu exceeds "
+           "normal stream task limit:%u. Keep original input copy path.",
+           graph_name.c_str(), copy_stream_enqueue_count, max_normal_task_count);
+    return SUCCESS;
+  }
+  admitted = true;
+  return SUCCESS;
+}
+
+bool IsInputH2DOverlapPlanAdmittedByPolicy(const InputH2DOverlapCopyGroupPlan &group_plan,
+                                           const std::string &graph_name) {
   const size_t event_wait_count = group_plan.WaitPointCount();
-  if (event_wait_count > kInputH2DOverlapMaxEventWaitCount) {
-    GELOGI("[InputH2DOverlap] policy rejects graph:%s because event/wait count:%zu exceeds limit:%zu. "
+  if (event_wait_count > kInputH2DOverlapMaxAutoEventWaitCount) {
+    GELOGI("[InputH2DOverlap] auto policy rejects graph:%s because event/wait count:%zu exceeds limit:%zu. "
            "Keep original input copy path.",
-           graph_name.c_str(), event_wait_count, kInputH2DOverlapMaxEventWaitCount);
+           graph_name.c_str(), event_wait_count, kInputH2DOverlapMaxAutoEventWaitCount);
     return false;
-  }
-  if (copy_stream_enqueue_count > kInputH2DOverlapMaxCopyStreamEnqueueCount) {
-    GELOGI("[InputH2DOverlap] policy rejects graph:%s because copy stream enqueue count:%zu exceeds limit:%zu. "
-           "Keep original input copy path.",
-           graph_name.c_str(), copy_stream_enqueue_count, kInputH2DOverlapMaxCopyStreamEnqueueCount);
-    return false;
-  }
-  if (option == InputH2DOverlapOption::kForce) {
-    return true;
   }
   if (group_plan.groups.size() < kInputH2DOverlapMinAutoCopyGroupCount) {
     GELOGI("[InputH2DOverlap] auto policy rejects graph:%s because copy group count:%zu is less than %zu. "
@@ -314,7 +323,8 @@ bool IsInputH2DOverlapPlanAdmittedByPolicy(const InputH2DOverlapOption option,
 Status BuildPendingPlanIfEnabled(
     const ComputeGraphPtr &compute_graph, const std::map<uint64_t, size_t> &mem_type_to_mem_offset,
     const size_t zero_copy_mem_size, const std::vector<std::vector<int64_t>> &sub_mem_offsets,
-    InputH2DOverlapOption &selected_option, InputH2DOverlapPendingPlan &pending_plan) {
+    const StreamAllocator &stream_allocator, InputH2DOverlapOption &selected_option,
+    InputH2DOverlapPendingPlan &pending_plan) {
   GE_CHECK_NOTNULL(compute_graph);
   pending_plan = InputH2DOverlapPendingPlan();
   selected_option = InputH2DOverlapOption::kDisabled;
@@ -362,7 +372,15 @@ Status BuildPendingPlanIfEnabled(
            candidate_plan.inputs.size(), candidate_plan.WaitPointCount());
     return SUCCESS;
   }
-  if (!IsInputH2DOverlapPlanAdmittedByPolicy(selected_option, group_plan, compute_graph->GetName())) {
+  bool hardware_admitted = false;
+  GE_CHK_STATUS_RET(CheckInputH2DOverlapHardwareLimit(group_plan, stream_allocator,
+                                                      compute_graph->GetName(), hardware_admitted),
+                    "[Check][InputH2DOverlapHardwareLimit] failed.");
+  if (!hardware_admitted) {
+    return SUCCESS;
+  }
+  if ((selected_option != InputH2DOverlapOption::kForce) &&
+      (!IsInputH2DOverlapPlanAdmittedByPolicy(group_plan, compute_graph->GetName()))) {
     return SUCCESS;
   }
   LogInputH2DOverlapPlanSummary(selected_option, group_plan, compute_graph->GetName());
@@ -438,7 +456,7 @@ Status InputH2DOverlapPlanner::Prepare(const ComputeGraphPtr &compute_graph,
   InputH2DOverlapOption selected_option = InputH2DOverlapOption::kDisabled;
   InputH2DOverlapPendingPlan pending_plan;
   GE_CHK_STATUS_RET(BuildPendingPlanIfEnabled(compute_graph, mem_type_to_mem_offset, zero_copy_mem_size,
-                                              sub_mem_offsets, selected_option, pending_plan),
+                                              sub_mem_offsets, stream_allocator, selected_option, pending_plan),
                     "[Build][InputH2DOverlapPendingPlan] failed.");
   if (pending_plan.empty()) {
     return SUCCESS;

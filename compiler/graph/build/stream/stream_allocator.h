@@ -109,6 +109,12 @@ class StreamAllocator {
     return notify_types_;
   }
 
+  Status AddExternalWaitRequest(const NodePtr &consumer_node);
+  const std::vector<StandaloneWaitEvent> &GetStandaloneWaitEvents() const {
+    return external_wait_events_;
+  }
+  Status GetMaxStreamAndTask(bool huge_stream, uint32_t &max_stream_count, uint32_t &max_task_count) const;
+
   std::map<int64_t, int64_t> GetSplitStreamToLogicStream() {
     return split_stream_id_to_logic_stream_id_;
   }
@@ -207,7 +213,6 @@ class StreamAllocator {
                   std::map<NodePtr, std::vector<uint32_t>, NodeCompareKey> &node_to_send_events,
                   std::map<NodePtr, std::vector<uint32_t>, NodeCompareKey> &node_to_recv_events) const;
 
-  Status GetMaxStreamAndTask(bool huge_stream, uint32_t &max_stream_count, uint32_t &max_task_count) const;
   void AddTaskNum(const NodePtr &node, int64_t &task_num, size_t task_size, bool is_attached_stream) const;
 
   Status AddEventPair(const NodePtr &send_node, const NodePtr &recv_node, Nodes2SyncInfos &nodes_2_send_sync_infos,
@@ -227,7 +232,6 @@ class StreamAllocator {
                                   std::set<std::string> &new_active_stream_labels) const;
   Status AssignAttachedNotifyResource();
   Status AssignAttachedEventResource();
-  Status AddExternalWaitRequest(const NodePtr &consumer_node);
   Status CoverAllStreamByNetoutput();
   Status SetNewTopoId();
   void ClearNodes2SyncEvents();
