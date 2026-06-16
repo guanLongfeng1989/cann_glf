@@ -427,7 +427,7 @@ pattern_comment_2_start = re.compile(r"^\s*/[*]")
 pattern_comment_2_end = re.compile(r"[*]/\s*$")
 # pattern visibility
 pattern_visibility = re.compile(
-    r"(FMK_FUNC_HOST_VISIBILITY|FMK_FUNC_DEV_VISIBILITY|VISIBILITY_EXPORT) *"
+    r"(FMK_FUNC_HOST_VISIBILITY|FMK_FUNC_DEV_VISIBILITY|VISIBILITY_EXPORT|PARSER_FUNC_VISIBILITY|ACL_FUNC_VISIBILITY|GE_FUNC_VISIBILITY|ASCEND_FUNC_VISIBILITY|GE_OBJECT_VISIBILITY|GE_FUNC_DEV_VISIBILITY|GE_FUNC_HOST_VISIBILITY|FUNC_VISIBILITY) *"
 )
 # pattern override
 pattern_override = re.compile(r" +override\b")
@@ -763,11 +763,11 @@ class H2CC(object):
             return "continue", line, start_i
 
         # deal with case of 'return type' and 'func_name' are not in the same line, like: 'int \n abc(int a, int b)'
+        # or 'VISIBILITY_MACRO returnType \n funcName(...)'
         pre_line = self.input_content[start_i - 1]
-        if not pattern_visibility.search(pre_line) and re.search(
-            r"^\s*(inline)?\s*[a-zA-Z0-9_]+\s*$", pre_line
-        ):
-            line = pre_line + line
+        stripped_pre_line = pattern_visibility.sub("", pre_line)
+        if re.search(r"^\s*(inline)?\s*[a-zA-Z0-9_]+\s*$", stripped_pre_line):
+            line = stripped_pre_line.rstrip() + " " + line
         line = line.lstrip()
         return "pass", line, start_i
 
