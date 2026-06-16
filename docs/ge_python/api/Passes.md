@@ -48,6 +48,46 @@ Pass 执行阶段枚举，用于指定 Pass 在 GE 编译流程中的注册时�
 
 ---
 
+## PassContext 类
+
+编译期 Pass 上下文，为 C++ 侧 ``CustomPassContext`` 的 Python 视图。由引擎注入到 ``FusionBasePass.run(graph, context)`` 中，用于查询或设置 Pass 名称、错误信息以及编译选项。
+
+### 约束说明
+
+- 仅可在当前 ``run`` 调用栈（或其他引擎定义的同步回调）内使用，不要保存到 ``self`` 上供其他线程使用。
+- ``get_option_value(key)``：当 ``key`` 非法或底层调用未返回 ``GRAPH_SUCCESS`` 时，将抛出 ``RuntimeError``。
+
+### 方法说明
+
+| 方法 | 说明 |
+| :--- | :--- |
+| `get_pass_name() -> str` | 返回当前 Pass 名称。 |
+| `get_error_message() -> str` | 返回由引擎或 Pass 设置的错误信息（未设置时返回空字符串）。 |
+| `set_error_message(message: str) -> None` | 设置错误信息，供 GE 记录或上报。 |
+| `set_pass_name(name: str) -> None` | 设置 Pass 名称（通常由引擎管理，一般无需调用）。 |
+| `get_option_value(key: str) -> str` | 返回 ``key`` 对应的编译选项字符串值。``key`` 必须存在且可读，否则抛出 ``RuntimeError``。 |
+
+### 示例
+
+```python
+from ge.passes import FusionBasePass, PassContext
+
+
+class MyPass(FusionBasePass):
+    def run(self, graph, context: PassContext):
+        name = context.get_pass_name()
+        opt = context.get_option_value("some.option.key")
+        # self._ok 为用户自定义的图校验方法
+        if not self._ok(graph):
+            context.set_error_message("my pass: invariant violated")
+            return False
+        return True
+```
+
+更多用法可参考 https://gitcode.com/cann/ge/tree/master/examples/fusion_pass 。
+
+---
+
 ## FusionBasePass 基类
 
 所有自定义融合 Pass 的基类。
@@ -197,6 +237,52 @@ def replacement(self, inputs, match_result) -> TensorHolder:
 | `Graph` | 返回替换后的子图，类型为 `ge.graph.Graph`。 |
 
 表达式式 `replacement(self, inputs)` 可返回 `TensorHolder` 或非空 `TensorHolder` 列表 / 元组，Python 层会自动构造替换图；需要读取匹配详情时可增加 `match_result` 参数。
+
+---
+
+## PatternMatcherConfig 类
+
+模式匹配器行为配置，用于控制常量值匹配、IR 属性匹配等匹配行为。通过 `PatternMatcherConfigBuilder` 构造，并在 `PatternFusionPass` 的构造函数中传入。
+
+### 方法说明
+
+| 方法 | 说明 |
+| :--- | :--- |
+| `is_enable_const_value_match() -> bool` | 返回是否启用常量值匹配。 |
+| `is_enable_ir_attr_match() -> bool` | 返回是否启用 IR 属性匹配。 |
+
+---
+
+## PatternMatcherConfigBuilder 类
+
+`PatternMatcherConfig` 的流式构造器，通过链式调用配置匹配选项后调用 `build()` 生成配置实例。
+
+### 方法说明
+
+| 方法 | 说明 |
+| :--- | :--- |
+| `__init__() -> None` | 创建一个空的构造器。 |
+| `enable_const_value_match() -> PatternMatcherConfigBuilder` | 启用常量值匹配，返回 ``self`` 以支持链式调用。 |
+| `enable_ir_attr_match() -> PatternMatcherConfigBuilder` | 启用 IR 属性匹配，返回 ``self`` 以支持链式调用。 |
+| `build() -> PatternMatcherConfig` | 构造并返回 ``PatternMatcherConfig`` 实例。若 C++ 侧构建失败，将抛出 ``RuntimeError``。 |
+
+### 示例
+
+```python
+from ge.passes import PatternFusionPass, PatternMatcherConfigBuilder
+
+
+class TestPass(PatternFusionPass):
+    def __init__(self):
+        super().__init__(
+            PatternMatcherConfigBuilder()
+            .enable_const_value_match()
+            .enable_ir_attr_match()
+            .build()
+        )
+```
+
+更多用法可参考 https://gitcode.com/cann/ge/tree/master/examples/fusion_pass 。
 
 ---
 
@@ -381,11 +467,37 @@ def create_pattern(graph: Graph) -> Pattern:
 
 ---
 
-## Pattern.capture_tensor 方法
+## Pattern 类
+
+模式图包装器，用于在目标图中匹配子图。通常通过 `create_pattern` 构造。
+
+### 约束说明
+
+- ``__init__(graph)`` 会将 ``graph`` 从 Python 包装器中 **move** 出去并使其失效，构造完成后不要继续使用该 ``Graph`` 变量。
+- ``release()`` 会将原生 ``Pattern*`` 交给 C++ 侧流水线；调用后 ``is_valid()`` 返回 ``False``，除 ``is_valid`` / ``release`` 外的其他方法将抛出 ``RuntimeError``。
+- ``capture_tensor`` 接受 ``TensorHolder`` / ``Node`` 配合 ``index``，或一个 ``NodeIo`` 风格对象（具备 ``node`` / ``index`` 属性），此时 ``index`` 参数留空（``None``）。
+
+### Pattern.\_\_init\_\_ 构造方法
+
+#### 函数原型
+
+```python
+class Pattern:
+    def __init__(self, graph: Graph) -> None:
+        ...
+```
+
+#### 参数说明
+
+| 参数名 | 输入/输出 | 说明 |
+| :---- | :-------- | :---- |
+| graph | 输入 | 模式图，类型为 ``ge.graph.Graph``。构造后该 ``graph`` 句柄会被失效。 |
+
+### Pattern.capture_tensor 方法
 
 在模式图中标记需要捕获的 Tensor。被捕获的 Tensor 会按调用顺序保存，后续可通过 `match_result.get_captured_tensor(index)` 读取。
 
-### 函数原型
+#### 函数原型
 
 ```python
 class Pattern:
@@ -393,26 +505,130 @@ class Pattern:
         ...
 ```
 
-### 参数说明
+#### 参数说明
 
 | 参数名 | 输入/输出 | 说明 |
 | :----- | :-------- | :---- |
 | source | 输入 | 需要捕获的 Tensor 来源。支持 `TensorHolder`、`Node` 或 `NodeIo`。 |
 | index | 输入 | 输出索引。当 `source` 为 `TensorHolder` 或 `Node` 时可指定输出索引，未指定时默认为 `0`；当 `source` 为 `NodeIo` 时不需要传入。 |
 
-### 返回值说明
+#### 返回值说明
 
 | 类型 | 说明 |
 | :--- | :--- |
 | `Pattern` | 返回当前 `Pattern`，支持链式调用。 |
 
+### Pattern.get_captured_tensors 方法
+
+返回已捕获的 Tensor 列表。
+
+#### 函数原型
+
+```python
+class Pattern:
+    def get_captured_tensors(self) -> list[NodeIo]:
+        ...
+```
+
+#### 返回值说明
+
+| 类型 | 说明 |
+| :--- | :--- |
+| `list[NodeIo]` | 以 ``NodeIo``（包含 ``node`` 与 ``index``）形式返回已捕获的 Tensor 列表。 |
+
+### Pattern.is_valid 方法
+
+判断当前对象是否仍持有未释放的原生 ``Pattern``。
+
+#### 函数原型
+
+```python
+class Pattern:
+    def is_valid(self) -> bool:
+        ...
+```
+
+#### 返回值说明
+
+| 类型 | 说明 |
+| :--- | :--- |
+| `bool` | 返回 ``True`` 表示仍持有未释放的原生 ``Pattern``。 |
+
+### Pattern.release 方法
+
+释放 Python 侧所有权，并将 C++ ``Pattern*`` 句柄以整数形式返回。
+
+#### 函数原型
+
+```python
+class Pattern:
+    def release(self) -> int:
+        ...
+```
+
+#### 返回值说明
+
+| 类型 | 说明 |
+| :--- | :--- |
+| `int` | 返回 C++ ``Pattern*`` 句柄对应的整数值。 |
+
+#### 约束说明
+
+- 成功的 ``release`` 每个实例最多只能调用一次。
+
 ### 示例
 
 ```python
+from ge.passes import create_pattern
+
+# pattern_builder 为模式图构造器，matmul 为模式图中已构建的节点
+pat = create_pattern(pattern_builder.build_and_reset())
+pat.capture_tensor(matmul)
+native_handle = pat.release()
+```
+
+```python
+# builder 为模式图构造器，add、matmul 为模式图中已构建的节点
 pat = create_pattern(builder.build_and_reset([add]))
 pat.capture_tensor(matmul)
 pat.capture_tensor(add)
 ```
+
+更多用法可参考 https://gitcode.com/cann/ge/tree/master/examples/fusion_pass 。
+
+---
+
+## MatchResult 类
+
+一次模式匹配的结果，为借用的 C++ 侧 ``MatchResult``，其生命周期由引擎/桥接层持有。在 ``PatternFusionPass.meet_requirements`` 与 ``replacement`` 中作为入参使用。
+
+### 约束说明
+
+- 不要在当前 ``meet_requirements`` / ``replacement`` 调用之外保留 ``MatchResult``。
+- 桥接层在 ``finally`` 中调用 ``_invalidate()`` 后，后续方法调用可能失败。
+- ``get_captured_tensor(i)``：``i`` 必须与 ``capture_tensor`` 的顺序一致，否则 C++ 层会失败并抛出异常。
+- ``_invalidate()`` 仅供 GE 桥接层调用，Pass 代码中不要调用。
+
+### 方法说明
+
+| 方法 | 说明 |
+| :--- | :--- |
+| `get_matched_nodes() -> list[Node]` | 按 pattern 顺序返回匹配到的 ``Node`` 实例列表。 |
+| `get_captured_tensor(capture_index: int) -> NodeIo` | 按 ``capture_tensor`` 顺序返回第 ``capture_index`` 个捕获的 Tensor（``NodeIo``）。 |
+| `get_pattern_graph_name() -> str` | 返回模式图名称。 |
+| `__str__() -> str` | 返回人类可读的调试字符串（来自 C++ ``ToAscendString``）。 |
+
+### 示例
+
+```python
+# match_result 为 replacement(self, match_result) 或
+# meet_requirements(self, match_result) 的入参
+nodes = match_result.get_matched_nodes()
+tensor0 = match_result.get_captured_tensor(0)  # NodeIo
+n0, idx0 = tensor0.node, tensor0.index
+```
+
+更多用法可参考 https://gitcode.com/cann/ge/tree/master/examples/fusion_pass 。
 
 ---
 
@@ -438,6 +654,123 @@ def create_replacement(graph: Graph) -> Graph:
 | 类型 | 说明 |
 | :--- | :--- |
 | `Graph` | 返回传入的替换图对象。若输入不是 `ge.graph.Graph` 类型，将抛出 `TypeError`。 |
+
+---
+
+## SubgraphInput 类
+
+一个逻辑边界输入，表示一组主图锚点（允许多对一）。用于描述待替换子图的输入边界。
+
+### 函数原型
+
+```python
+class SubgraphInput:
+    def __init__(self) -> None: ...
+    def __init__(self, node_inputs: typing.Iterable[tuple[Node, int]]) -> None: ...
+    def add_input(self, node: Node, out_index: int) -> int: ...
+```
+
+### 方法说明
+
+| 方法 | 说明 |
+| :--- | :--- |
+| `__init__() -> None` | 构造空输入，随后通过 ``add_input`` 追加锚点。 |
+| `__init__(node_inputs) -> None` | 从 ``(node, out_index)`` 可迭代对象构造。每个元素必须是 2 元组，否则 C++ 层抛出 ``RuntimeError``。 |
+| `add_input(node: Node, out_index: int) -> int` | 追加一个输入锚点（节点输出索引），返回内部索引（``uint32`` 语义）。 |
+
+---
+
+## SubgraphOutput 类
+
+一个逻辑边界输出，表示单个主图节点输出锚点。
+
+### 函数原型
+
+```python
+class SubgraphOutput:
+    def __init__(self) -> None: ...
+    def __init__(self, node: Node, out_index: int) -> None: ...
+    def set_output(self, node: Node, out_index: int) -> int: ...
+```
+
+### 方法说明
+
+| 方法 | 说明 |
+| :--- | :--- |
+| `__init__() -> None` | 构造空输出，随后调用 ``set_output`` 设置。 |
+| `__init__(node, out_index) -> None` | 直接绑定一个输出锚点 ``(node, out_index)``。 |
+| `set_output(node: Node, out_index: int) -> int` | 设置输出锚点，返回内部状态（``uint32`` 语义）。 |
+
+---
+
+## SubgraphBoundary 类
+
+主图中待替换子图的输入/输出边界。传入 ``add_input`` / ``add_output`` 的索引为 **逻辑** 边界槽位，必须与替换图的输入/输出顺序对齐。
+
+### 函数原型
+
+```python
+class SubgraphBoundary:
+    def __init__(self) -> None: ...
+    def add_input(self, index: int, input: SubgraphInput) -> int: ...
+    def add_output(self, index: int, output: SubgraphOutput) -> int: ...
+```
+
+### 方法说明
+
+| 方法 | 说明 |
+| :--- | :--- |
+| `__init__() -> None` | 创建一个空的边界。 |
+| `add_input(index: int, input: SubgraphInput) -> int` | 将第 ``index`` 个边界输入绑定到 ``SubgraphInput``。 |
+| `add_output(index: int, output: SubgraphOutput) -> int` | 将第 ``index`` 个边界输出绑定到 ``SubgraphOutput``。 |
+
+---
+
+## SubgraphRewriter 类
+
+在主图上执行整子图替换。
+
+### SubgraphRewriter.replace 方法（静态方法）
+
+#### 函数原型
+
+```python
+class SubgraphRewriter:
+    @staticmethod
+    def replace(boundary: SubgraphBoundary, replacement: Graph) -> int:
+        ...
+```
+
+#### 参数说明
+
+| 参数名 | 输入/输出 | 说明 |
+| :---------- | :-------- | :---- |
+| boundary | 输入 | 子图边界，类型为 ``SubgraphBoundary``，描述待替换子图的输入/输出。 |
+| replacement | 输入 | 替换图，类型为 ``ge.graph.Graph``。 |
+
+#### 返回值说明
+
+| 类型 | 说明 |
+| :--- | :--- |
+| `int` | 返回 C++ ``Status`` 的整数形式。失败时可查看日志中关于边界完整性与索引对齐的信息。 |
+
+#### 约束说明
+
+- ``replacement`` 必须是非空的图包装器；该图会在 C++ 侧被 **拷贝**，但仍需遵循 GE 对 Python ``Graph`` 所有权的规则。
+
+#### 示例
+
+```python
+from ge.passes import SubgraphBoundary, SubgraphInput, SubgraphOutput, SubgraphRewriter
+
+# n0、out_node 为主图中已存在的节点，replacement_graph 为已构建好的替换图
+b = SubgraphBoundary()
+b.add_input(0, SubgraphInput([(n0, 0), (n0, 1)]))
+b.add_output(0, SubgraphOutput(out_node, 0))
+ret = SubgraphRewriter.replace(b, replacement_graph)
+```
+
+更多用法可参考 https://gitcode.com/cann/ge/tree/master/examples/fusion_pass 。
 
 ---
 
