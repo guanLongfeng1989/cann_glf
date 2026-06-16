@@ -302,12 +302,21 @@ def _load_target_config(build_dir: Path, cann_root: Path, spec: _FallbackTargetS
         raise RuntimeError(
             f"Cannot find generated build metadata for target {spec.target_name} under {target_dir}")
 
+    flags_content = flags_make.read_text(encoding="utf-8")
+    raw_cxx_includes = _read_make_variable(flags_make, "CXX_INCLUDES")
+    rewritten_cxx_includes = _rewrite_include_args(raw_cxx_includes, cann_root)
     cxx_defines = _read_make_variable(flags_make, "CXX_DEFINES")
     cxx_includes = ["-I", f"@FALLBACK_ROOT@/{spec.local_include_dir}"] + \
-        _rewrite_include_args(_read_make_variable(flags_make, "CXX_INCLUDES"), cann_root)
+        rewritten_cxx_includes
     cxx_flags = _read_make_variable(flags_make, "CXX_FLAGS")
     link_args = _rewrite_link_args(shlex.split(link_txt.read_text(encoding="utf-8")),
                                    build_dir / spec.relative_dir, cann_root)
+    print(f"*********************[ge-python-pass-fallback] target[{spec.target_name}] flags.make[{flags_make}]")
+    print(f"[ge-python-pass-fallback] target[{spec.target_name}] flags.make begin\n"
+          f"{flags_content}"
+          f"\n[ge-python-pass-fallback] target[{spec.target_name}] flags.make end")
+    print(f"[ge-python-pass-fallback] target[{spec.target_name}] raw CXX_INCLUDES: {raw_cxx_includes}")
+    print(f"[ge-python-pass-fallback] target[{spec.target_name}] rewritten CXX_INCLUDES: {cxx_includes}")
     return {
         "output": spec.output_name,
         "cxx_defines": cxx_defines,
