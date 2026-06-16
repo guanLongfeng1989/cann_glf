@@ -44,3 +44,13 @@ add_kernel_ast = triton.compiler.ASTSource(
     }
 )
 compiled = triton.compile(add_kernel_ast)
+
+import os
+import sys
+
+output_dir = sys.argv[1] if len(sys.argv) > 1 else "."
+os.makedirs(output_dir, exist_ok=True)
+output_path = os.path.join(output_dir, "add_kernel.npubin")
+with open(output_path, "wb") as f:
+    f.write(compiled.asm["npubin"])
+print(f"Saved npubin to {output_path}")

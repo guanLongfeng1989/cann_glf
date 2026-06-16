@@ -83,7 +83,7 @@ std::vector<ge::Tensor> BuildInputTensors() {
     for (auto &v : data) {
       v = dist(rng);
     }
-    t.SetData(data.data(), kDataSizeBytes);
+    t.SetData(reinterpret_cast<const uint8_t *>(data.data()), kDataSizeBytes);
     tensors.emplace_back(std::move(t));
   }
   return tensors;
@@ -151,8 +151,8 @@ int main(int argc, char *argv[]) {
     }
 
     if (ret_code == 0) {
-      std::cout << "[Perf] input shape: [" << kDim0 << ", " << kDim1 << "], float32, "
-                << kDataSizeBytes / (1024 * 1024) << "MB" << std::endl;
+      std::cout << "[Perf] input shape: [" << kDim0 << ", " << kDim1 << "], float32, " << kDataSizeBytes / (1024 * 1024)
+                << "MB" << std::endl;
       std::cout << "[Perf] rounds: " << kBenchRounds << std::endl;
 
       const double refresh_ms = BenchmarkGraph(session, kRefreshGraphId, kWarmupRounds, kBenchRounds);
@@ -165,10 +165,10 @@ int main(int argc, char *argv[]) {
         const double no_refresh_avg = no_refresh_ms / kBenchRounds;
         const double speedup = no_refresh_ms / refresh_ms;
 
-        std::cout << "[Perf] With    ArgsUpdater: " << refresh_ms << " ms (avg " << refresh_avg
-                  << " ms/round)" << std::endl;
-        std::cout << "[Perf] Without ArgsUpdater: " << no_refresh_ms << " ms (avg " << no_refresh_avg
-                  << " ms/round)" << std::endl;
+        std::cout << "[Perf] With    ArgsUpdater: " << refresh_ms << " ms (avg " << refresh_avg << " ms/round)"
+                  << std::endl;
+        std::cout << "[Perf] Without ArgsUpdater: " << no_refresh_ms << " ms (avg " << no_refresh_avg << " ms/round)"
+                  << std::endl;
         std::cout << "[Perf] Speedup: " << speedup << " x" << std::endl;
       }
     }
