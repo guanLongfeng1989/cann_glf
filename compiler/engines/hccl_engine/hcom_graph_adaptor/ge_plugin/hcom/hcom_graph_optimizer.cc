@@ -1082,8 +1082,7 @@ HcclResult HcomGraphOptimizer::CalcOpRunningResources(const ge::Node &node, std:
 
 HcclResult HcomGraphOptimizer::SetOpRunningParamAttributes(ge::Node &node, const std::string &sCollectiveType,
                                                             u32 &streamNum, u64 opMemSize) {
-  std::string nodeName = node.GetName();
-  
+  std::string nodeName = node.GetName();  
   if (sCollectiveType == HCCL_KERNEL_OP_TYPE_SEND || sCollectiveType == HCCL_KERNEL_OP_TYPE_RECEIVE ||
       (sCollectiveType == HCCL_KERNEL_OP_TYPE_BROADCAST && nodeName.find(NO_CALCULATION) != std::string::npos)) {
     streamNum = 0;
@@ -1549,12 +1548,12 @@ HcclResult HcomGraphOptimizer::SetHcclOpParam(const ge::Node &node, HcomOpParam 
   return HCCL_SUCCESS;
 }
 
-HcclResult HcomGraphOptimizer::GetAivParam(const ge::Node &node, std::string &sCollectiveType, u32 &aivCoreLimit) {
+HcclResult HcomGraphOptimizer::GetAivParam(const ge::Node &node, std::string &sCollectiveType, u32 &aivCoreLimit) const {
   CHK_RET(HcomOpUtils::GetAivCoreLimit(node.GetOpDesc(), sCollectiveType, aivCoreLimit));
   return HCCL_SUCCESS;
 }
 
-bool HcomGraphOptimizer::TryGetOpDesc(const ge::NodePtr &nodePtr, ge::OpDescPtr &opDescPtr) {
+bool HcomGraphOptimizer::TryGetOpDesc(const ge::NodePtr &nodePtr, ge::OpDescPtr &opDescPtr) const {
   if (!nodePtr) {
     HCCL_WARNING("OptimizeGraphPrepare: null node exists.");
     return false;
