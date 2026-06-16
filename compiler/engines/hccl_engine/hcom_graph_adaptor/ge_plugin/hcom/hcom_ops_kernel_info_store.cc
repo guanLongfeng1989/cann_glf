@@ -415,7 +415,7 @@ void HcomOpsKernelInfoStore::GetReduceScatterVParams(const ge::GETaskInfo &task,
 }
 
 void HcomOpsKernelInfoStore::GetAllGatherVParams(const ge::GETaskInfo &task, uintptr_t &sendBuf, int64_t &sendCount,
-                                                 uintptr_t &recvBuf, void *&recvCounts, void *&recvDispls) const {
+                                                 uintptr_t &recvBuf, void *&recvCounts, void *&recvDispls) {
   HCCL_ALLGATHERV_KERNEL_INFO_PRIVATE_DEF *privateDefPtr =
       reinterpret_cast<HCCL_ALLGATHERV_KERNEL_INFO_PRIVATE_DEF *>(task.privateDef);
   sendCount = privateDefPtr->paramsInfo.sendCount[0];
