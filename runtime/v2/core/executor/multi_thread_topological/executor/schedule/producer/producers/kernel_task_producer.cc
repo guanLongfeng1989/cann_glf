@@ -41,7 +41,9 @@ bool IsStopGenWatcherNode(const Node *node) {
 }  // namespace
 
 KernelTaskProducer::KernelTaskProducer(size_t task_capacity, size_t thread_num)
-    : task_allocator_(task_capacity), thread_num_(thread_num) {}
+    : task_allocator_(task_capacity), thread_num_(thread_num) {
+  ResetLogicalThreadAssignment(thread_num_);
+}
 
 void KernelTaskProducer::RecoverNodeInDegrees(const ExecutionData *execution_data) {
   size_t node_num = execution_data->base_ed.node_num;
@@ -54,6 +56,7 @@ void KernelTaskProducer::RecoverNodeInDegrees(const ExecutionData *execution_dat
 
 ge::Status KernelTaskProducer::Prepare(const void *execution_data) {
   GE_ASSERT_TRUE(execution_data != nullptr);
+  ResetLogicalThreadAssignment(thread_num_);
   execution_data_ = execution_data;
   const auto ed = reinterpret_cast<const ExecutionData *>(execution_data_);
   auto node_size = ed->base_ed.node_num;
@@ -124,10 +127,12 @@ bool KernelTaskProducer::AddKernel(ExecTask &task, Node *node) {
   auto kernel_tag = tags_.GetByNode(node);
   if (kernel_tag == ExecTaskType::NORMAL) {
     task.AddKernel(node);
+    AssignLogicalThreadIdByType(task);
     return true;
   }
   task.SetType(kernel_tag);
   task.AddKernel(node);
+  AssignLogicalThreadIdByType(task);
   return true;
 }
 

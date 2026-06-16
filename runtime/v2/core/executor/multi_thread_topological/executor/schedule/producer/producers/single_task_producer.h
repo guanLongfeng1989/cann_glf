@@ -16,7 +16,7 @@
 namespace gert {
 class SingleTaskProducer : public TaggedTaskProducer {
  public:
-  SingleTaskProducer();
+  explicit SingleTaskProducer(size_t thread_num);
 
  private:
   ge::Status Prepare(const void *execution_data) override;
@@ -30,6 +30,7 @@ class SingleTaskProducer : public TaggedTaskProducer {
  private:
   const void *execution_data_{nullptr};
   ExecTask execTask_;
+  size_t thread_num_{0U};
 };
 }  // namespace gert
 

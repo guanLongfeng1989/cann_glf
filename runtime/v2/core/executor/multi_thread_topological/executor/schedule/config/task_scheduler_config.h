@@ -22,9 +22,21 @@ struct TaskSchedulerConfig {
     workerCfg.bind_task_type = type;
     workerCfg.thread_mode = mode;
     workerCfg.thread_count = threadCount;
-    producer_cfg.thread_num += threadCount;
+    producer_cfg.thread_num += workerCount * threadCount;
 
     for (size_t i = 0U; i < workerCount; i++) {
+      worker_cfgs.emplace_back(workerCfg);
+    }
+  }
+
+  void AddLogicalThreadWorkers(size_t threadCount, TaskThreadMode mode) {
+    TaskWorkerConfig workerCfg;
+    workerCfg.bind_task_type = ExecTaskType::NORMAL;
+    workerCfg.thread_mode = mode;
+    workerCfg.thread_count = 1U;
+    producer_cfg.thread_num += threadCount;
+
+    for (size_t i = 0U; i < threadCount; i++) {
       worker_cfgs.emplace_back(workerCfg);
     }
   }

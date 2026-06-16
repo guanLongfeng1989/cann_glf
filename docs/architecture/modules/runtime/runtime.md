@@ -63,6 +63,12 @@ runtime/v2/
 
 v1 保障存量 OM 模型的兼容性，v2 为动态 shape 场景提供更灵活的基础设施。
 
+#### 1.3.1 v2 多线程拓扑执行器调度
+
+`runtime/v2/core/executor/multi_thread_topological/` 的多线程拓扑执行器将 `thread_num` 展开为等量单线程逻辑 worker。Producer 在 `Prepare()` 或 task 构造阶段为每个 `ExecTask` 设置全局 `logical_thread_id`，Scheduler 执行时只按该 ID 投递到对应逻辑 worker，不再使用 `ExecTaskType` 作为调度路由依据。
+
+默认 producer 分配策略保留旧的任务类型分区语义：`thread_num=2` 时 `MEMORY` 使用逻辑线程 0，`NORMAL` 和 `LAUNCH` 使用逻辑线程 1；`thread_num>=3` 时 `MEMORY` 使用逻辑线程 0，`LAUNCH` 使用逻辑线程 1，`NORMAL` 在 `[2, thread_num)` 范围内轮询。若 task 未设置 `logical_thread_id` 或 ID 超出实际逻辑 worker 数，Scheduler 直接返回失败，不做 fallback。
+
 ---
 
 ## 2. v1 模型加载：从 OM 到设备的映射

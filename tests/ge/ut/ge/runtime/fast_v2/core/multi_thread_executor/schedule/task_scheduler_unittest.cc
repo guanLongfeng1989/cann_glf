@@ -11,6 +11,7 @@
 #include "core/executor/multi_thread_topological/executor/schedule/scheduler/task_scheduler_factory.h"
 #include "core/executor/multi_thread_topological/executor/schedule/scheduler/task_scheduler.h"
 #include "core/executor/multi_thread_topological/executor/schedule/config/task_scheduler_config.h"
+#include "core/executor/multi_thread_topological/executor/schedule/worker/task_worker_factory.h"
 #include "fake_execution_data.h"
 #include "core/executor_error_code.h"
 #include "depends/profiler/src/profiling_test_util.h"
@@ -24,6 +25,53 @@
 using namespace gert;
 
 namespace {
+class TaskWithoutLogicalThreadProducer : public TaskProducer {
+ public:
+  explicit TaskWithoutLogicalThreadProducer(size_t logical_thread_id = kInvalidLogicalThreadId)
+      : logical_thread_id_(logical_thread_id) {}
+
+  ge::Status Prepare(const void *) override {
+    return ge::SUCCESS;
+  }
+
+  ge::Status StartUp() override {
+    produced_ = false;
+    return ge::SUCCESS;
+  }
+
+  TaskPackage Produce() override {
+    TaskPackage tasks;
+    if (!produced_) {
+      if (logical_thread_id_ != kInvalidLogicalThreadId) {
+        task_.SetLogicalThreadId(logical_thread_id_);
+      }
+      tasks.push_back(task_);
+      produced_ = true;
+    }
+    return tasks;
+  }
+
+  ge::Status Recycle(TaskPackage &) override {
+    return ge::SUCCESS;
+  }
+
+  ge::Status FreeAllTask(TaskPackage &package) override {
+    package.clear();
+    return ge::SUCCESS;
+  }
+
+  ge::Status EndUp() override {
+    return ge::SUCCESS;
+  }
+
+  void Dump() const override {}
+
+ private:
+  ExecTask task_{0U, ExecTaskType::NORMAL, nullptr};
+  size_t logical_thread_id_{kInvalidLogicalThreadId};
+  bool produced_{false};
+};
+
 struct RuntimeStubGuard {
   RuntimeStubGuard()
       : runtime_stub(std::make_shared<RuntimeStubImpl>()),
@@ -67,6 +115,50 @@ TEST_F(TaskSchedulerUnitTest, should_schedule_single_task_in_single_worker) {
   ASSERT_EQ(1, scheduler->GetScheduledTaskCount());
   ASSERT_EQ(1, scheduler->GetCompletedTaskCount());
   KERNEL_RUN_EXPECT(3, 7, 5, 8, 6);
+  delete scheduler;
+}
+
+TEST_F(TaskSchedulerUnitTest, should_fail_when_task_without_logical_thread_id) {
+  auto producer = new (std::nothrow) TaskWithoutLogicalThreadProducer();
+  ASSERT_NE(producer, nullptr);
+  auto scheduler = new (std::nothrow) TaskScheduler(*producer);
+  ASSERT_NE(scheduler, nullptr);
+  TaskWorkerConfig worker_cfg;
+  worker_cfg.thread_mode = TaskThreadMode::LOW_LOAD;
+  worker_cfg.thread_count = 1U;
+  auto worker0 = TaskWorkerFactory::GetInstance().Create(worker_cfg);
+  auto worker1 = TaskWorkerFactory::GetInstance().Create(worker_cfg);
+  ASSERT_NE(worker0, nullptr);
+  ASSERT_NE(worker1, nullptr);
+  ASSERT_EQ(ge::SUCCESS, scheduler->AddWorker(*worker0, ExecTaskType::NORMAL));
+  ASSERT_EQ(ge::SUCCESS, scheduler->AddWorker(*worker1, ExecTaskType::NORMAL));
+  FakeExecutionData executionData(2);
+  executionData.Chain({0, 1}).StartNodes({0});
+
+  ASSERT_EQ(ge::GRAPH_SUCCESS, scheduler->Prepare(TaskScheduler::ScheduleData{executionData.Data()}));
+  ASSERT_NE(kStatusSuccess, scheduler->Schedule());
+  delete scheduler;
+}
+
+TEST_F(TaskSchedulerUnitTest, should_fail_when_logical_thread_id_out_of_range) {
+  auto producer = new (std::nothrow) TaskWithoutLogicalThreadProducer(2U);
+  ASSERT_NE(producer, nullptr);
+  auto scheduler = new (std::nothrow) TaskScheduler(*producer);
+  ASSERT_NE(scheduler, nullptr);
+  TaskWorkerConfig worker_cfg;
+  worker_cfg.thread_mode = TaskThreadMode::LOW_LOAD;
+  worker_cfg.thread_count = 1U;
+  auto worker0 = TaskWorkerFactory::GetInstance().Create(worker_cfg);
+  auto worker1 = TaskWorkerFactory::GetInstance().Create(worker_cfg);
+  ASSERT_NE(worker0, nullptr);
+  ASSERT_NE(worker1, nullptr);
+  ASSERT_EQ(ge::SUCCESS, scheduler->AddWorker(*worker0, ExecTaskType::NORMAL));
+  ASSERT_EQ(ge::SUCCESS, scheduler->AddWorker(*worker1, ExecTaskType::NORMAL));
+  FakeExecutionData executionData(2);
+  executionData.Chain({0, 1}).StartNodes({0});
+
+  ASSERT_EQ(ge::GRAPH_SUCCESS, scheduler->Prepare(TaskScheduler::ScheduleData{executionData.Data()}));
+  ASSERT_NE(kStatusSuccess, scheduler->Schedule());
   delete scheduler;
 }
 

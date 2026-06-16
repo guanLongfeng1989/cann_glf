@@ -21,7 +21,7 @@ TaskProducer *TaskProducerFactory::Create(const TaskProducerConfig &cfg) const {
   TaskProducer *producer = nullptr;
   switch (cfg.type) {
     case TaskProducerType::CHAIN:
-      producer = new (std::nothrow) ChainTaskProducer(cfg.prepared_task_count);
+      producer = new (std::nothrow) ChainTaskProducer(cfg.prepared_task_count, cfg.thread_num);
       break;
 
     case TaskProducerType::KERNEL:
@@ -29,11 +29,11 @@ TaskProducer *TaskProducerFactory::Create(const TaskProducerConfig &cfg) const {
       break;
 
     case TaskProducerType::OP:
-      producer = new (std::nothrow) OpTaskProducer(cfg.prepared_task_count);
+      producer = new (std::nothrow) OpTaskProducer(cfg.prepared_task_count, cfg.thread_num);
       break;
 
     case TaskProducerType::SINGLE:
-      producer = new (std::nothrow) SingleTaskProducer();
+      producer = new (std::nothrow) SingleTaskProducer(cfg.thread_num);
       break;
 
     default:

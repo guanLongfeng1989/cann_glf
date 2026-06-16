@@ -84,6 +84,7 @@ class TaskScheduler {
   bool has_launched_{false};
   size_t schedule_limit_{0U};
   bool force_quit_{false};
+  bool schedule_failed_{false};
   const ExecutionData *execution_data_{nullptr};
 
  private:

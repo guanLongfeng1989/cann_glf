@@ -18,7 +18,7 @@
 namespace gert {
 class OpTaskProducer : public TaggedTaskProducer {
  public:
-  explicit OpTaskProducer(size_t task_capacity);
+  explicit OpTaskProducer(size_t task_capacity, size_t thread_num);
 
  private:
   ge::Status Prepare(const void *execution_data) override;
@@ -52,6 +52,7 @@ class OpTaskProducer : public TaggedTaskProducer {
   std::vector<uint32_t> in_degrees_;
   std::vector<uint32_t> wait_in_degrees_;
   std::vector<TaskWatcher> watchers_;
+  size_t thread_num_{0U};
 };
 }  // namespace gert
 
