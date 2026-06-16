@@ -1154,6 +1154,44 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_RegistersWaits) {
   EXPECT_EQ(graph->FindNode("input_h2d_model_builder_register_Recv_0"), nullptr);
 }
 
+TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_DynamicShapeParentGraphFails) {
+  auto root_graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_dynamic_root");
+  auto graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_dynamic_sub");
+  graph->SetParentGraph(root_graph);
+  root_graph->AddSubgraph(graph);
+  (void)AttrUtils::SetBool(root_graph, ATTR_NAME_DYNAMIC_SHAPE_PARTITIONED, true);
+
+  auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 128, 64);
+  auto data1 = AddInputH2DOverlapDataNode(graph, "data1", 1, 256, 128);
+  auto relu0 = AddInputH2DOverlapOpNode(graph, "relu0", "Relu", 1U, 1U, 0, 64);
+  auto add = AddInputH2DOverlapOpNode(graph, "add", "Add", 2U, 1U, 0, 128);
+  auto netoutput = AddInputH2DOverlapOpNode(graph, "netoutput", NETOUTPUT, 1U, 0U, 0);
+
+  ASSERT_EQ(GraphUtils::AddEdge(data0->GetOutDataAnchor(0), relu0->GetInDataAnchor(0)), GRAPH_SUCCESS);
+  ASSERT_EQ(GraphUtils::AddEdge(relu0->GetOutDataAnchor(0), add->GetInDataAnchor(0)), GRAPH_SUCCESS);
+  ASSERT_EQ(GraphUtils::AddEdge(data1->GetOutDataAnchor(0), add->GetInDataAnchor(1)), GRAPH_SUCCESS);
+  ASSERT_EQ(GraphUtils::AddEdge(add->GetOutDataAnchor(0), netoutput->GetInDataAnchor(0)), GRAPH_SUCCESS);
+  ASSERT_EQ(graph->TopologicalSorting(), GRAPH_SUCCESS);
+
+  Graph2SubGraphInfoList subgraphs;
+  std::map<std::string, int32_t> stream_max_parallel_num;
+  ModelBuilder builder(0U, graph, subgraphs, stream_max_parallel_num, false);
+  builder.mem_type_to_mem_offset_[RT_MEMORY_HBM] = 512U;
+  builder.zero_copy_mem_size_ = 0U;
+  builder.stream_num_ = 3;
+
+  const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
+  auto graph_options = old_graph_options;
+  graph_options["ge.compile.inputH2DOverlap"] = "force";
+  ge::GetThreadLocalContext().SetGraphOption(graph_options);
+  const auto build_ret = builder.PrepareInputH2DOverlap();
+  ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
+  ASSERT_EQ(build_ret, UNSUPPORTED);
+
+  EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty());
+  EXPECT_EQ(builder.stream_num_, 3);
+}
+
 TEST_F(UtestModelBuilderTest, AddInputH2DOverlapCopyStream_StoresCopyStream) {
   auto graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_copy_stream");
   auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 128, 64);
