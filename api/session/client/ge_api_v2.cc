@@ -39,6 +39,7 @@
 #include "register/op_lib_register_impl.h"
 #include "graph/utils/type_utils.h"
 #include "api/gelib/gelib.h"
+#include "acl/acl_rt.h"
 #include "api/aclgrph/option_utils.h"
 #include "graph/fusion/pass/pass_plugin_loader.h"
 #include "proto/ge_api.pb.h"
@@ -362,6 +363,18 @@ Status GEFinalizeV2() {
   }
   std::lock_guard<std::mutex> lock(g_ge_release_mutex);
   GELOGT(TRACE_INIT, "GEFinalize start");
+
+  // Cross-thread fix: GEFinalize may be called on a different thread than GEInitialize.
+  // aclrtSetDevice is thread-bound, so re-bind the device to the current thread at the
+  // earliest point of GEFinalizeV2, so that any downstream finalize logic that may call
+  // aclrtGetDevice internally (e.g. FinalizeAllSessions triggering profiling
+  // ReportStreamSqInfoForProfiling) can still succeed.
+  {
+    std::shared_ptr<GELib> ge_lib = GELib::GetInstance();
+    if (ge_lib != nullptr && ge_lib->InitFlag() && ge_lib->NeedSetDevice()) {
+      (void)aclrtSetDevice(ge_lib->GetDeviceId());
+    }
+  }
 
   GELOGI("GeSessionManager finalization.");
 

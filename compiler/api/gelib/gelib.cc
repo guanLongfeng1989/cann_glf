@@ -351,12 +351,10 @@ Status GELib::Finalize() {
     return SUCCESS;
   }
 
-  // Cross-thread fix: GEFinalize may be called on a different thread than GEInitialize.
-  // aclrtSetDevice is thread-bound, so re-bind the device to the current thread before
-  // any finalize logic that may call aclrtGetDevice internally.
-  if (IsNeedSetDevice()) {
-    GE_CHK_RT(aclrtSetDevice(device_id_));
-  }
+  // Cross-thread fix is handled in GEFinalizeV2(), where aclrtSetDevice is called
+  // at the earliest point (after lock) to cover the whole finalize chain,
+  // so that any downstream finalize logic that may call aclrtGetDevice internally
+  // (e.g. FinalizeAllSessions with profiling ReportStreamSqInfo) can still succeed.
 
   Status final_state = SUCCESS;
   Status mid_state;
