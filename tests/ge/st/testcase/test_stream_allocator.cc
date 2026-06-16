@@ -2590,4 +2590,43 @@ TEST_F(STEST_stream_allocator, dynamic_multi_stream_with_auto_multistream_parall
               std::string::npos);
   unsetenv("ENABLE_DYNAMIC_SHAPE_MULTI_STREAM");
 }
+
+/**
+ * 用例描述：动态图场景下MiniDAGStreamPass自动跳过，编译成功
+ * 预置条件：
+ *   1. 构造一张动态图（unknown flag为true），包含Data、Relu、NetOutput节点
+ *   2. 设置ge.autoMultistreamParallelMode=LoadBalance:8
+ *   3. 注册MiniDAGStreamPass
+ * 测试步骤：
+ *   1. 通过Session执行AddGraph和BuildGraph触发编译
+ *   2. 验证编译成功
+ *   3. 验证MiniDAGStreamPass被跳过（pass函数未被调用）
+ * 预期结果：
+ *   1. 编译成功
+ *   2. MiniDAGStreamPass被跳过，不执行自动多流分配
+ */
+TEST_F(STEST_stream_allocator, MiniDAGStreamPass_DynamicGraph_Skipped) {
+  static bool mini_dag_pass_called = false;
+  mini_dag_pass_called = false;
+  REGISTER_CUSTOM_PASS("MiniDAGStreamPass")
+    .CustomAllocateStreamPassFn([](const ge::ConstGraphPtr &graph,
+                                   ge::StreamPassContext &context) -> ge::Status {
+      mini_dag_pass_called = true;
+      return ge::SUCCESS;
+    })
+    .Stage(ge::CustomPassStage::kAfterAssignLogicStream);
+
+  auto root_graph = BuildSimpleDynamicGraph();
+  auto graph = GraphUtilsEx::CreateGraphFromComputeGraph(root_graph);
+
+  map<string, string> options = {{"ge.autoMultistreamParallelMode", "LoadBalance:8"}};
+  Session session(options);
+  auto ret = session.AddGraph(0, graph, options);
+  EXPECT_EQ(ret, SUCCESS);
+
+  std::vector<InputTensorInfo> inputs;
+  ret = session.BuildGraph(0, inputs);
+  EXPECT_EQ(ret, SUCCESS);
+  EXPECT_EQ(mini_dag_pass_called, false);
+}
 }  // namespace ge
