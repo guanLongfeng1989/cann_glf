@@ -29,12 +29,15 @@
 static constexpr int64_t kM = 64;
 static constexpr int64_t kN = 64;
 static constexpr int64_t kK = 64;
+static constexpr int64_t kNumDims = 2;
+static constexpr int64_t kNumInputs = 5;
 static constexpr float kAlpha = 2.0F;
 static constexpr float kBeta = 2.0F;
 static constexpr float kOne = 1.0F;
 static constexpr uint32_t kSeed = 42U;
 static constexpr const char *kModelDir = "../model";
 static constexpr const char *kJsonPath = "../model/gemm_fp16.json";
+static constexpr mode_t kDirMode = 0750;
 
 static bool CheckAcl(aclError ret, const char *message) {
   if (ret != ACL_SUCCESS) {
@@ -53,7 +56,7 @@ static bool CheckAclnn(aclnnStatus ret, const char *message) {
 }
 
 static bool EnsureDir(const char *path) {
-  if (mkdir(path, 0750) != 0 && errno != EEXIST) {
+  if (mkdir(path, kDirMode) != 0 && errno != EEXIST) {
     std::cerr << "[ERROR] create directory failed: " << path << ", errno=" << errno << std::endl;
     return false;
   }
@@ -303,9 +306,9 @@ static bool RunAclopGemm(aclrtStream stream,
       break;
     }
 
-    descA = aclCreateTensorDesc(ACL_FLOAT16, 2, shapeA, ACL_FORMAT_ND);
-    descB = aclCreateTensorDesc(ACL_FLOAT16, 2, shapeB, ACL_FORMAT_ND);
-    descC = aclCreateTensorDesc(ACL_FLOAT16, 2, shapeC, ACL_FORMAT_ND);
+    descA = aclCreateTensorDesc(ACL_FLOAT16, kNumDims, shapeA, ACL_FORMAT_ND);
+    descB = aclCreateTensorDesc(ACL_FLOAT16, kNumDims, shapeB, ACL_FORMAT_ND);
+    descC = aclCreateTensorDesc(ACL_FLOAT16, kNumDims, shapeC, ACL_FORMAT_ND);
     descAlpha = aclCreateTensorDesc(ACL_FLOAT16, 0, nullptr, ACL_FORMAT_ND);
     descBeta = aclCreateTensorDesc(ACL_FLOAT16, 0, nullptr, ACL_FORMAT_ND);
     if (descA == nullptr || descB == nullptr || descC == nullptr || descAlpha == nullptr || descBeta == nullptr) {
@@ -341,7 +344,7 @@ static bool RunAclopGemm(aclrtStream stream,
     aclDataBuffer *inputs[5] = {bufA, bufB, bufC, bufAlpha, bufBeta};
     aclTensorDesc *outputDescs[1] = {descC};
     aclDataBuffer *outputs[1] = {bufC};
-    ok = CheckAcl(aclopExecuteV2("GEMM", 5, inputDescs, inputs, 1, outputDescs, outputs, attr, stream),
+    ok = CheckAcl(aclopExecuteV2("GEMM", kNumInputs, inputDescs, inputs, 1, outputDescs, outputs, attr, stream),
                   "aclopExecuteV2 GEMM");
     if (!ok) {
       break;
@@ -461,12 +464,12 @@ static bool RunAclnnGemm(aclrtStream stream,
       break;
     }
 
-    tensorA = aclCreateTensor(shapeA, 2, ACL_FLOAT16, stride, 0, ACL_FORMAT_ND, shapeA, 2, devA);
-    tensorB = aclCreateTensor(shapeB, 2, ACL_FLOAT16, stride, 0, ACL_FORMAT_ND, shapeB, 2, devB);
-    tensorC = aclCreateTensor(shapeC, 2, ACL_FLOAT16, stride, 0, ACL_FORMAT_ND, shapeC, 2, devC);
-    tensorOut = aclCreateTensor(shapeC, 2, ACL_FLOAT16, stride, 0, ACL_FORMAT_ND, shapeC, 2, devOut);
-    tensorMulAlpha = aclCreateTensor(shapeC, 2, ACL_FLOAT16, stride, 0, ACL_FORMAT_ND, shapeC, 2, devMulAlpha);
-    tensorMulBeta = aclCreateTensor(shapeC, 2, ACL_FLOAT16, stride, 0, ACL_FORMAT_ND, shapeC, 2, devMulBeta);
+    tensorA = aclCreateTensor(shapeA, kNumDims, ACL_FLOAT16, stride, 0, ACL_FORMAT_ND, shapeA, kNumDims, devA);
+    tensorB = aclCreateTensor(shapeB, kNumDims, ACL_FLOAT16, stride, 0, ACL_FORMAT_ND, shapeB, kNumDims, devB);
+    tensorC = aclCreateTensor(shapeC, kNumDims, ACL_FLOAT16, stride, 0, ACL_FORMAT_ND, shapeC, kNumDims, devC);
+    tensorOut = aclCreateTensor(shapeC, kNumDims, ACL_FLOAT16, stride, 0, ACL_FORMAT_ND, shapeC, kNumDims, devOut);
+    tensorMulAlpha = aclCreateTensor(shapeC, kNumDims, ACL_FLOAT16, stride, 0, ACL_FORMAT_ND, shapeC, kNumDims, devMulAlpha);
+    tensorMulBeta = aclCreateTensor(shapeC, kNumDims, ACL_FLOAT16, stride, 0, ACL_FORMAT_ND, shapeC, kNumDims, devMulBeta);
     if (tensorA == nullptr || tensorB == nullptr || tensorC == nullptr || tensorOut == nullptr ||
         tensorMulAlpha == nullptr || tensorMulBeta == nullptr) {
       std::cerr << "[ERROR] aclCreateTensor failed" << std::endl;
