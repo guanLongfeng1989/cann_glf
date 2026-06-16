@@ -12,5 +12,5 @@
 #include <cstdint>
 #include "acl/acl_rt.h"
 
-void launch_add_custom(uint8_t *x_addr, uint8_t *y_addr, uint8_t *z_addr, uint32_t tensor_size, uint32_t num_block,
-                       aclrtStream stream);
+// Kernel function name for runtime loading
+constexpr const char *kAddCustomKernelName = "add_custom";

@@ -59,17 +59,47 @@ endif()
 add_definitions(-D__ASCEND_C__)
 
 if(ARGS_REFRESH_BUILD_CUSTOM_OP)
+  # 编译 Ascend C kernel 为独立的 npubin 文件
+  set(KERNEL_SOURCE "${CMAKE_SOURCE_DIR}/add_custom_kernel/add_custom.asc")
+  set(KERNEL_OBJECT "${CMAKE_BINARY_DIR}/add_custom.o")
+  set(KERNEL_NPUBIN "${CMAKE_BINARY_DIR}/add_custom.npubin")
+  
+  # 编译 .asc 为 .o
+  add_custom_command(
+    OUTPUT ${KERNEL_OBJECT}
+    COMMAND ${ASCEND_HOME_PATH}/bin/bisheng 
+            --npu-soc=Ascend910 
+            -c ${KERNEL_SOURCE} 
+            -o ${KERNEL_OBJECT}
+            -I${CMAKE_SOURCE_DIR}/add_custom_kernel
+            -I${ASCEND_HOME_PATH}/include
+    DEPENDS ${KERNEL_SOURCE}
+    COMMENT "Compiling Ascend C kernel to object file"
+  )
+  
+  # 链接 .o 为 .npubin
+  add_custom_command(
+    OUTPUT ${KERNEL_NPUBIN}
+    COMMAND ${ASCEND_HOME_PATH}/bin/bisheng 
+            --npu-soc=Ascend910 
+            -shared
+            ${KERNEL_OBJECT} 
+            -o ${KERNEL_NPUBIN}
+    DEPENDS ${KERNEL_OBJECT}
+    COMMENT "Linking Ascend C kernel to npubin"
+  )
+  
+  add_custom_target(kernel_npubin ALL DEPENDS ${KERNEL_NPUBIN})
+  
+  # 编译 custom_op.cpp 为共享库
   add_library(cust_opapi SHARED
-    add_custom_kernel/add_custom.asc
     ge/custom_op.cpp
   )
   target_compile_options(cust_opapi PRIVATE
     ${COMMON_COMPILE_OPTIONS}
-    $<$<COMPILE_LANGUAGE:ASC>:--npu-arch=dav-2201>
   )
   target_compile_definitions(cust_opapi PRIVATE
     _GLIBCXX_USE_CXX11_ABI=0
-    __ASCEND_C__
   )
 
   if(ASCEND_HOME_PATH)
@@ -86,7 +116,6 @@ if(ARGS_REFRESH_BUILD_CUSTOM_OP)
     target_link_libraries(cust_opapi PRIVATE
       -Wl,--no-as-needed
       ascendcl
-      ascendc_runtime
       acl_rt
       ge_compiler
       ge_common
@@ -108,6 +137,14 @@ if(ARGS_REFRESH_BUILD_CUSTOM_OP)
     LIBRARY_OUTPUT_DIRECTORY "${CUSTOM_OP_OUTPUT_DIR}"
     RUNTIME_OUTPUT_DIRECTORY "${CUSTOM_OP_OUTPUT_DIR}"
     ARCHIVE_OUTPUT_DIRECTORY "${CUSTOM_OP_OUTPUT_DIR}"
+  )
+  
+  add_dependencies(cust_opapi kernel_npubin)
+  
+  # 复制 npubin 文件到输出目录
+  add_custom_command(TARGET cust_opapi POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy ${KERNEL_NPUBIN} ${CUSTOM_OP_OUTPUT_DIR}/add_custom.npubin
+    COMMENT "Copying npubin to output directory"
   )
 
   install(FILES "${OP_PROTO_HEADER_SOURCE_FILE}"

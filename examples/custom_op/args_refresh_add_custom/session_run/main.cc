@@ -16,6 +16,7 @@
 #include <random>
 #include <vector>
 
+#include "acl/acl_rt.h"
 #include "ge/ge_api.h"
 #include "graph.h"
 #include "ops_proto_legacy.h"
@@ -32,7 +33,7 @@ constexpr int64_t kDim0 = 4096;
 constexpr int64_t kDim1 = 4096;
 constexpr int64_t kNumElements = kDim0 * kDim1;
 constexpr size_t kDataSizeBytes = static_cast<size_t>(kNumElements) * sizeof(float);
-constexpr int kWarmupRounds = 1;
+constexpr int kWarmupRounds = 5;
 constexpr int kBenchRounds = 100;
 
 std::unique_ptr<ge::Graph> BuildRefreshGraph() {
@@ -71,47 +72,178 @@ std::unique_ptr<ge::Graph> BuildNoRefreshGraph() {
   return graph;
 }
 
-std::vector<ge::Tensor> BuildInputTensors() {
-  ge::TensorDesc desc(ge::Shape({kDim0, kDim1}), ge::FORMAT_ND, ge::DT_FLOAT);
-  std::mt19937 rng(std::random_device{}());
-  std::uniform_real_distribution<float> dist(0.0f, 1.0f);
-
-  std::vector<ge::Tensor> tensors;
-  for (int i = 0; i < 2; ++i) {
-    ge::Tensor t(desc);
-    std::vector<float> data(kNumElements);
-    for (auto &v : data) {
-      v = dist(rng);
-    }
-    t.SetData(reinterpret_cast<const uint8_t *>(data.data()), kDataSizeBytes);
-    tensors.emplace_back(std::move(t));
-  }
-  return tensors;
+void *AllocDeviceMemory() {
+  void *dev_ptr = nullptr;
+  aclrtMalloc(&dev_ptr, kDataSizeBytes, ACL_MEM_MALLOC_HUGE_FIRST);
+  return dev_ptr;
 }
 
-double BenchmarkGraph(ge::Session &session, uint32_t graph_id, int warmup, int rounds) {
+void FreeDeviceMemory(void *ptr) {
+  if (ptr != nullptr) {
+    aclrtFree(ptr);
+  }
+}
+
+std::vector<gert::Tensor> BuildDeviceInputTensors(void *x_ptr, void *y_ptr) {
+  std::vector<gert::Tensor> inputs(2);
+  inputs[0] = {
+      {{kDim0, kDim1}, {kDim0, kDim1}}, {ge::FORMAT_ND, ge::FORMAT_ND, {}}, gert::kOnDeviceHbm, ge::DT_FLOAT, x_ptr};
+  inputs[1] = {
+      {{kDim0, kDim1}, {kDim0, kDim1}}, {ge::FORMAT_ND, ge::FORMAT_ND, {}}, gert::kOnDeviceHbm, ge::DT_FLOAT, y_ptr};
+  return inputs;
+}
+
+std::vector<gert::Tensor> BuildDeviceOutputTensors(void *z_ptr) {
+  std::vector<gert::Tensor> outputs(1);
+  outputs[0] = {
+      {{kDim0, kDim1}, {kDim0, kDim1}}, {ge::FORMAT_ND, ge::FORMAT_ND, {}}, gert::kOnDeviceHbm, ge::DT_FLOAT, z_ptr};
+  return outputs;
+}
+
+double BenchmarkGraph(ge::Session &session, uint32_t graph_id, aclrtStream stream, int warmup, int rounds) {
+  void *x_ptr = AllocDeviceMemory();
+  void *y_ptr = AllocDeviceMemory();
+  void *z_ptr = AllocDeviceMemory();
+
+  // 准备 host 数据用于精度校验
+  std::vector<float> host_x(kNumElements);
+  std::vector<float> host_y(kNumElements);
+  std::vector<float> host_z(kNumElements);
+  std::mt19937 rng(42);
+  std::uniform_real_distribution<float> dist(0.0f, 1.0f);
+  for (int i = 0; i < kNumElements; ++i) {
+    host_x[i] = dist(rng);
+    host_y[i] = dist(rng);
+  }
+
+  // 拷贝输入数据到 device
+  aclError ret = aclrtMemcpy(x_ptr, kDataSizeBytes, host_x.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE);
+  if (ret != ACL_ERROR_NONE) {
+    std::cerr << "[ERROR] Failed to copy x to device: " << ret << std::endl;
+  }
+  ret = aclrtMemcpy(y_ptr, kDataSizeBytes, host_y.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE);
+  if (ret != ACL_ERROR_NONE) {
+    std::cerr << "[ERROR] Failed to copy y to device: " << ret << std::endl;
+  }
+
+  // 验证输入数据是否正确拷贝
+  std::vector<float> verify_x(kNumElements);
+  std::vector<float> verify_y(kNumElements);
+  aclrtMemcpy(verify_x.data(), kDataSizeBytes, x_ptr, kDataSizeBytes, ACL_MEMCPY_DEVICE_TO_HOST);
+  aclrtMemcpy(verify_y.data(), kDataSizeBytes, y_ptr, kDataSizeBytes, ACL_MEMCPY_DEVICE_TO_HOST);
+
+  int input_error = 0;
+  for (int i = 0; i < kNumElements; ++i) {
+    if (std::abs(verify_x[i] - host_x[i]) > 1e-6f || std::abs(verify_y[i] - host_y[i]) > 1e-6f) {
+      input_error++;
+    }
+  }
+  std::cout << "[DEBUG] Input verification: " << input_error << " errors" << std::endl;
+
   for (int i = 0; i < warmup; ++i) {
-    auto inputs = BuildInputTensors();
-    std::vector<ge::Tensor> outputs;
-    const auto ret = session.RunGraph(graph_id, inputs, outputs);
+    auto inputs = BuildDeviceInputTensors(x_ptr, y_ptr);
+    auto outputs = BuildDeviceOutputTensors(z_ptr);
+    std::cerr << "[DEBUG] Before ExecuteGraphWithStreamAsync - z_ptr=" << z_ptr << std::endl;
+    const auto ret = session.ExecuteGraphWithStreamAsync(graph_id, stream, inputs, outputs);
     if (ret != ge::SUCCESS) {
-      std::cerr << "RunGraph warmup failed, ret: " << ret << std::endl;
+      std::cerr << "ExecuteGraphWithStreamAsync warmup failed, ret: " << ret << std::endl;
+      FreeDeviceMemory(x_ptr);
+      FreeDeviceMemory(y_ptr);
+      FreeDeviceMemory(z_ptr);
       return -1.0;
+    }
+    // 同步 stream 确保 kernel 执行完成
+    aclrtSynchronizeStream(stream);
+    if (!outputs.empty()) {
+      std::cerr << "[DEBUG] After ExecuteGraphWithStreamAsync - output addr=" << outputs[0].GetAddr() << std::endl;
     }
   }
 
   const auto start = std::chrono::steady_clock::now();
   for (int i = 0; i < rounds; ++i) {
-    auto inputs = BuildInputTensors();
-    std::vector<ge::Tensor> outputs;
-    const auto ret = session.RunGraph(graph_id, inputs, outputs);
+    // 每次使用不同的地址来触发 UpdateHostArgs
+    void *x_ptr_round = AllocDeviceMemory();
+    void *y_ptr_round = AllocDeviceMemory();
+    void *z_ptr_round = AllocDeviceMemory();
+
+    // 拷贝输入数据
+    aclrtMemcpy(x_ptr_round, kDataSizeBytes, host_x.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE);
+    aclrtMemcpy(y_ptr_round, kDataSizeBytes, host_y.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE);
+
+    auto inputs = BuildDeviceInputTensors(x_ptr_round, y_ptr_round);
+    auto outputs = BuildDeviceOutputTensors(z_ptr_round);
+    const auto ret = session.ExecuteGraphWithStreamAsync(graph_id, stream, inputs, outputs);
     if (ret != ge::SUCCESS) {
-      std::cerr << "RunGraph bench failed at round " << i << ", ret: " << ret << std::endl;
+      std::cerr << "ExecuteGraphWithStreamAsync bench failed at round " << i << ", ret: " << ret << std::endl;
+      FreeDeviceMemory(x_ptr_round);
+      FreeDeviceMemory(y_ptr_round);
+      FreeDeviceMemory(z_ptr_round);
+      FreeDeviceMemory(x_ptr);
+      FreeDeviceMemory(y_ptr);
+      FreeDeviceMemory(z_ptr);
       return -1.0;
     }
+
+    // 最后一轮保存结果用于验证
+    if (i == rounds - 1) {
+      aclrtMemcpy(host_z.data(), kDataSizeBytes, z_ptr_round, kDataSizeBytes, ACL_MEMCPY_DEVICE_TO_HOST);
+    }
+
+    FreeDeviceMemory(x_ptr_round);
+    FreeDeviceMemory(y_ptr_round);
+    FreeDeviceMemory(z_ptr_round);
   }
+  // 同步 stream 确保所有 kernel 执行完成
+  aclrtSynchronizeStream(stream);
   const auto end = std::chrono::steady_clock::now();
   const double total_ms = std::chrono::duration<double, std::milli>(end - start).count();
+
+  // 精度校验：直接使用 z_ptr
+  std::cout << "[DEBUG] Using z_ptr=" << z_ptr << std::endl;
+
+  // 精度校验：拷贝结果回 host
+  ret = aclrtMemcpy(host_z.data(), kDataSizeBytes, z_ptr, kDataSizeBytes, ACL_MEMCPY_DEVICE_TO_HOST);
+  if (ret != ACL_ERROR_NONE) {
+    std::cerr << "[ERROR] Failed to copy z from device: " << ret << std::endl;
+  }
+
+  // 检查 kernel 实际写入的地址（从 Execute 日志中获取）
+  void *execute_output_addr = (graph_id == kRefreshGraphId) ? (void *)0x12c081200000 : (void *)0x12c095800400;
+  std::vector<float> execute_output(kNumElements);
+  ret = aclrtMemcpy(execute_output.data(), kDataSizeBytes, execute_output_addr, kDataSizeBytes,
+                    ACL_MEMCPY_DEVICE_TO_HOST);
+  if (ret == ACL_ERROR_NONE) {
+    std::cerr << "[DEBUG] Checking Execute output address " << execute_output_addr << ": first 5 values = ["
+              << execute_output[0] << ", " << execute_output[1] << ", " << execute_output[2] << ", "
+              << execute_output[3] << ", " << execute_output[4] << "]" << std::endl;
+  }
+
+  // 验证结果
+  int error_count = 0;
+  float max_error = 0.0f;
+  for (int i = 0; i < kNumElements; ++i) {
+    float expected = host_x[i] + host_y[i];
+    float error = std::abs(host_z[i] - expected);
+    max_error = std::max(max_error, error);
+    if (error > 1e-5f) {
+      error_count++;
+      if (error_count <= 10) {
+        std::cerr << "[DEBUG] Error at [" << i << "]: x=" << host_x[i] << " y=" << host_y[i] << " expected=" << expected
+                  << " got=" << host_z[i] << " error=" << error << std::endl;
+      }
+    }
+  }
+
+  if (error_count > 0) {
+    std::cerr << "[ERROR] Precision check failed: " << error_count << " errors out of " << kNumElements
+              << " elements, max_error=" << max_error << std::endl;
+  } else {
+    std::cout << "[INFO] Precision check passed, max_error=" << max_error << std::endl;
+  }
+
+  FreeDeviceMemory(x_ptr);
+  FreeDeviceMemory(y_ptr);
+  FreeDeviceMemory(z_ptr);
   return total_ms;
 }
 }  // namespace
@@ -130,6 +262,15 @@ int main(int argc, char *argv[]) {
     return 1;
   }
 
+  // 创建 stream
+  aclrtStream stream = nullptr;
+  aclError acl_ret = aclrtCreateStream(&stream);
+  if (acl_ret != ACL_ERROR_NONE) {
+    std::cerr << "Failed to create stream, ret: " << acl_ret << std::endl;
+    return 1;
+  }
+  std::cout << "[DEBUG] Created stream: " << stream << std::endl;
+
   int ret_code = 0;
   {
     ge::Session session(options);
@@ -143,9 +284,40 @@ int main(int argc, char *argv[]) {
       ret_code = 1;
     }
     if (ret_code == 0) {
+      add_ret = session.CompileGraph(kRefreshGraphId);
+      if (add_ret != ge::SUCCESS) {
+        std::cerr << "CompileGraph refresh failed, ret: " << add_ret << std::endl;
+        ret_code = 1;
+      }
+    }
+    if (ret_code == 0) {
+      std::map<ge::AscendString, ge::AscendString> load_options;
+      add_ret = session.LoadGraph(kRefreshGraphId, load_options, stream);
+      if (add_ret != ge::SUCCESS) {
+        std::cerr << "LoadGraph refresh failed, ret: " << add_ret << std::endl;
+        ret_code = 1;
+      }
+    }
+
+    if (ret_code == 0) {
       add_ret = session.AddGraph(kNoRefreshGraphId, *no_refresh_graph);
       if (add_ret != ge::SUCCESS) {
         std::cerr << "AddGraph no_refresh failed, ret: " << add_ret << std::endl;
+        ret_code = 1;
+      }
+    }
+    if (ret_code == 0) {
+      add_ret = session.CompileGraph(kNoRefreshGraphId);
+      if (add_ret != ge::SUCCESS) {
+        std::cerr << "CompileGraph no_refresh failed, ret: " << add_ret << std::endl;
+        ret_code = 1;
+      }
+    }
+    if (ret_code == 0) {
+      std::map<ge::AscendString, ge::AscendString> load_options;
+      add_ret = session.LoadGraph(kNoRefreshGraphId, load_options, stream);
+      if (add_ret != ge::SUCCESS) {
+        std::cerr << "LoadGraph no_refresh failed, ret: " << add_ret << std::endl;
         ret_code = 1;
       }
     }
@@ -155,8 +327,8 @@ int main(int argc, char *argv[]) {
                 << "MB" << std::endl;
       std::cout << "[Perf] rounds: " << kBenchRounds << std::endl;
 
-      const double refresh_ms = BenchmarkGraph(session, kRefreshGraphId, kWarmupRounds, kBenchRounds);
-      const double no_refresh_ms = BenchmarkGraph(session, kNoRefreshGraphId, kWarmupRounds, kBenchRounds);
+      const double refresh_ms = BenchmarkGraph(session, kRefreshGraphId, stream, kWarmupRounds, kBenchRounds);
+      const double no_refresh_ms = BenchmarkGraph(session, kNoRefreshGraphId, stream, kWarmupRounds, kBenchRounds);
 
       if (refresh_ms < 0.0 || no_refresh_ms < 0.0) {
         ret_code = 1;
@@ -175,6 +347,12 @@ int main(int argc, char *argv[]) {
 
     (void)session.RemoveGraph(kRefreshGraphId);
     (void)session.RemoveGraph(kNoRefreshGraphId);
+  }
+
+  // 销毁 stream
+  acl_ret = aclrtDestroyStream(stream);
+  if (acl_ret != ACL_ERROR_NONE) {
+    std::cerr << "Failed to destroy stream, ret: " << acl_ret << std::endl;
   }
 
   const auto finalize_ret = ge::GEFinalize();
