@@ -18,6 +18,7 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 #include <vector>
+#include <sys/utsname.h>
 #include "mmpa/mmpa_api.h"
 #include "common/ge_common/ge_types.h"
 #include "common/ge_common/debug/ge_log.h"
@@ -261,11 +262,126 @@ std::string BuildDefaultMakeCommand(const std::string &makefile_path) {
   return "make -s -f " + makefile_path;
 }
 
+std::string GetCurrentHostCpu() {
+  struct utsname uts;
+  if (uname(&uts) != 0) {
+    return "";
+  }
+  return std::string(uts.machine);
+}
+
+bool IsArmCpu(const std::string &cpu) {
+  return (cpu == "aarch64" || cpu == "arm64");
+}
+
+std::string FindAarch64LinuxCrossCompiler() {
+  // 优先级1: 系统 PATH（标准命名）
+  constexpr const char_t *kSystemCompilerName = "aarch64-linux-gnu-g++";
+  const char_t *path_env = std::getenv("PATH");
+  if (path_env != nullptr) {
+    std::istringstream path_stream(path_env);
+    std::string dir;
+    while (std::getline(path_stream, dir, ':')) {
+      const std::string candidate = dir + "/" + kSystemCompilerName;
+      if (access(candidate.c_str(), X_OK) == 0) {
+        GELOGI("[OM2] Found system cross-compiler: %s", candidate.c_str());
+        return candidate;
+      }
+    }
+  }
+
+  // 优先级2: CANN 包
+  constexpr const char_t *kCannCompilerName = "aarch64-target-linux-gnu-g++";
+  const char_t *ascend_home = nullptr;
+  MM_SYS_GET_ENV(MM_ENV_ASCEND_HOME_PATH, ascend_home);
+  if (ascend_home != nullptr) {
+    const std::string cann_compiler = std::string(ascend_home) + "/tools/hcc/bin/" + kCannCompilerName;
+    if (access(cann_compiler.c_str(), X_OK) == 0) {
+      GELOGI("[OM2] Found CANN cross-compiler: %s", cann_compiler.c_str());
+      return cann_compiler;
+    }
+  }
+
+  GELOGD("[OM2] aarch64-linux cross-compiler not found in system PATH or CANN package.");
+  return "";
+}
+
+std::string FindAarch64Devlib() {
+  const char_t *ascend_home = nullptr;
+  MM_SYS_GET_ENV(MM_ENV_ASCEND_HOME_PATH, ascend_home);
+  if (ascend_home == nullptr) {
+    return "";
+  }
+
+  const std::string devlib_path = std::string(ascend_home) + "/devlib/linux/aarch64";
+  if (access(devlib_path.c_str(), F_OK) == 0) {
+    GELOGI("[OM2] Found aarch64 devlib: %s", devlib_path.c_str());
+    return devlib_path;
+  }
+
+  GELOGD("[OM2] aarch64 devlib not found.");
+  return "";
+}
+
+Status AppendCrossCompilerIfNeeded(std::string &command) {
+  std::string host_env_os;
+  std::string host_env_cpu;
+  const bool has_os = (ge::GetContext().GetOption(OPTION_HOST_ENV_OS, host_env_os) == GRAPH_SUCCESS);
+  const bool has_cpu = (ge::GetContext().GetOption(OPTION_HOST_ENV_CPU, host_env_cpu) == GRAPH_SUCCESS);
+
+  // 两个都必须传入才触发交叉编译
+  if (!has_os || !has_cpu || host_env_os.empty() || host_env_cpu.empty()) {
+    return SUCCESS;
+  }
+
+  // 获取当前架构
+  const std::string cur_cpu = GetCurrentHostCpu();
+
+  // 如果目标与当前架构一致，无需交叉编译
+  if (host_env_cpu == cur_cpu) {
+    GELOGI("[OM2] Target CPU %s matches host CPU, skip cross-compiler injection", host_env_cpu.c_str());
+    return SUCCESS;
+  }
+
+  // 目标与当前架构不一致，检查是否是 ARM 目标
+  if (!IsArmCpu(host_env_cpu)) {
+    GELOGW("[OM2] Unexpected non-ARM target for cross-compile: os=%s, cpu=%s", host_env_os.c_str(), host_env_cpu.c_str());
+    return SUCCESS;
+  }
+
+  // 目标是 ARM 且与当前架构不同，需要交叉编译
+  // 查找交叉编译器
+  const std::string compiler = FindAarch64LinuxCrossCompiler();
+  if (compiler.empty()) {
+    GELOGE(FAILED, "[OM2] aarch64-linux cross-compiler not found. "
+           "Please install gcc-aarch64-linux-gnu or ensure ASCEND_HOME_PATH is set correctly.");
+    return FAILED;
+  }
+
+  // 注入 CXX
+  command += " CXX=" + compiler;
+  GELOGI("[OM2] Cross-compiler injected: CXX=%s", compiler.c_str());
+
+  // 查找并注入 LIB_PATH
+  const std::string devlib = FindAarch64Devlib();
+  if (devlib.empty()) {
+    GELOGE(FAILED, "[OM2] aarch64 devlib not found. "
+           "Please ensure ASCEND_HOME_PATH is set correctly and devlib/linux/aarch64 exists.");
+    return FAILED;
+  }
+
+  command += " LIB_PATH=" + devlib;
+  GELOGI("[OM2] LIB_PATH overridden for cross-compilation: %s", devlib.c_str());
+
+  return SUCCESS;
+}
+
 Status BuildMakeCommand(const std::string &makefile_path, std::string &command) {
   std::string build_config;
   const bool has_build_config = ge::GetContext().GetOption(kOptionBuildConfig, build_config) == GRAPH_SUCCESS;
   if ((!has_build_config) || (FindFirstTokenBegin(build_config) == build_config.size())) {
     command = BuildDefaultMakeCommand(makefile_path);
+    GE_ASSERT_SUCCESS(AppendCrossCompilerIfNeeded(command));
     return SUCCESS;
   }
 

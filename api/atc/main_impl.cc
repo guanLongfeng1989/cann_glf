@@ -132,8 +132,6 @@ const std::unordered_set<std::string> kOm2UnsuppotedFlag = {
     "singleop",
     "check_report",
     "json",
-    "host_env_os",
-    "host_env_cpu",
     "virtual_type",
     "insert_op_conf",
     "op_name_map",
@@ -805,7 +803,7 @@ class GFlagUtils {
     }
     return ge::SUCCESS;
   }
-  
+
   static Status CheckFlags() {
     const bool is_mode_om = ((FLAGS_mode == static_cast<int32_t>(RunMode::GEN_OM_MODEL)) ||
                              (FLAGS_mode == static_cast<int32_t>(RunMode::GEN_EXE_OM_FOR_NANO)) ||
@@ -952,8 +950,14 @@ class GFlagUtils {
       return FAILED;
     }
 
-    if (CheckHostEnvOsAndHostEnvCpuValid(FLAGS_host_env_os, FLAGS_host_env_cpu) != SUCCESS) {
-      return PARAM_INVALID;
+    if (FLAGS_mode == static_cast<int32_t>(RunMode::GEN_OM2_MODEL)) {
+      // OM2: 跳过 OPP 白名单校验，依赖 CheckOm2HostEnvValid（方向检查）+ 编译阶段自然报错
+      GE_ASSERT_SUCCESS(CheckOm2UserOptionsValid(ge::flgs::GetUserOptions()), "[Check][OM2][UserOptions] failed!");
+      GE_ASSERT_SUCCESS(ge::CheckOm2HostEnvValid(FLAGS_host_env_os, FLAGS_host_env_cpu), "[Check][OM2][HostEnv] failed!");
+    } else {
+      if (CheckHostEnvOsAndHostEnvCpuValid(FLAGS_host_env_os, FLAGS_host_env_cpu) != SUCCESS) {
+        return PARAM_INVALID;
+      }
     }
 
     GE_ASSERT_SUCCESS(CheckAllowHF32ParamValid(FLAGS_allow_hf32), "[Check][AllowHF32]failed!");
@@ -964,9 +968,6 @@ class GFlagUtils {
       GE_ASSERT_SUCCESS(CheckValidValueRange("--static_model_ops_lower_limit", FLAGS_static_model_ops_lower_limit, -1L,
                                              std::numeric_limits<int64_t>::max()),
                         "[Check][StaticModelOpsLowerLimit]failed!");
-    }
-    if (FLAGS_mode == static_cast<int32_t>(RunMode::GEN_OM2_MODEL)) {
-      GE_ASSERT_SUCCESS(CheckOm2UserOptionsValid(ge::flgs::GetUserOptions()), "[Check][OM2][UserOptions] failed!");
     }
     return SUCCESS;
   }

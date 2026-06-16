@@ -94,8 +94,6 @@ const std::set<std::string> kOm2UnsupportedOptions = {
     ge::ir_option::BUILD_INNER_MODEL,
     ge::ir_option::INPUT_SHAPE_RANGE,
     ge::ir_option::SHAPE_GENERALIZED_BUILD_MODE,
-    ge::OPTION_HOST_ENV_OS,
-    ge::OPTION_HOST_ENV_CPU,
     ge::ir_option::VIRTUAL_TYPE,
     ge::ir_option::ENABLE_SMALL_CHANNEL,
     ge::ir_option::ENABLE_COMPRESS_WEIGHT,
@@ -392,10 +390,7 @@ static graphStatus CheckGlobalOptions(std::map<std::string, std::string> &global
   }
   global_options[ge::ir_option::MODIFY_MIXLIST] = modify_mixlist;
   global_options[ge::OPTION_EXEC_HCCL_FLAG] = IR_OPTION_ENABLE_DEFAULT;
-  if (CheckHostEnvOsAndHostEnvCpuValid(global_options[OPTION_HOST_ENV_OS], global_options[OPTION_HOST_ENV_CPU])
-      != SUCCESS) {
-    return GRAPH_PARAM_INVALID;
-  }
+  // host_env OPP 白名单校验延迟到 BuildModel，此处无法区分 OM/OM2
   GE_ASSERT_SUCCESS(CheckScreenPrinterOption(global_options), "[Check][ge.screen_print_mode]failed!");
   GE_ASSERT_GRAPH_SUCCESS(CheckOptimizationOptionValid(global_options));
   return GRAPH_SUCCESS;
@@ -1091,6 +1086,17 @@ graphStatus Impl::BuildModel(const Graph &graph, const std::map<std::string, std
   if (IsOm2BuildMode(offline_mode)) {
     GE_ASSERT_SUCCESS(CheckOm2UnsupportedOptions(options), "[Check][OM2][BuildOptions] failed!");
     GE_ASSERT_SUCCESS(CheckUserSpecifiedGlobalOptionsForOm2(), "[Check][OM2][GlobalOptions] failed!");
+    const auto os_iter = options.find(OPTION_HOST_ENV_OS);
+    const auto cpu_iter = options.find(OPTION_HOST_ENV_CPU);
+    const std::string host_env_os = (os_iter != options.end()) ? os_iter->second : "";
+    const std::string host_env_cpu = (cpu_iter != options.end()) ? cpu_iter->second : "";
+    GE_ASSERT_SUCCESS(CheckOm2HostEnvValid(host_env_os, host_env_cpu), "[Check][OM2][HostEnv] failed!");
+  } else {
+    std::string host_env_os;
+    std::string host_env_cpu;
+    GetThreadLocalContext().GetOption(OPTION_HOST_ENV_OS, host_env_os);
+    GetThreadLocalContext().GetOption(OPTION_HOST_ENV_CPU, host_env_cpu);
+    GE_ASSERT_SUCCESS(CheckHostEnvOsAndHostEnvCpuValid(host_env_os, host_env_cpu), "[Check][HostEnv] failed!");
   }
   ge::PrintOptionMap(options, "BuildModel option");
   ret = Init(graph, options);
