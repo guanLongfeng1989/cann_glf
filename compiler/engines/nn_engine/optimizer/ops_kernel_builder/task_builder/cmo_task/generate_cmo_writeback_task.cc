@@ -29,19 +29,19 @@ Status GenerateCMOWritebackTask::GenerateTask(std::vector<domi::TaskDef> &task_d
     domi::TaskDef task_def;
     task_def.set_stream_id(stream_id);
     task_def.set_type(ACL_RT_MODEL_TASK_CMO);
-    domi::CmoTaskDef *cmo_wb_task_def = task_def.mutable_cmo_task();
-    if (cmo_wb_task_def == nullptr) {
+    domi::CmoTaskDef *wb_cmo_task_def = task_def.mutable_cmo_task();
+    if (wb_cmo_task_def == nullptr) {
       FE_LOGW("Failed to create cmo task definition for node [%s].", node_.GetName().c_str());
       return FAILED;
     }
-    cmo_wb_task_def->set_cmo_type(static_cast<uint32_t>(rtCMOType::rtCMOWriteBack));
+    wb_cmo_task_def->set_cmo_type(static_cast<uint32_t>(rtCMOType::rtCMOWriteBack));
     // gen cmo id
     uint32_t cmo_id = static_cast<uint32_t>(CMOIdGenStrategy::Instance().GenerateCMOId(node_));
     if (cmo_id == 0) {
       FE_LOGW("Failed to generate cmo id for node [%s], will not launch cmo task.", node_.GetName().c_str());
       return FAILED;
     }
-    cmo_wb_task_def->set_logic_id(cmo_id);
+    wb_cmo_task_def->set_logic_id(cmo_id);
     ge::DataType data_type = ge::DT_UNDEFINED;
     uint32_t length_inner = 0;
     uint64_t source_addr;
@@ -60,16 +60,16 @@ Status GenerateCMOWritebackTask::GenerateTask(std::vector<domi::TaskDef> &task_d
     } else {
       op_code += (DATA_TYPE_CODE.at(data_type) << 4);
     }
-    cmo_wb_task_def->set_op_code(static_cast<uint32_t>(op_code));
-    cmo_wb_task_def->set_qos(0);
-    cmo_wb_task_def->set_part_id(0);
-    cmo_wb_task_def->set_pmg(0);
-    cmo_wb_task_def->set_num_inner(1);
-    cmo_wb_task_def->set_num_outer(1);
-    cmo_wb_task_def->set_length_inner(length_inner);
-    cmo_wb_task_def->set_source_addr(source_addr);
-    cmo_wb_task_def->set_strider_outer(0);
-    cmo_wb_task_def->set_strider_inner(0);
+    wb_cmo_task_def->set_op_code(static_cast<uint32_t>(op_code));
+    wb_cmo_task_def->set_qos(0);
+    wb_cmo_task_def->set_part_id(0);
+    wb_cmo_task_def->set_pmg(0);
+    wb_cmo_task_def->set_num_inner(1);
+    wb_cmo_task_def->set_num_outer(1);
+    wb_cmo_task_def->set_length_inner(length_inner);
+    wb_cmo_task_def->set_source_addr(source_addr);
+    wb_cmo_task_def->set_strider_outer(0);
+    wb_cmo_task_def->set_strider_inner(0);
 
     task_defs.push_back(task_def);
   }

@@ -683,7 +683,7 @@ Status StreamAllocator::SplitStreamAndRefreshTaskDef(
   rtError_t rt_ret = rtGetRtCapability(FEATURE_TYPE_PERSISTENT_STREAM_UNLIMITED_DEPTH, 0U, &value);
   GE_CHK_BOOL_RET_STATUS(rt_ret == RT_ERROR_NONE, RT_FAILED, "Call rtGetRtCapability failed, ret = 0x%x",
                          static_cast<uint32_t>(rt_ret));
-  if (value == ACL_DEV_FEATURE_SUPPORT) {
+  if (value == RT_CAPABILITY_SUPPORT) {
     GELOGI("Move split stream from ge to rts");
     GE_ASSERT_SUCCESS(PostProcessOfSplitStreams());
     return SUCCESS;
