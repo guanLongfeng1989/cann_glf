@@ -386,10 +386,15 @@ class H2CC(object):
         logging.info("line[%s]", line)
         # deal with case:
         # 'int \n abc(int a, int b)'
+        # 'VISIBILITY_MACRO returnType \n funcName(...)'
+        pre_line = self.input_content[start_i - 1]
+        stripped_pre_line = pre_line
+        for attr in GE_ATTR_LIST:
+            stripped_pre_line = re.sub(r"\b" + attr + r"\b\s*", "", stripped_pre_line)
         if re.search(
-            r"^\s*(inline)?\s*[a-zA-Z0-9_]+\s*$", self.input_content[start_i - 1]
+            r"^\s*(inline)?\s*[a-zA-Z0-9_]+\s*$", stripped_pre_line
         ):
-            line = self.input_content[start_i - 1] + line
+            line = stripped_pre_line.rstrip() + " " + line
         line = line.lstrip()
         if not match:
             self.line_index += 1
