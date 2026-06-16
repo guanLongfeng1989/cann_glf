@@ -699,4 +699,397 @@ TEST_F(DAGAdapterIntegrationTest, FromGEGraph_EnvAsDirectory_AutoBuildPath) {
   rmdir(base_path.c_str());
 }
 
+// --------------------
+// 场景 5：Profiling 优先级集成测试（参照 ProfilingInit::InitProfOptions）
+// --------------------
+
+/**
+ * 场景 5-1: GE Options (profilingMode=1 + profilingOptions) 端到端测试
+ * 用例描述：测试 profilingMode=1 且 profilingOptions 有 output 时，完整流程使用 GE Options 路径
+ * 预置条件：
+ *   1. Fake AIcoreEngine 及 Add 算子信息
+ *   2. 创建 profiling 目录结构
+ * 测试步骤：
+ *   1. 设置 profilingMode=1 和 profilingOptions
+ *   2. 构建 GE 图并转换为 MiniDAG
+ *   3. 验证节点开销来自 profilingOptions 指定的路径
+ * 预期结果：
+ *   1. 节点开销正确，使用 GE Options 指定的 profiling 数据
+ */
+TEST_F(DAGAdapterIntegrationTest, Profiling_GEOptionsEnabled) {
+  std::string base_path = "/tmp/test_st_ge_options_" + std::to_string(getpid());
+  std::string prof_dir = "PROF_000001_20260101";
+  std::string output_dir = base_path + "/" + prof_dir + "/mindstudio_profiler_output";
+  
+  mkdir(base_path.c_str(), 0755);
+  mkdir((base_path + "/" + prof_dir).c_str(), 0755);
+  mkdir(output_dir.c_str(), 0755);
+  
+  std::string csv_path = output_dir + "/op_summary_20260101.csv";
+  std::ofstream file(csv_path);
+  file << "Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
+       << "add1,AI_CORE,250.0,20,0\n";
+  file.close();
+  
+  std::map<std::string, std::string> options;
+  options[ge::SOC_VERSION] = "Ascend910B1";
+  options[OPTION_EXEC_PROFILING_MODE] = "1";
+  options[OPTION_EXEC_PROFILING_OPTIONS] = "{\"output\":\"" + base_path + "\"}";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  auto compute_graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
+  ASSERT_NE(compute_graph, nullptr);
+  auto ge_graph = ToConstGraphPtr(compute_graph);
+  ASSERT_NE(ge_graph, nullptr);
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+  ASSERT_NE(dag, nullptr);
+
+  auto add_node = dag->FindNode("add1");
+  ASSERT_NE(add_node, nullptr);
+  const auto& cost = add_node->GetCost();
+  EXPECT_EQ(cost.execution_time, 250.0f);
+  EXPECT_EQ(cost.cube_block_num, 20U);
+
+  // 清理
+  std::remove(csv_path.c_str());
+  rmdir(output_dir.c_str());
+  rmdir((base_path + "/" + prof_dir).c_str());
+  rmdir(base_path.c_str());
+  options.erase(OPTION_EXEC_PROFILING_MODE);
+  options.erase(OPTION_EXEC_PROFILING_OPTIONS);
+  ge::GetThreadLocalContext().SetGraphOption(options);
+}
+
+/**
+ * 场景 5-2: GE Options profilingMode 非 "1" 时端到端测试
+ * 用例描述：测试 profilingMode != "1" 时，不使用 GE Options 的 profilingOptions
+ * 预置条件：
+ *   1. Fake AIcoreEngine 及 Add 算子信息
+ *   2. 创建 profiling 目录结构
+ * 测试步骤：
+ *   1. 设置 profilingMode=0（非 "1"）和 profilingOptions
+ *   2. 构建 GE 图并转换为 MiniDAG
+ *   3. 验证节点开销为默认值
+ * 预期结果：
+ *   1. profiling 数据不被使用，节点开销为默认值
+ */
+TEST_F(DAGAdapterIntegrationTest, Profiling_GEOptionsModeNotOne) {
+  std::string base_path = "/tmp/test_st_mode_not_one_" + std::to_string(getpid());
+  std::string prof_dir = "PROF_000001_20260101";
+  std::string output_dir = base_path + "/" + prof_dir + "/mindstudio_profiler_output";
+  
+  mkdir(base_path.c_str(), 0755);
+  mkdir((base_path + "/" + prof_dir).c_str(), 0755);
+  mkdir(output_dir.c_str(), 0755);
+  
+  std::string csv_path = output_dir + "/op_summary_20260101.csv";
+  std::ofstream file(csv_path);
+  file << "Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
+       << "add1,AI_CORE,250.0,20,0\n";
+  file.close();
+  
+  std::map<std::string, std::string> options;
+  options[ge::SOC_VERSION] = "Ascend910B1";
+  options[OPTION_EXEC_PROFILING_MODE] = "0";  // 非 "1"
+  options[OPTION_EXEC_PROFILING_OPTIONS] = "{\"output\":\"" + base_path + "\"}";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  auto compute_graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
+  ASSERT_NE(compute_graph, nullptr);
+  auto ge_graph = ToConstGraphPtr(compute_graph);
+  ASSERT_NE(ge_graph, nullptr);
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+  ASSERT_NE(dag, nullptr);
+
+  auto add_node = dag->FindNode("add1");
+  ASSERT_NE(add_node, nullptr);
+  const auto& cost = add_node->GetCost();
+  // profilingMode != "1"，不使用 profiling 数据
+  EXPECT_EQ(cost.execution_time, 0.0f);
+
+  // 清理
+  std::remove(csv_path.c_str());
+  rmdir(output_dir.c_str());
+  rmdir((base_path + "/" + prof_dir).c_str());
+  rmdir(base_path.c_str());
+  options.erase(OPTION_EXEC_PROFILING_MODE);
+  options.erase(OPTION_EXEC_PROFILING_OPTIONS);
+  ge::GetThreadLocalContext().SetGraphOption(options);
+}
+
+/**
+ * 场景 5-3: GE 环境变量回退端到端测试
+ * 用例描述：测试 GE Options 无效时，回退到 GE 环境变量 (GE_PROFILING_MODE + GE_PROFILING_OPTIONS)
+ * 预置条件：
+ *   1. Fake AIcoreEngine 及 Add 算子信息
+ *   2. 创建 profiling 目录结构
+ * 测试步骤：
+ *   1. 不设置 GE Options 或设置无效的
+ *   2. 设置 GE_PROFILING_MODE=true 和 GE_PROFILING_OPTIONS
+ *   3. 构建 GE 图并转换为 MiniDAG
+ *   4. 验证节点开销来自环境变量指定的路径
+ * 预期结果：
+ *   1. 节点开销正确，使用 GE 环境变量指定的 profiling 数据
+ */
+TEST_F(DAGAdapterIntegrationTest, Profiling_GEEnvFallback) {
+  std::string base_path = "/tmp/test_st_ge_env_" + std::to_string(getpid());
+  std::string prof_dir = "PROF_000001_20260101";
+  std::string output_dir = base_path + "/" + prof_dir + "/mindstudio_profiler_output";
+  
+  mkdir(base_path.c_str(), 0755);
+  mkdir((base_path + "/" + prof_dir).c_str(), 0755);
+  mkdir(output_dir.c_str(), 0755);
+  
+  std::string csv_path = output_dir + "/op_summary_20260101.csv";
+  std::ofstream file(csv_path);
+  file << "Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
+       << "add1,AI_CORE,300.0,25,0\n";
+  file.close();
+  
+  // 不设置 GE profiling options，让系统回退到环境变量
+  std::map<std::string, std::string> options;
+  options[ge::SOC_VERSION] = "Ascend910B1";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  setenv("GE_PROFILING_MODE", "true", 1);
+  setenv("GE_PROFILING_OPTIONS", ("{\"output\":\"" + base_path + "\"}").c_str(), 1);
+
+  auto compute_graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
+  ASSERT_NE(compute_graph, nullptr);
+  auto ge_graph = ToConstGraphPtr(compute_graph);
+  ASSERT_NE(ge_graph, nullptr);
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+  ASSERT_NE(dag, nullptr);
+
+  auto add_node = dag->FindNode("add1");
+  ASSERT_NE(add_node, nullptr);
+  const auto& cost = add_node->GetCost();
+  EXPECT_EQ(cost.execution_time, 300.0f);
+  EXPECT_EQ(cost.cube_block_num, 25U);
+
+  // 清理
+  unsetenv("GE_PROFILING_MODE");
+  unsetenv("GE_PROFILING_OPTIONS");
+  std::remove(csv_path.c_str());
+  rmdir(output_dir.c_str());
+  rmdir((base_path + "/" + prof_dir).c_str());
+  rmdir(base_path.c_str());
+}
+
+/**
+ * 场景 5-4: GE_PROFILING_MODE 非 "true" 时端到端测试
+ * 用例描述：测试 GE_PROFILING_MODE != "true" 时，不使用 GE 环境变量
+ * 预置条件：
+ *   1. Fake AIcoreEngine 及 Add 算子信息
+ *   2. 创建 profiling 目录结构
+ * 测试步骤：
+ *   1. 设置 GE_PROFILING_MODE=false（非 "true"）
+ *   2. 构建 GE 图并转换为 MiniDAG
+ *   3. 验证节点开销为默认值
+ * 预期结果：
+ *   1. profiling 数据不被使用，节点开销为默认值
+ */
+TEST_F(DAGAdapterIntegrationTest, Profiling_GEEnvModeNotTrue) {
+  std::string base_path = "/tmp/test_st_env_not_true_" + std::to_string(getpid());
+  std::string prof_dir = "PROF_000001_20260101";
+  std::string output_dir = base_path + "/" + prof_dir + "/mindstudio_profiler_output";
+  
+  mkdir(base_path.c_str(), 0755);
+  mkdir((base_path + "/" + prof_dir).c_str(), 0755);
+  mkdir(output_dir.c_str(), 0755);
+  
+  std::string csv_path = output_dir + "/op_summary_20260101.csv";
+  std::ofstream file(csv_path);
+  file << "Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
+       << "add1,AI_CORE,300.0,25,0\n";
+  file.close();
+  
+  std::map<std::string, std::string> options;
+  options[ge::SOC_VERSION] = "Ascend910B1";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  setenv("GE_PROFILING_MODE", "false", 1);  // 非 "true"
+  setenv("GE_PROFILING_OPTIONS", ("{\"output\":\"" + base_path + "\"}").c_str(), 1);
+
+  auto compute_graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
+  ASSERT_NE(compute_graph, nullptr);
+  auto ge_graph = ToConstGraphPtr(compute_graph);
+  ASSERT_NE(ge_graph, nullptr);
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+  ASSERT_NE(dag, nullptr);
+
+  auto add_node = dag->FindNode("add1");
+  ASSERT_NE(add_node, nullptr);
+  const auto& cost = add_node->GetCost();
+  // GE_PROFILING_MODE != "true"，不使用 profiling 数据
+  EXPECT_EQ(cost.execution_time, 0.0f);
+
+  // 清理
+  unsetenv("GE_PROFILING_MODE");
+  unsetenv("GE_PROFILING_OPTIONS");
+  std::remove(csv_path.c_str());
+  rmdir(output_dir.c_str());
+  rmdir((base_path + "/" + prof_dir).c_str());
+  rmdir(base_path.c_str());
+}
+
+/**
+ * 场景 5-5: MINIDAG_PROFILING_PATH 覆盖 GE Options 端到端测试
+ * 用例描述：测试 MINIDAG_PROFILING_PATH 优先级高于 GE Options
+ * 预置条件：
+ *   1. Fake AIcoreEngine 及 Add 算子信息
+ *   2. 创建两个不同的 profiling 数据源
+ * 测试步骤：
+ *   1. 设置 GE Options 指向数据源 A
+ *   2. 设置 MINIDAG_PROFILING_PATH 指向数据源 B
+ *   3. 构建 GE 图并转换为 MiniDAG
+ *   4. 验证节点开销来自 MINIDAG_PROFILING_PATH
+ * 预期结果：
+ *   1. MINIDAG_PROFILING_PATH 覆盖生效，使用数据源 B 的数据
+ */
+TEST_F(DAGAdapterIntegrationTest, Profiling_MinidagOverridesGEOptions) {
+  // GE Options 指向的数据（不会被使用）
+  std::string option_path = "/tmp/test_st_option_" + std::to_string(getpid());
+  std::string prof_dir1 = "PROF_000001_20260101";
+  std::string output_dir1 = option_path + "/" + prof_dir1 + "/mindstudio_profiler_output";
+  
+  mkdir(option_path.c_str(), 0755);
+  mkdir((option_path + "/" + prof_dir1).c_str(), 0755);
+  mkdir(output_dir1.c_str(), 0755);
+  
+  std::string csv_path1 = output_dir1 + "/op_summary_1.csv";
+  std::ofstream file1(csv_path1);
+  file1 << "Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
+        << "add1,AI_CORE,100.0,8,0\n";  // 这个数据不会被使用
+  file1.close();
+  
+  // MINIDAG_PROFILING_PATH 指向的数据（会被使用）
+  std::string minidag_path = "/tmp/test_st_minidag_override.csv";
+  std::ofstream file2(minidag_path);
+  file2 << "Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
+        << "add1,AI_CORE,350.0,28,0\n";  // 这个数据会被使用
+  file2.close();
+  
+  std::map<std::string, std::string> options;
+  options[ge::SOC_VERSION] = "Ascend910B1";
+  options[OPTION_EXEC_PROFILING_MODE] = "1";
+  options[OPTION_EXEC_PROFILING_OPTIONS] = "{\"output\":\"" + option_path + "\"}";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+  
+  setenv("MINIDAG_PROFILING_PATH", minidag_path.c_str(), 1);
+
+  auto compute_graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
+  ASSERT_NE(compute_graph, nullptr);
+  auto ge_graph = ToConstGraphPtr(compute_graph);
+  ASSERT_NE(ge_graph, nullptr);
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+  ASSERT_NE(dag, nullptr);
+
+  auto add_node = dag->FindNode("add1");
+  ASSERT_NE(add_node, nullptr);
+  const auto& cost = add_node->GetCost();
+  // MINIDAG_PROFILING_PATH 覆盖，使用 minidag_path 的数据
+  EXPECT_EQ(cost.execution_time, 350.0f);
+  EXPECT_EQ(cost.cube_block_num, 28U);
+
+  // 清理
+  unsetenv("MINIDAG_PROFILING_PATH");
+  std::remove(minidag_path.c_str());
+  std::remove(csv_path1.c_str());
+  rmdir(output_dir1.c_str());
+  rmdir((option_path + "/" + prof_dir1).c_str());
+  rmdir(option_path.c_str());
+  options.erase(OPTION_EXEC_PROFILING_MODE);
+  options.erase(OPTION_EXEC_PROFILING_OPTIONS);
+  ge::GetThreadLocalContext().SetGraphOption(options);
+}
+
+/**
+ * 场景 5-6: MINIDAG_PROFILING_PATH 覆盖 GE 环境变量端到端测试
+ * 用例描述：测试 MINIDAG_PROFILING_PATH 优先级高于 GE 环境变量
+ * 预置条件：
+ *   1. Fake AIcoreEngine 及 Add 算子信息
+ *   2. 创建两个不同的 profiling 数据源
+ * 测试步骤：
+ *   1. 设置 GE 环境变量指向数据源 A
+ *   2. 设置 MINIDAG_PROFILING_PATH 指向数据源 B
+ *   3. 构建 GE 图并转换为 MiniDAG
+ *   4. 验证节点开销来自 MINIDAG_PROFILING_PATH
+ * 预期结果：
+ *   1. MINIDAG_PROFILING_PATH 覆盖生效，使用数据源 B 的数据
+ */
+TEST_F(DAGAdapterIntegrationTest, Profiling_MinidagOverridesGEEnv) {
+  // GE 环境变量指向的数据（不会被使用）
+  std::string env_path = "/tmp/test_st_env_" + std::to_string(getpid());
+  std::string prof_dir1 = "PROF_000001_20260101";
+  std::string output_dir1 = env_path + "/" + prof_dir1 + "/mindstudio_profiler_output";
+  
+  mkdir(env_path.c_str(), 0755);
+  mkdir((env_path + "/" + prof_dir1).c_str(), 0755);
+  mkdir(output_dir1.c_str(), 0755);
+  
+  std::string csv_path1 = output_dir1 + "/op_summary_1.csv";
+  std::ofstream file1(csv_path1);
+  file1 << "Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
+        << "add1,AI_CORE,200.0,16,0\n";  // 这个数据不会被使用
+  file1.close();
+  
+  // MINIDAG_PROFILING_PATH 指向的数据（会被使用）
+  std::string minidag_path = "/tmp/test_st_minidag_env_override.csv";
+  std::ofstream file2(minidag_path);
+  file2 << "Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
+        << "add1,AI_CORE,400.0,32,0\n";  // 这个数据会被使用
+  file2.close();
+  
+  std::map<std::string, std::string> options;
+  options[ge::SOC_VERSION] = "Ascend910B1";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+  
+  setenv("GE_PROFILING_MODE", "true", 1);
+  setenv("GE_PROFILING_OPTIONS", ("{\"output\":\"" + env_path + "\"}").c_str(), 1);
+  setenv("MINIDAG_PROFILING_PATH", minidag_path.c_str(), 1);
+
+  auto compute_graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
+  ASSERT_NE(compute_graph, nullptr);
+  auto ge_graph = ToConstGraphPtr(compute_graph);
+  ASSERT_NE(ge_graph, nullptr);
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+  ASSERT_NE(dag, nullptr);
+
+  auto add_node = dag->FindNode("add1");
+  ASSERT_NE(add_node, nullptr);
+  const auto& cost = add_node->GetCost();
+  // MINIDAG_PROFILING_PATH 覆盖，使用 minidag_path 的数据
+  EXPECT_EQ(cost.execution_time, 400.0f);
+  EXPECT_EQ(cost.cube_block_num, 32U);
+
+  // 清理
+  unsetenv("GE_PROFILING_MODE");
+  unsetenv("GE_PROFILING_OPTIONS");
+  unsetenv("MINIDAG_PROFILING_PATH");
+  std::remove(minidag_path.c_str());
+  std::remove(csv_path1.c_str());
+  rmdir(output_dir1.c_str());
+  rmdir((env_path + "/" + prof_dir1).c_str());
+  rmdir(env_path.c_str());
+}
+
 }  // namespace ge

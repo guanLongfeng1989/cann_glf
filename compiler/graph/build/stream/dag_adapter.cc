@@ -168,13 +168,19 @@ graphStatus DAGAdapter::FromGEGraph(const ConstGraphPtr &ge_graph,
 graphStatus DAGAdapter::ConvertNodes(const ConstGraphPtr &ge_graph, minidag::DAGGraph &dag) {
   GE_ASSERT_NOTNULL(ge_graph);
   
-  // 1. Get profiling path: first from profilingOptions output dir, then check env (env can override)
+  // 1. Get profiling path following ProfilingInit::InitProfOptions logic
+  // Priority: GE Options > GE environment variables > MINIDAG_PROFILING_PATH
   std::string profiling_path;
   
-  // Try to get output directory from profilingOptions JSON and build full op_summary.csv path
+  // Step 1: Try GE Options first (profilingMode + profilingOptions)
+  std::string prof_mode;
   std::string prof_options;
-  auto ret = GetThreadLocalContext().GetOption(OPTION_EXEC_PROFILING_OPTIONS, prof_options);
-  if (ret == GRAPH_SUCCESS && !prof_options.empty()) {
+  GetThreadLocalContext().GetOption(OPTION_EXEC_PROFILING_MODE, prof_mode);
+  GetThreadLocalContext().GetOption(OPTION_EXEC_PROFILING_OPTIONS, prof_options);
+  
+  if (prof_mode == "1" && !prof_options.empty()) {
+    // Enable profiling by GE option
+    GELOGI("Profiling enabled by GE options: profilingMode=1, profilingOptions=%s", prof_options.c_str());
     try {
       auto json_obj = nlohmann::json::parse(prof_options);
       if (json_obj.contains("output") && json_obj["output"].is_string()) {
@@ -182,19 +188,42 @@ graphStatus DAGAdapter::ConvertNodes(const ConstGraphPtr &ge_graph, minidag::DAG
         GELOGI("Got profiling output directory from profilingOptions: %s", output_dir.c_str());
         profiling_path = BuildOpSummaryPath(output_dir);
         if (!profiling_path.empty()) {
-          GELOGI("Built op_summary.csv path: %s", profiling_path.c_str());
+          GELOGI("Built op_summary.csv path from GE options: %s", profiling_path.c_str());
         }
       }
     } catch (const nlohmann::json::exception &e) {
       GELOGW("Failed to parse profilingOptions JSON: %s", e.what());
     }
+  } else {
+    // Step 2: Fallback to GE environment variables (GE_PROFILING_MODE + GE_PROFILING_OPTIONS)
+    const char_t *env_prof_mode = std::getenv("GE_PROFILING_MODE");
+    if (env_prof_mode != nullptr && strcmp("true", env_prof_mode) == 0) {
+      GELOGI("Profiling enabled by environment variable GE_PROFILING_MODE=true");
+      const char_t *env_prof_options = std::getenv("GE_PROFILING_OPTIONS");
+      if (env_prof_options != nullptr && strlen(env_prof_options) > 0) {
+        GELOGI("GE_PROFILING_OPTIONS: %s", env_prof_options);
+        try {
+          auto json_obj = nlohmann::json::parse(std::string(env_prof_options));
+          if (json_obj.contains("output") && json_obj["output"].is_string()) {
+            std::string output_dir = json_obj["output"].get<std::string>();
+            GELOGI("Got profiling output directory from GE_PROFILING_OPTIONS: %s", output_dir.c_str());
+            profiling_path = BuildOpSummaryPath(output_dir);
+            if (!profiling_path.empty()) {
+              GELOGI("Built op_summary.csv path from GE env: %s", profiling_path.c_str());
+            }
+          }
+        } catch (const nlohmann::json::exception &e) {
+          GELOGW("Failed to parse GE_PROFILING_OPTIONS JSON: %s", e.what());
+        }
+      }
+    }
   }
   
-  // Environment variable can override (can specify full csv file path or output directory)
-  const char* env_path = std::getenv("MINIDAG_PROFILING_PATH");
-  if (env_path != nullptr && strlen(env_path) > 0) {
-    std::string env_str(env_path);
-    // Check if env_path is a csv file or a directory
+  // Step 3: MINIDAG_PROFILING_PATH can override all above (highest priority for minidag)
+  const char* env_minidag_path = std::getenv("MINIDAG_PROFILING_PATH");
+  if (env_minidag_path != nullptr && strlen(env_minidag_path) > 0) {
+    std::string env_str(env_minidag_path);
+    // Check if env_minidag_path is a csv file or a directory
     if (env_str.size() >= 4 && env_str.substr(env_str.size() - 4) == ".csv") {
       profiling_path = env_str;
       GELOGI("Profiling path overridden by MINIDAG_PROFILING_PATH (csv file): %s", profiling_path.c_str());
