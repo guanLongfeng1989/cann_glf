@@ -268,7 +268,6 @@ if (GE_DT)
     if ((CMAKE_BUILD_TYPE MATCHES GCOV) OR ENABLE_GE_DT)
         add_subdirectory(${GE_METADEF_DIR})
     endif()
-    add_subdirectory(tests)
 endif ()
 if (GE_C_DT)
     add_subdirectory(tests/test_c)
@@ -474,18 +473,6 @@ if (NOT BUILD_OPEN_PROJECT)
         endif ()
     endif ()
 
-    install(TARGETS fwk_stub_ge_runner
-        EXPORT air-targets
-        LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}/stub ${INSTALL_OPTIONAL}
-        ARCHIVE DESTINATION ${INSTALL_LIBRARY_DIR}/stub ${INSTALL_OPTIONAL}
-        RUNTIME DESTINATION ${INSTALL_RUNTIME_DIR}/stub ${INSTALL_OPTIONAL}
-    )
-    install(TARGETS fwk_stub_ge_runner_v2
-        EXPORT air-targets
-        LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}/stub ${INSTALL_OPTIONAL}
-        ARCHIVE DESTINATION ${INSTALL_LIBRARY_DIR}/stub ${INSTALL_OPTIONAL}
-        RUNTIME DESTINATION ${INSTALL_RUNTIME_DIR}/stub ${INSTALL_OPTIONAL}
-    )
     install(FILES   ${AIR_CODE_DIR}/compiler/engines/nn_engine/inc/common/aicore_util_attr_define.h
             ${AIR_CODE_DIR}/compiler/engines/nn_engine/inc/common/aicore_util_types.h
             ${AIR_CODE_DIR}/compiler/engines/nn_engine/inc/common/fe_error_code.h

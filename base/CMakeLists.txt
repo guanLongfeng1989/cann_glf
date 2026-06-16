@@ -173,7 +173,7 @@ set(SRC_BASE_LIST
     "common/helper/mobile/model_file_saver.cc"
     "common/helper/mobile/model.cc"
     "common/error_registry/error_registry.cc"
-    "common/ge_api_error_codes.cc"
+#    "common/ge_api_error_codes.cc"
     "common/atrace/atracing_reporter.cpp"
     "common/atrace/scope_tracing_recorder.cpp"
     "common/atrace/tracing_recorder.cpp"
@@ -273,7 +273,6 @@ target_compile_definitions(ge_common_base PRIVATE
 target_compile_options(ge_common_base PRIVATE ${AIR_COMMON_DYNAMIC_COMPILE_OPTION})
 
 
-message(WARNING ${CMAKE_BINARY_DIR})
 target_include_directories(ge_common_base PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${AIR_CODE_DIR}
