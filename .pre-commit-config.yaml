@@ -58,7 +58,7 @@ repos:
       - id: codespell
         args: [
             "-L",
-            "CANN,cann,NNAL,nnal,ASCEND,ascend,EnQue,CopyIn,ArchType,AND,ND,tbe,copyin,alog",
+            "CANN,cann,NNAL,nnal,ASCEND,ascend,EnQue,CopyIn,ArchType,AND,ND,tbe,te,TE,copyin,alog,Regist,nd,dout,falied,PadD,padd,ot,atMost,Vistor",
             "--skip",
             "*.py,*.cpp,*.hpp,*.c,*.h",
           ]

@@ -2,10 +2,10 @@
 # -*- coding: utf-8 -*-
 # -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
@@ -20,7 +20,6 @@ from dataflow.flow_func.func_register import FlowFuncRegister, FlowFuncInfos
 import dataflow.flow_func as ff
 import dataflow.dataflow as df
 import dataflow.utils.utils as utils
-import dataflow.utils.log as log
 import dataflow.data_type as dt
 from dataflow.flow_func import flowfunc_wrapper as fw
 
@@ -48,7 +47,7 @@ def _gen_func_params(
         if i < output_num - 1:
             func_list += ","
     if stream_input is not None:
-        func_list += f",stream_input"
+        func_list += ",stream_input"
     return func_list
 
 
@@ -62,7 +61,9 @@ def _get_func_num_returns(func, options):
                 f"the number:{arg_num_returns} specified by num_returns."
             )
             assert arg_num_returns == typing_num_returns, key_error_string
-        assert isinstance(arg_num_returns, int), "The 'num_returns' option must be an integer."
+        assert isinstance(arg_num_returns, int), (
+            "The 'num_returns' option must be an integer."
+        )
         assert arg_num_returns > 0, "The 'num_returns' option must be greater than 0."
         return arg_num_returns
     else:
@@ -96,7 +97,7 @@ def _init_process_point(meta_params):
     utils.set_running_instance_id(py_meta_params.get_running_instance_id())
     utils.set_running_instance_num(py_meta_params.get_running_instance_num())
     utils.set_running_in_udf()
-    work_path = py_meta_params.get_work_path()
+    _work_path = py_meta_params.get_work_path()
 
 
 def _check_flow_msg(flow_msg):
@@ -105,7 +106,11 @@ def _check_flow_msg(flow_msg):
         logger.error("invalid input, ret_code=%d", flow_msg.get_ret_code())
         return ff.FLOW_FUNC_FAILED
     msg_type = flow_msg.get_msg_type()
-    if msg_type in (ff.MSG_TYPE_TENSOR_DATA, ff.MSG_TYPE_RAW_MSG, ff.MSG_TYPE_TORCH_TENSOR_MSG):
+    if msg_type in (
+        ff.MSG_TYPE_TENSOR_DATA,
+        ff.MSG_TYPE_RAW_MSG,
+        ff.MSG_TYPE_TORCH_TENSOR_MSG,
+    ):
         return ff.FLOW_FUNC_SUCCESS
     if msg_type < ff.MSG_TYPE_USER_DEFINE_START:
         logger.error("invalid flow msg type:%d", int(msg_type))
@@ -256,7 +261,6 @@ class PyActorProcessPoint:
 
     @classmethod
     def _df_from_class(cls, decorated_class, node_options):
-
         for attribute in [
             "fnode",
             "_fnode",
@@ -297,7 +301,9 @@ class PyActorProcessPoint:
     @classmethod
     def add_process_point(cls, flow_node, class_ins):
         pp = df.FuncProcessPoint(
-            name=cls._clz_name, py_func=class_ins, workspace_dir="./" + flow_node.name + "_ws"
+            name=cls._clz_name,
+            py_func=class_ins,
+            workspace_dir="./" + flow_node.name + "_ws",
         )
         flow_node.add_process_point(pp)
 
@@ -474,7 +480,7 @@ class PyActorProcessPoint:
                     output_indexes=self._output_indexes,
                 )
 
-            def __call__(self, *inputs):
+            def __call__(self, *inputs):  # noqa: F811
                 if len(inputs) != self._input_num:
                     raise utils.DfException(
                         f"Func:{self._method_name} need {self._input_num} input, "

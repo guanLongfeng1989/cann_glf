@@ -18,9 +18,14 @@ from ge.graph import Graph
 from ge.session import Session
 
 from common import (
-    ACL_SUCCESS, GRAPH_ID, ACL_MEM_MALLOC_NORMAL_ONLY,
-    check_ret, build_overload_graph, dump_overload_graph,
-    create_input_tensors, run_graph,
+    ACL_SUCCESS,
+    GRAPH_ID,
+    ACL_MEM_MALLOC_NORMAL_ONLY,
+    check_ret,
+    build_overload_graph,
+    dump_overload_graph,
+    create_input_tensors,
+    run_graph,
 )
 
 
@@ -83,7 +88,9 @@ def run_with_sample_allocator(sample_graph: Graph, session: Session) -> int:
         # 4. 添加并异步执行 Graph
         session.add_graph(GRAPH_ID, sample_graph)
         graph_added = True
-        device_outputs = session.run_graph_with_stream_async(GRAPH_ID, stream, list(inputs))
+        device_outputs = session.run_graph_with_stream_async(
+            GRAPH_ID, stream, list(inputs)
+        )
 
         # 5. 等待 Stream 上的任务完成
         check_ret("acl.rt.synchronize_stream", acl.rt.synchronize_stream(stream))

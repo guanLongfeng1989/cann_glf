@@ -2,10 +2,10 @@
 # -*- coding: UTF-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
@@ -16,8 +16,11 @@ from ge.session import Session
 
 from common import (
     GRAPH_ID,
-    check_ret, build_overload_graph, dump_overload_graph,
-    create_input_tensors, run_graph,
+    check_ret,
+    build_overload_graph,
+    dump_overload_graph,
+    create_input_tensors,
+    run_graph,
 )
 
 
@@ -35,7 +38,9 @@ def run_with_default_allocator(ge_graph: Graph, session: Session) -> int:
         # 3. 添加并异步执行 Graph
         session.add_graph(GRAPH_ID, ge_graph)
         graph_added = True
-        device_outputs = session.run_graph_with_stream_async(GRAPH_ID, stream, list(inputs))
+        device_outputs = session.run_graph_with_stream_async(
+            GRAPH_ID, stream, list(inputs)
+        )
 
         # 4. 等待 Stream 上的任务完成
         check_ret("acl.rt.synchronize_stream", acl.rt.synchronize_stream(stream))

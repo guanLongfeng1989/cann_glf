@@ -29,14 +29,16 @@ def npu_add_custom_meta(x, y):
 
 # 实现Converter
 @register_fx_node_ge_converter(torch.ops.npu.npu_add_custom.default)
-def convert_npu_add_custom(x: Tensor, y: Tensor, z: Tensor = None, meta_outputs: Any = None):
+def convert_npu_add_custom(
+    x: Tensor, y: Tensor, z: Tensor = None, meta_outputs: Any = None
+):
     return torchair.ge.custom_op(
         "AddCustom",
         inputs={
             "x": x,
             "y": y,
         },
-        outputs=['z']
+        outputs=["z"],
     )
 
 
@@ -56,8 +58,8 @@ if __name__ == "__main__":
     npu_backend = torchair.get_npu_backend(compiler_config=config)
 
     length = [8, 2048]
-    x = torch.rand(length, device='npu', dtype=torch.float16)
-    y = torch.rand(length, device='npu', dtype=torch.float16)
+    x = torch.rand(length, device="npu", dtype=torch.float16)
+    y = torch.rand(length, device="npu", dtype=torch.float16)
     model = torch.compile(model, backend=npu_backend)
     res = model(x, y)
     print(res)

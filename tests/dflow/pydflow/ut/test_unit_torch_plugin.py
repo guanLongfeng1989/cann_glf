@@ -2,16 +2,15 @@
 # -*- coding: utf-8 -*-
 # -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
 import unittest
-import sys
 from pathlib import Path
 from unittest.mock import patch, MagicMock
 import dataflow.plugin.torch.torch_plugin as torch_plugin
@@ -165,7 +164,6 @@ class TestTorchPlugin(unittest.TestCase):
     )
     def test_prepare_inputs(self):
         import torch
-        import torch_npu
         import torchair
 
         TestTorchPlugin.MockTorchType(torch)
@@ -215,6 +213,7 @@ class TestTorchPlugin(unittest.TestCase):
         orig_context = fw.MetaRunContext()
         runtime_context = ff.MetaRunContext(orig_context)
         import torch
+
         TestTorchPlugin.MockTorchType(torch)
         torch.Tensor = type("MockTensor", (object,), {})
 
@@ -321,8 +320,8 @@ class TestTorchPlugin(unittest.TestCase):
     )
     def test_dynamo_export_static(self):
         import torch
-        import torch_npu
         import torchair
+
         TestTorchPlugin.MockTorchType(torch)
 
         class_ins = MagicMock()
@@ -344,8 +343,6 @@ class TestTorchPlugin(unittest.TestCase):
         {"torch": MagicMock(), "torch_npu": MagicMock(), "torchair": MagicMock()},
     )
     def test_dynamo_export_dynamic(self):
-        import torch
-        import torch_npu
         import torchair
 
         class_ins = MagicMock()
@@ -365,6 +362,7 @@ class TestTorchPlugin(unittest.TestCase):
     @patch.dict("sys.modules", {"torch": MagicMock()})
     def test_serialize_with_torch_tensor(self):
         import torch
+
         TestTorchPlugin.MockTorchType(torch)
 
         torch_tensor = MagicMock()
@@ -400,8 +398,6 @@ class TestTorchPlugin(unittest.TestCase):
     @patch("dataflow.plugin.torch.torch_plugin.msg_type_register")
     def test_func_with_npu_model(self, mock_msg_type_register):
         import torch
-        import torch_npu
-        import torchair
         import cloudpickle
 
         TestTorchPlugin.MockTorchType(torch)
@@ -431,8 +427,6 @@ class TestTorchPlugin(unittest.TestCase):
     @patch("dataflow.plugin.torch.torch_plugin.msg_type_register")
     def test_class_with_npu_model_1(self, mock_msg_type_register):
         import torch
-        import torch_npu
-        import torchair
         import cloudpickle
 
         TestTorchPlugin.MockTorchType(torch)
@@ -464,7 +458,6 @@ class TestTorchPlugin(unittest.TestCase):
     @patch("dataflow.plugin.torch.torch_plugin.msg_type_register")
     def test_class_with_npu_model_2_dynamic(self, mock_msg_type_register):
         import torch
-        import torch_npu
         import torchair
         import cloudpickle
 
@@ -510,7 +503,6 @@ class TestTorchPlugin(unittest.TestCase):
     @patch("dataflow.plugin.torch.torch_plugin.msg_type_register")
     def test_class_with_npu_model_2_static(self, mock_msg_type_register):
         import torch
-        import torch_npu
         import torchair
         import cloudpickle
 
@@ -557,7 +549,7 @@ class TestTorchPlugin(unittest.TestCase):
     @patch("dataflow.plugin.torch.torch_plugin.NpuFunctionProcessPoint")
     @patch("dataflow.plugin.torch.torch_plugin.msg_type_register")
     def test_make_npu_model_func(
-            self, mock_msg_type_register, mock_NpuFunctionProcessPoint
+        self, mock_msg_type_register, mock_NpuFunctionProcessPoint
     ):
         def func_with_invalid_output_num(in0, in1):
             return in0, in1
@@ -573,7 +565,7 @@ class TestTorchPlugin(unittest.TestCase):
     @patch("dataflow.plugin.torch.torch_plugin.NpuActorProcessPoint")
     @patch("dataflow.plugin.torch.torch_plugin.msg_type_register")
     def test_make_npu_model_class(
-            self, mock_msg_type_register, mock_NpuActorProcessPoint
+        self, mock_msg_type_register, mock_NpuActorProcessPoint
     ):
         class TestNpuModel:
             def __init__(self):

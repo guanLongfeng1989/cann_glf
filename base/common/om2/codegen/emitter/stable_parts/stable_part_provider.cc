@@ -327,13 +327,16 @@ Status ResolveStablePart(StablePartId id, std::string &output) {
           "\n"
           "aclError Om2ModelRunAsync(om2::Om2ModelHandle *model_handle, aclrtStream stream, int input_count, "
           "void **input_data, int output_count, void **output_data) {\n"
-          "  return static_cast<om2::Om2Model*>(*model_handle)->RunAsync(stream, input_count, input_data, output_count, "
+          "  return static_cast<om2::Om2Model*>(*model_handle)->RunAsync(stream, input_count, input_data, "
+          "output_count, "
           "output_data);\n"
           "}\n"
           "\n"
-          "aclError Om2ModelRun(om2::Om2ModelHandle *model_handle, int input_count, void **input_data, int output_count, "
+          "aclError Om2ModelRun(om2::Om2ModelHandle *model_handle, int input_count, void **input_data, int "
+          "output_count, "
           "void **output_data, int32_t stream_sync_timeout) {\n"
-          "  return static_cast<om2::Om2Model*>(*model_handle)->Run(input_count, input_data, output_count, output_data, stream_sync_timeout);\n"
+          "  return static_cast<om2::Om2Model*>(*model_handle)->Run(input_count, input_data, output_count, "
+          "output_data, stream_sync_timeout);\n"
           "}\n"
           "\n"
           "aclError Om2ModelDestroy(om2::Om2ModelHandle *model_handle) {\n"
@@ -539,35 +542,39 @@ Status ResolveStablePart(StablePartId id, std::string &output) {
           "}\n";
       return SUCCESS;
     case StablePartId::kCreateLabelListForLabelSwitch:
-      output = 
-              "aclError Om2Model::CreateLabelListForLabelSwitch(uint32_t op_index, std::vector<uint32_t> label_list_indexs)\n"
-              "{\n"
-              "  label_switch_label_list_[op_index] = nullptr;\n"
-              "  uint32_t label_used_size = label_list_indexs.size();\n"
-              "  label_used_.resize(label_used_size, nullptr);\n"
-              "  for (uint32_t i = 0; i < label_used_size; i++) {\n"
-              "    label_used_[i] = label_list_[label_list_indexs[i]];\n"
-              "  }\n"
-              "  OM2_CHK_STATUS(aclrtCreateLabelList(label_used_.data(), label_used_.size(), &(label_switch_label_list_[op_index])));\n"
-              "  return ACL_SUCCESS;\n"
-              "}\n";
+      output =
+          "aclError Om2Model::CreateLabelListForLabelSwitch(uint32_t op_index, std::vector<uint32_t> "
+          "label_list_indexs)\n"
+          "{\n"
+          "  label_switch_label_list_[op_index] = nullptr;\n"
+          "  uint32_t label_used_size = label_list_indexs.size();\n"
+          "  label_used_.resize(label_used_size, nullptr);\n"
+          "  for (uint32_t i = 0; i < label_used_size; i++) {\n"
+          "    label_used_[i] = label_list_[label_list_indexs[i]];\n"
+          "  }\n"
+          "  OM2_CHK_STATUS(aclrtCreateLabelList(label_used_.data(), label_used_.size(), "
+          "&(label_switch_label_list_[op_index])));\n"
+          "  return ACL_SUCCESS;\n"
+          "}\n";
       return SUCCESS;
     case StablePartId::kCreateLabelListForLabelGotoEx:
       output =
-              "aclError Om2Model::CreateLabelListForLabelGotoEx(uint32_t op_index, uint32_t label_index)\n"
-              "{\n"
-              "  label_goto_ex_label_list_[op_index] = nullptr;\n"
-              "  const auto it = label_goto_args_.find(label_index);\n"
-              "  if (it != label_goto_args_.cend()) {\n"
-              "    label_goto_ex_label_list_[op_index] = it->second.first;\n"
-              "  } else {\n"
-              "    label_used_.resize(1, nullptr);\n"
-              "    label_used_[0] = label_list_[static_cast<size_t>(label_index)];\n"
-              "    OM2_CHK_STATUS(aclrtCreateLabelList(label_used_.data(), label_used_.size(), &(label_goto_ex_label_list_[op_index])));\n"
-              "    label_goto_args_[label_index] = {label_goto_ex_label_list_[op_index], static_cast<uint32_t>(sizeof(rtLabelDevInfo))};\n"
-              "  }\n"
-              "  return ACL_SUCCESS;\n"
-              "}\n";
+          "aclError Om2Model::CreateLabelListForLabelGotoEx(uint32_t op_index, uint32_t label_index)\n"
+          "{\n"
+          "  label_goto_ex_label_list_[op_index] = nullptr;\n"
+          "  const auto it = label_goto_args_.find(label_index);\n"
+          "  if (it != label_goto_args_.cend()) {\n"
+          "    label_goto_ex_label_list_[op_index] = it->second.first;\n"
+          "  } else {\n"
+          "    label_used_.resize(1, nullptr);\n"
+          "    label_used_[0] = label_list_[static_cast<size_t>(label_index)];\n"
+          "    OM2_CHK_STATUS(aclrtCreateLabelList(label_used_.data(), label_used_.size(), "
+          "&(label_goto_ex_label_list_[op_index])));\n"
+          "    label_goto_args_[label_index] = {label_goto_ex_label_list_[op_index], "
+          "static_cast<uint32_t>(sizeof(rtLabelDevInfo))};\n"
+          "  }\n"
+          "  return ACL_SUCCESS;\n"
+          "}\n";
       return SUCCESS;
     case StablePartId::kOpDefStructs:
       output =

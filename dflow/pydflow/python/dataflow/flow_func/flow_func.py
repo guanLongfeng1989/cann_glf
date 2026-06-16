@@ -2,20 +2,18 @@
 # -*- coding: utf-8 -*-
 # -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
 from enum import Enum
 import threading
-import functools
-import traceback
 import logging
-from typing import Any, Optional, Dict, Union, List, Tuple
+from typing import Optional, Union, List, Tuple
 import queue
 import numpy as np
 import dataflow.dataflow as df
@@ -108,7 +106,7 @@ class FlowFuncLogger:
         try:
             user_message = message % args
             self._impl.debug_log_debug(self._get_caller_info(), user_message)
-        except BaseException as e:
+        except BaseException:
             self._impl.debug_log_debug(self._get_caller_info(), message)
 
     def error(self, message: str, *args: tuple) -> None:
@@ -117,7 +115,7 @@ class FlowFuncLogger:
         try:
             user_message = message % args
             self._impl.debug_log_error(self._get_caller_info(), user_message)
-        except BaseException as e:
+        except BaseException:
             self._impl.debug_log_error(self._get_caller_info(), message)
 
     def info(self, message: str, *args: tuple) -> None:
@@ -126,7 +124,7 @@ class FlowFuncLogger:
         try:
             user_message = message % args
             self._impl.debug_log_info(self._get_caller_info(), user_message)
-        except BaseException as e:
+        except BaseException:
             self._impl.debug_log_info(self._get_caller_info(), message)
 
     def warn(self, message: str, *args: tuple) -> None:
@@ -135,7 +133,7 @@ class FlowFuncLogger:
         try:
             user_message = message % args
             self._impl.debug_log_warn(self._get_caller_info(), user_message)
-        except BaseException as e:
+        except BaseException:
             self._impl.debug_log_warn(self._get_caller_info(), message)
 
     def run_error(self, message: str, *args: tuple) -> None:
@@ -144,7 +142,7 @@ class FlowFuncLogger:
         try:
             user_message = message % args
             self._impl.run_log_error(self._get_caller_info(), user_message)
-        except BaseException as e:
+        except BaseException:
             self._impl.run_log_error(self._get_caller_info(), message)
 
     def run_info(self, message: str, *args: tuple) -> None:
@@ -153,7 +151,7 @@ class FlowFuncLogger:
         try:
             user_message = message % args
             self._impl.run_log_info(self._get_caller_info(), user_message)
-        except BaseException as e:
+        except BaseException:
             self._impl.run_log_info(self._get_caller_info(), message)
 
 
@@ -352,10 +350,10 @@ class PyMetaParams:
 
     def get_running_device_id(self) -> int:
         return self._meta_params.get_running_device_id()
-    
+
     def get_running_instance_id(self) -> int:
         return self._meta_params.get_running_instance_id()
-    
+
     def get_running_instance_num(self) -> int:
         return self._meta_params.get_running_instance_num()
 
@@ -459,9 +457,7 @@ class MetaRunContext:
                 out_np[...] = output_b
                 output_msgs[i] = output._flow_msg
             else:
-                raise TypeError(
-                    f"The outputs:{i} type { type(output) } is unsupported."
-                )
+                raise TypeError(f"The outputs:{i} type {type(output)} is unsupported.")
         return self._context.set_multi_outputs(
             index, output_msgs, balance_config.get_inner_config()
         )
