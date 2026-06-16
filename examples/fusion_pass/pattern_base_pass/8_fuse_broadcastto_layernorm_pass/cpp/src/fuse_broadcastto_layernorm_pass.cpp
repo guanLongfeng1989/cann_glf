@@ -1,0 +1,81 @@
+/**
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#include <iostream>
+#include "es_all_ops.h"
+#include "ge/fusion/pass/pattern_fusion_pass.h"
+
+using namespace ge;
+using namespace fusion;
+
+// |o>-----------------------------------
+// |o>  x  gamma_small  shape1  beta_small  shape2
+// |o>   \    \          /        \          /
+// |o>    \   BroadcastTo          BroadcastTo
+// |o>     \      |                    |
+// |o>      \  gamma_big           beta_big
+// |o>       \     |                  /
+// |o>        \    |                 /
+// |o>              LayerNorm
+// |o>          (y, mean, variance)
+// |o>
+// |o>  ==>
+// |o>
+// |o>  x  gamma_small  beta_small
+// |o>   \      |           /
+// |o>         LayerNormV3
+// |o>      (y, mean, rstd)
+// |o>-----------------------------------
+class FuseBroadcastToLayerNormPass : public PatternFusionPass {
+ protected:
+  const int64_t kLayerNormCaptureIdx = 0;
+
+  std::vector<PatternUniqPtr> Patterns() override {
+    std::cout << "Define pattern for FuseBroadcastToLayerNormPass" << std::endl;
+    std::vector<PatternUniqPtr> patterns;
+
+    auto graph_builder = es::EsGraphBuilder("pattern");
+    auto [x, gamma_small, shape1, beta_small, shape2] = graph_builder.CreateInputs<5>();
+    auto gamma_big = es::BroadcastTo(gamma_small, shape1);
+    auto beta_big = es::BroadcastTo(beta_small, shape2);
+    auto layernorm = es::LayerNorm(x, gamma_big, beta_big, 0, 0, 0.0000001f);
+    auto graph = graph_builder.BuildAndReset({layernorm.y});
+    auto pattern = std::make_unique<Pattern>(std::move(*graph));
+    pattern->CaptureTensor({*layernorm.y.GetProducer(), 0});
+    patterns.emplace_back(std::move(pattern));
+
+    return patterns;
+  }
+
+  GraphUniqPtr Replacement(const std::unique_ptr<MatchResult> &match_result) override {
+    std::cout << "Define replacement for FuseBroadcastToLayerNormPass" << std::endl;
+
+    NodeIo layernorm_node;
+    auto ret = match_result->GetCapturedTensor(kLayerNormCaptureIdx, layernorm_node);
+    std::cout << "GetCapturedTensor ret: " << ret << std::endl;
+    if (ret != 0) {
+      std::cout << "Failed to get captured tensor" << std::endl;
+      return nullptr;
+    }
+    
+    float epsilon = 0.0000001f;
+    layernorm_node.node.GetAttr("epsilon", epsilon);
+    std::cout << "epsilon: " << epsilon << std::endl;
+
+    auto replace_graph_builder = es::EsGraphBuilder("replacement");
+    auto [r_x, r_gamma, r_shape1, r_beta, r_shape2] = replace_graph_builder.CreateInputs<5>();
+    std::cout << "Creating LayerNormV3 with begin_norm_axis=-1, begin_params_axis=-1" << std::endl;
+    auto layernormv3 = es::LayerNormV3(r_x, r_gamma, r_beta, -1, -1, epsilon);
+    std::cout << "LayerNormV3 created successfully" << std::endl;
+    return replace_graph_builder.BuildAndReset({layernormv3.y});
+  }
+};
+
+REG_FUSION_PASS(FuseBroadcastToLayerNormPass).Stage(CustomPassStage::kBeforeInferShape);
