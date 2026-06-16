@@ -23,9 +23,15 @@ from common import build_add_graph, build_mul_graph
 
 
 def parse_bundle_args():
-    parser = argparse.ArgumentParser(description="Build an offline bundle_model OM model from GE Python Graphs.")
-    parser.add_argument("--soc-version", type=str, default=None,
-                        help="Target soc version, for example Ascend910B1.")
+    parser = argparse.ArgumentParser(
+        description="Build an offline bundle_model OM model from GE Python Graphs."
+    )
+    parser.add_argument(
+        "--soc-version",
+        type=str,
+        default=None,
+        help="Target soc version, for example Ascend910B1.",
+    )
     return parser.parse_args()
 
 

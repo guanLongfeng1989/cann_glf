@@ -148,7 +148,7 @@ checkopts()
         exit 1
     esac
   done
-  
+
   if [[ "X$ENABLE_LLT_COV" = "Xon" ]]; then
     ENABLE_GCOV="true"
     echo "[INFO] GCOV compilation enabled (--coverage -fprofile-arcs -ftest-coverage)"

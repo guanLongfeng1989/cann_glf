@@ -50,8 +50,7 @@ Status CreateMemFdFile(const std::string &name, const std::string &data, MemFdFi
   if (!data.empty()) {
     GE_ASSERT_TRUE(data.size() <= static_cast<size_t>(std::numeric_limits<uint32_t>::max()),
                    "[OM2] memfd data is too large, name=%s, size=%zu", name.c_str(), data.size());
-    const auto write_count = mmWrite(file.fd, const_cast<char_t *>(data.data()),
-                                     static_cast<uint32_t>(data.size()));
+    const auto write_count = mmWrite(file.fd, const_cast<char_t *>(data.data()), static_cast<uint32_t>(data.size()));
     GE_ASSERT_TRUE(write_count == static_cast<int64_t>(data.size()),
                    "[OM2] Failed to write memfd %s, expected=%zu, actual=%" PRId64, name.c_str(),
                    static_cast<int64_t>(data.size()), static_cast<int64_t>(write_count));
@@ -135,8 +134,7 @@ size_t FindMakefileVariableReplaceEnd(const std::string &data, size_t line_begin
   return line_end;
 }
 
-Status ReplaceMakefileVariable(std::string &makefile_data, const std::string &variable_name,
-                               const std::string &value) {
+Status ReplaceMakefileVariable(std::string &makefile_data, const std::string &variable_name, const std::string &value) {
   const std::string variable_prefix = variable_name + " :=";
   size_t line_begin = 0U;
   while (line_begin < makefile_data.size()) {
@@ -252,8 +250,8 @@ Status Om2Utils::CompileGeneratedCppToSo(const Om2CodegenArtifacts &artifacts, c
                          model_name.c_str());
 
   so_artifact.file_name = "lib" + model_name + "_om2.so";
-  GE_ASSERT_SUCCESS(CompileWithMemFdMakefile(*makefile_artifact, cpp_files, is_release, so_artifact, so_file,
-                                             makefile_file));
+  GE_ASSERT_SUCCESS(
+      CompileWithMemFdMakefile(*makefile_artifact, cpp_files, is_release, so_artifact, so_file, makefile_file));
   return GRAPH_SUCCESS;
 }
 

@@ -79,9 +79,15 @@ def _judge_transpose_perm(perm: list[int], cnt_holder: list[int]) -> bool:
 
 
 def _remove_transpose_and_relink(graph: Graph, transpose_node: Node) -> bool:
-    data_node, data_out_idx = transpose_node.get_in_data_nodes_and_port_indexes(DATA_IDX)
-    perm_node, perm_out_idx = transpose_node.get_in_data_nodes_and_port_indexes(PERM_IDX)
-    consumers = list(transpose_node.get_out_data_nodes_and_port_indexes(TRANSPOSE_OUT_IDX))
+    data_node, data_out_idx = transpose_node.get_in_data_nodes_and_port_indexes(
+        DATA_IDX
+    )
+    perm_node, perm_out_idx = transpose_node.get_in_data_nodes_and_port_indexes(
+        PERM_IDX
+    )
+    consumers = list(
+        transpose_node.get_out_data_nodes_and_port_indexes(TRANSPOSE_OUT_IDX)
+    )
     try:
         graph.remove_edge(data_node, data_out_idx, transpose_node, DATA_IDX)
         graph.remove_edge(perm_node, perm_out_idx, transpose_node, PERM_IDX)
@@ -147,7 +153,9 @@ def _find_nchw_conv_nodes(graph: Graph) -> list[Node]:
     return conv_nodes
 
 
-@register_fusion_pass(name="PythonConvTransFormatPass", stage=PassStage.BEFORE_INFER_SHAPE)
+@register_fusion_pass(
+    name="PythonConvTransFormatPass", stage=PassStage.BEFORE_INFER_SHAPE
+)
 class PythonConvTransFormatPass(FusionBasePass):
     def run(self, graph: Graph, context) -> bool:
         print("PythonConvTransFormatPass is starting")
@@ -171,4 +179,6 @@ class PythonConvTransFormatPass(FusionBasePass):
 if __name__ == "__main__":
     print("PythonConvTransFormatPass 已注册。")
     print("请通过 ASCEND_GE_PY_PASS_PATH 指向本文件，例如：")
-    print("  export ASCEND_GE_PY_PASS_PATH=$PWD/python/src/python_modify_conv_data_format_pass.py")
+    print(
+        "  export ASCEND_GE_PY_PASS_PATH=$PWD/python/src/python_modify_conv_data_format_pass.py"
+    )

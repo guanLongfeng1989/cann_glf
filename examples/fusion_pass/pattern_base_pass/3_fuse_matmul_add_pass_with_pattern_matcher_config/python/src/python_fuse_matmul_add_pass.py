@@ -50,9 +50,10 @@ def _require_es_apis() -> None:
         )
 
 
-@register_fusion_pass(name="PythonMatmulAddFusionPass", stage=PassStage.BEFORE_INFER_SHAPE)
+@register_fusion_pass(
+    name="PythonMatmulAddFusionPass", stage=PassStage.BEFORE_INFER_SHAPE
+)
 class PythonMatmulAddFusionPass(PatternFusionPass):
-
     def __init__(self):
         super().__init__(
             PatternMatcherConfigBuilder()

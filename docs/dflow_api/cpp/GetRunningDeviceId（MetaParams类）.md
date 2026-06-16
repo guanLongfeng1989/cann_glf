@@ -14,7 +14,7 @@
 ## 函数原型
 
 ```
-int32_t GetRunningDeviceId() const 
+int32_t GetRunningDeviceId() const
 ```
 
 ## 参数说明

@@ -14,7 +14,7 @@
 ## 函数原型
 
 ```
-int32_t GetRunningInstanceNum() const 
+int32_t GetRunningInstanceNum() const
 ```
 
 ## 参数说明

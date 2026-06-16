@@ -33,6 +33,7 @@ _PATTERN_METHOD_MARK = "__ge_expression_pattern_method__"
 def __getattr__(name: str):
     if name == "Pattern":
         from ._native import Pattern
+
         globals()["Pattern"] = Pattern
         return Pattern
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
@@ -60,14 +61,14 @@ class PatternInputs:
         self._inputs: Dict[int, TensorHolder] = {}
 
     @overload
-    def __getitem__(self, index: int) -> TensorHolder:
-        ...
+    def __getitem__(self, index: int) -> TensorHolder: ...
 
     @overload
-    def __getitem__(self, index: slice) -> List[TensorHolder]:
-        ...
+    def __getitem__(self, index: slice) -> List[TensorHolder]: ...
 
-    def __getitem__(self, index: Union[int, slice]) -> Union[TensorHolder, List[TensorHolder]]:
+    def __getitem__(
+        self, index: Union[int, slice]
+    ) -> Union[TensorHolder, List[TensorHolder]]:
         if isinstance(index, slice):
             return self._get_slice(index)
         if not isinstance(index, int):
@@ -78,7 +79,9 @@ class PatternInputs:
         return self._inputs[index]
 
     def __iter__(self) -> Iterator[TensorHolder]:
-        raise TypeError("PatternInputs cannot be iterated because the input count is unknown; use inputs[:N]")
+        raise TypeError(
+            "PatternInputs cannot be iterated because the input count is unknown; use inputs[:N]"
+        )
 
     def _get_slice(self, index_slice: slice) -> List[TensorHolder]:
         if index_slice.step not in (None, 1):
@@ -86,11 +89,15 @@ class PatternInputs:
         start = 0 if index_slice.start is None else index_slice.start
         stop = index_slice.stop
         if stop is None:
-            raise ValueError("PatternInputs slice must provide a stop index, for example inputs[:3]")
+            raise ValueError(
+                "PatternInputs slice must provide a stop index, for example inputs[:3]"
+            )
         if start < 0 or stop < 0:
             raise ValueError("PatternInputs slice indices must be non-negative")
         if stop < start:
-            raise ValueError("PatternInputs slice stop must be greater than or equal to start")
+            raise ValueError(
+                "PatternInputs slice stop must be greater than or equal to start"
+            )
         return [self[i] for i in range(start, stop)]
 
     def _ensure_created(self, index: int) -> None:
@@ -106,6 +113,7 @@ class PatternInputs:
 def create_pattern(graph: Graph) -> "Pattern":
     """Build a native Pattern from a pattern graph."""
     from ._native import Pattern
+
     return Pattern(graph)
 
 
@@ -136,8 +144,12 @@ def _adapt_decorated_pattern_methods(cls: Type[object]) -> Callable[..., object]
 
     methods = _get_decorated_pattern_methods(cls)
     for method in methods:
-        _check_required_arg_count(method, min_count=2, max_count=2,
-                                  message="@pattern methods only support method(self, inputs)")
+        _check_required_arg_count(
+            method,
+            min_count=2,
+            max_count=2,
+            message="@pattern methods only support method(self, inputs)",
+        )
 
     def wrapper(self) -> List["Pattern"]:
         patterns = []
@@ -145,13 +157,17 @@ def _adapt_decorated_pattern_methods(cls: Type[object]) -> Callable[..., object]
             builder = GraphBuilder(_decorated_pattern_graph_name(self, method))
             inputs = PatternInputs(builder)
             result = method(self, inputs)
-            patterns.extend(_build_patterns_from_expression_result(builder, inputs, result))
+            patterns.extend(
+                _build_patterns_from_expression_result(builder, inputs, result)
+            )
         return patterns
 
     return wrapper
 
 
-def _adapt_expression_replacement(method: Callable[..., object]) -> Callable[..., object]:
+def _adapt_expression_replacement(
+    method: Callable[..., object],
+) -> Callable[..., object]:
     """Wrap ``replacement(self, inputs[, match_result])`` into the legacy hook."""
 
     positional_params = _positional_params(method)
@@ -162,7 +178,7 @@ def _adapt_expression_replacement(method: Callable[..., object]) -> Callable[...
         min_count=2,
         max_count=3,
         message="Expression-style replacement only supports "
-                "replacement(self, inputs) or replacement(self, inputs, match_result)",
+        "replacement(self, inputs) or replacement(self, inputs, match_result)",
     )
     accepts_match_result = _positional_arg_count(method) == 3
 
@@ -179,10 +195,15 @@ def _adapt_expression_replacement(method: Callable[..., object]) -> Callable[...
     return wrapper
 
 
-def _check_required_arg_count(method: Callable[..., object], *, min_count: int,
-                              max_count: int, message: str) -> None:
+def _check_required_arg_count(
+    method: Callable[..., object], *, min_count: int, max_count: int, message: str
+) -> None:
     count = _positional_arg_count(method)
-    if count < min_count or count > max_count or _has_required_keyword_only_args(method):
+    if (
+        count < min_count
+        or count > max_count
+        or _has_required_keyword_only_args(method)
+    ):
         raise TypeError(message)
 
 
@@ -193,22 +214,26 @@ def _positional_arg_count(method: Callable[..., object]) -> int:
 def _positional_params(method: Callable[..., object]) -> List[inspect.Parameter]:
     signature = inspect.signature(method)
     return [
-        param for param in signature.parameters.values()
-        if param.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+        param
+        for param in signature.parameters.values()
+        if param.kind
+        in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
     ]
 
 
 def _has_required_keyword_only_args(method: Callable[..., object]) -> bool:
     signature = inspect.signature(method)
     return any(
-        param.kind == inspect.Parameter.KEYWORD_ONLY and param.default is inspect.Parameter.empty
+        param.kind == inspect.Parameter.KEYWORD_ONLY
+        and param.default is inspect.Parameter.empty
         for param in signature.parameters.values()
     )
 
 
 def _get_decorated_pattern_methods(cls: Type[object]) -> List[Callable[..., object]]:
     return [
-        method for method in cls.__dict__.values()
+        method
+        for method in cls.__dict__.values()
         if callable(method) and getattr(method, _PATTERN_METHOD_MARK, False)
     ]
 
@@ -217,15 +242,22 @@ def _default_graph_name(instance: object, suffix: str) -> str:
     return f"{instance.__class__.__name__}_{suffix}"
 
 
-def _decorated_pattern_graph_name(instance: object, method: Callable[..., object]) -> str:
+def _decorated_pattern_graph_name(
+    instance: object, method: Callable[..., object]
+) -> str:
     return f"{instance.__class__.__name__}_{method.__name__}_pattern"
 
 
-def _build_patterns_from_expression_result(builder: GraphBuilder, inputs: PatternInputs,
-                                           result: object) -> List["Pattern"]:
+def _build_patterns_from_expression_result(
+    builder: GraphBuilder, inputs: PatternInputs, result: object
+) -> List["Pattern"]:
     if _is_pattern_or_graph(result):
         return [ensure_pattern(result)]
-    if isinstance(result, (list, tuple)) and result and all(_is_pattern_or_graph(item) for item in result):
+    if (
+        isinstance(result, (list, tuple))
+        and result
+        and all(_is_pattern_or_graph(item) for item in result)
+    ):
         raise TypeError(
             "A @pattern method supports a single pattern only. "
             "For multiple patterns, declare several @pattern methods or use legacy patterns(self)."
@@ -241,7 +273,9 @@ def _build_patterns_from_expression_result(builder: GraphBuilder, inputs: Patter
     return [built_pattern]
 
 
-def _build_replacement_from_expression_result(builder: GraphBuilder, result: object) -> Graph:
+def _build_replacement_from_expression_result(
+    builder: GraphBuilder, result: object
+) -> Graph:
     if isinstance(result, Graph):
         return result
     return builder.build_and_reset(_normalize_tensor_outputs(result, "replacement"))
@@ -252,7 +286,11 @@ def _normalize_tensor_outputs(result: object, hook_name: str) -> List[TensorHold
         return [result]
     if isinstance(result, tuple):
         result = list(result)
-    if isinstance(result, list) and result and all(isinstance(item, TensorHolder) for item in result):
+    if (
+        isinstance(result, list)
+        and result
+        and all(isinstance(item, TensorHolder) for item in result)
+    ):
         return result
     raise TypeError(
         f"Expression-style {hook_name} must return a TensorHolder or a non-empty list/tuple of TensorHolder"
