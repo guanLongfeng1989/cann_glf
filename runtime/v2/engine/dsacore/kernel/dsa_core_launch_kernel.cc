@@ -12,11 +12,11 @@
 #include <iomanip>
 #include "rt_external.h"
 #include "acl/acl_rt.h"
-#include "graph/ge_error_codes.h"
+#include "graph/error_codes.h"
 #include "graph/def_types.h"
 #include "register/kernel_registry.h"
 #include "framework/common/debug/log.h"
-#include "exe_graph/runtime/tensor.h"
+#include "exe_graph/runtime/runtime_tensor.h"
 #include "kernel/memory/mem_block.h"
 #include "kernel/memory/multi_stream_mem_block.h"
 #include "exe_graph/runtime/gert_tensor_data.h"
