@@ -334,7 +334,7 @@ Status StreamAllocator::AssignStandaloneWaitEvents() {
       continue;
     }
     wait_event.event_id = event_num_++;
-    GELOGI("[InputH2DOverlap] assign external wait event:%u before node:%s stream:%ld.",
+    GELOGD("[InputH2DOverlap] assign external wait event:%u before node:%s stream:%ld.",
            wait_event.event_id, op_desc->GetNamePtr(), op_desc->GetStreamId());
   }
   return SUCCESS;
