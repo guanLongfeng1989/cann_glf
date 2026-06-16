@@ -437,7 +437,7 @@ Status InputH2DOverlapPlanner::Prepare(const ComputeGraphPtr &compute_graph,
 
   InputH2DOverlapOption selected_option = InputH2DOverlapOption::kDisabled;
   InputH2DOverlapPendingPlan pending_plan;
-  GE_ASSERT_SUCCESS(BuildPendingPlanIfEnabled(compute_graph, mem_type_to_mem_offset, zero_copy_mem_size,
+  GE_CHK_STATUS_RET(BuildPendingPlanIfEnabled(compute_graph, mem_type_to_mem_offset, zero_copy_mem_size,
                                               sub_mem_offsets, selected_option, pending_plan),
                     "[Build][InputH2DOverlapPendingPlan] failed.");
   if (pending_plan.empty()) {
