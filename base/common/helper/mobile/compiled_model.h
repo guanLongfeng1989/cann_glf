@@ -20,7 +20,7 @@
 #include "base_buffer.h"
 #include "compiled_target.h"
 #include "model_buffer_helper.h"
-#include "ge_common/ge_api_error_codes.h"
+#include "ge_common/api_error_codes.h"
 #include "graph/compute_graph.h"
 #include "common/model/ge_model.h"
 #include "proto/ge_ir_mobile.pb.h"
