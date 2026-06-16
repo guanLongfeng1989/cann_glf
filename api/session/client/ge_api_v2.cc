@@ -853,7 +853,12 @@ Status GeSession::CompileGraph(uint32_t graph_id) {
 }
 
 Status GeSession::CompileGraph(uint32_t graph_id, const std::vector<ge::Tensor> &inputs) {
-  GE_ASSERT(g_ge_initialized, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+  if (!g_ge_initialized) {
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"call CompileGraph", "GE is not correctly initialized. Ensure that the GEInitializeV2 API has been correctly executed before compiling the graph"}));
+    return FAILED;
+  }
   GE_CHK_BOOL_RET_STATUS(impl_ != nullptr, FAILED, "GeSession construction incomplete (null impl pointer)");
 
   GELOGT(TRACE_INIT, "Start to compile graph, session_id:%lu, graph_id:%u, inputs size:%zu",
@@ -868,7 +873,12 @@ Status GeSession::CompileGraph(uint32_t graph_id, const std::vector<ge::Tensor> 
 }
 
 CompiledGraphSummaryPtr GeSession::GetCompiledGraphSummary(uint32_t graph_id) {
-  GE_ASSERT(g_ge_initialized, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+  if (!g_ge_initialized) {
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"call GetCompiledGraphSummary", "GE is not correctly initialized. Ensure that the GEInitializeV2 API has been correctly executed before getting the compiled graph summary"}));
+    return nullptr;
+  }
   GE_ASSERT_NOTNULL(impl_, "GeSession construction incomplete (null impl pointer)");
 
   CompiledGraphSummaryPtr summary = nullptr;
@@ -879,7 +889,12 @@ CompiledGraphSummaryPtr GeSession::GetCompiledGraphSummary(uint32_t graph_id) {
 }
 
 Status GeSession::SetGraphConstMemoryBase(uint32_t graph_id, const void *const memory, size_t size) {
-  GE_ASSERT(g_ge_initialized, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+  if (!g_ge_initialized) {
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"call SetGraphConstMemoryBase", "GE is not correctly initialized. Ensure that the GEInitializeV2 API has been correctly executed before setting the graph const memory base"}));
+    return FAILED;
+  }
   GE_CHK_BOOL_RET_STATUS(impl_ != nullptr, FAILED, "GeSession construction incomplete (null impl pointer)");
   if (EnableSliceSchedule()) {
     GELOGE(UNSUPPORTED,
@@ -900,7 +915,12 @@ Status GeSession::SetGraphConstMemoryBase(uint32_t graph_id, const void *const m
 }
 
 Status GeSession::UpdateGraphFeatureMemoryBase(uint32_t graph_id, const void *const memory, size_t size) {
-  GE_ASSERT(g_ge_initialized, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+  if (!g_ge_initialized) {
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"call UpdateGraphFeatureMemoryBase", "GE is not correctly initialized. Ensure that the GEInitializeV2 API has been correctly executed before updating the graph feature memory base"}));
+    return FAILED;
+  }
   GE_CHK_BOOL_RET_STATUS(impl_ != nullptr, FAILED, "GeSession construction incomplete (null impl pointer)");
   if (EnableSliceSchedule()) {
     GELOGE(UNSUPPORTED,
@@ -922,7 +942,12 @@ Status GeSession::UpdateGraphFeatureMemoryBase(uint32_t graph_id, const void *co
 
 Status GeSession::SetGraphFixedFeatureMemoryBaseWithType(uint32_t graph_id, MemoryType type, const void *const memory,
                                                          size_t size) {
-  GE_ASSERT(g_ge_initialized, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+  if (!g_ge_initialized) {
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"call SetGraphFixedFeatureMemoryBaseWithType", "GE is not correctly initialized. Ensure that the GEInitializeV2 API has been correctly executed before setting the graph fixed feature memory base with type"}));
+    return FAILED;
+  }
   GE_CHK_BOOL_RET_STATUS(impl_ != nullptr, FAILED, "GeSession construction incomplete (null impl pointer)");
   if (EnableSliceSchedule()) {
     GELOGE(UNSUPPORTED,
@@ -945,7 +970,12 @@ Status GeSession::SetGraphFixedFeatureMemoryBaseWithType(uint32_t graph_id, Memo
 }
 
 Status GeSession::UpdateGraphRefreshableFeatureMemoryBase(uint32_t graph_id, const void *const memory, size_t size) {
-  GE_ASSERT(g_ge_initialized, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+  if (!g_ge_initialized) {
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"call UpdateGraphRefreshableFeatureMemoryBase", "GE is not correctly initialized. Ensure that the GEInitializeV2 API has been correctly executed before updating the graph refreshable feature memory base"}));
+    return FAILED;
+  }
   GE_CHK_BOOL_RET_STATUS(impl_ != nullptr, FAILED, "GeSession construction incomplete (null impl pointer)");
   if (EnableSliceSchedule()) {
     GELOGE(UNSUPPORTED,
@@ -966,7 +996,12 @@ Status GeSession::UpdateGraphRefreshableFeatureMemoryBase(uint32_t graph_id, con
 }
 
 Status GeSession::RegisterExternalAllocator(const void *const stream, AllocatorPtr allocator) const {
-  GE_ASSERT(g_ge_initialized, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+  if (!g_ge_initialized) {
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"call RegisterExternalAllocator", "GE is not correctly initialized. Ensure that the GEInitializeV2 API has been correctly executed before registering the external allocator"}));
+    return FAILED;
+  }
   GE_CHK_BOOL_RET_STATUS(impl_ != nullptr, FAILED, "GeSession construction incomplete (null impl pointer)");
 
   GE_CHK_STATUS_RET(impl_->RegisterExternalAllocator(stream, allocator), "register external allocator failed");
@@ -974,7 +1009,12 @@ Status GeSession::RegisterExternalAllocator(const void *const stream, AllocatorP
 }
 
 Status GeSession::UnregisterExternalAllocator(const void *const stream) const {
-  GE_ASSERT(g_ge_initialized, "[Construct][GeSession]Failed because lack GEInitialize call before.");
+  if (!g_ge_initialized) {
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"call UnregisterExternalAllocator", "GE is not correctly initialized. Ensure that the GEInitializeV2 API has been correctly executed before unregistering the external allocator"}));
+    return FAILED;
+  }
   GE_CHK_BOOL_RET_STATUS(impl_ != nullptr, FAILED, "GeSession construction incomplete (null impl pointer)");
 
   GE_CHK_STATUS_RET(impl_->UnregisterExternalAllocator(stream), "unregister external allocator failed");

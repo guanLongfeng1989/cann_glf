@@ -969,8 +969,12 @@ Status Session::FeedDataFlowGraph(uint32_t graph_id, const std::vector<FlowMsgPt
 
 Status Session::FeedDataFlowGraph(uint32_t graph_id, const std::vector<uint32_t> &indexes,
                                   const std::vector<FlowMsgPtr> &inputs, int32_t timeout) {
-  GE_CHK_BOOL_RET_STATUS(IsGEInitialize(), FAILED,
-                         "[Feed][FlowMsg]Failed because GEInitialize was not called before.");
+  if (!IsGEInitialize()) {
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Feed][FlowMsg]Failed because GEInitialize was not called before.");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"call FeedDataFlowGraph", "GE is not correctly initialized. Ensure that the GEInitialize API has been correctly executed before feeding the data flow graph"}));
+    return FAILED;
+  }
 
   const SessionPtr inner_session = g_session_manager->GetSession(sessionId_);
   GE_CHK_BOOL_RET_STATUS(inner_session != nullptr, FAILED, "[Get][Session] failed, session_id:%" PRIu64 ".", sessionId_);
@@ -1049,8 +1053,12 @@ Status Session::FetchDataFlowGraph(uint32_t graph_id, std::vector<FlowMsgPtr> &o
 
 Status Session::FetchDataFlowGraph(uint32_t graph_id, const std::vector<uint32_t> &indexes,
                                    std::vector<FlowMsgPtr> &outputs, int32_t timeout) {
-  GE_CHK_BOOL_RET_STATUS(IsGEInitialize(), FAILED,
-                         "[Fetch][FlowMsg]Failed because GEInitialize was not called before.");
+  if (!IsGEInitialize()) {
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Fetch][FlowMsg]Failed because GEInitialize was not called before.");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"call FetchDataFlowGraph", "GE is not correctly initialized. Ensure that the GEInitialize API has been correctly executed before fetching the data flow graph"}));
+    return FAILED;
+  }
 
   const SessionPtr inner_session = g_session_manager->GetSession(sessionId_);
   GE_CHK_BOOL_RET_STATUS(inner_session != nullptr, FAILED, "[Get][Session] failed, session_id:%" PRIu64 ".", sessionId_);
@@ -1069,7 +1077,12 @@ Status Session::FetchDataFlowGraph(uint32_t graph_id, const std::vector<uint32_t
 }
 
 Status Session::CompileGraph(uint32_t graph_id) {
-  GE_ASSERT(IsGEInitialize(), "[Construct][Session]Failed because GEInitialize was not called before.");
+  if (!IsGEInitialize()) {
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][Session]Failed because GEInitialize was not called before.");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"call CompileGraph", "GE is not correctly initialized. Ensure that the GEInitialize API has been correctly executed before compiling the graph"}));
+    return FAILED;
+  }
   GELOGT(TRACE_INIT, "Start to compile graph, graph_id: %u", graph_id);
 
   const auto inner_session = g_session_manager->GetSession(sessionId_);
@@ -1097,7 +1110,12 @@ Status Session::CompileGraph(uint32_t graph_id) {
 }
 
 CompiledGraphSummaryPtr Session::GetCompiledGraphSummary(uint32_t graph_id) {
-  GE_ASSERT(IsGEInitialize(), "[Construct][Session]Failed because GEInitialize was not called before.");
+  if (!IsGEInitialize()) {
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][Session]Failed because GEInitialize was not called before.");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"call GetCompiledGraphSummary", "GE is not correctly initialized. Ensure that the GEInitialize API has been correctly executed before getting the compiled graph summary"}));
+    return nullptr;
+  }
   CompiledGraphSummaryPtr summary = nullptr;
   const auto inner_session = g_session_manager->GetSession(sessionId_);
   GE_ASSERT_NOTNULL(inner_session, "[Get][User Graph]Failed, session_id:%" PRIu64 ".", sessionId_);
@@ -1109,7 +1127,12 @@ CompiledGraphSummaryPtr Session::GetCompiledGraphSummary(uint32_t graph_id) {
 }
 
 Status Session::SetGraphConstMemoryBase(uint32_t graph_id, const void *const memory, size_t size) {
-  GE_ASSERT(IsGEInitialize(), "[Construct][Session]Failed because GEInitialize was not called before.");
+  if (!IsGEInitialize()) {
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][Session]Failed because GEInitialize was not called before.");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"call SetGraphConstMemoryBase", "GE is not correctly initialized. Ensure that the GEInitialize API has been correctly executed before setting the graph const memory base"}));
+    return FAILED;
+  }
   if (EnableSliceSchedule()) {
     GELOGE(UNSUPPORTED, "[Construct][Session]SetGraphConstMemoryBase does not support the slice scheduler currently, session_id:%" PRIu64 ", graph_id:%u, memory:%p, size:%zu",
            sessionId_, graph_id, memory, size);
@@ -1137,7 +1160,12 @@ Status Session::SetGraphConstMemoryBase(uint32_t graph_id, const void *const mem
 }
 
 Status Session::UpdateGraphFeatureMemoryBase(uint32_t graph_id, const void *const memory, size_t size) {
-  GE_ASSERT(IsGEInitialize(), "[Construct][Session]Failed because GEInitialize was not called before.");
+  if (!IsGEInitialize()) {
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][Session]Failed because GEInitialize was not called before.");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"call UpdateGraphFeatureMemoryBase", "GE is not correctly initialized. Ensure that the GEInitialize API has been correctly executed before updating the graph feature memory base"}));
+    return FAILED;
+  }
   if (EnableSliceSchedule()) {
     GELOGE(UNSUPPORTED, "[Construct][Session]UpdateGraphFeatureMemoryBase does not support the slice scheduler currently, session_id:%" PRIu64 ", graph_id:%u, memory:%p, size:%zu",
            sessionId_, graph_id, memory, size);
@@ -1169,7 +1197,12 @@ Status Session::SetGraphFixedFeatureMemoryBase(uint32_t graph_id, const void *co
 
 Status Session::SetGraphFixedFeatureMemoryBaseWithType(uint32_t graph_id, MemoryType type, const void *const memory,
                                                        size_t size) {
-  GE_ASSERT(IsGEInitialize(), "[Construct][Session]Failed because GEInitialize was not called before.");
+  if (!IsGEInitialize()) {
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][Session]Failed because GEInitialize was not called before.");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"call SetGraphFixedFeatureMemoryBaseWithType", "GE is not correctly initialized. Ensure that the GEInitialize API has been correctly executed before setting the graph fixed feature memory base with type"}));
+    return FAILED;
+  }
   if (EnableSliceSchedule()) {
     GELOGE(UNSUPPORTED, "[Construct][Session]SetGraphFixedFeatureMemoryBaseWithType does not support the slice scheduler currently, session_id:%" PRIu64 ", graph_id:%u, type:%d, memory:%p, size:%zu",
            sessionId_, graph_id, type, memory, size);
@@ -1196,7 +1229,12 @@ Status Session::SetGraphFixedFeatureMemoryBaseWithType(uint32_t graph_id, Memory
 }
 
 Status Session::UpdateGraphRefreshableFeatureMemoryBase(uint32_t graph_id, const void *const memory, size_t size) {
-  GE_ASSERT(IsGEInitialize(), "[Construct][Session]Failed because GEInitialize was not called before.");
+  if (!IsGEInitialize()) {
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][Session]Failed because GEInitialize was not called before.");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"call UpdateGraphRefreshableFeatureMemoryBase", "GE is not correctly initialized. Ensure that the GEInitialize API has been correctly executed before updating the graph refreshable feature memory base"}));
+    return FAILED;
+  }
   if (EnableSliceSchedule()) {
     GELOGE(UNSUPPORTED, "[Construct][Session]UpdateGraphRefreshableFeatureMemoryBase does not support the slice scheduler currently, session_id:%" PRIu64 ", graph_id:%u, memory:%p, size:%zu",
            sessionId_, graph_id, memory, size);
@@ -1223,7 +1261,12 @@ Status Session::UpdateGraphRefreshableFeatureMemoryBase(uint32_t graph_id, const
 }
 
 Status Session::RegisterExternalAllocator(const void *const stream, AllocatorPtr allocator) const {
-  GE_ASSERT(IsGEInitialize(), "[Construct][Session]Failed because GEInitialize was not called before.");
+  if (!IsGEInitialize()) {
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][Session]Failed because GEInitialize was not called before.");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"call RegisterExternalAllocator", "GE is not correctly initialized. Ensure that the GEInitialize API has been correctly executed before registering the external allocator"}));
+    return FAILED;
+  }
   const SessionPtr inner_session = g_session_manager->GetSession(sessionId_);
   GE_CHK_BOOL_RET_STATUS(inner_session != nullptr, FAILED, "[Get][Session] failed, session_id:%" PRIu64 ".", sessionId_);
 
@@ -1232,7 +1275,12 @@ Status Session::RegisterExternalAllocator(const void *const stream, AllocatorPtr
 }
 
 Status Session::UnregisterExternalAllocator(const void *const stream) const {
-  GE_ASSERT(IsGEInitialize(), "[Construct][Session]Failed because GEInitialize was not called before.");
+  if (!IsGEInitialize()) {
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][Session]Failed because GEInitialize was not called before.");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"call UnregisterExternalAllocator", "GE is not correctly initialized. Ensure that the GEInitialize API has been correctly executed before unregistering the external allocator"}));
+    return FAILED;
+  }
   const SessionPtr inner_session = g_session_manager->GetSession(sessionId_);
   GE_CHK_BOOL_RET_STATUS(inner_session != nullptr, FAILED, "[Get][Session] failed, session_id:%" PRIu64 ".", sessionId_);
 
@@ -1258,7 +1306,12 @@ Status Session::SaveGraphsToPb(const char_t *file_path) const {
 }
 
 Status Session::PaRemapped(const uint64_t va, const uint64_t new_pa, const uint64_t len) const {
-  GE_ASSERT(IsGEInitialize(), "[Construct][Session]Failed because GEInitialize was not called before.");
+  if (!IsGEInitialize()) {
+    GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][Session]Failed because GEInitialize was not called before.");
+    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                              std::vector<const char *>({"call PaRemapped", "GE is not correctly initialized. Ensure that the GEInitialize API has been correctly executed before remapping the physical address"}));
+    return FAILED;
+  }
   const SessionPtr inner_session = g_session_manager->GetSession(sessionId_);
   GE_CHK_BOOL_RET_STATUS(inner_session != nullptr, INTERNAL_ERROR, "[Get][Session] failed, session_id:%" PRIu64 ".",
                          sessionId_);
