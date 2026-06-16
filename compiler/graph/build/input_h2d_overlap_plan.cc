@@ -38,11 +38,6 @@ namespace {
 constexpr uint32_t kDataOutputIndex = 0U;
 constexpr int64_t kInvalidTopoIndex = -1;
 constexpr int64_t kInputH2DOverlapInvalidStreamId = -1;
-constexpr size_t kSubMemInfoTypeIndex = 0U;
-constexpr size_t kSubMemInfoBaseIndex = 1U;
-constexpr size_t kSubMemInfoSizeIndex = 2U;
-constexpr size_t kSubMemInfoFixedAddrPriorIndex = 3U;
-constexpr size_t kSubMemInfoRequiredSize = 3U;
 constexpr const char *kInputH2DOverlapPlanAttrVersion = "version";
 constexpr const char *kInputH2DOverlapPlanAttrCopyStreamId = "copy_stream_id";
 constexpr const char *kInputH2DOverlapPlanAttrGroups = "groups";
@@ -443,116 +438,10 @@ Status BuildCopyInfosFromSubMemOffsets(
     const std::vector<std::vector<int64_t>> &sub_mem_offsets,
     std::vector<InputH2DOverlapCopyInfo> &copy_infos) {
   copy_infos.clear();
-  if (feature_map_allocation_base_id == std::numeric_limits<uint32_t>::max()) {
-    GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] invalid feature map allocation base id:%u.",
-           feature_map_allocation_base_id);
-    return PARAM_INVALID;
-  }
-  if (sub_mem_offsets.size() <= 1U) {
-    GELOGI("[InputH2DOverlap] sub memory info has no feature map segment, skip copy-only info build.");
-    return SUCCESS;
-  }
-
-  std::unordered_set<uint32_t> copy_only_input_indexes;
-  const size_t feature_map_segment_count = sub_mem_offsets.size() - 1U;
-  uint32_t feature_map_allocation_delta = 0U;
-  std::vector<uint32_t> segment_to_allocation_delta(feature_map_segment_count, UINT32_MAX);
-  for (size_t segment_index = 0U; segment_index < feature_map_segment_count; ++segment_index) {
-    const auto &sub_mem_info = sub_mem_offsets[segment_index];
-    if (sub_mem_info.size() < kSubMemInfoRequiredSize) {
-      GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] invalid sub memory info field count:%zu.",
-             sub_mem_info.size());
-      return PARAM_INVALID;
-    }
-    if (sub_mem_info[kSubMemInfoTypeIndex] != static_cast<int64_t>(RT_MEMORY_HBM)) {
-      GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] unsupported sub memory type:%ld.",
-             sub_mem_info[kSubMemInfoTypeIndex]);
-      return PARAM_INVALID;
-    }
-    const bool is_fixed_addr_prior =
-        (sub_mem_info.size() > kSubMemInfoFixedAddrPriorIndex) &&
-        (sub_mem_info[kSubMemInfoFixedAddrPriorIndex] != 0);
-    if (is_fixed_addr_prior) {
-      continue;
-    }
-    segment_to_allocation_delta[segment_index] = feature_map_allocation_delta++;
-  }
-  for (const auto &input : plan.inputs) {
-    if ((input.output_offset < 0) || (input.size <= 0)) {
-      continue;
-    }
-
-    bool matched = false;
-    for (size_t segment_index = 0U; segment_index < feature_map_segment_count; ++segment_index) {
-      const auto &sub_mem_info = sub_mem_offsets[segment_index];
-      if (sub_mem_info.size() < kSubMemInfoRequiredSize) {
-        GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] invalid sub memory info field count:%zu.",
-               sub_mem_info.size());
-        return PARAM_INVALID;
-      }
-      if (sub_mem_info[kSubMemInfoTypeIndex] != static_cast<int64_t>(RT_MEMORY_HBM)) {
-        GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] unsupported sub memory type:%ld.",
-               sub_mem_info[kSubMemInfoTypeIndex]);
-        return PARAM_INVALID;
-      }
-      const bool is_fixed_addr_prior =
-          (sub_mem_info.size() > kSubMemInfoFixedAddrPriorIndex) &&
-          (sub_mem_info[kSubMemInfoFixedAddrPriorIndex] != 0);
-
-      const int64_t segment_base = sub_mem_info[kSubMemInfoBaseIndex];
-      const int64_t segment_size = sub_mem_info[kSubMemInfoSizeIndex];
-      if ((segment_base < 0) || (segment_size <= 0)) {
-        continue;
-      }
-      if ((input.output_offset < segment_base) || (input.output_offset > (segment_base + segment_size))) {
-        continue;
-      }
-
-      const uint64_t allocation_offset = static_cast<uint64_t>(input.output_offset - segment_base);
-      const uint64_t input_size = static_cast<uint64_t>(input.size);
-      if ((allocation_offset > static_cast<uint64_t>(segment_size)) ||
-          (input_size > (static_cast<uint64_t>(segment_size) - allocation_offset))) {
-        continue;
-      }
-      if (is_fixed_addr_prior) {
-        matched = true;
-        GELOGD("[InputH2DOverlap] skip fixed-prior feature map input:%u, data:%s, segment:%zu. "
-               "Use runtime-resolved copy info.",
-               input.input_index, input.data_node_name.c_str(), segment_index);
-        break;
-      }
-      if (!copy_only_input_indexes.emplace(input.input_index).second) {
-        GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] duplicated copy-only candidate input index:%u.",
-               input.input_index);
-        return PARAM_INVALID;
-      }
-      GE_ASSERT_TRUE(segment_to_allocation_delta[segment_index] != UINT32_MAX,
-                     "feature map segment:%zu allocation delta is not assigned.", segment_index);
-      const uint64_t allocation_delta_u64 = static_cast<uint64_t>(segment_to_allocation_delta[segment_index]);
-      const uint64_t max_allocation_delta =
-          static_cast<uint64_t>(std::numeric_limits<uint32_t>::max()) - feature_map_allocation_base_id;
-      if (allocation_delta_u64 > max_allocation_delta) {
-        GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] feature map allocation id overflows, base:%u, "
-               "segment:%zu, allocation delta:%" PRIu64 ".",
-               feature_map_allocation_base_id, segment_index, allocation_delta_u64);
-        return PARAM_INVALID;
-      }
-
-      InputH2DOverlapCopyInfo copy_info;
-      copy_info.input_index = input.input_index;
-      copy_info.output_offset = input.output_offset;
-      copy_info.allocation_id = feature_map_allocation_base_id + segment_to_allocation_delta[segment_index];
-      copy_info.allocation_offset = allocation_offset;
-      copy_info.size = input_size;
-      copy_infos.emplace_back(copy_info);
-      matched = true;
-      break;
-    }
-    if (!matched) {
-      GELOGD("[InputH2DOverlap] skip input:%u, data:%s because slice is out of sub feature map segments.",
-             input.input_index, input.data_node_name.c_str());
-    }
-  }
+  (void)plan;
+  (void)feature_map_allocation_base_id;
+  (void)sub_mem_offsets;
+  GELOGD("[InputH2DOverlap] sub memory info is present. Use runtime-resolved copy info for planned inputs.");
   return SUCCESS;
 }
 
@@ -578,7 +467,7 @@ Status SelectInputs(const InputH2DOverlapCandidatePlan &plan,
 
     const auto iter = copy_info_map.find(input.input_index);
     if (iter == copy_info_map.cend()) {
-      GELOGD("[InputH2DOverlap] admit input:%u, data:%s as runtime-resolved refreshable input.",
+      GELOGD("[InputH2DOverlap] admit input:%u, data:%s as runtime-resolved input.",
              input.input_index, input.data_node_name.c_str());
       copy_item.allocation_id = UINT32_MAX;
       copy_item.allocation_offset = 0U;
