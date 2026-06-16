@@ -9,7 +9,7 @@
  */
 #include "gather_forward_fusion_pass.h"
 #include "autofuser.h"
-#include "ge_common/ge_api_error_codes.h"
+#include "ge_common/api_error_codes.h"
 #include "graph/debug/ge_attr_define.h"
 #include "common/checker.h"
 #include "graph/utils/graph_utils.h"

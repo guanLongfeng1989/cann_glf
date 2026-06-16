@@ -22,7 +22,7 @@
 #include <vector>
 
 #include "framework/common/debug/ge_log.h"
-#include "external/ge_common/ge_api_error_codes.h"
+#include "external/ge_common/api_error_codes.h"
 #include "common/util/mem_utils.h"
 
 namespace ge {

@@ -14,7 +14,7 @@
 #include <algorithm>
 #include <string>
 #include "base_buffer.h"
-#include "ge_common/ge_api_error_codes.h"
+#include "ge_common/api_error_codes.h"
 
 namespace ge {
 

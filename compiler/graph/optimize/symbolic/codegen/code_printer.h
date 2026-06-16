@@ -12,7 +12,7 @@
 #define AIR_CXX_COMPILER_GRAPH_OPTIMIZE_SYMBOLIC_CODEGEN_CODE_PRINTER_H_
 #include <string>
 #include <sstream>
-#include "ge_common/ge_api_error_codes.h"
+#include "ge_common/api_error_codes.h"
 
 namespace ge {
 class CodePrinter {
