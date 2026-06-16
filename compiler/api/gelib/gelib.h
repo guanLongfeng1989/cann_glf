@@ -67,6 +67,7 @@ class GE_FUNC_VISIBILITY GELib {
   void RollbackInit();
   void SetDumpModelOptions(const std::map<std::string, std::string> &options);
   void SetOpDebugOptions(const std::map<std::string, std::string> &options);
+  bool IsNeedSetDevice() const;
 
   std::mutex status_mutex_;
   bool init_flag_ = false;
