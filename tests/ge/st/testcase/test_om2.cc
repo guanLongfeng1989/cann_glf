@@ -895,6 +895,30 @@ void ExpectOm2ArchiveFiles(const RAIIZipArchive &archive, const std::set<std::st
   }
 }
 
+void ExpectGeneratedMakefileSupportsEnvCompiler(const RAIIZipArchive &archive, const std::string &zip_base_name) {
+  size_t makefile_size = 0U;
+  const auto makefile_data = archive.ExtractToMem(zip_base_name + "/data/model_0/runtime/Makefile", makefile_size);
+  ASSERT_NE(makefile_data, nullptr);
+  const std::string makefile(reinterpret_cast<const char *>(makefile_data.get()), makefile_size);
+  EXPECT_EQ(makefile.find("CXX := g++"), std::string::npos);
+  EXPECT_NE(makefile.find("ifeq ($(origin CXX),default)"), std::string::npos);
+  EXPECT_NE(makefile.find("CXX := c++"), std::string::npos);
+  EXPECT_NE(makefile.find("CXX ?= c++"), std::string::npos);
+  EXPECT_NE(makefile.find("USE_STUB_LIB ?= 1"), std::string::npos);
+  EXPECT_NE(makefile.find("LIB_PATH ?= $(CANN_ROOT)/devlib"), std::string::npos);
+  EXPECT_NE(makefile.find("LIB_PATH ?= $(CANN_ROOT)/lib64"), std::string::npos);
+  EXPECT_NE(makefile.find("ifndef CPPFLAGS"), std::string::npos);
+  EXPECT_NE(makefile.find("CPPFLAGS :="), std::string::npos);
+  EXPECT_NE(makefile.find("ifndef CXXFLAGS"), std::string::npos);
+  EXPECT_NE(makefile.find("CXXFLAGS := -std=c++17 -O2 -fPIC"), std::string::npos);
+  EXPECT_NE(makefile.find("ifndef LDFLAGS"), std::string::npos);
+  EXPECT_NE(makefile.find("LDFLAGS := -shared -L$(LIB_PATH) -Wl,--no-as-needed"), std::string::npos);
+  EXPECT_NE(makefile.find("ifndef LDLIBS"), std::string::npos);
+  EXPECT_NE(makefile.find("LDLIBS := -lacl_rt -Wl,--as-needed"), std::string::npos);
+  EXPECT_NE(makefile.find("$(CXX) $(CPPFLAGS) $(CXXFLAGS) -o $@ $^ $(LDFLAGS) $(LDLIBS)"),
+            std::string::npos);
+}
+
 JsonFile ExtractConstantsConfig(const RAIIZipArchive &archive, const std::string &zip_base_name) {
   size_t constants_config_size = 0U;
   const auto constants_config_buf =
@@ -1155,6 +1179,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAicoreNode) {
       "fake_test/manifest.json",
   };
   ExpectOm2ArchiveFiles(archive, expect_files);
+  ExpectGeneratedMakefileSupportsEnvCompiler(archive, kZipFileBaseName);
 }
 
 TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAtomicAicoreNode) {
