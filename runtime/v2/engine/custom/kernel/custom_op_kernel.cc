@@ -116,7 +116,9 @@ static ge::graphStatus CreateCustomOpOutputs(const ge::FastNode *node, KernelCon
   GE_ASSERT_SUCCESS(CreateOutputTensors(extended_kernel_context, context));
   GE_ASSERT_SUCCESS(CreateWorkspaceHolder(context, node_output_num - 2));
 
-  auto additional_start = context->GetComputeNodeInputNum();
+  auto compute_node_info = extended_kernel_context->GetComputeNodeInfo();
+  GE_ASSERT_NOTNULL(compute_node_info);
+  auto additional_start = compute_node_info->GetInputsNum();
   auto *allocator = context->GetInputValue<GertAllocator *>(
       additional_start + static_cast<int64_t>(EagerOpExecutionContext::AdditionalInputIndex::kDeviceAllocator));
   GE_ASSERT_NOTNULL(allocator);

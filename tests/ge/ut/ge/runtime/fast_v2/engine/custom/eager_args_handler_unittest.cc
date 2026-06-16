@@ -18,6 +18,20 @@ namespace {
 
 class TrackingAllocatorFaker : public AllocatorFaker {
  public:
+  class TrackingGertMemBlockFaker : public GertMemBlockFaker {
+   public:
+    explicit TrackingGertMemBlockFaker(void *addr, size_t *free_count)
+        : GertMemBlockFaker(addr), free_count_(free_count) {}
+    void Free(int64_t stream_id) override {
+      if (free_count_ != nullptr) {
+        ++(*free_count_);
+      }
+      GertMemBlockFaker::Free(stream_id);
+    }
+   private:
+    size_t *free_count_;
+  };
+
   TrackingAllocatorFaker() = default;
   void Free(GertMemBlock *block) override {
     if (block != nullptr) {
@@ -26,6 +40,14 @@ class TrackingAllocatorFaker : public AllocatorFaker {
     AllocatorFaker::Free(block);
   }
   size_t GetFreeCount() const { return free_count_; }
+  
+  GertMemBlock *Malloc(size_t size) override {
+    void *addr = malloc(size);
+    if (addr == nullptr) {
+      return nullptr;
+    }
+    return new TrackingGertMemBlockFaker(addr, &free_count_);
+  }
   void ResetFreeCount() { free_count_ = 0; }
 
  private:
