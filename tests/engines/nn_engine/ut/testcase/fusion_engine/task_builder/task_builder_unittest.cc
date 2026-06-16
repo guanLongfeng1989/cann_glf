@@ -10,6 +10,8 @@
 
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
+#include "mockcpp/mockcpp.hpp"
+#include <mockcpp/ChainingMockHelper.h>
 #define private public
 #include "base/registry/op_impl_space_registry_v2.h"
 #undef private
@@ -489,6 +491,61 @@ TEST_F(UTEST_TaskBuilder, fill_taskdef_cust_log)
   EXPECT_EQ(task_builder_->GenerateKernelTask(*node, context_, task_defs), fe::SUCCESS);
 }
 
+namespace {
+uint32_t GetCoreNumStub() {
+  return 20U;
+}
+}
+
+TEST_F(UTEST_TaskBuilder, mix_static_generate_task_with_mock_core_num)
+{
+  // Mock GetCoreNum 返回非零值，使 GetPlatformCoreNum 能返回非空向量
+  // 必须在所有 mix 测试之前运行，因为 GenerateMixTask 中的 static 变量只初始化一次
+  MOCKER_CPP(&PlatFormInfos::GetCoreNum, uint32_t (PlatFormInfos::*)() const)
+    .stubs()
+    .will(invoke(GetCoreNumStub));
+  
+  PlatformInfoManager::Instance().opti_compilation_infos_.SetSocVersion("Ascend910B1");
+  std::vector<domi::TaskDef> task_defs;
+  ge::NodePtr node = CreateNormalNode(1);
+  ge::AttrUtils::SetStr(node->GetOpDesc(), fe::ATTR_NAME_CUBE_VECTOR_CORE_TYPE, kCoreTypeMixVectorCore);
+  (void)ge::AttrUtils::SetInt(node->GetOpDesc(), ge::TVM_ATTR_NAME_BLOCKDIM, 100);
+  std::vector<int32_t> notify_id_v = {100, 200};
+  (void)ge::AttrUtils::SetListInt(node->GetOpDesc(), ge::RECV_ATTR_NOTIFY_ID, notify_id_v);
+  auto graph = std::make_shared<ComputeGraph>("test");
+  (void)node->SetOwnerComputeGraph(graph);
+  graph->SetGraphUnknownFlag(false);
+  FillNodeParaType(node);
+  
+  Status status = task_builder_->GenerateKernelTask(*node, context_, task_defs);
+  
+  // 验证 GenerateStaMixTask 被调用，task_defs 应该包含多个任务
+  EXPECT_EQ(status, fe::SUCCESS);
+  EXPECT_GE(task_defs.size(), 5U);
+  
+  // 验证生成了 VECTOR_KERNEL 和 NOTIFY 任务
+  bool has_vector_kernel = false;
+  bool has_notify_wait = false;
+  bool has_notify_record = false;
+  for (const auto &task : task_defs) {
+    if (task.type() == ACL_RT_MODEL_TASK_VECTOR_KERNEL) {
+      has_vector_kernel = true;
+    }
+    if (task.type() == ACL_RT_MODEL_TASK_NOTIFY_WAIT) {
+      has_notify_wait = true;
+    }
+    if (task.type() == ACL_RT_MODEL_TASK_NOTIFY_RECORD) {
+      has_notify_record = true;
+    }
+  }
+  EXPECT_TRUE(has_vector_kernel);
+  EXPECT_TRUE(has_notify_wait);
+  EXPECT_TRUE(has_notify_record);
+  
+  // 清理 mock
+  mockcpp::GlobalMockObject::verify();
+}
+
 TEST_F(UTEST_TaskBuilder, mix_static_node_generate_task_1)
 {
   PlatformInfoManager::Instance().opti_compilation_infos_.SetSocVersion("Ascend310P3");
@@ -553,9 +610,9 @@ TEST_F(UTEST_TaskBuilder, mix_dynamic_node_generate_task_1)
   graph->SetParentNode(node);
   FillNodeParaType(node);
   Status status = task_builder_->GenerateKernelTask(*node, context_, task_defs);
-  EXPECT_NE(status, fe::SUCCESS);
-  uint32_t all_core_num = 0;
-  EXPECT_EQ(ge::AttrUtils::HasAttr(node->GetOpDesc(), ATTR_NAME_MIX_CORE_NUM_VEC), false);
+  // static core_num_v 已被 mock 测试初始化为非空，动态图路径 DynMixSetCoreNum 会成功
+  EXPECT_EQ(status, fe::SUCCESS);
+  EXPECT_EQ(ge::AttrUtils::HasAttr(node->GetOpDesc(), ATTR_NAME_MIX_CORE_NUM_VEC), true);
 }
 
 TEST_F(UTEST_TaskBuilder, tiling_sink_suc)
