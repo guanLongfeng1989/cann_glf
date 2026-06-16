@@ -474,7 +474,7 @@ def create_pattern(graph: Graph) -> Pattern:
 ### 约束说明
 
 - ``__init__(graph)`` 会将 ``graph`` 从 Python 包装器中 **move** 出去并使其失效，构造完成后不要继续使用该 ``Graph`` 变量。
-- ``release()`` 会将原生 ``Pattern*`` 交给 C++ 侧流水线；调用后 ``is_valid()`` 返回 ``False``，除 ``is_valid`` / ``release`` 外的其他方法将抛出 ``RuntimeError``。
+- ``release()`` 为 GE 桥接层内部方法，Python Pass 开发者无需直接调用。框架在 ``patterns()`` 返回 ``Pattern`` 后会自动调用 ``release()`` 将原生 ``Pattern*`` 交给 C++ 侧流水线。
 - ``capture_tensor`` 接受 ``TensorHolder`` / ``Node`` 配合 ``index``，或一个 ``NodeIo`` 风格对象（具备 ``node`` / ``index`` 属性），此时 ``index`` 参数留空（``None``）。
 
 ### Pattern.\_\_init\_\_ 构造方法
@@ -574,18 +574,10 @@ class Pattern:
 
 #### 约束说明
 
+- 该方法为 GE 桥接层内部使用，Python Pass 开发者无需直接调用。框架在 ``patterns()`` 返回 ``Pattern`` 后会自动调用 ``release()``。
 - 成功的 ``release`` 每个实例最多只能调用一次。
 
 ### 示例
-
-```python
-from ge.passes import create_pattern
-
-# pattern_builder 为模式图构造器，matmul 为模式图中已构建的节点
-pat = create_pattern(pattern_builder.build_and_reset())
-pat.capture_tensor(matmul)
-native_handle = pat.release()
-```
 
 ```python
 # builder 为模式图构造器，add、matmul 为模式图中已构建的节点
@@ -629,6 +621,28 @@ n0, idx0 = tensor0.node, tensor0.index
 ```
 
 更多用法可参考 https://gitcode.com/cann/ge/tree/master/examples/fusion_pass 。
+
+---
+
+## NodeIo 类
+
+描述一个节点输出锚点，包含 ``node`` 与 ``index`` 两个属性。在 ``Pattern.capture_tensor`` 中作为可选输入类型，在 ``MatchResult.get_captured_tensor`` 中作为返回值类型。
+
+### 函数原型
+
+```python
+@dataclass(frozen=True)
+class NodeIo:
+    node: Node
+    index: int = 0
+```
+
+### 属性说明
+
+| 属性 | 类型 | 说明 |
+| :--- | :--- | :--- |
+| `node` | `Node` | 节点对象，类型为 ``ge.graph.Node``。 |
+| `index` | `int` | 节点输出索引，默认为 ``0``。 |
 
 ---
 
