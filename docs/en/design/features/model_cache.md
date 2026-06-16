@@ -46,7 +46,7 @@ Model cache is controlled through two Session options:
 | `ge.graph_compiler_cache_dir` | Cache file storage directory (must be an existing directory) | `"./cache_dir"` |
 | `ge.graph_key` | Unique identifier for the graph, used to distinguish caches for different graphs | `"my_model_v1"` |
 
-Option definitions are located in `inc/graph_metadef/external/ge_common/ge_api_types.h`:
+Option definitions are located in `inc/graph_metadef/external/ge_common/ge_common_api_types.h`:
 
 ```
 const char_t *const OPTION_GRAPH_COMPILER_CACHE_DIR = "ge.graph_compiler_cache_dir";

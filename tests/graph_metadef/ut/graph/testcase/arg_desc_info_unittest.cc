@@ -11,7 +11,7 @@
 #include <gtest/gtest.h>
 #include "graph/arg_desc_info.h"
 #include "graph/utils/args_format_desc_utils.h"
-#include "ge_common/ge_api_error_codes.h"
+#include "ge_common/api_error_codes.h"
 
 namespace ge {
 class TestArgDescInfo : public testing::Test {

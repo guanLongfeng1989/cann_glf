@@ -15,7 +15,7 @@
 
 #include "graph/utils/graph_utils_ex.h"
 #include "graph/utils/node_adapter.h"
-#include "ge_common/ge_api_error_codes.h"
+#include "ge_common/api_error_codes.h"
 
 #include "common/share_graph.h"
 

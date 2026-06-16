@@ -8,11 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "graph/ge_error_codes.h"
+#include "graph/error_codes.h"
 #include "rt_external_mem.h"
 #include "register/kernel_registry_impl.h"
 #include "common/checker.h"
-#include "exe_graph/runtime/tensor.h"
+#include "exe_graph/runtime/runtime_tensor.h"
 #include "exe_graph/runtime/gert_tensor_data.h"
 #include "common/runtime_api_wrapper.h"
 #include "acl/acl_rt.h"

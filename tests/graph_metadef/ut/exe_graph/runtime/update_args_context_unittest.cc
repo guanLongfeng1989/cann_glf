@@ -13,7 +13,7 @@
 #include "exe_graph/runtime/eager_op_execution_context.h"
 #include "exe_graph/runtime/kernel_args.h"
 #include "faker/kernel_run_context_faker.h"
-#include "exe_graph/runtime/tensor.h"
+#include "exe_graph/runtime/runtime_tensor.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "framework/runtime/args_handler.h"
 

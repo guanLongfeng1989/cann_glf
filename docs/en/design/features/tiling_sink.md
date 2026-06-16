@@ -408,7 +408,7 @@ sequenceDiagram
 
 | Module | File Path | Core Content |
 |------|---------|---------|
-| Option definition | `inc/graph_metadef/external/ge_common/ge_api_types.h` | `TILING_SCHEDULE_OPTIMIZE` constant |
+| Option definition | `inc/graph_metadef/external/ge_common/ge_common_api_types.h` | `TILING_SCHEDULE_OPTIMIZE` constant |
 | Option validation | `compiler/api/aclgrph/option_utils.cc` | `CheckTilingScheduleOptimizeParamValid` |
 | atc entry | `api/atc/main_impl.cc` | Command line parameter parsing |
 | Graph partition marking | `compiler/graph/partition/dynamic_shape_partition.cc` | `IsSupportTilingSink`, `JudgeUnknownShapeForTilingDependNode` |

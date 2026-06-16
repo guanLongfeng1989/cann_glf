@@ -16,7 +16,7 @@
 #include <unordered_map>
 
 #include "ge/ge_api_types.h"
-#include "ge_common/ge_api_error_codes.h"
+#include "ge_common/api_error_codes.h"
 #include "graph/any_value.h"
 #include "graph/node.h"
 

@@ -12,7 +12,7 @@
 #define AIR_CXX_EXECUTOR_GRAPH_LOAD_MODEL_MANAGER_TASK_NODE_MAP_H_
 #include <cstdint>
 #include "graph/node.h"
-#include "ge_common/ge_api_error_codes.h"
+#include "ge_common/api_error_codes.h"
 namespace ge {
 class TaskNodeMap {
  public:

@@ -9,7 +9,7 @@
  */
 
 #include "node_checker_utils.h"
-#include "ge_common/ge_api_error_codes.h"
+#include "ge_common/api_error_codes.h"
 #include "framework/common/debug/ge_log.h"
 #include "graph/utils/op_type_utils.h"
 #include "graph/utils/node_utils.h"

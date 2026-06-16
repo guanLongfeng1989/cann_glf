@@ -13,7 +13,7 @@
 
 #include <cstdint>
 #include <cstddef>
-#include "ge_common/ge_api_error_codes.h"
+#include "ge_common/api_error_codes.h"
 #include "framework/common/debug/ge_log.h"
 
 namespace ge {

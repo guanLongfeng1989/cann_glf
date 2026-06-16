@@ -85,7 +85,7 @@ Framework side (like TensorFlow `_grappler_do_not_remove` attribute) or users ca
 | `ge.oo.constantFolding` | `"true"` / `"false"` | aclgrphBuildInitialize, aclgrphBuildModel, atc | Control constant folding optimization switch |
 | `ge.oo.level` | `"O1"` / `"O2"` / `"O3"` | Same as above | Optimization level, O1 and above default enable constant folding |
 
-Parameter definition located at `inc/graph_metadef/external/ge_common/ge_api_types.h`, constant name `OO_CONSTANT_FOLDING`, actual configuration key is `"ge.oo.constantFolding"`.
+Parameter definition located at `inc/graph_metadef/external/ge_common/ge_common_api_types.h`, constant name `OO_CONSTANT_FOLDING`, actual configuration key is `"ge.oo.constantFolding"`.
 
 Option registration located at `base/common/option_register.cc`:
 

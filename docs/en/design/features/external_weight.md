@@ -7,7 +7,7 @@ Separates model weights from OM files and stores them in disk files. Use cases: 
 | Interface | File | Description |
 |------|------|------|
 | ATC `--external_weight` | `api/atc/main_impl.cc` | 0=embedded(default), 1=separate file, 2=combined file |
-| `ge.externalWeight` option | `inc/graph_metadef/external/ge_common/ge_api_types.h` | Set during online compilation, Hybrid mode default=1 |
+| `ge.externalWeight` option | `inc/graph_metadef/external/ge_common/ge_common_api_types.h` | Set during online compilation, Hybrid mode default=1 |
 | `ge.externalWeightDir` option | Same as above | Specifies weight storage path |
 | `aclmdlSetExternalWeightAddress` | `inc/external/acl/acl_mdl.h` | Sets user Device memory during loading, higher priority than ACL_MDL_WEIGHT_PATH_PTR |
 | `CompiledGraphSummary::GetExternalWeightPaths` | `inc/external/ge/ge_graph_compile_summary.h` | Gets `ExternalWeightDesc` list after compilation (path/size/offset/ID) |

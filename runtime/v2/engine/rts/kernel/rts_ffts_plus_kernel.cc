@@ -8,10 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "graph/ge_error_codes.h"
+#include "graph/error_codes.h"
 #include "register/kernel_registry_impl.h"
 #include "common/checker.h"
-#include "exe_graph/runtime/tensor.h"
+#include "exe_graph/runtime/runtime_tensor.h"
 #include "exe_graph/runtime/continuous_vector.h"
 #include "core/debug/kernel_tracing.h"
 #include "kernel/common_kernel_impl/calc_tenorsize_from_shape.h"

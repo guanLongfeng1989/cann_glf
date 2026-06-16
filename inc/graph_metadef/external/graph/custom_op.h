@@ -13,7 +13,7 @@
 #include "exe_graph/runtime/eager_op_execution_context.h"
 #include <functional>
 #include <memory>
-#include "graph/ge_error_codes.h"
+#include "graph/error_codes.h"
 #include "exe_graph/runtime/infer_datatype_context.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "exe_graph/runtime/op_compile_context.h"

@@ -15,7 +15,7 @@
 #include <vector>
 #include "base_buffer.h"
 #include "compiled_target.h"
-#include "ge_common/ge_api_error_codes.h"
+#include "ge_common/api_error_codes.h"
 
 namespace ge {
 namespace mobile {
