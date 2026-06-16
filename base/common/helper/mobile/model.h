@@ -12,7 +12,7 @@
 #define BASE_COMMON_HELPER_MOBILE_MODEL_H
 
 #include "graph/compute_graph.h"
-#include "ge_common/ge_api_error_codes.h"
+#include "ge_common/api_error_codes.h"
 #include "graph/buffer.h"
 #include "common/model/ge_model.h"
 #include "graph/node.h"

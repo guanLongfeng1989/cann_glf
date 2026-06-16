@@ -14,7 +14,7 @@
 #include <thread>
 #include <vector>
 #include "graph/compute_graph.h"
-#include "ge_common/ge_api_error_codes.h"
+#include "ge_common/api_error_codes.h"
 #include "common/blocking_queue.h"
 #include "framework/common/runtime_tensor_desc.h"
 #include "executor/cpu_sched_model.h"

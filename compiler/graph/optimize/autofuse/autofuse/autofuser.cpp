@@ -12,7 +12,7 @@
 #include "autofuser.h"
 #include "ge_context.h"
 #include "backend/backend_spec.h"
-#include "ge_common/ge_api_error_codes.h"
+#include "ge_common/api_error_codes.h"
 #include "graph/debug/ge_attr_define.h"
 #include "common/checker.h"
 #include "common/platform_context.h"
