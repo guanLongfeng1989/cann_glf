@@ -4984,8 +4984,7 @@ Status GraphManager::ConstructInputTensors(const ComputeGraphPtr &compute_graph,
     GE_ASSERT_NOTNULL(node->GetOpDesc());
     const auto &tensor_desc = node->GetOpDesc()->GetOutputDesc(0U);
     if (tensor_desc.IsValid()) {
-      GELOGE(FAILED, "The tensor desc of input node %s:%s is invalid", node->GetName().c_str(),
-             node->GetType().c_str());
+      GELOGE(FAILED, "The tensor desc of input node %s:%s is invalid", node->GetName().c_str(), node->GetType().c_str());
       return FAILED;
     }
 
