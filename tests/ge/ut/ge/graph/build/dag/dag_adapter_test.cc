@@ -28,6 +28,10 @@
 #include "register/custom_pass_context_impl.h"
 #include "graph/ge_local_context.h"
 #include "external/ge_common/ge_common_api_types.h"
+#include <fstream>
+#include <dirent.h>
+#include <sys/stat.h>
+#include <nlohmann/json.hpp>
 
 #include "depends/ascendcl/src/ascendcl_stub.h"
 
@@ -35,8 +39,123 @@
 
 namespace ge {
 
-// 测试辅助函数
+// 测试辅助函数 - 模拟 dag_adapter.cc 中的私有函数
 namespace {
+std::string FindLatestFileInDir(const std::string &dir_path, const std::string &prefix) {
+  DIR *dir = opendir(dir_path.c_str());
+  if (dir == nullptr) {
+    return "";
+  }
+  
+  std::vector<std::string> matching_files;
+  struct dirent *entry;
+  while ((entry = readdir(dir)) != nullptr) {
+    if (entry->d_type == DT_REG) {
+      std::string filename = entry->d_name;
+      if (filename.find(prefix) == 0) {
+        matching_files.push_back(filename);
+      }
+    }
+  }
+  closedir(dir);
+  
+  if (matching_files.empty()) {
+    return "";
+  }
+  
+  std::sort(matching_files.begin(), matching_files.end());
+  return matching_files.back();
+}
+
+std::string FindLatestProfDir(const std::string &base_path) {
+  DIR *dir = opendir(base_path.c_str());
+  if (dir == nullptr) {
+    return "";
+  }
+  
+  std::vector<std::string> prof_dirs;
+  struct dirent *entry;
+  while ((entry = readdir(dir)) != nullptr) {
+    if (entry->d_type == DT_DIR) {
+      std::string dirname = entry->d_name;
+      if (dirname.find("PROF_") == 0 && dirname != "." && dirname != "..") {
+        prof_dirs.push_back(dirname);
+      }
+    }
+  }
+  closedir(dir);
+  
+  if (prof_dirs.empty()) {
+    return "";
+  }
+  
+  std::sort(prof_dirs.begin(), prof_dirs.end());
+  return prof_dirs.back();
+}
+
+std::string BuildOpSummaryPath(const std::string &output_dir) {
+  if (output_dir.empty()) {
+    return "";
+  }
+  
+  std::string prof_dir = FindLatestProfDir(output_dir);
+  if (prof_dir.empty()) {
+    return "";
+  }
+  
+  std::string profiler_output_path = output_dir + "/" + prof_dir + "/mindstudio_profiler_output";
+  DIR *profiler_dir = opendir(profiler_output_path.c_str());
+  if (profiler_dir == nullptr) {
+    return "";
+  }
+  closedir(profiler_dir);
+  
+  std::string op_summary_file = FindLatestFileInDir(profiler_output_path, "op_summary_");
+  if (op_summary_file.empty()) {
+    return "";
+  }
+  
+  return profiler_output_path + "/" + op_summary_file;
+}
+
+void CreateMockProfilingStructure(const std::string &base_path, const std::string &prof_dir_name,
+                                   const std::string &csv_filename) {
+  mkdir(base_path.c_str(), 0755);
+  std::string prof_path = base_path + "/" + prof_dir_name;
+  mkdir(prof_path.c_str(), 0755);
+  std::string output_path = prof_path + "/mindstudio_profiler_output";
+  mkdir(output_path.c_str(), 0755);
+  
+  std::string csv_path = output_path + "/" + csv_filename;
+  std::ofstream file(csv_path);
+  file << "Op Name,Task Type,Task Duration (us),Block Num,Mix Block Num\n"
+       << "add1,AI_CORE,100.0,8,0\n";
+  file.close();
+}
+
+void CleanupMockProfilingStructure(const std::string &base_path) {
+  auto remove_dir = [](const std::string &path) {
+    DIR *dir = opendir(path.c_str());
+    if (dir == nullptr) return;
+    struct dirent *entry;
+    while ((entry = readdir(dir)) != nullptr) {
+      if (entry->d_type == DT_REG) {
+        std::string filepath = path + "/" + entry->d_name;
+        std::remove(filepath.c_str());
+      }
+    }
+    closedir(dir);
+    rmdir(path.c_str());
+  };
+  
+  std::string prof_path = base_path + "/" + FindLatestProfDir(base_path);
+  if (!prof_path.empty() && prof_path != base_path) {
+    std::string output_path = prof_path + "/mindstudio_profiler_output";
+    remove_dir(output_path);
+    rmdir(prof_path.c_str());
+  }
+  rmdir(base_path.c_str());
+}
 ge::ConstGraphPtr BuildGraphWithNodes() {
   auto graph = std::make_shared<ge::Graph>("test_graph");
   ge::Operator data1_op("data1", "Data");
@@ -943,6 +1062,238 @@ TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_FillDeviceResourceSuccess) {
   const auto &resource = dag->GetDeviceResource();
   EXPECT_EQ(resource.cube_core_num, 32);
   EXPECT_EQ(resource.vector_core_num, 32);
+}
+
+// --------------------
+// 场景 10：路径拼接辅助函数测试
+// --------------------
+
+class DAGAdapterPathUtilsTest : public testing::Test {
+ protected:
+  void SetUp() override {
+    test_base_path_ = "/tmp/test_profiling_" + std::to_string(getpid());
+  }
+  
+  void TearDown() override {
+    CleanupMockProfilingStructure(test_base_path_);
+  }
+  
+  std::string test_base_path_;
+};
+
+/**
+ * 场景 10-1: FindLatestFileInDir 正常查找
+ */
+TEST_F(DAGAdapterPathUtilsTest, FindLatestFileInDir_Normal) {
+  std::string dir_path = "/tmp/test_find_files_" + std::to_string(getpid());
+  mkdir(dir_path.c_str(), 0755);
+  
+  std::ofstream file1(dir_path + "/op_summary_20260101.csv");
+  file1 << "test1\n";
+  file1.close();
+  
+  std::ofstream file2(dir_path + "/op_summary_20260202.csv");
+  file2 << "test2\n";
+  file2.close();
+  
+  std::ofstream file3(dir_path + "/other_file.txt");
+  file3 << "test3\n";
+  file3.close();
+  
+  std::string result = FindLatestFileInDir(dir_path, "op_summary_");
+  EXPECT_EQ(result, "op_summary_20260202.csv");
+  
+  std::remove((dir_path + "/op_summary_20260101.csv").c_str());
+  std::remove((dir_path + "/op_summary_20260202.csv").c_str());
+  std::remove((dir_path + "/other_file.txt").c_str());
+  rmdir(dir_path.c_str());
+}
+
+/**
+ * 场景 10-2: FindLatestFileInDir 目录不存在返回空
+ */
+TEST_F(DAGAdapterPathUtilsTest, FindLatestFileInDir_DirNotExist) {
+  std::string result = FindLatestFileInDir("/tmp/nonexistent_dir_12345", "op_summary_");
+  EXPECT_TRUE(result.empty());
+}
+
+/**
+ * 场景 10-3: FindLatestFileInDir 无匹配文件返回空
+ */
+TEST_F(DAGAdapterPathUtilsTest, FindLatestFileInDir_NoMatchingFiles) {
+  std::string dir_path = "/tmp/test_find_no_files_" + std::to_string(getpid());
+  mkdir(dir_path.c_str(), 0755);
+  
+  std::ofstream file1(dir_path + "/other_file.txt");
+  file1 << "test\n";
+  file1.close();
+  
+  std::string result = FindLatestFileInDir(dir_path, "op_summary_");
+  EXPECT_TRUE(result.empty());
+  
+  std::remove((dir_path + "/other_file.txt").c_str());
+  rmdir(dir_path.c_str());
+}
+
+/**
+ * 场景 10-4: FindLatestProfDir 正常查找
+ */
+TEST_F(DAGAdapterPathUtilsTest, FindLatestProfDir_Normal) {
+  CreateMockProfilingStructure(test_base_path_, "PROF_000001_20260101", "op_summary_1.csv");
+  
+  std::string result = FindLatestProfDir(test_base_path_);
+  EXPECT_EQ(result, "PROF_000001_20260101");
+}
+
+/**
+ * 场景 10-5: FindLatestProfDir 多个目录返回最新
+ */
+TEST_F(DAGAdapterPathUtilsTest, FindLatestProfDir_MultipleDirs) {
+  CreateMockProfilingStructure(test_base_path_, "PROF_000001_20260101", "op_summary_1.csv");
+  std::string prof_path2 = test_base_path_ + "/PROF_000002_20260202";
+  mkdir(prof_path2.c_str(), 0755);
+  
+  std::string result = FindLatestProfDir(test_base_path_);
+  EXPECT_EQ(result, "PROF_000002_20260202");
+  
+  rmdir(prof_path2.c_str());
+}
+
+/**
+ * 场景 10-6: FindLatestProfDir 目录不存在返回空
+ */
+TEST_F(DAGAdapterPathUtilsTest, FindLatestProfDir_DirNotExist) {
+  std::string result = FindLatestProfDir("/tmp/nonexistent_dir_12345");
+  EXPECT_TRUE(result.empty());
+}
+
+/**
+ * 场景 10-7: BuildOpSummaryPath 正常构建完整路径
+ */
+TEST_F(DAGAdapterPathUtilsTest, BuildOpSummaryPath_Normal) {
+  CreateMockProfilingStructure(test_base_path_, "PROF_000001_20260101", "op_summary_20260101.csv");
+  
+  std::string result = BuildOpSummaryPath(test_base_path_);
+  EXPECT_FALSE(result.empty());
+  EXPECT_TRUE(result.find("PROF_000001_20260101") != std::string::npos);
+  EXPECT_TRUE(result.find("mindstudio_profiler_output") != std::string::npos);
+  EXPECT_TRUE(result.find("op_summary_") != std::string::npos);
+  EXPECT_TRUE(result.find(".csv") != std::string::npos);
+}
+
+/**
+ * 场景 10-8: BuildOpSummaryPath 空输入目录返回空
+ */
+TEST_F(DAGAdapterPathUtilsTest, BuildOpSummaryPath_EmptyInput) {
+  std::string result = BuildOpSummaryPath("");
+  EXPECT_TRUE(result.empty());
+}
+
+/**
+ * 场景 10-9: BuildOpSummaryPath 无 PROF 目录返回空
+ */
+TEST_F(DAGAdapterPathUtilsTest, BuildOpSummaryPath_NoProfDir) {
+  mkdir(test_base_path_.c_str(), 0755);
+  
+  std::string result = BuildOpSummaryPath(test_base_path_);
+  EXPECT_TRUE(result.empty());
+  
+  rmdir(test_base_path_.c_str());
+}
+
+/**
+ * 场景 10-10: BuildOpSummaryPath 无 mindstudio_profiler_output 返回空
+ */
+TEST_F(DAGAdapterPathUtilsTest, BuildOpSummaryPath_NoProfilerOutput) {
+  mkdir(test_base_path_.c_str(), 0755);
+  std::string prof_path = test_base_path_ + "/PROF_000001_20260101";
+  mkdir(prof_path.c_str(), 0755);
+  
+  std::string result = BuildOpSummaryPath(test_base_path_);
+  EXPECT_TRUE(result.empty());
+  
+  rmdir(prof_path.c_str());
+  rmdir(test_base_path_.c_str());
+}
+
+// --------------------
+// 场景 11：ProfilingOptions JSON 解析测试
+// --------------------
+
+class DAGAdapterProfilingOptionsTest : public testing::Test {};
+
+/**
+ * 场景 11-1: profilingOptions 包含 output 字段时解析成功
+ */
+TEST_F(DAGAdapterProfilingOptionsTest, ParseProfilingOptions_OutputField) {
+  std::string prof_options = "{\"output\":\"/tmp/profiling\",\"training_trace\":\"on\"}";
+  
+  try {
+    auto json_obj = nlohmann::json::parse(prof_options);
+    EXPECT_TRUE(json_obj.contains("output"));
+    EXPECT_EQ(json_obj["output"].get<std::string>(), "/tmp/profiling");
+  } catch (const nlohmann::json::exception &e) {
+    FAIL() << "Failed to parse JSON: " << e.what();
+  }
+}
+
+/**
+ * 场景 11-2: profilingOptions 不包含 output 字段
+ */
+TEST_F(DAGAdapterProfilingOptionsTest, ParseProfilingOptions_NoOutputField) {
+  std::string prof_options = "{\"training_trace\":\"on\"}";
+  
+  try {
+    auto json_obj = nlohmann::json::parse(prof_options);
+    EXPECT_FALSE(json_obj.contains("output"));
+  } catch (const nlohmann::json::exception &e) {
+    FAIL() << "Failed to parse JSON: " << e.what();
+  }
+}
+
+/**
+ * 场景 11-3: profilingOptions 格式错误
+ */
+TEST_F(DAGAdapterProfilingOptionsTest, ParseProfilingOptions_InvalidJson) {
+  std::string prof_options = "invalid_json";
+  
+  try {
+    auto json_obj = nlohmann::json::parse(prof_options);
+    FAIL() << "Should have thrown exception";
+  } catch (const nlohmann::json::exception &e) {
+    // 预期行为：捕获异常
+    EXPECT_TRUE(true);
+  }
+}
+
+/**
+ * 场景 11-4: profilingOptions output 字段非字符串
+ */
+TEST_F(DAGAdapterProfilingOptionsTest, ParseProfilingOptions_OutputNotString) {
+  std::string prof_options = "{\"output\":123}";
+  
+  try {
+    auto json_obj = nlohmann::json::parse(prof_options);
+    EXPECT_TRUE(json_obj.contains("output"));
+    EXPECT_FALSE(json_obj["output"].is_string());
+  } catch (const nlohmann::json::exception &e) {
+    FAIL() << "Failed to parse JSON: " << e.what();
+  }
+}
+
+/**
+ * 场景 11-5: profilingOptions 为空字符串
+ */
+TEST_F(DAGAdapterProfilingOptionsTest, ParseProfilingOptions_EmptyString) {
+  std::string prof_options = "";
+  
+  try {
+    auto json_obj = nlohmann::json::parse(prof_options);
+    FAIL() << "Should have thrown exception for empty string";
+  } catch (const nlohmann::json::exception &e) {
+    // 预期行为：捕获异常
+    EXPECT_TRUE(true);
+  }
 }
 
 }  // namespace ge

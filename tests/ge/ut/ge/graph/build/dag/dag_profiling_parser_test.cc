@@ -73,14 +73,24 @@ TEST_F(ProfilingParserTest, CalculateCoreCounts_AiVectorCoreType) {
   EXPECT_EQ(vec_block_num, 8);
 }
 
-TEST_F(ProfilingParserTest, CalculateCoreCounts_MixType) {
+TEST_F(ProfilingParserTest, CalculateCoreCounts_MixAicType) {
   size_t cube_block_num = 0;
   size_t vec_block_num = 0;
 
-  ProfilingParser::CalculateCoreCounts("MIX", 10, 5, cube_block_num, vec_block_num);
+  ProfilingParser::CalculateCoreCounts("MIX_AIC", 10, 5, cube_block_num, vec_block_num);
 
   EXPECT_EQ(cube_block_num, 10);
   EXPECT_EQ(vec_block_num, 5);
+}
+
+TEST_F(ProfilingParserTest, CalculateCoreCounts_MixAivType) {
+  size_t cube_block_num = 0;
+  size_t vec_block_num = 0;
+
+  ProfilingParser::CalculateCoreCounts("MIX_AIV", 10, 5, cube_block_num, vec_block_num);
+
+  EXPECT_EQ(cube_block_num, 5);
+  EXPECT_EQ(vec_block_num, 10);
 }
 
 TEST_F(ProfilingParserTest, CalculateCoreCounts_UnknownType) {
@@ -153,10 +163,10 @@ TEST_F(ProfilingParserTest, ParseRow_AiVectorCore) {
   EXPECT_EQ(data.cube_block_num, 0);
 }
 
-TEST_F(ProfilingParserTest, ParseRow_MixType) {
+TEST_F(ProfilingParserTest, ParseRow_MixAicType) {
   std::vector<std::string> fields = {
-    "mix_op",
-    "MIX",
+    "mix_aic_op",
+    "MIX_AIC",
     "200.0",
     "10",
     "5"
@@ -170,6 +180,25 @@ TEST_F(ProfilingParserTest, ParseRow_MixType) {
   EXPECT_EQ(ret, graphStatus::SUCCESS);
   EXPECT_EQ(data.cube_block_num, 10);
   EXPECT_EQ(data.vec_block_num, 5);
+}
+
+TEST_F(ProfilingParserTest, ParseRow_MixAivType) {
+  std::vector<std::string> fields = {
+    "mix_aiv_op",
+    "MIX_AIV",
+    "150.0",
+    "8",
+    "3"
+  };
+
+  std::vector<int32_t> col_indices = {0, 1, 2, 3, 4};
+
+  ProfilingData data;
+  graphStatus ret = ProfilingParser::ParseRow(fields, col_indices, data);
+
+  EXPECT_EQ(ret, graphStatus::SUCCESS);
+  EXPECT_EQ(data.cube_block_num, 3);
+  EXPECT_EQ(data.vec_block_num, 8);
 }
 
 TEST_F(ProfilingParserTest, ParseRow_InvalidColumnIndex_ReturnsFailed) {
@@ -241,21 +270,25 @@ TEST_F(ProfilingParserFileTest, Parse_NormalCsv_ReturnsProfiles) {
   CreateTestCsv("Op Name,Task Type,Task Duration (us),Block Num,Mix Block Num\n"
                 "conv1,AI_CORE,100.5,8,0\n"
                 "vec_op,AI_VECTOR_CORE,50.0,4,0\n"
-                "mix_op,MIX,200.0,10,5\n");
+                "mix_aic_op,MIX_AIC,200.0,10,5\n"
+                "mix_aiv_op,MIX_AIV,150.0,8,3\n");
 
   std::unordered_map<std::string, ProfilingData> profiles;
   graphStatus ret = ProfilingParser::Parse(test_csv_path_, profiles);
 
   EXPECT_EQ(ret, graphStatus::SUCCESS);
-  EXPECT_EQ(profiles.size(), 3);
+  EXPECT_EQ(profiles.size(), 4);
 
   EXPECT_EQ(profiles["conv1"].execution_time, 100.5f);
   EXPECT_EQ(profiles["conv1"].cube_block_num, 8);
 
   EXPECT_EQ(profiles["vec_op"].vec_block_num, 4);
 
-  EXPECT_EQ(profiles["mix_op"].cube_block_num, 10);
-  EXPECT_EQ(profiles["mix_op"].vec_block_num, 5);
+  EXPECT_EQ(profiles["mix_aic_op"].cube_block_num, 10);
+  EXPECT_EQ(profiles["mix_aic_op"].vec_block_num, 5);
+
+  EXPECT_EQ(profiles["mix_aiv_op"].cube_block_num, 3);
+  EXPECT_EQ(profiles["mix_aiv_op"].vec_block_num, 8);
 }
 
 TEST_F(ProfilingParserFileTest, Parse_MissingRequiredColumn_ReturnsFailed) {

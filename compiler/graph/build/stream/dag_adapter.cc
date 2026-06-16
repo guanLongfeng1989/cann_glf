@@ -19,10 +19,107 @@
 #include "external/ge_common/ge_common_api_types.h"
 #include "platform/platform_info.h"
 #include "graph/build/dag/dag_profiling_parser.h"
+#include <nlohmann/json.hpp>
 #include <cstdlib>
 #include <cstring>
+#include <dirent.h>
+#include <sys/stat.h>
+#include <algorithm>
 
 namespace ge {
+
+namespace {
+std::string FindLatestFileInDir(const std::string &dir_path, const std::string &prefix) {
+  DIR *dir = opendir(dir_path.c_str());
+  if (dir == nullptr) {
+    GELOGW("Failed to open directory: %s", dir_path.c_str());
+    return "";
+  }
+  
+  std::vector<std::string> matching_files;
+  struct dirent *entry;
+  while ((entry = readdir(dir)) != nullptr) {
+    if (entry->d_type == DT_REG) {
+      std::string filename = entry->d_name;
+      if (filename.find(prefix) == 0) {
+        matching_files.push_back(filename);
+      }
+    }
+  }
+  closedir(dir);
+  
+  if (matching_files.empty()) {
+    return "";
+  }
+  
+  std::sort(matching_files.begin(), matching_files.end());
+  return matching_files.back();
+}
+
+std::string FindLatestProfDir(const std::string &base_path) {
+  DIR *dir = opendir(base_path.c_str());
+  if (dir == nullptr) {
+    GELOGW("Failed to open directory: %s", base_path.c_str());
+    return "";
+  }
+  
+  std::vector<std::string> prof_dirs;
+  struct dirent *entry;
+  while ((entry = readdir(dir)) != nullptr) {
+    if (entry->d_type == DT_DIR) {
+      std::string dirname = entry->d_name;
+      if (dirname.find("PROF_") == 0 && dirname != "." && dirname != "..") {
+        prof_dirs.push_back(dirname);
+      }
+    }
+  }
+  closedir(dir);
+  
+  if (prof_dirs.empty()) {
+    return "";
+  }
+  
+  std::sort(prof_dirs.begin(), prof_dirs.end());
+  return prof_dirs.back();
+}
+
+std::string BuildOpSummaryPath(const std::string &output_dir) {
+  if (output_dir.empty()) {
+    return "";
+  }
+  
+  std::string prof_dir = FindLatestProfDir(output_dir);
+  if (prof_dir.empty()) {
+    GELOGW("No PROF_* directory found in: %s", output_dir.c_str());
+    return "";
+  }
+  
+  std::string profiler_output_path = output_dir + "/" + prof_dir + "/mindstudio_profiler_output";
+  DIR *profiler_dir = opendir(profiler_output_path.c_str());
+  if (profiler_dir == nullptr) {
+    GELOGW("mindstudio_profiler_output directory not found: %s", profiler_output_path.c_str());
+    return "";
+  }
+  closedir(profiler_dir);
+  
+  std::string op_summary_file = FindLatestFileInDir(profiler_output_path, "op_summary_");
+  if (op_summary_file.empty()) {
+    GELOGW("No op_summary_*.csv file found in: %s", profiler_output_path.c_str());
+    return "";
+  }
+  
+  return profiler_output_path + "/" + op_summary_file;
+}
+
+std::string GetOpNameWithoutScope(const std::string &full_name) {
+  size_t pos = full_name.find_last_of('/');
+  if (pos != std::string::npos && pos + 1 < full_name.size()) {
+    return full_name.substr(pos + 1);
+  }
+  return full_name;
+}
+}
+
 graphStatus DAGAdapter::ToGEStatus(minidag::graphStatus status) {
   switch (status) {
     case minidag::graphStatus::SUCCESS:
@@ -71,16 +168,56 @@ graphStatus DAGAdapter::FromGEGraph(const ConstGraphPtr &ge_graph,
 graphStatus DAGAdapter::ConvertNodes(const ConstGraphPtr &ge_graph, minidag::DAGGraph &dag) {
   GE_ASSERT_NOTNULL(ge_graph);
   
-  // 1. Parse profiling data if environment variable is set
+  // 1. Get profiling path: first from profilingOptions output dir, then check env (env can override)
+  std::string profiling_path;
+  
+  // Try to get output directory from profilingOptions JSON and build full op_summary.csv path
+  std::string prof_options;
+  auto ret = GetThreadLocalContext().GetOption(OPTION_EXEC_PROFILING_OPTIONS, prof_options);
+  if (ret == GRAPH_SUCCESS && !prof_options.empty()) {
+    try {
+      auto json_obj = nlohmann::json::parse(prof_options);
+      if (json_obj.contains("output") && json_obj["output"].is_string()) {
+        std::string output_dir = json_obj["output"].get<std::string>();
+        GELOGI("Got profiling output directory from profilingOptions: %s", output_dir.c_str());
+        profiling_path = BuildOpSummaryPath(output_dir);
+        if (!profiling_path.empty()) {
+          GELOGI("Built op_summary.csv path: %s", profiling_path.c_str());
+        }
+      }
+    } catch (const nlohmann::json::exception &e) {
+      GELOGW("Failed to parse profilingOptions JSON: %s", e.what());
+    }
+  }
+  
+  // Environment variable can override (can specify full csv file path or output directory)
+  const char* env_path = std::getenv("MINIDAG_PROFILING_PATH");
+  if (env_path != nullptr && strlen(env_path) > 0) {
+    std::string env_str(env_path);
+    // Check if env_path is a csv file or a directory
+    if (env_str.size() >= 4 && env_str.substr(env_str.size() - 4) == ".csv") {
+      profiling_path = env_str;
+      GELOGI("Profiling path overridden by MINIDAG_PROFILING_PATH (csv file): %s", profiling_path.c_str());
+    } else {
+      // It's a directory, build full path
+      profiling_path = BuildOpSummaryPath(env_str);
+      if (!profiling_path.empty()) {
+        GELOGI("Profiling path built from MINIDAG_PROFILING_PATH (directory): %s", profiling_path.c_str());
+      } else {
+        GELOGW("Failed to build op_summary.csv path from MINIDAG_PROFILING_PATH directory: %s", env_str.c_str());
+      }
+    }
+  }
+  
+  // Parse profiling data if path is set
   std::unordered_map<std::string, minidag::ProfilingData> profiles;
-  const char* profiling_path = std::getenv("MINIDAG_PROFILING_PATH");
-  if (profiling_path != nullptr && strlen(profiling_path) > 0) {
-    auto ret = minidag::ProfilingParser::Parse(profiling_path, profiles);
-    if (ret != minidag::graphStatus::SUCCESS) {
-      GELOGW("Parse profiling data failed from %s, using default cost values.", profiling_path);
+  if (!profiling_path.empty()) {
+    auto parse_ret = minidag::ProfilingParser::Parse(profiling_path, profiles);
+    if (parse_ret != minidag::graphStatus::SUCCESS) {
+      GELOGW("Parse profiling data failed from %s, using default cost values.", profiling_path.c_str());
       profiles.clear();
     } else {
-      GELOGI("Parsed %zu profiling records from %s", profiles.size(), profiling_path);
+      GELOGI("Parsed %zu profiling records from %s", profiles.size(), profiling_path.c_str());
     }
   }
 
@@ -104,13 +241,20 @@ graphStatus DAGAdapter::ConvertNodes(const ConstGraphPtr &ge_graph, minidag::DAG
     minidag::NodeCost cost;
     
     // Priority: profiling data > ATTR block_dim
-    auto it = profiles.find(name.GetString());
+    // Try full name first, then try name without scope prefix
+    std::string node_name(name.GetString());
+    auto it = profiles.find(node_name);
+    if (it == profiles.end()) {
+      std::string name_without_scope = GetOpNameWithoutScope(node_name);
+      it = profiles.find(name_without_scope);
+    }
+    
     if (it != profiles.end()) {
       cost.execution_time = it->second.execution_time;
       cost.cube_block_num = it->second.cube_block_num;
       cost.vec_block_num = it->second.vec_block_num;
       GELOGI("Use profiling cost for %s: time=%f, cube=%zu, vec=%zu",
-             name.GetString(), cost.execution_time, cost.cube_block_num, cost.vec_block_num);
+             node_name.c_str(), cost.execution_time, cost.cube_block_num, cost.vec_block_num);
     } else {
       // Fallback: get block_dim from ATTR (original logic)
       int32_t block_dim = -1;
