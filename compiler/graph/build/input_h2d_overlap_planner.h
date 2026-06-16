@@ -23,6 +23,8 @@ namespace ge {
 class Model;
 class StreamAllocator;
 
+Status IsInputH2DOverlapEnabled(bool &enabled);
+
 class InputH2DOverlapPlanner {
  public:
   Status Prepare(const ComputeGraphPtr &compute_graph, const std::map<uint64_t, size_t> &mem_type_to_mem_offset,
