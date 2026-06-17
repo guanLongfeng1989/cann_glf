@@ -489,6 +489,432 @@ OM2 Bundle Model 采用**方案 A：独立子模型 + RtSession 共享**。每�
    - 生成的 `.so` 通过 `variables_[]` 数组访问 Variable 物理地址
    - 共享 RtSession 时，多个子模型的 Variable 访问同一物理内存
 
+### 功能需求5：VarManager 设计
+
+1. 介绍
+
+   VarManager 是 Variable 内存管理的核心组件，负责编译期逻辑地址分配和运行时物理地址映射。OM2 Bundle 需要在编译期复用 OM1 VarManager 机制，并在运行时提供一套新的变量管理器将逻辑地址翻译为物理地址。
+
+   本节从 Bundle Model 的实际需求出发，设计 OM2 的 Om2VarManager，采用**连续内存块模型**。
+
+   **Bundle Model 对 VarManager 的需求**：
+
+   | 需求 | 说明 |
+   |------|------|
+   | 跨子图共享 | infer / var_init / var_update 三图必须访问同一 Variable 物理内存 |
+   | 编译期布局已知 | 所有 Variable 的 offset 和 size 在编译期由 bump allocator 分配 |
+   | 总大小已知 | `var_size = VarManager::GetVarMemSize()` 在编译期可获取 |
+   | 外部变量内存 | 用户可通过 `aclmdlBundleInitFromFile(path, varWeightPtr, varWeightSize, &bundleId)` 传入预分配内存 |
+   | 自动分配 | 无外部内存时系统自动分配物理内存 |
+   | 延迟分配 | 不在加载前一次性分配，首次访问时按需分配 |
+   | 单模型支持 | 非 Bundle 的 OM2 单模型也有 Variable，需要私有 VarManager |
+
+2. 输入
+
+   - OM1 编译期 VarManager：`VarManagerPool`（全局单例）+ `VarManager`（session 级）+ `VarResource`（`var_addr_mgr_map_`）+ `HbmMemResource`（bump allocator，512B 对齐）
+   - 编译期产物：`ATTR_MODEL_TASK_GEN_VAR_ADDR`（逻辑基址 128GB）、`ATTR_MODEL_VAR_SIZE`（总变量大小）
+   - OM2 Bundle 序列化：`var_manager_info.json`（变量逻辑地址布局）
+
+3. 处理
+
+   **3.1 OM1 vs OM2 变量管理架构对比**
+
+   | 维度 | OM1 编译期 | OM1 运行时 | OM2 Bundle（新设计） |
+   |------|-----------|-----------|-------------------|
+   | 核心类 | `VarManager` + `VarResource` + `MemResource` | `VarManager` + `ModelRtVarManager` | `Om2VarManager` |
+   | 内存模型 | bump allocator（逻辑 offset，512B 对齐） | 双路径：连续块(External Var) / 逐个分配(Auto-Malloc) | **统一连续块** |
+   | 寻址方式 | `logic_base + offset` | `GetVarMemoryAddr()` 逻辑→物理翻译 | **`base + offset`**（直接映射） |
+   | 总大小 | 编译期已知（`GetVarMemSize`） | 从模型 ATTR 恢复 | 从 JSON 恢复 |
+   | 序列化 | protobuf（`VarManagerToSerial`） | 同左 | JSON（`var_manager_info.json`） |
+   | 共享机制 | `SessionIdManager` 统一 session_id → 共享 VarManager | 同左 | session_id → 共享 `Om2VarManager` |
+   | External Var | `SetExternalVar(addr, size)` | `GetVarMemoryAddr` 中判断路径 | `Init` 时设置 |
+
+   **核心设计决策：连续内存块模型**
+
+   OM1 运行时有两条物理内存路径：External Var（一块连续内存，`base + offset`）和 Auto-Malloc（逐个变量 `aclrtMalloc`，缓存到 map）。OM2 Bundle **统一为连续内存块模型**：
+
+   | 对比维度 | 连续内存块模型（采用） | 逐个变量分配模型（不采用） |
+   |---------|-------------------|---------------------|
+   | 内存分配 | 一次 `aclrtMalloc(var_size)` | N 次 `aclrtMalloc(size_i)` |
+   | 地址计算 | `base + offset`，O(1) | map 查找 key → addr |
+   | External Var | 天然支持（`base = user_ptr`） | 需特殊处理每个变量 |
+   | 跨子图共享 | 共享 base 即可 | 共享 map |
+   | 内存碎片 | 无（连续块内按 offset 布局） | 有（N 次独立分配） |
+   | 编译期 offset 利用 | 直接使用 | 仅作为 key，丢失 offset 语义 |
+
+   选择连续块的理由：编译期 bump allocator 已为所有 Variable 分配了非重叠 offset（在 [0, var_size) 范围内），运行时只需一块 var_size 大小的物理内存即可覆盖所有 Variable。
+
+   **3.2 编译期：复用 OM1 VarManager**
+
+   OM2 Bundle 编译**完全复用** OM1 的编译期 VarManager，无需新增编译期逻辑。`aclgrphBundleBuildModel`（`ge_ir_build.cc:1440`）已有能力覆盖所有需求：
+
+   ```
+   aclgrphBundleBuildModel()
+       │
+       ├── 1. SessionIdManager::GetNextSessionId()  ← 生成统一 session_id
+       │       所有子图共享此 session_id
+       │       VarManagerPool::Instance().GetVarManager(session_id)  ← 创建 VarManager
+       │
+       ├── 2. for each sub_graph:
+       │       impl->BuildModel(sub_graph)
+       │         │
+       │         └── VarMemAssignUtil::AssignStaticMemory2Node()
+       │               │
+       │               └── VarManager::AssignVarMem(var_name, op_desc, tensor_desc, RT_MEMORY_HBM)
+       │                     │
+       │                     ├── VarResource::IsVarExist(var_name, tensor_desc)
+       │                     │     └── 若已存在（跨子图同名变量）→ 复用逻辑地址
+       │                     │
+       │                     └── HbmMemResource::AssignVarMem(...)
+       │                           └── offset = var_mem_size_（bump allocator）
+       │                               var_mem_size_ += aligned_size（512B 对齐）
+       │                               logic_addr = var_mem_logic_base_ + offset
+       │                               SetOutputOffset(logic_addr)
+       │
+       ├── 3. CheckVarDesc()  ← 校验所有子图的 Variable 描述一致性
+       │
+       └── 4. VarManager::GetVarMemSize(RT_MEMORY_HBM)  ← 获取总变量内存大小
+   ```
+
+   编译期已有机制汇总：
+
+   | 机制 | 代码位置 | 说明 |
+   |------|---------|------|
+   | 统一 session_id | `ge_ir_build.cc:1448` | `SessionIdManager::GetNextSessionId()` |
+   | 变量去重 | `graph_var_manager.cc:266-268` | `IsVarExist()` 检测同名同描述变量，复用逻辑地址 |
+   | 逻辑地址分配 | `graph_var_manager.cc:130-145` | `HbmMemResource` bump allocator，512B 对齐 |
+   | 逻辑基址 | `graph_var_manager.h:44` | `kVarMemoryLogicBase = 137438953472`（128GB） |
+   | 一致性校验 | `ge_ir_build.cc:1475` | `CheckVarDesc()` 确保所有子图 Variable 定义一致 |
+   | 总大小获取 | `ge_ir_build.cc:1477-1479` | `VarManager::GetVarMemSize()` |
+   | 模型属性写入 | `task_generator.cc:152-156` | `ATTR_MODEL_TASK_GEN_VAR_ADDR`、`ATTR_MODEL_VAR_SIZE` |
+
+   **3.3 变量信息序列化（JSON 桥接）**
+
+   编译完成后，从 OM1 VarManager 提取变量信息，序列化为 JSON。
+
+   **Bundle 级 `var_manager_info.json`**（写入 `data/bundle_var_info/`，与功能需求1 已定义格式一致）：
+
+   由 `Om2BundlePackageHelper::SerializeVarManagerInfo()` 生成：
+
+   ```json
+   {
+     "var_mem_logic_base": 137438953472,
+     "var_mem_size": 6295552,
+     "variables": {
+       "W_lora_A|ND|DT_FLOAT": {
+         "name": "W_lora_A",
+         "format": "ND",
+         "dtype": "DT_FLOAT",
+         "logic_addr": 137438953472,
+         "offset": 0,
+         "size": 4194304,
+         "memory_type": "HBM"
+       },
+       "W_lora_B|ND|DT_FLOAT": {
+         "name": "W_lora_B",
+         "format": "ND",
+         "dtype": "DT_FLOAT",
+         "logic_addr": 137443147776,
+         "offset": 4194304,
+         "size": 2101248,
+         "memory_type": "HBM"
+       }
+     }
+   }
+   ```
+
+   字段说明：
+
+   | 字段 | 类型 | 来源 | 说明 |
+   |------|------|------|------|
+   | `var_mem_logic_base` | uint64 | `VarManager::GetVarMemLogicBase()` | 128GB（`kVarMemoryLogicBase`） |
+   | `var_mem_size` | int64 | `VarManager::GetVarMemSize(RT_MEMORY_HBM)` | 所有变量的总内存大小 |
+   | JSON key | string | `VarResource::VarKey()` | `name\|format\|dtype` |
+   | `logic_addr` | uint64 | `VarAddrMgr.address` | 编译期分配的逻辑地址 |
+   | `offset` | int64 | `VarAddrMgr.offset` | 相对于 logic_base 的偏移（**运行时寻址的核心数据**） |
+   | `size` | int64 | `TensorDesc.GetSize()` | 变量大小（字节） |
+   | `memory_type` | string | `VarAddrMgr.memory_type` | 内存类型（当前仅 HBM） |
+
+   **子模型级 `constants_config.json`** 中的 `"variables"` 字段（与功能需求4 的 3.5 节对齐）：
+
+   ```json
+   {
+     "internal_weight_size": 401408,
+     "consts": { ... },
+     "variables": {
+       "W_lora_A|ND|DT_FLOAT": {
+         "index": 0,
+         "logic_addr": 137438953472,
+         "offset": 0,
+         "size": 4194304
+       },
+       "W_lora_B|ND|DT_FLOAT": {
+         "index": 1,
+         "logic_addr": 137443147776,
+         "offset": 4194304,
+         "size": 2101248
+       }
+     }
+   }
+   ```
+
+   `offset` 是桥接的核心数据：编译期由 bump allocator 分配 → 序列化到 JSON → 运行时作为 `base + offset` 使用。
+
+   **3.4 运行时 Om2VarManager 设计（连续内存块模型）**
+
+   **3.4.1 类定义**
+
+   文件：`runtime/om2/om2_var_manager.h`
+
+   ```cpp
+   class Om2VarManager {
+    public:
+     Om2VarManager() = default;
+     ~Om2VarManager();
+
+     // 初始化：保存编译期已知的逻辑基址和总大小
+     ge::Status Init(uint64_t logic_var_base, int64_t total_var_size);
+
+     // 设置外部变量内存（用户通过 aclmdlBundleInit 传入 varWeightPtr）
+     ge::Status SetExternalVar(void *external_addr, size_t external_size);
+
+     // 核心接口：offset → 物理地址
+     // offset: 编译期分配的偏移（相对于 logic_var_base）
+     // size: 变量大小（用于边界校验）
+     ge::Status GetVarAddr(int64_t offset, size_t size, uint32_t device_id, void *&addr);
+
+     // 获取物理基址（供 PrepareVariables 直接批量使用）
+     void *GetVarMemBase(uint32_t device_id) const;
+
+     int64_t GetVarMemSize() const { return total_var_size_; }
+     bool IsInitialized() const { return total_var_size_ > 0; }
+
+     // 释放所有变量内存
+     void Finalize() noexcept;
+
+    private:
+     // 确保连续内存块已分配（延迟分配）
+     ge::Status EnsureVarMemAllocated(uint32_t device_id);
+
+     uint64_t logic_var_base_{0U};       // 编译期逻辑基址（128GB）
+     int64_t total_var_size_{0};          // 变量总大小
+
+     // 物理内存（二选一）
+     void *external_var_addr_{nullptr};   // 用户提供（Finalize 时不 free）
+     size_t external_var_size_{0U};
+     void *owned_var_addr_{nullptr};      // 系统分配（Finalize 时 free）
+
+     // 按设备的物理基址缓存
+     std::map<uint32_t, void *> device_var_base_;
+
+     mutable std::mutex mutex_;
+   };
+   ```
+
+   **3.4.2 Init + SetExternalVar 流程**
+
+   ```
+   Init(logic_var_base, total_var_size):
+     1. 保存 logic_var_base_ = logic_var_base（128GB）
+     2. 保存 total_var_size_ = total_var_size
+     3. 不分配物理内存（延迟到首次 GetVarAddr）
+     return SUCCESS
+
+   SetExternalVar(external_addr, external_size):
+     1. 校验 external_size >= total_var_size_
+        若不足：返回 FAILED，日志提示"external var size 不足"
+     2. 保存 external_var_addr_ = external_addr
+     3. 保存 external_var_size_ = external_size
+     return SUCCESS
+   ```
+
+   **3.4.3 GetVarAddr 地址解析**
+
+   ```
+   GetVarAddr(offset, size, device_id, addr):
+     1. EnsureVarMemAllocated(device_id)  // 确保物理内存就绪
+     2. 边界校验：offset >= 0 && offset + size <= total_var_size_
+     3. base = device_var_base_[device_id]
+     4. addr = static_cast<uint8_t*>(base) + offset
+     return SUCCESS
+
+   EnsureVarMemAllocated(device_id):  // 首次调用时触发
+     if device_var_base_ 中已有 device_id → 直接返回
+     if (external_var_addr_ != nullptr):
+       device_var_base_[device_id] = external_var_addr_  // 使用用户内存
+     else:
+       aclrtMalloc(&owned_var_addr_, total_var_size_, RT_MEMORY_HBM, 0)
+       device_var_base_[device_id] = owned_var_addr_     // 使用系统分配
+     return SUCCESS
+   ```
+
+   **3.4.4 Finalize 清理语义**
+
+   ```
+   Finalize():
+     if (owned_var_addr_ != nullptr):
+       aclrtFree(owned_var_addr_)       // 只 free 系统分配的
+       owned_var_addr_ = nullptr
+     // external_var_addr_ 不 free（用户拥有，不在此管理）
+     device_var_base_.clear()
+   ```
+
+   **3.4.5 Om2VarManagerPool 生命周期**
+
+   ```cpp
+   class Om2VarManagerPool {
+    public:
+     static Om2VarManagerPool &Instance();  // Meyer's 单例
+
+     // 获取或创建 VarManager（懒创建）
+     Om2VarManagerPtr GetManager(uint64_t session_id);
+
+     // 移除并 Finalize
+     void RemoveManager(uint64_t session_id);
+
+     void Destroy() noexcept;
+
+    private:
+     Om2VarManagerPool() = default;
+     std::mutex mutex_;
+     std::map<uint64_t, Om2VarManagerPtr> session_id_to_manager_;
+   };
+   ```
+
+   - `GetManager(session_id)`：加锁查找，不存在则 `make_shared<Om2VarManager>()` 创建并插入
+   - `RemoveManager(session_id)`：加锁取出 → 从 map erase → **解锁后**调用 `Finalize()`（避免持锁时执行 aclrtFree）
+
+   **3.5 Bundle 变量共享机制**
+
+   ```
+   aclmdlBundleLoadFromFile("bundle.om2", varWeightPtr, varWeightSize, &bundleId)
+       │
+       ├── Om2BundleInitFromMem()
+       │     ├── 解析 var_manager_info.json → logic_base=128GB, var_size=6MB
+       │     ├── 创建 RtSession → session_id
+       │     ├── Om2VarManagerPool::GetManager(session_id)
+       │     │     └── 懒创建 Om2VarManager
+       │     ├── Init(128GB, 6MB)
+       │     └── SetExternalVar(varWeightPtr, varWeightSize)  // 如有
+       │
+       ├── LoadSubModel(0, infer_graph):
+       │     PrepareVariables():
+       │       for W_lora_A (offset=0, size=4MB):
+       │         GetVarAddr(0, 4MB, device, &addr)
+       │           → EnsureVarMemAllocated(): base = varWeightPtr
+       │           → addr = base + 0 = varWeightPtr
+       │         variables_[0] = addr
+       │
+       │       for W_lora_B (offset=4MB, size=2MB):
+       │         GetVarAddr(4MB, 2MB, device, &addr)
+       │           → addr = base + 4MB = varWeightPtr + 4MB
+       │         variables_[1] = addr
+       │
+       ├── LoadSubModel(1, var_init_graph):
+       │     PrepareVariables():
+       │       for W_lora_A (offset=0, size=4MB):
+       │         GetVarAddr(0, 4MB, device, &addr)
+       │           → addr = base + 0 = varWeightPtr  ← 同一物理地址！
+       │         variables_[0] = addr                 ← 共享成功
+       │
+       └── aclmdlBundleUnload(bundleId):
+             Om2VarManagerPool::RemoveManager(session_id)
+               → Finalize()
+                 → external_var_addr_ 不为空 → 不 free（用户拥有）
+   ```
+
+   共享机制的三个关键：
+
+   | 关键 | 说明 |
+   |------|------|
+   | 统一 base | 所有子模型通过 RtSession 共享同一个 Om2VarManager → 同一 base |
+   | offset 一致性 | `CheckVarDesc()` 保证同名变量在所有子图中 offset 相同 |
+   | 直接映射 | `addr = base + offset`，O(1) 访问，无查找开销 |
+
+   **3.6 单模型 vs Bundle 生命周期对比**
+
+   | 维度 | 单模型 | Bundle |
+   |------|--------|--------|
+   | Om2VarManager 创建 | 懒创建（首次 `GetManager`） | `Om2BundleInitFromMem` 时创建 |
+   | Init 参数来源 | `model_meta.json` 中的 `var_base` / `var_size` | `var_manager_info.json` |
+   | External Var | 不支持（单模型无 varWeightPtr API） | 支持（`aclmdlBundleInitFromFile` 传入） |
+   | 物理分配触发 | 首次 `PrepareVariables` → `GetVarAddr` | 同上 |
+   | 物理分配方式 | `aclrtMalloc(var_size)` | 同上（或使用外部内存） |
+   | 清理时机 | executor 析构 → `RemoveManager` | `aclmdlBundleUnload` → `RemoveManager` |
+   | Finalize 行为 | `aclrtFree(owned_var_addr_)` | 同左（External Var 时不 free） |
+
+   RtSession 生命周期修复（`om2_model_executor.cc:786-788`）：
+
+   ```cpp
+   // 现有代码（有问题）：无条件清理，Bundle 场景会提前释放共享资源
+   Om2VarManagerPool::Instance().RemoveManager(session_id_);
+   Om2ExternalWeightManagerPool::Instance().RemoveManager(session_id_);
+
+   // 修复后：
+   if (rt_session_ == nullptr) {
+       // 非 Bundle 模式：独占 session，可以安全清理
+       Om2VarManagerPool::Instance().RemoveManager(session_id_);
+       Om2ExternalWeightManagerPool::Instance().RemoveManager(session_id_);
+   }
+   // Bundle 模式：session 由 BundleModelInfo 管理，在 aclmdlBundleUnload 时统一清理
+   ```
+
+   **3.7 编译期 → 运行时桥接**
+
+   ```
+   ┌──────── 编译期（ge::VarManager）──────────┐
+   │                                            │
+   │  VarManagerPool::GetVarManager(sid)        │
+   │    → VarManager::AssignVarMem()            │
+   │      → HbmMemResource 分配 offset          │
+   │      → logic_addr = 128GB + offset          │
+   │      → SetOutputOffset(logic_addr)          │
+   │                                            │
+   │  TaskGenerator                             │
+   │    → ATTR_MODEL_TASK_GEN_VAR_ADDR = 128GB  │
+   │    → ATTR_MODEL_VAR_SIZE = var_size        │
+   │                                            │
+   │  Om2BundlePackageHelper                    │
+   │    → SerializeVarManagerInfo()             │
+   │      → var_manager_info.json               │
+   │                                            │
+   │  Codegen: BuildVariableInputs              │
+   │    → constants_config.json (per model)     │
+   │                                            │
+   └──────────── 打包到 Bundle ZIP ────────────┘
+                     │
+                     ▼
+   ┌──────── 运行时（Om2VarManager）────────────┐
+   │                                            │
+   │  Om2BundleInitFromMem()                    │
+   │    → 解析 var_manager_info.json             │
+   │      → logic_base, var_size                │
+   │    → Om2VarManager::Init(logic_base, size)  │
+   │    → SetExternalVar(user_ptr) [可选]        │
+   │                                            │
+   │  PrepareVariables()（每个子模型）           │
+   │    → 解析 constants_config.json             │
+   │      → 获取 offset, size, index             │
+   │    → Om2VarManager::GetVarAddr(offset,…)    │
+   │      → EnsureVarMemAllocated()              │
+   │      → addr = base + offset                 │
+   │    → variables_[index] = addr               │
+   │                                            │
+   └────────────────────────────────────────────┘
+   ```
+
+   桥接关键原则：
+
+   - **编译期不分配物理内存**：仅分配逻辑 offset，不涉及 `aclrtMalloc`
+   - **offset 是桥接核心**：编译期分配 → JSON 序列化 → 运行时作为 `base + offset` 使用
+   - **session_id 不跨域**：编译期 session_id（`SessionIdManager` 分配）和运行时 session_id（`GetNextSessionId()` 或 `RtSession` 分配）独立，`var_manager_info.json` 中无需记录编译期 session_id
+
+4. 输出
+
+   - **编译期产物**：`var_manager_info.json`（变量逻辑地址布局，打包在 Bundle ZIP 的 `data/bundle_var_info/` 中）
+   - **运行时实例**：`Om2VarManager`（通过 session_id 在 Pool 中索引，Bundle 内所有子模型共享）
+   - **物理内存**：一块 var_size 大小的连续 HBM 内存（或用户提供的 External Var 内存），所有 Variable 通过 `base + offset` 访问
+
 ## 非功能需求
 
 ### 可维护性
