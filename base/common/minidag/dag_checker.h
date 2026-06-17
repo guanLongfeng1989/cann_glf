@@ -14,8 +14,8 @@
 #include <cstdarg>
 #include <cstdio>
 #include <string>
-#include "graph/build/dag/dag_log.h"
-#include "graph/build/dag/dag_types.h"
+#include "common/minidag/dag_log.h"
+#include "common/minidag/dag_types.h"
 
 namespace minidag {
 

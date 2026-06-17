@@ -12,7 +12,7 @@
 
 #include "graph/build/stream/dag_stream_allocator_pass.h"
 #include "graph/build/stream/dag_adapter.h"
-#include "graph/build/dag/dag_stream_allocator.h"
+#include "common/minidag/dag_stream_allocator.h"
 #include "register/register_custom_pass.h"
 #include "graph/ge_context.h"
 #include "framework/common/debug/ge_log.h"

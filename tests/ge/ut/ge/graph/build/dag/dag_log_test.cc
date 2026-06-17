@@ -10,7 +10,7 @@
 
 #include <gtest/gtest.h>
 
-#include "graph/build/dag/dag_log.h"
+#include "common/minidag/dag_log.h"
 
 namespace minidag {
 

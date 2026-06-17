@@ -13,7 +13,7 @@
 
 #include <memory>
 
-#include "graph/build/dag/dag_graph.h"
+#include "common/minidag/dag_graph.h"
 #include "external/register/register_custom_pass.h"
 #include "common/ge_common/ge_types.h"
 
