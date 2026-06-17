@@ -39,6 +39,7 @@
 #include "register/op_lib_register_impl.h"
 #include "graph/utils/type_utils.h"
 #include "api/gelib/gelib.h"
+#include "acl/acl_rt.h"
 #include "api/aclgrph/option_utils.h"
 #include "graph/fusion/pass/pass_plugin_loader.h"
 #include "proto/ge_api.pb.h"
@@ -58,6 +59,7 @@
 
 namespace {
 constexpr int32_t kMaxStrLen = 128;
+constexpr int32_t kInvalidDeviceId = -1;
 constexpr uint32_t kExternalErrorCodeMaxValue = 9999999U;  // user define error code max value
 constexpr size_t kGesizefloat = sizeof(float);
 constexpr size_t kGesizehalffloat = sizeof(float) / 2U;
@@ -367,6 +369,19 @@ Status GEFinalizeV2() {
   }
   std::lock_guard<std::mutex> lock(g_ge_release_mutex);
   GELOGT(TRACE_INIT, "GEFinalize start");
+
+  // Cross-thread fix: Re-bind device if current thread lacks device context.
+  int32_t device_id = kInvalidDeviceId;
+  (void)aclrtGetDevice(&device_id);
+  if (device_id != kInvalidDeviceId) {
+    GE_CHK_RT(aclrtSetDevice(device_id));
+  }
+
+  GE_MAKE_GUARD(reset_device, [device_id]() {
+    if (device_id != kInvalidDeviceId) {
+      GE_CHK_RT(aclrtResetDevice(device_id));
+    }
+  });
 
   GELOGI("GeSessionManager finalization.");
 
