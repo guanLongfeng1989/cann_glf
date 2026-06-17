@@ -12,12 +12,41 @@
 #define GE_EXECUTOR_C_MODEL_DESC_H_
 #include "framework/executor_c/ge_executor_types.h"
 #include "framework/executor_c/types.h"
+#include "acl/acl_rt.h"
+#include "rt_external_mem.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
 static inline bool CheckLenValid(const size_t total, const size_t offset, const size_t nextLen) {
   return !(nextLen > total - offset);
 }
+
+static inline aclrtMemMallocPolicy ConvertMemTypeToPolicy(uint32_t mem_type) {
+  uint32_t type_bits = mem_type & 0xFF;
+  uint32_t policy_bits = mem_type & ~0xFF;
+  uint32_t acl_type = (type_bits == RT_MEMORY_DDR) ? 0x0100 : 0x1000;
+  struct PolicyMapping {
+    uint32_t rt_policy;
+    uint32_t acl_policy;
+  };
+  static const PolicyMapping kPolicyMap[] = {
+    { RT_MEMORY_POLICY_HUGE_PAGE_FIRST,      ACL_MEM_MALLOC_HUGE_FIRST      },
+    { RT_MEMORY_POLICY_HUGE_PAGE_ONLY,       ACL_MEM_MALLOC_HUGE_ONLY       },
+    { RT_MEMORY_POLICY_DEFAULT_PAGE_ONLY,    ACL_MEM_MALLOC_NORMAL_ONLY     },
+    { RT_MEMORY_POLICY_HUGE_PAGE_FIRST_P2P,  ACL_MEM_MALLOC_HUGE_FIRST_P2P  },
+    { RT_MEMORY_POLICY_HUGE_PAGE_ONLY_P2P,   ACL_MEM_MALLOC_HUGE_ONLY_P2P   },
+    { RT_MEMORY_POLICY_DEFAULT_PAGE_ONLY_P2P, ACL_MEM_MALLOC_NORMAL_ONLY_P2P },
+  };
+  uint32_t acl_policy = ACL_MEM_MALLOC_HUGE_FIRST;
+  for (size_t i = 0; i < sizeof(kPolicyMap) / sizeof(kPolicyMap[0]); ++i) {
+    if (kPolicyMap[i].rt_policy == policy_bits) {
+      acl_policy = kPolicyMap[i].acl_policy;
+      break;
+    }
+  }
+  return (aclrtMemMallocPolicy)(acl_type | acl_policy);
+}
+
 Status GetPartInfoFromModel(const ModelData *modelData, ModelPartition *partition);
 Status GetModelMemAndWeightSize(const ModelData *modelData, size_t *workSize, size_t *weightSize);
 Status GetModelPartitionSize(const ModelData *modelData, GePartitionSize *mdlPartitionSize);
