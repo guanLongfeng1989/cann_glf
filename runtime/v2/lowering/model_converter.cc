@@ -282,7 +282,21 @@ ge::graphStatus InitConstWeights(const ge::GeRootModelPtr &root_model, int64_t &
       const auto weight_size = static_cast<int64_t>(ge::TensorUtils::GetWeightSize(tensor_desc));
       tensor_desc.SetAttr(ge::ATTR_NAME_GRAPH_FLATTEN_OFFSET,
                           ge::GeAttrValue::CreateFrom<std::vector<int64_t>>({flatten_off, weight_size}));
-      GELOGI("set offset to node[%s], offset[%ld], size[%ld]", node->GetNamePtr(), flatten_off, weight_size);
+      {
+        const ge::GeShape &shape = tensor_desc.GetShape();
+        std::string shape_str = "[";
+        for (size_t i = 0U; i < shape.GetDimNum(); ++i)
+        {
+          shape_str += std::to_string(shape.GetDim(i));
+          if (i + 1U < shape.GetDimNum())
+          {
+            shape_str += ", ";
+          }
+        }
+        shape_str += "]";
+        GELOGI("[ShapeDebug] InitConstWeights: node=%s, shape_dim=%zu, shape=%s, weight_size=%ld, tensor_size=%ld, offset=%ld",
+               node->GetNamePtr(), shape.GetDimNum(), shape_str.c_str(), weight_size, tensor_size, flatten_off);
+      }
       GE_CHECK_NOTNULL(subgraph_model.second->GetWeightData() + static_cast<size_t>(data_offset));
       weight->SetData(subgraph_model.second->GetWeightData() + static_cast<size_t>(data_offset),
                       tensor_size, kDoNothing); // use zero copy to reduce host mem

@@ -85,6 +85,11 @@ std::unique_ptr<Tensor> CreateExecuteTensorFromCompute(const ge::GeTensor *tenso
   StorageShape exe_shape;
   VecToSmallVec(tensor->GetTensorDesc().GetOriginShape().GetDims(), exe_shape.MutableOriginShape());
   VecToSmallVec(tensor->GetTensorDesc().GetShape().GetDims(), exe_shape.MutableStorageShape());
+  GELOGI("[ShapeDebug] CreateExecuteTensorFromCompute: origin_shape_dim=%zu, storage_shape_dim=%zu, "
+         "origin_shape=[%s], storage_shape=[%s]",
+         exe_shape.GetOriginShape().GetDimNum(), exe_shape.GetStorageShape().GetDimNum(),
+         ge::formats::JoinToString(tensor->GetTensorDesc().GetOriginShape().GetDims()).c_str(),
+         ge::formats::JoinToString(tensor->GetTensorDesc().GetShape().GetDims()).c_str());
   // todo pading in storage format
   StorageFormat exe_format(tensor->GetTensorDesc().GetOriginFormat(), tensor->GetTensorDesc().GetFormat(),
                            ExpandDimsType());

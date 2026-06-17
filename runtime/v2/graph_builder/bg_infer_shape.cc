@@ -267,6 +267,9 @@ HyperStatus GetNodeInputShapes(const ge::NodePtr &node, std::map<int64_t, LowerI
   const auto op_desc = node->GetOpDescBarePtr();
   GE_ASSERT_NOTNULL(op_desc);
   const int64_t node_id = op_desc->GetId();
+  GELOGI("[ShapeDebug] GetNodeInputShapes: node=%s(%s), input_count=%zu",
+         node->GetName().c_str(), node->GetType().c_str(), node->GetInDataNodesAndAnchors().size());
+  size_t input_idx = 0U;
   for (const auto &peer_node_and_anchor : node->GetInDataNodesAndAnchors()) {
     const auto &peer_node = peer_node_and_anchor.first;
     const auto out_index = peer_node_and_anchor.second->GetIdx();
@@ -278,6 +281,9 @@ HyperStatus GetNodeInputShapes(const ge::NodePtr &node, std::map<int64_t, LowerI
                                       peer_output_shapes.size());
     }
     node_2_shapes[node_id].input_shapes.emplace_back(peer_output_shapes.at(out_index));
+    GELOGI("[ShapeDebug] GetNodeInputShapes: node=%s, input[%zu] from peer=%s(%s), out_index=%d",
+           node->GetName().c_str(), input_idx++,
+           peer_node->GetName().c_str(), peer_node->GetType().c_str(), out_index);
   }
   return HyperStatus::Success();
 }
