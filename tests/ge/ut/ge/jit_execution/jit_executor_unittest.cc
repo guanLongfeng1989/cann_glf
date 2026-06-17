@@ -133,6 +133,8 @@ TEST_F(JitExecutorUT, CreateJitExecutor_Failed) {
 
   EXPECT_EQ(graph_manager.Finalize(), SUCCESS);
   mock_runtime->Clear();
+  AclRuntimeStub::UnInstall(mock_runtime.get());
+  AclRuntimeStub::Install(&gert_stub_.GetAclRuntimeStub());
 }
 
 /*
