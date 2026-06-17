@@ -24,9 +24,7 @@
 #include "graph/utils/tensor_utils.h"
 #include "graph_metadef/graph/utils/file_utils.h"
 #include "framework/common/runtime_tensor_desc.h"
-#include "runtime/rt.h"
-// 待rt.h删除后再替换
-#include "runtime/rts/rts_device.h"
+#include "rt_external.h"
 #include "acl/acl_rt.h"
 #include "common/aclrt_malloc_helper.h"
 
