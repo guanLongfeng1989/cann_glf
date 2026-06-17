@@ -202,6 +202,7 @@ SRC_FILES := )" + model_name + R"(_resources.cpp )" + model_name + R"(_kernel_re
 CXXFLAGS := -std=c++17 -O2 -fPIC \
   -I$(CANN_ROOT)/include \
   -I$(CANN_ROOT)/pkg_inc \
+  -I$(CANN_ROOT)/pkg_inc/base \
   -I$(CANN_ROOT)/pkg_inc/runtime \
   -I$(CANN_ROOT)/pkg_inc/runtime/runtime \
   -I$(CANN_ROOT)/pkg_inc/profiling \
@@ -213,7 +214,7 @@ else
 LIB_PATH := $(CANN_ROOT)/lib64
 endif
 
-LDFLAGS := -shared -L$(LIB_PATH) -Wl,--no-as-needed -lacl_rt -lslog -Wl,--as-needed
+LDFLAGS := -shared -L$(LIB_PATH) -Wl,--no-as-needed -lacl_rt -Wl,--as-needed
 
 .PHONY: all clean
 
