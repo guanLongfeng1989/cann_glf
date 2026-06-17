@@ -67,7 +67,7 @@ GE 静态 Shape 执行器采用 Task Sink 模式，加载阶段预下发模型 t
 
 ### 当前实现切片
 
-当前代码已落地首期运行时、序列化基础、编译期 option gate、候选 plan 分析、copy-only 准入、默认/分段 feature map copy-info 桥接、相同 wait point 集合 copy group 合并、按最早 consumer topo index 排序 copy group 的初始 deadline-aware 调度、plan summary 日志、pending plan、wait request 登记、copy stream 追加、最终 plan 回填、正常 known-shape 构建路径接线、`auto/1` 模式下最小 copy group 数准入、planned total bytes/non-first group bytes/first group bytes ratio 初始准入阈值、auto event/wait count 临时策略阈值，以及 copy stream enqueue 硬件 task 上限拦截。不代表完整收益准入和系统级端到端验证已经完成：
+当前代码已落地首期运行时、序列化基础、编译期 option gate、候选 plan 分析、copy-only 准入、默认单 feature map copy-info 桥接、分段 feature map runtime-resolved 目标解析、相同 wait point 集合 copy group 合并、按最早 consumer topo index 排序 copy group 的初始 deadline-aware 调度、plan summary 日志、pending plan、wait request 登记、copy stream 追加、最终 plan 回填、正常 known-shape 构建路径接线、`auto/1` 模式下最小 copy group 数准入、planned total bytes/non-first group bytes/first group bytes ratio 初始准入阈值、auto event/wait count 临时策略阈值，以及 copy stream enqueue 硬件 task 上限拦截。不代表完整收益准入和系统级端到端验证已经完成：
 
 - `ModelTaskDef` 不新增 typed 字段；plan 使用 `_ge_input_h2d_overlap_plan` `NamedAttrs` attr 承载，内部 `copy_group` 表示运行时调度批次。
 - 为控制主流程文件复杂度，编译期公共常量已集中到 `compiler/graph/build/input_h2d_overlap_constants.h`；编译期 plan 分析、准入、wait 登记和最终 attr 写入逻辑已收敛到 `compiler/graph/build/input_h2d_overlap_plan.cc` 与 `compiler/graph/build/input_h2d_overlap_planner.cc`；`DavinciModel` 侧 plan 初始化、planned input buffer 获取和 planned H2D 下发逻辑已收敛到 `runtime/v1/graph/load/model_manager/davinci_model_input_h2d_overlap_plan.cc`。
@@ -81,8 +81,8 @@ GE 静态 Shape 执行器采用 Task Sink 模式，加载阶段预下发模型 t
 - `StreamAllocator` 已提供通用 external wait request：外部调用可登记 consumer node，由 `InsertSyncNodesByLogicStream` 分配连续 event id，并在生成同步节点阶段只插入 standalone `Recv` wait 节点，不生成配对 `Send`。
 - `ModelBuilder::RefreshRealStream` 已在 stream split 刷新后追加一条无模型 task 的 copy stream，并把 `copy_stream_id` 保存到 builder 内 pending plan。
 - `GraphBuilder::BuildForKnownShapeGraph` 已在 `ReGetTaskInfo` 之后、`SaveDataToModel` 之前调用 `ModelBuilder::SaveInputH2DOverlapPlan`，基于最终 `ModelTaskDef` 回填 plan attr。
-- `ModelBuilder` 已在 plan 通过准入后打印一次编译期 DEBUG summary，日志前缀为 `[InputH2DOverlap] plan admitted` 和 `[InputH2DOverlap] plan group[...]`，用于观察实际采用的 group 顺序、输入、字节数、最早 consumer topo index、wait point、planned total bytes、non-first group bytes 和 copy stream enqueue count。INFO 级别只保留 option、准入/拒绝、pending plan、copy stream、save/load plan 等低频状态日志，不在 `NnExecute` 每次执行路径逐 input 打印 INFO。
-- option 关闭、没有可准入 plan，或 `auto/1` 模式未达到最小收益准入时，上述 helper 均保持 no-op；一旦编译期已经插入本特性 wait 并追加 copy stream，final plan 构建或序列化失败直接返回错误，不再做 late rollback。
+- `ModelBuilder` 已在 plan 通过准入后打印一次编译期 DEBUG summary，日志前缀为 `[InputH2DOverlap] plan admitted` 和 `[InputH2DOverlap] plan group[...]`，用于观察实际采用的 group 顺序、输入、字节数、最早 consumer topo index、wait point、planned total bytes、non-first group bytes 和 copy stream enqueue count。INFO 级别保留 option、准入/拒绝、pending plan、copy stream、save/load plan 等低频状态日志，以及执行期 planned H2D launch summary；不在 `NnExecute` 每次执行路径逐 input 打印 INFO。
+- option 关闭、没有可准入 plan，或 `auto/1` 模式未达到最小收益准入时，编译期保持 no-op；一旦编译期已经插入本特性 wait 并追加 copy stream，final plan 构建或序列化失败直接返回错误，不再做 late rollback。
 - 已补 builder 级 option-on 最小 feature plan LLT，覆盖 pending plan、standalone `Recv` wait 插入、copy stream id 追加和 plan attr 写出；已补 copy group deadline-aware 排序 LLT，覆盖 input index 顺序与 first consumer 拓扑顺序不一致时按更早 consumer group 先拷贝；已补 full `GraphBuilder` 级正向 LLT，覆盖正常 `GraphBuilder::Build` 自动写出 feature OM；已补 compiler 生成 feature OM 到 runtime loader 的最小契约 LLT，覆盖 `GraphBuilder::Build` 产出的 plan attr 可被 `InputH2DOverlapRuntimePlan::Init` 初始化；已补 `GraphBuilder` option-off、single-copy-group no-op、compiler no-plan 到 runtime loader no-op 契约、force single-copy-group 正向和 force no-wait no-op LLT，覆盖 option 关闭或 `auto/1` 单 copy group 无收益时不写 plan attr，no-plan `ModelTaskDef` 可被 runtime loader 按 disabled plan 接受，`force` 专家模式单 copy group 可写出 feature OM，以及 `force` 也不能在无真实 wait point 时写 feature OM；已补 `ModelBuilder` planned total bytes、non-first group bytes、first group ratio 初始阈值 LLT，覆盖 `auto` 小总字节/小后续批次/首批次占比过高 plan no-op、首个 consumer 较早但其它收益阈值满足时仍可准入，以及 `force` 绕过收益阈值；已补 `ModelBuilder` auto event/wait count 策略阈值和 copy stream enqueue 硬件 task 上限 LLT，覆盖 `auto` 超过 512 个 event/wait 时保持 no-op、`force` 不受该 auto 阈值限制，以及 `force` 超过 normal stream 单流 task 上限时保持 no-op；已补 `ModelBuilder` finalization 缺失 wait task 失败 LLT；已补 runtime `NnExecute` no-plan 和 feature plan 执行路径 LLT，覆盖空 `ModelTaskDef` 初始化后沿用原 copy-only 拷贝到 compute stream，copy-only planned H2D 和 refreshable host planned H2D 在 `rtModelExecute` 前入队、planned 输入非 host placement 直接失败、同一 plan 可重复执行、H2D/record event 入队失败时不调用 `rtModelExecute`，且不污染后续执行。系统级端到端执行验证仍待补齐。
 
 ## 性能
@@ -699,7 +699,7 @@ runtime execute:
 | --- | --- | --- |
 | 资源生命周期管理 | 是 | copy stream/event 通过现有 `stream_list_`、`event_list_` 生命周期创建和释放。 |
 | 是否创建新线程 | 否 | 不新增线程。 |
-| 高频日志 | 是 | `NnExecute` 每次调用路径不新增逐 input INFO 日志；当前仅在编译期 plan 准入路径输出一次 plan summary 和逐 copy group summary，便于定位排布。 |
+| 高频日志 | 是 | `NnExecute` 每次调用路径不新增逐 input INFO 日志；当前编译期 plan 准入路径输出一次 DEBUG plan summary 和逐 copy group summary，执行期输出一条 planned H2D launch summary，便于定位排布和 runtime enqueue 耗时。 |
 
 ## 兼容性检查
 
