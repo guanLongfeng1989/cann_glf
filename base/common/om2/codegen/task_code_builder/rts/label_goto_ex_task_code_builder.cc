@@ -44,27 +44,6 @@ Status LabelGotoExTaskCodeBuilder::RenderInitResource(std::vector<BodyItem> &ite
   return SUCCESS;
 }
 
-Status LabelGotoExTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
-  const std::string op_head = "op" + std::to_string(header_.op_index) + "_";
-  auto index_value = ast_.Var("void *", op_head + "index_value");
-  auto branch_index = ast_.Var("constexpr uint64_t", op_head + "branch_index");
-  auto label_goto_ex_label_list = ast_.Var("auto", "label_goto_ex_label_list_");
-  items.push_back(ast_.Comment("============================= " + header_.op_name +
-                               " ==============================="));
-  items.push_back(ast_.VarDecl(index_value, nullptr));
-  items.push_back(ChkStatus(ast_.Call("MallocDeviceMemory",
-                                      {index_value, ast_.Sizeof("uint64_t"), static_cast<int64_t>(memory_type_), dev_dynamic_mem_ptrs_})));
-  items.push_back(ast_.VarDecl(branch_index, 0));
-  items.push_back(ChkStatus(AclrtMemcpy(index_value, ast_.Sizeof("uint64_t"), branch_index.Addr(),
-                                        ast_.Sizeof("uint64_t"), "ACL_MEMCPY_HOST_TO_DEVICE")));
-  items.push_back(ChkStatus(ast_.Call("KernelLabelGotoExDistribute", {
-      index_value,
-      1,
-      label_goto_ex_label_list[static_cast<int32_t>(header_.op_index)],
-      stream_list_[static_cast<int32_t>(header_.stream_id)],
-  })));
-  return SUCCESS;
-}
 
 Status LabelGotoExTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
   auto ptr = ast_.Var("void *", "ptr");
@@ -76,12 +55,51 @@ Status LabelGotoExTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &ite
       ChkStatus(AclrtSwitchLabelByIndex(ptr, max_value, label_list, stream)),
       ast_.Return("ACL_SUCCESS"),
   }));
+  std::vector<BodyItem> body;
+  auto op = ast_.Var("const OpDef *", "op");
+  auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+  body.push_back(ChkStatus(ChkStatus(ast_.Call("MallocDeviceMemory", {
+      ast_.Var("void *", "index_value"), ast_.Sizeof("uint32_t"),
+      op.Arrow("task_data").Attr("label_goto").Attr("memory_type"),
+      ctx.Attr("dev_dynamic_mem_ptrs"),
+  }))));
+  body.push_back(ChkStatus(ast_.Call("aclrtMemcpy", {
+      ast_.Var("", "index_value"), ast_.Sizeof("uint32_t"),
+      ast_.Var("uint32_t", "branch_index").Addr(), ast_.Sizeof("uint32_t"),
+      "ACL_MEMCPY_HOST_TO_DEVICE",
+  })));
+  body.push_back(ChkStatus(ast_.Call("KernelLabelGotoExDistribute", {
+      ast_.Var("", "index_value"), ast_.UInt(1),
+      ctx.Attr("label_goto_ex_label_list")[op.Arrow("op_idx")],
+      ctx.Attr("stream_list")[op.Arrow("task_data").Attr("label_goto").Attr("stream_id")],
+  })));
+  GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::RenderDispatchFunc(ast_, kDispatchFuncName, body, items));
   return SUCCESS;
 }
 
 int64_t LabelGotoExTaskCodeBuilder::ParseOpIndex(const domi::TaskDef &task_def) {
   const domi::LabelGotoExDef &label_goto = task_def.label_goto_ex();
   return static_cast<int64_t>(label_goto.op_index());
+
+}
+
+Status LabelGotoExTaskCodeBuilder::AssembleBuildData() {
+  build_data_.label_index = label_index_;
+  build_data_.stream_id = header_.stream_id;
+  build_data_.memory_type = memory_type_;
+  return SUCCESS;
+}
+
+std::string LabelGotoExTaskCodeBuilder::GetFuncName() const { return kDispatchFuncName; }
+
+Status LabelGotoExTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) {
+  GE_ASSERT_SUCCESS(AssembleBuildData());
+  fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
+  fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
+  fields.push_back({"argsInfo", TaskCodeBuilderUtil::RenderOpArgDesc(ast_, build_data_.ordered_args)});
+  fields.push_back({"task_data", ast_.InitListWithDesignators(
+      {{"label_goto", ast_.InitList({build_data_.label_index, build_data_.stream_id, build_data_.memory_type})}})});
+  return SUCCESS;
 }
 
 REGISTER_TASK_CODE_BUILDER(MODEL_TASK_STREAM_LABEL_GOTO, LabelGotoExTaskCodeBuilder);
