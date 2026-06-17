@@ -25,14 +25,41 @@ namespace {
 constexpr uint64_t kDefaultMemBlockSize = 2UL * 1024UL * 1024UL;
 constexpr uint64_t kTsMemBlockSize = 4UL * 1024UL;
 constexpr uint64_t kMemAlignSize = 512UL;
-}  // namespace
 
+const std::map<std::string, std::vector<uint32_t>> &GetDispatchFuncNameMap() {
+  static const std::map<std::string, std::vector<uint32_t>> kMap = {
+      {"DispatchKernel", {0, 1}},
+      {"DispatchEventRecord", {2}},
+      {"DispatchEventWait", {3}},
+      {"DispatchFusionStart", {4}},
+      {"DispatchFusionEnd", {5}},
+      {"DispatchEndGraph", {6}},
+      {"DispatchLabelSet", {7}},
+      {"DispatchNotifyRecord", {8}},
+      {"DispatchNotifyWait", {9}},
+      {"DispatchStreamActive", {10}},
+      {"DispatchStreamSwitch", {11}},
+      {"DispatchLabelGotoEx", {12}},
+      {"DispatchLabelSwitchByIndex", {13}},
+      {"DispatchBarrier", {14}},
+      {"DispatchCmo", {15}},
+      {"DispatchMemcpyAsync", {16}},
+      {"DispatchMemcpyAddrAsync", {17}},
+      {"DispatchCmoAddr", {18}},
+      {"DispatchDsa", {19}},
+      {"DispatchKernelEx", {20}},
+      {"DispatchNop", {21}},
+  };
+  return kMap;
+}
+}  // namespace
 
 std::vector<DeclNode *> LoadAndRunFileCodeGenerator::BuildAnonymousNamespaceItems(
     const Om2CodegenModel &codegen_model, const std::vector<TaskCodeBuilderPtr> &task_code_builders) const {
   (void)codegen_model;
   std::vector<DeclNode *> items;
   std::unordered_set<std::type_index> helper_types;
+  std::map<uint32_t, std::string> type_to_func_name;
   GE_ASSERT_SUCCESS(const_cast<LoadAndRunFileCodeGenerator *>(this)->BuildCommonHelperFunctions(items));
   for (const auto &task_code_builder : task_code_builders) {
     GE_ASSERT_NOTNULL(task_code_builder);
@@ -40,8 +67,14 @@ std::vector<DeclNode *> LoadAndRunFileCodeGenerator::BuildAnonymousNamespaceItem
       continue;
     }
     GE_ASSERT_SUCCESS(task_code_builder->RenderDistHelper(items));
+    const auto it = GetDispatchFuncNameMap().find(task_code_builder->GetFuncName());
+    if (it != GetDispatchFuncNameMap().end()) {
+      for (const uint32_t dispatch_type : it->second) {
+        type_to_func_name.emplace(dispatch_type, it->first);
+      }
+    }
   }
-  GE_ASSERT_SUCCESS(BuildDispatchOp(items, task_code_builders));
+  GE_ASSERT_SUCCESS(BuildDispatchOp(items, type_to_func_name));
   return items;
 }
 
@@ -62,22 +95,18 @@ Status LoadAndRunFileCodeGenerator::BuildLoadBody(std::vector<BodyItem> &body, c
   uint32_t op_idx = 0;
   for (const auto &task_code_builder : task_code_builders) {
     GE_ASSERT_NOTNULL(task_code_builder);
-    if (task_code_builder->SupportsTableDriven()) {
-      // 表驱动模式：调用 DispatchOp
-      const auto stream_id = static_cast<int64_t>(task_code_builder->GetHeader().stream_id);
-      body.push_back(ChkStatus(
-          ast_.Call("DispatchOp", {ast_.Var("OpDef", "kOpDefs")[static_cast<int64_t>(op_idx)].Addr(),
-                                   ast_.InitList({total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_,
-                                                  func_handles_.Attr("data")(), stream_list_[stream_id], model_id_,
-                                                  instance_handle_, mem_event_id_mem_map_,
-                                                  dev_dynamic_mem_ptrs_, overflow_addr_})})));
-      op_idx++;
-    } else {
-      // RenderDistribution 模式：直接生成代码
-      std::vector<BodyItem> task_body;
-      GE_ASSERT_SUCCESS(task_code_builder->RenderDistribution(task_body));
-      body.push_back(ast_.Block(task_body));
-    }
+    // 表驱动模式：调用 DispatchOp
+    body.push_back(ChkStatus(
+        ast_.Call("DispatchOp", {ast_.Var("OpDef", "kOpDefs")[static_cast<int64_t>(op_idx)].Addr(),
+                                  ast_.InitList({total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_,
+                                                func_handles_.Attr("data")(), model_id_,
+                                                instance_handle_, model_handle_, event_list_,
+                                                mem_event_id_mem_map_, dev_dynamic_mem_ptrs_, overflow_addr_,
+                                                label_list_, notify_list_, stream_list_,
+                                                label_goto_args_, label_goto_ex_label_list_,
+                                                label_switch_label_list_, session_id_,
+                                                dev_ext_info_mem_ptrs_, kernel_id_})})));
+    op_idx++;
   }
   body.push_back(ChkStatus(AclmdlRIBuildEnd(model_handle_, nullptr)));
   body.push_back(ast_.Return("ACL_SUCCESS"));
@@ -90,15 +119,10 @@ DeclNode *LoadAndRunFileCodeGenerator::BuildOpDefTable(const Om2CodegenModel &co
   std::vector<Arg> entries;
   for (const auto &task_code_builder : task_code_builders) {
     GE_ASSERT_NOTNULL(task_code_builder);
-    if (!task_code_builder->SupportsTableDriven()) {
-      continue;  // 跳过不支持表驱动的 task
-    }
-    const auto dispatch_type = static_cast<uint32_t>(task_code_builder->GetTaskType());
-
     std::vector<std::pair<std::string, Arg>> fields;
-    GE_ASSERT_SUCCESS(task_code_builder->RenderOpDefTableFields(fields, dispatch_type));
+    GE_ASSERT_SUCCESS(task_code_builder->RenderOpDefTableFields(fields));
 
-    entries.push_back(ast_.InitListWithDesignators(fields));
+    entries.push_back(ast_.DesignatedInit(fields));
   }
   return ast_.Field("const OpDef", "kOpDefs[]", ast_.InitList(entries));
 }
@@ -273,49 +297,32 @@ FunctionDef *LoadAndRunFileCodeGenerator::BuildAssembleLaunchConfig() const {
 
 Status LoadAndRunFileCodeGenerator::BuildDispatchOp(
     std::vector<DeclNode *> &items,
-    const std::vector<TaskCodeBuilderPtr> &task_code_builders) const {
-  // Collect unique dispatch type → first builder mapping
-  // Use the first builder for each dispatch type (all builders mapping to same type are equivalent)
-  // Only include table-driven task types
-  std::map<uint32_t, TaskCodeBuilderPtr> type_to_builder;
-  for (const auto &builder : task_code_builders) {
-    GE_ASSERT_NOTNULL(builder);
-    if (!builder->SupportsTableDriven()) {
-      continue;  // 跳过不支持表驱动的 task
-    }
-    const uint32_t dtype = static_cast<uint32_t>(builder->GetTaskType());
-    type_to_builder[dtype] = builder;
+    const std::map<uint32_t, std::string> &type_to_func_name) const {
+  // Phase 1: Generate DispatchFunc typedef
+  items.push_back(
+      ast_.TypeAlias("aclError (*)(const OpDef *, const DispatchOpContext &)", "DispatchFunc"));
+
+  // Phase 2: Generate dispatch function map (dispatch_type → func)
+  std::vector<Arg> map_entries;
+  for (const auto &[dispatch_type, func_name] : type_to_func_name) {
+    map_entries.push_back(ast_.InitList({dispatch_type, Arg(func_name)}));
   }
+  items.push_back(ast_.Field("const std::map<uint32_t, DispatchFunc>", "kDispatchFuncMap",
+                              ast_.InitList(map_entries)));
 
-  // Build switch body items: case labels + case body + break + default
-  std::vector<BodyItem> switch_body;
-
-  for (const auto &[dtype, builder] : type_to_builder) {
-    // case label: raw ModelTaskType value
-    switch_body.push_back(ast_.Case(ast_.UInt(dtype)));
-    // case body from builder (wrap in Block to avoid cross-init of case-scoped variables)
-    std::vector<BodyItem> case_body;
-    GE_ASSERT_SUCCESS(builder->RenderDispatchOpCaseBody(case_body));
-    switch_body.push_back(ast_.Block(case_body));
-    // break
-    switch_body.push_back(ast_.Break());
-  }
-
-  // default case
-  switch_body.push_back(ast_.Case(Arg(nullptr)));  // default:
-  switch_body.push_back(ast_.Return("ACL_ERROR_FAILURE"));
-
-  // Build the DispatchOp function
+  // Phase 3: Generate DispatchOp with map lookup
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
-  auto dispatch_op = ast_.DefineFunction("DispatchOp", {op, ctx}, "aclError", {
-      ast_.Switch(
-          ast_.StaticCast("OpDispatchType",
-              ast_.Var("", "op").Arrow("dispatch_type")),
-          switch_body),
-      ast_.Return("ACL_SUCCESS"),
-  });
-  items.push_back(dispatch_op);
+  auto it_var = ast_.Var("auto", "it");
+  items.push_back(ast_.DefineFunction("DispatchOp", {op, ctx}, "aclError", {
+      ast_.VarDecl(it_var, ast_.Var("", "kDispatchFuncMap").Attr("find")(
+                                {ast_.StaticCast("uint32_t", op.Arrow("dispatch_type"))})),
+      ast_.If((it_var == ast_.Var("", "kDispatchFuncMap").Attr("end")()), {
+          ast_.Return("ACL_ERROR_FAILURE"),
+      }),
+      ast_.Return(it_var.Arrow("second")({op, ctx})),
+  }));
+
   return SUCCESS;
 }
 }  // namespace ge

@@ -39,7 +39,7 @@ class LoadAndRunFileCodeGenerator : public Om2ModelClassGeneratorBase {
   Status BuildRunBodyImpl(std::vector<BodyItem> &body, const Om2CodegenModel &codegen_model, bool is_async);
   Status BuildCommonHelperFunctions(std::vector<DeclNode *> &items) const;
   Status BuildDispatchOp(std::vector<DeclNode *> &items,
-                         const std::vector<TaskCodeBuilderPtr> &task_code_builders) const;
+                         const std::map<uint32_t, std::string> &type_to_func_name) const;
 };
 }  // namespace ge
 
