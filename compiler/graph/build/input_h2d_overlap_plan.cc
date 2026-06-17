@@ -433,18 +433,6 @@ Status BuildCopyInfosFromFeatureMap(const InputH2DOverlapCandidatePlan &plan,
   return SUCCESS;
 }
 
-Status BuildCopyInfosFromSubMemOffsets(
-    const InputH2DOverlapCandidatePlan &plan, const uint32_t feature_map_allocation_base_id,
-    const std::vector<std::vector<int64_t>> &sub_mem_offsets,
-    std::vector<InputH2DOverlapCopyInfo> &copy_infos) {
-  copy_infos.clear();
-  (void)plan;
-  (void)feature_map_allocation_base_id;
-  (void)sub_mem_offsets;
-  GELOGD("[InputH2DOverlap] sub memory info is present. Use runtime-resolved copy info for planned inputs.");
-  return SUCCESS;
-}
-
 Status SelectInputs(const InputH2DOverlapCandidatePlan &plan,
                     const std::vector<InputH2DOverlapCopyInfo> &copy_infos,
                     InputH2DOverlapCopyGroupPlan &group_plan) {

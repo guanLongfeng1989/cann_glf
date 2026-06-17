@@ -10,6 +10,7 @@
 
 #include "graph/load/model_manager/davinci_model.h"
 
+#include <chrono>
 #include <cinttypes>
 #include <limits>
 #include <set>
@@ -44,6 +45,12 @@ constexpr const char *kInputH2DOverlapPlanAttrStreamId = "stream_id";
 constexpr const char *kInputH2DOverlapPlanAttrEventId = "event_id";
 constexpr const char *kInputH2DOverlapPlanAttrWaitTaskId = "wait_task_id";
 constexpr const char *K_INPUT = "Input";
+
+using SteadyClock = std::chrono::steady_clock;
+
+uint64_t GetElapsedUs(const SteadyClock::time_point &begin, const SteadyClock::time_point &end) {
+  return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(end - begin).count());
+}
 
 Status GetInputH2DOverlapPlanUint64Attr(const NamedAttrs &attrs, const char *const name, uint64_t &value) {
   int64_t raw_value = 0;
@@ -141,6 +148,17 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
   aclrtStream copy_stream = stream_list[copy_stream_id];
   GE_CHECK_NOTNULL(copy_stream);
 
+  const auto launch_begin = SteadyClock::now();
+  size_t copy_call_count = 0U;
+  size_t record_event_count = 0U;
+  uint64_t planned_bytes = 0U;
+  uint64_t copy_bytes = 0U;
+  uint64_t host_memcpy_async_us = 0U;
+  uint64_t host_record_event_us = 0U;
+  uint64_t max_memcpy_async_us = 0U;
+  uint32_t max_memcpy_async_input = kInvalidInputH2DOverlapAllocationId;
+  uint64_t max_memcpy_async_bytes = 0U;
+
   for (const auto &group : groups) {
     for (const auto &item : group.inputs) {
       void *data = nullptr;
@@ -176,25 +194,58 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
       void *const dst_addr = ValueToPtr(allocation_ids_to_active_base_addr[item.allocation_id] +
                                         item.allocation_offset);
       const uint64_t src_len = buffer_length > item.size ? item.size : buffer_length;
+      const auto copy_begin = SteadyClock::now();
       const auto copy_ret = aclrtMemcpyAsync(dst_addr, item.size, data, src_len,
                                              ACL_MEMCPY_HOST_TO_DEVICE, copy_stream);
+      const uint64_t copy_us = GetElapsedUs(copy_begin, SteadyClock::now());
+      ++copy_call_count;
+      planned_bytes += item.size;
+      copy_bytes += src_len;
+      host_memcpy_async_us += copy_us;
+      if (copy_us > max_memcpy_async_us) {
+        max_memcpy_async_us = copy_us;
+        max_memcpy_async_input = item.input_index;
+        max_memcpy_async_bytes = src_len;
+      }
+      GELOGI("[InputH2DOverlap] aclrtMemcpyAsync input:%u, src:%p, dst:%p, dst_max:%" PRIu64
+             ", copy_bytes:%" PRIu64 ", allocation:%u, offset:%" PRIu64 ", copy_stream_id:%u, "
+             "copy_stream:%p, host_us:%" PRIu64 ", model_id:%u.",
+             item.input_index, data, dst_addr, item.size, src_len, item.allocation_id, item.allocation_offset,
+             copy_stream_id, copy_stream, copy_us, model_id);
       if (copy_ret != ACL_SUCCESS) {
-        GELOGE(RT_FAILED, "[Launch][InputH2DOverlap] H2D failed, input:%u, ret:%d, model_id:%u.",
-               item.input_index, copy_ret, model_id);
+        GELOGE(RT_FAILED, "[Launch][InputH2DOverlap] H2D failed, input:%u, ret:%d, host_us:%" PRIu64
+               ", model_id:%u.", item.input_index, copy_ret, copy_us, model_id);
         return RT_ERROR_TO_GE_STATUS(copy_ret);
       }
     }
     for (const auto &wait_point : group.wait_points) {
       GE_ASSERT_TRUE(wait_point.event_id < event_list.size(), "invalid event id:%u, event size:%zu, model_id:%u",
                      wait_point.event_id, event_list.size(), model_id);
+      const auto record_begin = SteadyClock::now();
       const auto record_ret = aclrtRecordEvent(event_list[wait_point.event_id], copy_stream);
+      const uint64_t record_us = GetElapsedUs(record_begin, SteadyClock::now());
+      ++record_event_count;
+      host_record_event_us += record_us;
+      GELOGI("[InputH2DOverlap] aclrtRecordEvent event:%u, wait_stream:%u, wait_task:%u, copy_stream_id:%u, "
+             "copy_stream:%p, host_us:%" PRIu64 ", model_id:%u.",
+             wait_point.event_id, wait_point.stream_id, wait_point.wait_task_id, copy_stream_id, copy_stream,
+             record_us, model_id);
       if (record_ret != ACL_SUCCESS) {
-        GELOGE(RT_FAILED, "[Launch][InputH2DOverlap] Record event failed, event:%u, ret:%d, model_id:%u.",
-               wait_point.event_id, record_ret, model_id);
+        GELOGE(RT_FAILED, "[Launch][InputH2DOverlap] Record event failed, event:%u, ret:%d, host_us:%" PRIu64
+               ", model_id:%u.", wait_point.event_id, record_ret, record_us, model_id);
         return RT_ERROR_TO_GE_STATUS(record_ret);
       }
     }
   }
+  const uint64_t launch_us = GetElapsedUs(launch_begin, SteadyClock::now());
+  GELOGI("[InputH2DOverlap] launch planned H2D summary, model_id:%u, copy_stream_id:%u, copy_stream:%p, "
+         "group_count:%zu, copy_call_count:%zu, planned_bytes:%" PRIu64 ", copy_bytes:%" PRIu64
+         ", record_event_count:%zu, host_launch_us:%" PRIu64 ", host_memcpy_async_us:%" PRIu64
+         ", host_record_event_us:%" PRIu64 ", max_memcpy_async_us:%" PRIu64 ", max_input:%u, "
+         "max_copy_bytes:%" PRIu64 ".",
+         model_id, copy_stream_id, copy_stream, groups.size(), copy_call_count, planned_bytes, copy_bytes,
+         record_event_count, launch_us, host_memcpy_async_us, host_record_event_us, max_memcpy_async_us,
+         max_memcpy_async_input, max_memcpy_async_bytes);
   return SUCCESS;
 }
 }  // namespace
@@ -400,10 +451,9 @@ Status InputH2DOverlapRuntimePlan::Init(const GeModel *const ge_model, const dom
         return PARAM_INVALID;
       }
 
-      const auto copy_info_matches = (copy_info_iter == input_indexes_to_copy_info.cend()) ||
-          ((copy_info_iter->second.id == allocation_id) && (copy_info_iter->second.offset == allocation_offset) &&
-           (copy_info_iter->second.data_size == input_size));
-      if (has_fixed_copy_only_slice && (!copy_info_matches)) {
+      if (has_fixed_copy_only_slice &&
+          ((copy_info_iter->second.id != allocation_id) || (copy_info_iter->second.offset != allocation_offset) ||
+           (copy_info_iter->second.data_size != input_size))) {
         const auto &copy_info = copy_info_iter->second;
         GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] input slice does not match copy-only info, input:%u, "
                "plan:[%u, %" PRIu64 ", %" PRIu64 "], copy_info:[%u, %" PRIu64 ", %" PRIu64 "], model_id:%u.",
