@@ -120,16 +120,8 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
       return GRAPH_FAILED;
     }
 
-    const gert::Tensor *output_z_const = ctx->GetOutputTensor(kOutputZ);
-    gert::Tensor *output_z = nullptr;
-    if (output_z_const != nullptr && output_z_const->GetAddr() != nullptr) {
-      output_z = const_cast<gert::Tensor *>(output_z_const);
-      std::cerr << "[DEBUG] AddRefreshOp::Execute - using provided output_z=" << output_z->GetAddr() << std::endl;
-    } else {
-      output_z = ctx->MallocOutputTensor(kOutputZ, input_x->GetShape(), input_x->GetFormat(), input_x->GetDataType());
-      std::cerr << "[DEBUG] AddRefreshOp::Execute - allocated new output_z="
-                << (output_z ? output_z->GetAddr() : nullptr) << std::endl;
-    }
+    gert::Tensor *output_z =
+        ctx->MallocOutputTensor(kOutputZ, input_x->GetShape(), input_x->GetFormat(), input_x->GetDataType());
     if (output_z == nullptr) {
       return GRAPH_FAILED;
     }
@@ -256,16 +248,8 @@ class AddNoRefreshOp : public EagerExecuteOp, public ShapeInferOp {
       return GRAPH_FAILED;
     }
 
-    const gert::Tensor *output_z_const = ctx->GetOutputTensor(kOutputZ);
-    gert::Tensor *output_z = nullptr;
-    if (output_z_const != nullptr && output_z_const->GetAddr() != nullptr) {
-      output_z = const_cast<gert::Tensor *>(output_z_const);
-      std::cerr << "[DEBUG] AddNoRefreshOp::Execute - using provided output_z=" << output_z->GetAddr() << std::endl;
-    } else {
-      output_z = ctx->MallocOutputTensor(kOutputZ, input_x->GetShape(), input_x->GetFormat(), input_x->GetDataType());
-      std::cerr << "[DEBUG] AddNoRefreshOp::Execute - allocated new output_z="
-                << (output_z ? output_z->GetAddr() : nullptr) << std::endl;
-    }
+    gert::Tensor *output_z =
+        ctx->MallocOutputTensor(kOutputZ, input_x->GetShape(), input_x->GetFormat(), input_x->GetDataType());
     if (output_z == nullptr) {
       return GRAPH_FAILED;
     }
