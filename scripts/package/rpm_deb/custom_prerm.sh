@@ -9,7 +9,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-WHL_INSTALL_DIR_PATH=$(python3 -c "import sysconfig; print(sysconfig.get_path('purelib'))" 2>/dev/null)
+sourcedir="${INSTALL_PATH}"
+# WHL_INSTALL_DIR_PATH=$(python3 -c "import sysconfig; print(sysconfig.get_path('purelib'))" 2>/dev/null)
+WHL_INSTALL_DIR_PATH="${sourcedir}/python/site-packages"
 unset PYTHONPATH
 export PIP_BREAK_SYSTEM_PACKAGES=1
 
