@@ -79,7 +79,7 @@ std::map<int32_t, std::map<uint32_t, std::queue<void *>>> mem_queues_;
 }  // namespace
 
 std::shared_ptr<RuntimeStub> RuntimeStub::instance_;
-RuntimeStub* RuntimeStub::fake_instance_;
+thread_local RuntimeStub* RuntimeStub::fake_instance_;
 RuntimeStub *RuntimeStub::GetInstance() {
   if(fake_instance_ != nullptr){
     return fake_instance_;

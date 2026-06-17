@@ -336,8 +336,9 @@ set(FFTS_SRC_CC_LIST
 
 include(ut/testcase/op_compile_adapter/cmake/third_party/mockcpp.cmake)
 
-add_subdirectory(depends/slog)
-add_subdirectory(depends/mmpa)
+# 注释掉重复的库定义，使用 tests/depends/ 下已有的库
+# add_subdirectory(depends/slog)
+# add_subdirectory(depends/mmpa)
 add_subdirectory(depends/runtime)
 add_subdirectory(depends/te_fusion)
 add_subdirectory(depends/graph_tuner)

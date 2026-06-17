@@ -22,7 +22,7 @@ target_link_libraries(asc_slog_stub
     PRIVATE
         intf_llt_pub
     PUBLIC
-    unified_dlog_headers
+    slog_headers
 )
 stub_module(slog asc_slog_stub)
 stub_module(unified_dlog asc_slog_stub)

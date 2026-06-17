@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <filesystem>
+#include <experimental/filesystem>
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 #include "fcntl.h"
@@ -35,7 +35,7 @@ using namespace std;
 using namespace fe;
 using namespace ge;
 using namespace nlohmann;
-namespace fs = std::filesystem;
+namespace fs = std::experimental::filesystem;
 
 
 static Status ParseParams(const google::protobuf::Message* op_src, ge::Operator& op_dest)

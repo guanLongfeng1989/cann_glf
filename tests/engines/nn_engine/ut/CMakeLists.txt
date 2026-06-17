@@ -69,6 +69,13 @@ add_executable(fe_ut
         ${CMAKE_CURRENT_LIST_DIR}/testcase/fusion_engine/fusion_rule_parser/fusion_rule_json_edge_uttest.cc
         ${CMAKE_CURRENT_LIST_DIR}/testcase/fusion_engine/fusion_rule_parser/fusion_rule_json_outer_uttest.cc
         ${CMAKE_CURRENT_LIST_DIR}/testcase/fusion_engine/fusion_config_manager/fusion_config_parser_unittest.cc
+        ${CMAKE_CURRENT_LIST_DIR}/testcase/fusion_engine/fusion_config_manager/fusion_priority_manager_unittest.cc
+        ${CMAKE_CURRENT_LIST_DIR}/testcase/fusion_engine/fusion_config_manager/fusion_priority_manager_precise_unittest.cc
+        ${CMAKE_CURRENT_LIST_DIR}/testcase/fusion_engine/fusion_config_manager/fusion_priority_manager_error_path_unittest.cc
+        ${CMAKE_CURRENT_LIST_DIR}/testcase/fusion_engine/fe_report_error_unittest.cc
+        ${CMAKE_CURRENT_LIST_DIR}/testcase/fusion_engine/fe_report_error_coverage_unittest.cc
+        ${CMAKE_CURRENT_LIST_DIR}/testcase/fusion_engine/adapter/tbe_adapter/tbe_op_store_adapter_precise_unittest.cc
+        ${CMAKE_CURRENT_LIST_DIR}/testcase/fusion_engine/adapter/tbe_adapter/tbe_op_store_adapter_error_path_unittest.cc
         ${CMAKE_CURRENT_LIST_DIR}/testcase/fusion_engine/graph_optimizer/fusion_common/fusion_pass_manager_ut.cc
         ${CMAKE_CURRENT_LIST_DIR}/testcase/fusion_engine/graph_optimizer/fusion_common/graph_node_map_util_ut.cc
         ${CMAKE_CURRENT_LIST_DIR}/testcase/fusion_engine/graph_optimizer/dynamic_shape_optimizer/fuzzy_compiler/fuzzy_generalize_utest.cc
@@ -199,7 +206,8 @@ target_include_directories(fe_ut PRIVATE
         ${AIR_CODE_DIR}/compiler/opcompiler/op_compile_adapter/source
  	${AIR_CODE_DIR}/tests/engines/nn_engine/ut/stub
  	${AIR_CODE_DIR}/tests/engines/nn_engine/ut/testcase/op_compile_adapter/stub
-        ${FE_TEST_ROOT_PATH})
+        ${FE_TEST_ROOT_PATH}
+        ${ASCEND_INSTALL_PATH}/../cann-9.0.0/x86_64-linux/include/platform)
 
 target_compile_options(fe_ut PRIVATE
         $<$<STREQUAL:${ENABLE_ASAN},true>:-fsanitize=address -fsanitize-recover=address,all -fno-omit-frame-pointer -g>
@@ -217,6 +225,7 @@ target_link_directories(fe_ut PRIVATE
 
 target_link_libraries(fe_ut PRIVATE
         $<$<STREQUAL:${ENABLE_ASAN},true>:-fsanitize=address>
+        -Wl,-z,muldefs
         air_headers
         metadef_headers
         slog_headers
@@ -226,7 +235,7 @@ target_link_libraries(fe_ut PRIVATE
         runtime_headers
         op_compile_adapter_headers
         -Wl,--no-as-needed
-        -lrt -ldl -lpthread -lgcov
+        -lrt -ldl -lpthread -lgcov -lstdc++fs
         $<BUILD_INTERFACE:atrace_headers>
         atrace_stub
         exe_graph
@@ -235,9 +244,11 @@ target_link_libraries(fe_ut PRIVATE
         metadef
         register_pkg
         graph_base_pkg
-        opp_registry
+opp_registry
         op_tiling_rt2_stub
-        ge_common_pkg
+        ge_common_base
+        ge_common
+        stub_for_aicpu
         ge_compiler_pkg
         runtime_stub_fe
         ascend_protobuf

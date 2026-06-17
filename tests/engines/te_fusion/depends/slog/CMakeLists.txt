@@ -52,6 +52,6 @@ target_link_libraries(slog_stub
         PRIVATE
                 intf_llt_pub
         PUBLIC
-                unified_dlog_headers
+                slog_headers
         )
 stub_module(unified_dlog slog_stub)

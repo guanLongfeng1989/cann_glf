@@ -134,9 +134,9 @@ class RuntimeStub {
 
   virtual rtError_t rtCpuKernelLaunch(const void *so_name, const void *kernel_name, uint32_t block_dim,
                                       const void *args, uint32_t args_size, rtSmDesc_t *sm_desc, rtStream_t stream);
- private:
+private:
   static std::shared_ptr<RuntimeStub> instance_;
-  static RuntimeStub* fake_instance_;
+  static thread_local RuntimeStub* fake_instance_;
 };
 }  // namespace ge
 

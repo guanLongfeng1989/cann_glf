@@ -12,6 +12,7 @@ add_library(hccl_stub SHARED src/hccl_stub.cc)
 
 target_include_directories(hccl_stub PRIVATE
     ${AIR_CODE_DIR}/compiler/engines/hccl_engine/inc
+    ${CMAKE_CURRENT_SOURCE_DIR}/inc
 )
 
 target_link_options(hccl_stub PRIVATE

@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#include <filesystem>
+#include <experimental/filesystem>
 #include <gtest/gtest.h>
 #include "mockcpp/mockcpp.hpp"
 #include "ge_common/ge_api_types.h"
@@ -24,7 +24,7 @@
 
 using namespace std;
 using namespace testing;
-namespace fs = std::filesystem;
+namespace fs = std::experimental::filesystem;
 namespace {
 std::string GetCodeDir() {
   static std::string gCachedCodeDir;
