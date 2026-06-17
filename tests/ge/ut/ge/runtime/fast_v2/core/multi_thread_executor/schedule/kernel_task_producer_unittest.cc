@@ -147,6 +147,49 @@ TEST_F(KernelTaskProducerUnitTest, should_assign_same_logical_thread_id_for_para
   EXPECT_EQ(logical_thread_ids[0], logical_thread_ids[1]);
 }
 
+TEST_F(KernelTaskProducerUnitTest, should_assign_dedicated_logical_thread_id_for_launch_tasks_when_thread_num_ge_3) {
+  FakeExecutionData executionData(10);
+  executionData
+      .KernelAttr({{0, {"launch0", "LaunchKernelWithHandle"}},
+                   {1, {"launch1", "LaunchKernelWithHandle"}},
+                   {2, {"memory", "SplitDataTensor"}},
+                   {3, {"normal", "NormalKernel"}}})
+      .StartNodes({0, 1, 2, 3});
+  std::unique_ptr<TaskProducer> producer(
+      TaskProducerFactory::GetInstance().Create(TaskProducerConfig{TaskProducerType::KERNEL, 10, 4}));
+  ASSERT_NE(producer, nullptr);
+  ASSERT_EQ(ge::SUCCESS, producer->Prepare(executionData.Data()));
+  ASSERT_EQ(ge::SUCCESS, producer->StartUp());
+  TaskPackage package = producer->Produce();
+  auto logical_thread_ids = CollectLogicalThreadIds(package);
+  ASSERT_NE(logical_thread_ids.find(0), logical_thread_ids.end());
+  ASSERT_NE(logical_thread_ids.find(1), logical_thread_ids.end());
+  ASSERT_NE(logical_thread_ids.find(2), logical_thread_ids.end());
+  ASSERT_NE(logical_thread_ids.find(3), logical_thread_ids.end());
+  EXPECT_EQ(logical_thread_ids[0], logical_thread_ids[1]);
+  EXPECT_NE(logical_thread_ids[0], logical_thread_ids[2]);
+  EXPECT_NE(logical_thread_ids[0], logical_thread_ids[3]);
+}
+
+TEST_F(KernelTaskProducerUnitTest, should_not_dedicate_logical_thread_id_for_launch_tasks_when_thread_num_is_2) {
+  FakeExecutionData executionData(10);
+  executionData
+      .KernelAttr({{0, {"launch", "LaunchKernelWithHandle"}},
+                   {1, {"normal", "NormalKernel"}}})
+      .Chain({0, 1})
+      .StartNodes({0, 1});
+  std::unique_ptr<TaskProducer> producer(
+      TaskProducerFactory::GetInstance().Create(TaskProducerConfig{TaskProducerType::KERNEL, 10, 2}));
+  ASSERT_NE(producer, nullptr);
+  ASSERT_EQ(ge::SUCCESS, producer->Prepare(executionData.Data()));
+  ASSERT_EQ(ge::SUCCESS, producer->StartUp());
+  TaskPackage package = producer->Produce();
+  auto logical_thread_ids = CollectLogicalThreadIds(package);
+  ASSERT_NE(logical_thread_ids.find(0), logical_thread_ids.end());
+  ASSERT_NE(logical_thread_ids.find(1), logical_thread_ids.end());
+  EXPECT_EQ(logical_thread_ids[0], logical_thread_ids[1]);
+}
+
 TEST_F(KernelTaskProducerUnitTest, should_run_all_kernel_for_two_nodes_failed) {
   FakeExecutionData executionData(10);
   executionData.Chain({0, 1}).StartNodes({0});

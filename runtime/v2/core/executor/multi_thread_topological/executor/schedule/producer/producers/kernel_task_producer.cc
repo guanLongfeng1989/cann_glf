@@ -25,6 +25,7 @@ const size_t kMaxGenerateTaskNum = 60;
 const char *const kRt2KernelDagName = "rt2_kernel_task_graph";
 const char *const kRt2KernelDagNodeType = "kernel_task";
 const char *const kRt2MemorySerialFlag = "rt2_memory_serial";
+const char *const kRt2LaunchSerialFlag = "rt2_launch_serial";
 constexpr int32_t kDefaultDagPort = 0;
 bool IsNeedGenWatcherAfterExecute(const Node *node) {
   auto node_type = reinterpret_cast<const ExtendedKernelContext *>(&node->context)->GetKernelType();
@@ -61,6 +62,12 @@ bool IsMemoryCriticalSectionKernel(const Node *node) {
     return false;
   }
   return kernel_info->critical_section == kKernelUseMemory;
+}
+
+bool IsLaunchKernel(const Node *node) {
+  const auto extend_context = reinterpret_cast<const ExtendedKernelContext *>(&node->context);
+  const auto &node_type = extend_context->GetKernelType();
+  return (node_type != nullptr) && IsLaunchNode(node_type);
 }
 }  // namespace
 
@@ -179,7 +186,9 @@ ge::Status KernelTaskProducer::AssignLogicalThreadIdsByMinidag(const ExecutionDa
     auto dag_node = dag.AddNode(std::to_string(node->node_id), kRt2KernelDagNodeType);
     GE_ASSERT_TRUE(dag_node != nullptr);
     dag_node->SetTopoId(static_cast<int64_t>(index));
-    if (IsMemoryCriticalSectionKernel(node)) {
+    if ((thread_num_ >= 3U) && IsLaunchKernel(node)) {
+      dag_node->SetSerialFlag(kRt2LaunchSerialFlag);
+    } else if (IsMemoryCriticalSectionKernel(node)) {
       dag_node->SetSerialFlag(kRt2MemorySerialFlag);
     }
     dag_nodes.emplace(node->node_id, dag_node);
@@ -205,6 +214,27 @@ ge::Status KernelTaskProducer::AssignLogicalThreadIdsByMinidag(const ExecutionDa
   config.base_stream_id = 0;
   minidag::DagStreamAllocator::ByPathCover(dag, config);
 
+  int64_t launch_stream_id = -1;
+  if (thread_num_ >= 3U) {
+    for (size_t index = 0U; index < node_size; ++index) {
+      auto node = execution_data->base_ed.nodes[index];
+      GE_ASSERT_TRUE(node != nullptr);
+      if (!IsLaunchKernel(node)) {
+        continue;
+      }
+      auto dag_iter = dag_nodes.find(node->node_id);
+      GE_ASSERT_TRUE(dag_iter != dag_nodes.end());
+      const auto stream_id = dag_iter->second->GetStreamId();
+      GE_ASSERT_TRUE(stream_id >= 0);
+      if (launch_stream_id < 0) {
+        launch_stream_id = stream_id;
+      } else {
+        GE_ASSERT_TRUE(launch_stream_id == stream_id);
+      }
+    }
+  }
+
+  const auto launch_logical_thread_id = thread_num_ - 1U;
   std::map<int64_t, size_t> stream_id_to_logical_thread_id;
   for (size_t index = 0U; index < node_size; ++index) {
     auto node = execution_data->base_ed.nodes[index];
@@ -213,9 +243,16 @@ ge::Status KernelTaskProducer::AssignLogicalThreadIdsByMinidag(const ExecutionDa
     GE_ASSERT_TRUE(dag_iter != dag_nodes.end());
     const auto stream_id = dag_iter->second->GetStreamId();
     GE_ASSERT_TRUE(stream_id >= 0);
+    if (stream_id == launch_stream_id) {
+      all_tasks_[index]->SetLogicalThreadId(launch_logical_thread_id);
+      continue;
+    }
     auto logical_thread_iter = stream_id_to_logical_thread_id.find(stream_id);
     if (logical_thread_iter == stream_id_to_logical_thread_id.end()) {
       auto logical_thread_id = stream_id_to_logical_thread_id.size();
+      if ((launch_stream_id >= 0) && (logical_thread_id >= launch_logical_thread_id)) {
+        logical_thread_id = launch_logical_thread_id - 1U;
+      }
       if (logical_thread_id >= thread_num_) {
         logical_thread_id = thread_num_ - 1U;
       }
