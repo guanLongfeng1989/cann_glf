@@ -50,6 +50,7 @@ class KernelTaskProducer : public TaggedTaskProducer {
       const Node *node, std::map<size_t, int64_t> &node_id_to_recovery_indegree,
       std::priority_queue<ExecTask *, std::vector<ExecTask *>, ExecTaskCompare> &priority_start_task_queue);
   void RecoverNodeInDegrees(const ExecutionData *execution_data);
+  ge::Status AssignLogicalThreadIdsByMinidag(const ExecutionData *execution_data);
   ge::Status ReInit();
   void RecoveryPriorityQueue();
 
