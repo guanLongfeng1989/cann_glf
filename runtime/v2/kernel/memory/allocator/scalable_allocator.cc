@@ -55,6 +55,7 @@ ScalableAllocator::~ScalableAllocator() {
 }
 
 ge::Status ScalableAllocator::Finalize(bool no_log) {
+  const std::lock_guard<std::mutex> lock(allocator_mutex_);
   if (span_layer_lut_ == nullptr) {
     return ge::FAILED;
   }
@@ -463,6 +464,7 @@ PageSpan *ScalableAllocator::AllocImp(ge::Allocator &allocator, const MemSize si
 }
 
 PageSpan *ScalableAllocator::Alloc(ge::Allocator &allocator, const MemSize size) {
+  const std::lock_guard<std::mutex> lock(allocator_mutex_);
   if (size > config_.page_mem_size_total_threshold) {
     GELOGE(ge::FAILED, "%s [ScalableAllocator]: size:%lu > mem_size_total_threshold:%lu", GetId().c_str(), size,
            config_.page_mem_size_total_threshold);
@@ -558,6 +560,7 @@ PageSpan *ScalableAllocator::TryMergeNext(PageSpan &span) {
 }
 
 void ScalableAllocator::Free(ge::MemBlock *block) {
+  const std::lock_guard<std::mutex> lock(allocator_mutex_);
   auto span = reinterpret_cast<PageSpan *>(block);
   if ((span == nullptr) || (span_layer_lut_ == nullptr)) {
     return;
@@ -646,6 +649,7 @@ void ScalableAllocator::FreeSpanEx(PageSpan *span) {
 }
 
 void ScalableAllocator::Recycle() {
+  const std::lock_guard<std::mutex> lock(allocator_mutex_);
   if (span_layer_lut_ == nullptr) {
     return;
   }
