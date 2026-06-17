@@ -12,6 +12,7 @@
 
 #include <chrono>
 #include <cinttypes>
+#include <dlfcn.h>
 #include <limits>
 #include <set>
 #include <string>
@@ -45,11 +46,87 @@ constexpr const char *kInputH2DOverlapPlanAttrStreamId = "stream_id";
 constexpr const char *kInputH2DOverlapPlanAttrEventId = "event_id";
 constexpr const char *kInputH2DOverlapPlanAttrWaitTaskId = "wait_task_id";
 constexpr const char *K_INPUT = "Input";
+constexpr int32_t kInputH2DOverlapPointerAttrUnavailable = -1;
 
 using SteadyClock = std::chrono::steady_clock;
+using AclrtPointerGetAttributesFunc = aclError (*)(const void *, aclrtPtrAttributes *);
 
 uint64_t GetElapsedUs(const SteadyClock::time_point &begin, const SteadyClock::time_point &end) {
   return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(end - begin).count());
+}
+
+struct InputH2DOverlapPointerAttrSummary {
+  size_t query_count = 0U;
+  size_t fail_count = 0U;
+  size_t unregistered_count = 0U;
+  size_t host_count = 0U;
+  size_t host_numa_count = 0U;
+  size_t device_count = 0U;
+  size_t other_count = 0U;
+  uint64_t host_query_us = 0U;
+  uint32_t first_success_type = std::numeric_limits<uint32_t>::max();
+  uint32_t first_success_page_size = 0U;
+  uint32_t first_success_location_id = 0U;
+  int32_t first_fail_ret = 0;
+};
+
+void UpdateInputH2DOverlapPointerAttrSummary(const void *const data, const uint32_t input_index,
+                                             const uint32_t model_id,
+                                             InputH2DOverlapPointerAttrSummary &summary) {
+  static const auto pointer_get_attributes = reinterpret_cast<AclrtPointerGetAttributesFunc>(
+      dlsym(RTLD_DEFAULT, "aclrtPointerGetAttributes"));
+  const auto attr_begin = SteadyClock::now();
+  ++summary.query_count;
+  if (pointer_get_attributes == nullptr) {
+    summary.host_query_us += GetElapsedUs(attr_begin, SteadyClock::now());
+    ++summary.fail_count;
+    if (summary.first_fail_ret == 0) {
+      summary.first_fail_ret = kInputH2DOverlapPointerAttrUnavailable;
+    }
+    GELOGD("[InputH2DOverlap] src pointer attr api is unavailable, input:%u, src:%p, model_id:%u.",
+           input_index, data, model_id);
+    return;
+  }
+
+  aclrtPtrAttributes attrs{};
+  const auto attr_ret = pointer_get_attributes(data, &attrs);
+  summary.host_query_us += GetElapsedUs(attr_begin, SteadyClock::now());
+  if (attr_ret != ACL_SUCCESS) {
+    ++summary.fail_count;
+    if (summary.first_fail_ret == 0) {
+      summary.first_fail_ret = static_cast<int32_t>(attr_ret);
+    }
+    GELOGD("[InputH2DOverlap] src pointer attr failed, input:%u, src:%p, ret:%d, model_id:%u.",
+           input_index, data, attr_ret, model_id);
+    return;
+  }
+
+  const uint32_t location_type = static_cast<uint32_t>(attrs.location.type);
+  if (summary.first_success_type == std::numeric_limits<uint32_t>::max()) {
+    summary.first_success_type = location_type;
+    summary.first_success_page_size = attrs.pageSize;
+    summary.first_success_location_id = attrs.location.id;
+  }
+  switch (attrs.location.type) {
+    case ACL_MEM_LOCATION_TYPE_HOST:
+      ++summary.host_count;
+      break;
+    case ACL_MEM_LOCATION_TYPE_DEVICE:
+      ++summary.device_count;
+      break;
+    case ACL_MEM_LOCATION_TYPE_UNREGISTERED:
+      ++summary.unregistered_count;
+      break;
+    case ACL_MEM_LOCATION_TYPE_HOST_NUMA:
+      ++summary.host_numa_count;
+      break;
+    default:
+      ++summary.other_count;
+      break;
+  }
+  GELOGD("[InputH2DOverlap] src pointer attr, input:%u, src:%p, location_type:%u, location_id:%u, "
+         "page_size:%u, model_id:%u.",
+         input_index, data, location_type, attrs.location.id, attrs.pageSize, model_id);
 }
 
 Status GetInputH2DOverlapPlanUint64Attr(const NamedAttrs &attrs, const char *const name, uint64_t &value) {
@@ -158,6 +235,7 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
   uint64_t max_memcpy_async_us = 0U;
   uint32_t max_memcpy_async_input = kInvalidInputH2DOverlapAllocationId;
   uint64_t max_memcpy_async_bytes = 0U;
+  InputH2DOverlapPointerAttrSummary src_attr_summary;
 
   for (const auto &group : groups) {
     for (const auto &item : group.inputs) {
@@ -194,6 +272,7 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
       void *const dst_addr = ValueToPtr(allocation_ids_to_active_base_addr[item.allocation_id] +
                                         item.allocation_offset);
       const uint64_t src_len = buffer_length > item.size ? item.size : buffer_length;
+      UpdateInputH2DOverlapPointerAttrSummary(data, item.input_index, model_id, src_attr_summary);
       const auto copy_begin = SteadyClock::now();
       const auto copy_ret = aclrtMemcpyAsync(dst_addr, item.size, data, src_len,
                                              ACL_MEMCPY_HOST_TO_DEVICE, copy_stream);
@@ -207,7 +286,7 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
         max_memcpy_async_input = item.input_index;
         max_memcpy_async_bytes = src_len;
       }
-      GELOGI("[InputH2DOverlap] aclrtMemcpyAsync input:%u, src:%p, dst:%p, dst_max:%" PRIu64
+      GELOGD("[InputH2DOverlap] aclrtMemcpyAsync input:%u, src:%p, dst:%p, dst_max:%" PRIu64
              ", copy_bytes:%" PRIu64 ", allocation:%u, offset:%" PRIu64 ", copy_stream_id:%u, "
              "copy_stream:%p, host_us:%" PRIu64 ", model_id:%u.",
              item.input_index, data, dst_addr, item.size, src_len, item.allocation_id, item.allocation_offset,
@@ -226,7 +305,7 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
       const uint64_t record_us = GetElapsedUs(record_begin, SteadyClock::now());
       ++record_event_count;
       host_record_event_us += record_us;
-      GELOGI("[InputH2DOverlap] aclrtRecordEvent event:%u, wait_stream:%u, wait_task:%u, copy_stream_id:%u, "
+      GELOGD("[InputH2DOverlap] aclrtRecordEvent event:%u, wait_stream:%u, wait_task:%u, copy_stream_id:%u, "
              "copy_stream:%p, host_us:%" PRIu64 ", model_id:%u.",
              wait_point.event_id, wait_point.stream_id, wait_point.wait_task_id, copy_stream_id, copy_stream,
              record_us, model_id);
@@ -242,10 +321,18 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
          "group_count:%zu, copy_call_count:%zu, planned_bytes:%" PRIu64 ", copy_bytes:%" PRIu64
          ", record_event_count:%zu, host_launch_us:%" PRIu64 ", host_memcpy_async_us:%" PRIu64
          ", host_record_event_us:%" PRIu64 ", max_memcpy_async_us:%" PRIu64 ", max_input:%u, "
-         "max_copy_bytes:%" PRIu64 ".",
+         "max_copy_bytes:%" PRIu64 ", src_attr_query_count:%zu, src_attr_fail_count:%zu, "
+         "src_attr_unregistered_count:%zu, src_attr_host_count:%zu, src_attr_host_numa_count:%zu, "
+         "src_attr_device_count:%zu, src_attr_other_count:%zu, src_attr_first_type:%u, "
+         "src_attr_first_page_size:%u, src_attr_first_location_id:%u, src_attr_first_fail_ret:%d, "
+         "host_src_attr_us:%" PRIu64 ".",
          model_id, copy_stream_id, copy_stream, groups.size(), copy_call_count, planned_bytes, copy_bytes,
          record_event_count, launch_us, host_memcpy_async_us, host_record_event_us, max_memcpy_async_us,
-         max_memcpy_async_input, max_memcpy_async_bytes);
+         max_memcpy_async_input, max_memcpy_async_bytes, src_attr_summary.query_count, src_attr_summary.fail_count,
+         src_attr_summary.unregistered_count, src_attr_summary.host_count, src_attr_summary.host_numa_count,
+         src_attr_summary.device_count, src_attr_summary.other_count, src_attr_summary.first_success_type,
+         src_attr_summary.first_success_page_size, src_attr_summary.first_success_location_id,
+         src_attr_summary.first_fail_ret, src_attr_summary.host_query_us);
   return SUCCESS;
 }
 }  // namespace
