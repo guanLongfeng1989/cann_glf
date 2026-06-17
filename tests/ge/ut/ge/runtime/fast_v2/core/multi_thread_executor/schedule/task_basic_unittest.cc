@@ -35,3 +35,19 @@ TEST_F(BasicConfigUnitTest, should_get_hardward_cpu_number) {
   printf("CPU CORE THREAD NUMER = %d\n", std::thread::hardware_concurrency());
   ASSERT_TRUE(std::thread::hardware_concurrency() >= 2);
 }
+
+TEST_F(BasicConfigUnitTest, should_be_ready_after_concurrent_sub_indegree) {
+  constexpr int64_t kIndegree = 8;
+  ExecTask task(ExecTaskType::NORMAL);
+  task.SetIndegree(kIndegree);
+
+  std::vector<std::thread> threads;
+  for (int64_t i = 0; i < kIndegree; ++i) {
+    threads.emplace_back([&task]() { task.SubIndegree(); });
+  }
+  for (auto &thread : threads) {
+    thread.join();
+  }
+
+  ASSERT_TRUE(task.IsReady());
+}

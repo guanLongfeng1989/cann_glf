@@ -48,16 +48,7 @@ void ExecTask::SetIsGenWatcherBackup(bool flag) {
 }
 
 void ExecTask::SubIndegree() {
-  while (true) {
-    int64_t current = indegree_.load(std::memory_order_relaxed);
-    if (current <= 0) {
-      break;
-    }
-    if (indegree_.compare_exchange_weak(current, current - 1, std::memory_order_relaxed)) {
-      GELOGD("task %zu %s indegree %lld has -1", task_id_, reinterpret_cast<const ExtendedKernelContext *>(&task_node_list_[0]->context)->GetKernelName(), current);
-      break;
-    }
-  }
+  (void)indegree_.fetch_sub(1, std::memory_order_relaxed);
 }
 
 bool ExecTask::IsReady() {
