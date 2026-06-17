@@ -79,6 +79,8 @@ HcclResult GetOffDeviceTypeWithoutDev(DevType &devType) {
     return HCCL_E_NOT_FOUND;
   }
 
+  HCCL_INFO("[DEBUG] socVersion[%s], DEV_TYPE_910_95[%d], DEV_TYPE_950[%d]",
+            socVersion.c_str(), static_cast<int>(DevType::DEV_TYPE_910_95), static_cast<int>(DevType::DEV_TYPE_950));
   DevType tempDevType = DevType::DEV_TYPE_COUNT;
   if (socVersion == "Ascend310B1") {
     HCCL_WARNING("[GetOffDeviceTypeWithoutDev] Ascend310B1 not support! please check usage");
@@ -89,6 +91,8 @@ HcclResult GetOffDeviceTypeWithoutDev(DevType &devType) {
 #else
     tempDevType = DevType::DEV_TYPE_910_95;
 #endif
+    HCCL_INFO("[DEBUG] matched Ascend950, tempDevType[%d]", static_cast<int>(tempDevType));
+    devType = tempDevType;
     return HCCL_SUCCESS;
   }
 
@@ -136,7 +140,13 @@ HcclResult GetDeterministic(u8 &deterministic) {
     } else if (hcclDeterministicEnv == "TRUE") {
       deterministic = DETERMINISTIC_ENABLE;
     } else if (hcclDeterministicEnv == "STRICT") {
-      CHK_PRT_RET(devType != DevType::DEV_TYPE_910B && devType != DevType::DEV_TYPE_910_93,
+#ifdef MACRO_DEV_TYPE_NEW
+      CHK_PRT_RET(devType != DevType::DEV_TYPE_910B && devType != DevType::DEV_TYPE_910_93 &&
+                  devType != DevType::DEV_TYPE_950,
+#else
+      CHK_PRT_RET(devType != DevType::DEV_TYPE_910B && devType != DevType::DEV_TYPE_910_93 &&
+                  devType != DevType::DEV_TYPE_910_95,
+#endif
                   HCCL_ERROR("ParserHcclDeterministic: "
                              "reduce order preservation is not supported for devType[%d]",
                              devType),
@@ -154,7 +164,13 @@ HcclResult GetDeterministic(u8 &deterministic) {
       if (geOption == "1") {
         deterministic = DETERMINISTIC_ENABLE;
       } else if (geOption == "2") {
-        CHK_PRT_RET(devType != DevType::DEV_TYPE_910B && devType != DevType::DEV_TYPE_910_93,
+#ifdef MACRO_DEV_TYPE_NEW
+        CHK_PRT_RET(devType != DevType::DEV_TYPE_910B && devType != DevType::DEV_TYPE_910_93 &&
+                    devType != DevType::DEV_TYPE_950,
+#else
+        CHK_PRT_RET(devType != DevType::DEV_TYPE_910B && devType != DevType::DEV_TYPE_910_93 &&
+                    devType != DevType::DEV_TYPE_910_95,
+#endif
                     HCCL_ERROR("ParserHcclDeterministic: "
                                "reduce order preservation is not supported for devType[%d]",
                                devType),
