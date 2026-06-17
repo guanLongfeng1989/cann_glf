@@ -131,6 +131,10 @@ const char *ExecTaskType_ToString(ExecTaskType type) {
       return "normal";
     case ExecTaskType::MEMORY:
       return "memory";
+    case ExecTaskType::LAUNCH:
+      return "launch";
+    case ExecTaskType::FREE:
+      return "free";
     default:
       break;
   }

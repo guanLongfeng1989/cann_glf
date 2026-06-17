@@ -60,7 +60,7 @@ class TaggedTaskProducer : public TaskProducer {
 
  private:
   size_t GetNormalLogicalThreadStart() const {
-    return thread_num_ > 2U ? 2U : 1U;
+    return thread_num_ > 3U ? 3U : (thread_num_ > 2U ? 2U : 1U);
   }
 
   size_t GetLogicalThreadIdByType(ExecTaskType type) {
@@ -69,6 +69,9 @@ class TaggedTaskProducer : public TaskProducer {
     }
     if ((type == ExecTaskType::LAUNCH) && (thread_num_ > 2U)) {
       return 1U;
+    }
+    if ((type == ExecTaskType::FREE) && (thread_num_ > 3U)) {
+      return 2U;
     }
     const auto normal_thread_start = GetNormalLogicalThreadStart();
     if (thread_num_ <= normal_thread_start) {

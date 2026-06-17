@@ -41,7 +41,9 @@ void KernelSpy::Clear() {
 }
 
 void TaskRun(TaskPackage &package) {
+  bool force_quit = false;
   for (auto &task : package) {
+    task.SetForceQuit(&force_quit);
     task.Execute();
   }
 }

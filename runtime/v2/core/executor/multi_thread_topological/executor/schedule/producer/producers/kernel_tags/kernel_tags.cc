@@ -67,6 +67,9 @@ ExecTaskType KernelTags::UpdateTag(const Node *kernel) {
   if (IsMemoryToNormalWaterFlowNode(node_type)) {
     node_tags_[kernel->node_id] = ExecTaskType::MEMORY;
   }
+  if ((thread_num_ > 3U) && IsFreeNode(node_type)) {
+    node_tags_[kernel->node_id] = ExecTaskType::FREE;
+  }
   return node_tags_[kernel->node_id];
 }
 }  // namespace gert
