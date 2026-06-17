@@ -5297,4 +5297,42 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForSeparatelyCleanTask_Ok) {
   EXPECT_NE(load_run.find("KernelTaskDistribute"), std::string::npos);
 }
 
+TEST_F(ProgramGeneratorUt, GenerateLoggingFunctionality_Ok) {
+  GeRootModelPtr ge_root_model = CreateGeRootModelWithAicoreOp();
+  auto generator = CreateProgramGenerator(ge_root_model);
+  std::map<GeneratedFileIndex, std::string> outputs;
+  ASSERT_EQ(GenerateProgramFiles(generator, outputs), SUCCESS);
+
+  const auto &interface_header = outputs[GeneratedFileIndex::kInterfaceHeaderFile];
+  EXPECT_NE(interface_header.find("#include \"dlog_pub.h\""), std::string::npos);
+  EXPECT_NE(interface_header.find("#define OM2_LOGD"), std::string::npos);
+  EXPECT_NE(interface_header.find("#define OM2_LOGI"), std::string::npos);
+  EXPECT_NE(interface_header.find("#define OM2_LOGW"), std::string::npos);
+  EXPECT_NE(interface_header.find("#define OM2_LOGE"), std::string::npos);
+  EXPECT_NE(interface_header.find("OM2_CHK_STATUS"), std::string::npos);
+  EXPECT_NE(interface_header.find("OM2_LOGE"), std::string::npos);
+
+  const auto &resources_source = outputs[GeneratedFileIndex::kResourcesFile];
+  EXPECT_NE(resources_source.find("Om2Model created"), std::string::npos);
+  EXPECT_NE(resources_source.find("InitResources begin"), std::string::npos);
+  EXPECT_NE(resources_source.find("InitResources done"), std::string::npos);
+  EXPECT_NE(resources_source.find("ReleaseResources begin"), std::string::npos);
+  EXPECT_NE(resources_source.find("ReleaseResources done"), std::string::npos);
+
+  const auto &kernel_reg_source = outputs[GeneratedFileIndex::kKernelRegistryFile];
+  EXPECT_NE(kernel_reg_source.find("RegisterKernels begin"), std::string::npos);
+  EXPECT_NE(kernel_reg_source.find("RegisterKernels done"), std::string::npos);
+
+  const auto &load_and_run_source = outputs[GeneratedFileIndex::kLoadingAndRunningFile];
+  EXPECT_NE(load_and_run_source.find("Load begin"), std::string::npos);
+  EXPECT_NE(load_and_run_source.find("Load done"), std::string::npos);
+  EXPECT_NE(load_and_run_source.find("Run begin"), std::string::npos);
+  EXPECT_NE(load_and_run_source.find("Run done"), std::string::npos);
+  EXPECT_NE(load_and_run_source.find("RunAsync begin"), std::string::npos);
+  EXPECT_NE(load_and_run_source.find("RunAsync done"), std::string::npos);
+
+  const auto &makefile = outputs[GeneratedFileIndex::kCMakeListsFile];
+  EXPECT_NE(makefile.find("-lslog"), std::string::npos);
+}
+
 }  // namespace ge
