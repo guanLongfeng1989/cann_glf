@@ -161,61 +161,25 @@ double BenchmarkGraph(ge::Session &session, uint32_t graph_id, aclrtStream strea
 
   const auto start = std::chrono::steady_clock::now();
   for (int i = 0; i < rounds; ++i) {
-    // 每次使用不同的地址来触发 UpdateHostArgs
-    void *x_ptr_round = AllocDeviceMemory();
-    void *y_ptr_round = AllocDeviceMemory();
-    void *z_ptr_round = AllocDeviceMemory();
-
-    // 拷贝输入数据
-    aclrtMemcpy(x_ptr_round, kDataSizeBytes, host_x.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE);
-    aclrtMemcpy(y_ptr_round, kDataSizeBytes, host_y.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE);
-
-    auto inputs = BuildDeviceInputTensors(x_ptr_round, y_ptr_round);
-    auto outputs = BuildDeviceOutputTensors(z_ptr_round);
+    auto inputs = BuildDeviceInputTensors(x_ptr, y_ptr);
+    auto outputs = BuildDeviceOutputTensors(z_ptr);
     const auto ret = session.ExecuteGraphWithStreamAsync(graph_id, stream, inputs, outputs);
     if (ret != ge::SUCCESS) {
       std::cerr << "ExecuteGraphWithStreamAsync bench failed at round " << i << ", ret: " << ret << std::endl;
-      FreeDeviceMemory(x_ptr_round);
-      FreeDeviceMemory(y_ptr_round);
-      FreeDeviceMemory(z_ptr_round);
       FreeDeviceMemory(x_ptr);
       FreeDeviceMemory(y_ptr);
       FreeDeviceMemory(z_ptr);
       return -1.0;
     }
-
-    // 最后一轮保存结果用于验证
-    if (i == rounds - 1) {
-      aclrtMemcpy(host_z.data(), kDataSizeBytes, z_ptr_round, kDataSizeBytes, ACL_MEMCPY_DEVICE_TO_HOST);
-    }
-
-    FreeDeviceMemory(x_ptr_round);
-    FreeDeviceMemory(y_ptr_round);
-    FreeDeviceMemory(z_ptr_round);
   }
-  // 同步 stream 确保所有 kernel 执行完成
   aclrtSynchronizeStream(stream);
   const auto end = std::chrono::steady_clock::now();
   const double total_ms = std::chrono::duration<double, std::milli>(end - start).count();
-
-  // 精度校验：直接使用 z_ptr
-  std::cout << "[DEBUG] Using z_ptr=" << z_ptr << std::endl;
 
   // 精度校验：拷贝结果回 host
   ret = aclrtMemcpy(host_z.data(), kDataSizeBytes, z_ptr, kDataSizeBytes, ACL_MEMCPY_DEVICE_TO_HOST);
   if (ret != ACL_ERROR_NONE) {
     std::cerr << "[ERROR] Failed to copy z from device: " << ret << std::endl;
-  }
-
-  // 检查 kernel 实际写入的地址（从 Execute 日志中获取）
-  void *execute_output_addr = (graph_id == kRefreshGraphId) ? (void *)0x12c081200000 : (void *)0x12c095800400;
-  std::vector<float> execute_output(kNumElements);
-  ret = aclrtMemcpy(execute_output.data(), kDataSizeBytes, execute_output_addr, kDataSizeBytes,
-                    ACL_MEMCPY_DEVICE_TO_HOST);
-  if (ret == ACL_ERROR_NONE) {
-    std::cerr << "[DEBUG] Checking Execute output address " << execute_output_addr << ": first 5 values = ["
-              << execute_output[0] << ", " << execute_output[1] << ", " << execute_output[2] << ", "
-              << execute_output[3] << ", " << execute_output[4] << "]" << std::endl;
   }
 
   // 验证结果

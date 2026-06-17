@@ -151,10 +151,10 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
       return GRAPH_FAILED;
     }
 
-    aclError ret = aclrtLaunchKernelV2(g_func_handle, num_blocks, dev_args->args_data, dev_args->args_size, nullptr,
-                                       ctx->GetStream());
+    aclError ret = aclrtLaunchKernelWithHostArgs(g_func_handle, num_blocks, ctx->GetStream(), nullptr,
+                                                 static_cast<void *>(&args), sizeof(args), nullptr, 0);
     if (ret != ACL_ERROR_NONE) {
-      std::cerr << "aclrtLaunchKernelV2 failed, error: " << ret << std::endl;
+      std::cerr << "aclrtLaunchKernelWithHostArgs failed, error: " << ret << std::endl;
       return GRAPH_FAILED;
     }
 
@@ -205,48 +205,34 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
     return GRAPH_SUCCESS;
   }
 
-  // 将更新后的 host args 拷贝到 device
-  aclError ret = aclrtMemcpy(dev_args->args_data, dev_args->args_size, host_args->args_data, host_args->args_size,
-                             ACL_MEMCPY_HOST_TO_DEVICE);
-  if (ret != ACL_ERROR_NONE) {
-    std::cerr << "Failed to copy updated args to device, error: " << ret << std::endl;
-    return GRAPH_FAILED;
+  graphStatus InferShape(gert::InferShapeContext *ctx) override {
+    const auto *input_shape = ctx->GetInputShape(kInputX);
+    auto *output_shape = ctx->GetOutputShape(kOutputZ);
+    if (input_shape == nullptr || output_shape == nullptr) {
+      return GRAPH_FAILED;
+    }
+    output_shape->SetDimNum(input_shape->GetDimNum());
+    for (size_t i = 0; i < input_shape->GetDimNum(); ++i) {
+      output_shape->SetDim(i, input_shape->GetDim(i));
+    }
+    return GRAPH_SUCCESS;
   }
-  std::cerr << "[DEBUG] UpdateHostArgs - synced updated args to device" << std::endl;
-}
 
-return GRAPH_SUCCESS;
-}
-
-graphStatus InferShape(gert::InferShapeContext *ctx) override {
-  const auto *input_shape = ctx->GetInputShape(kInputX);
-  auto *output_shape = ctx->GetOutputShape(kOutputZ);
-  if (input_shape == nullptr || output_shape == nullptr) {
-    return GRAPH_FAILED;
+  graphStatus InferDataType(gert::InferDataTypeContext *ctx) override {
+    return ctx->SetOutputDataType(kOutputZ, ctx->GetInputDataType(kInputX));
   }
-  output_shape->SetDimNum(input_shape->GetDimNum());
-  for (size_t i = 0; i < input_shape->GetDimNum(); ++i) {
-    output_shape->SetDim(i, input_shape->GetDim(i));
+
+  static int GetUpdateCount() {
+    return update_count_;
   }
-  return GRAPH_SUCCESS;
-}
 
-graphStatus InferDataType(gert::InferDataTypeContext *ctx) override {
-  return ctx->SetOutputDataType(kOutputZ, ctx->GetInputDataType(kInputX));
-}
+  static void ResetUpdateCount() {
+    update_count_ = 0;
+  }
 
-static int GetUpdateCount() {
-  return update_count_;
-}
-
-static void ResetUpdateCount() {
-  update_count_ = 0;
-}
-
-private:
-static int update_count_;
-}
-;
+ private:
+  static int update_count_;
+};
 
 int AddRefreshOp::update_count_ = 0;
 
@@ -299,10 +285,10 @@ class AddNoRefreshOp : public EagerExecuteOp, public ShapeInferOp {
     std::cerr << "[DEBUG] AddNoRefreshOp::Execute - launching kernel with n_elements=" << n_elements
               << " num_blocks=" << num_blocks << std::endl;
 
-    aclError ret = aclrtLaunchKernelV2(g_func_handle, num_blocks, dev_args->args_data, dev_args->args_size, nullptr,
-                                       ctx->GetStream());
+    aclError ret = aclrtLaunchKernelWithHostArgs(g_func_handle, num_blocks, ctx->GetStream(), nullptr,
+                                                 static_cast<void *>(&args), sizeof(args), nullptr, 0);
     if (ret != ACL_ERROR_NONE) {
-      std::cerr << "aclrtLaunchKernelV2 failed, error: " << ret << std::endl;
+      std::cerr << "aclrtLaunchKernelWithHostArgs failed, error: " << ret << std::endl;
       return GRAPH_FAILED;
     }
 

@@ -68,7 +68,7 @@ if(ARGS_REFRESH_BUILD_CUSTOM_OP)
   add_custom_command(
     OUTPUT ${KERNEL_OBJECT}
     COMMAND ${ASCEND_HOME_PATH}/bin/bisheng 
-            --npu-soc=Ascend910 
+            --npu-soc=Ascend910B3 
             -c ${KERNEL_SOURCE} 
             -o ${KERNEL_OBJECT}
             -I${CMAKE_SOURCE_DIR}/add_custom_kernel
@@ -77,16 +77,18 @@ if(ARGS_REFRESH_BUILD_CUSTOM_OP)
     COMMENT "Compiling Ascend C kernel to object file"
   )
   
-  # 链接 .o 为 .npubin
+  # 链接 .o 为 shared object，再提取 .aicore_binary section 为 raw npubin
+  set(KERNEL_SHARED "${CMAKE_BINARY_DIR}/add_custom_shared.so")
   add_custom_command(
     OUTPUT ${KERNEL_NPUBIN}
     COMMAND ${ASCEND_HOME_PATH}/bin/bisheng 
-            --npu-soc=Ascend910 
+            --npu-soc=Ascend910B3 
             -shared
             ${KERNEL_OBJECT} 
-            -o ${KERNEL_NPUBIN}
+            -o ${KERNEL_SHARED}
+    COMMAND ${CMAKE_OBJCOPY} -O binary --only-section=.aicore_binary ${KERNEL_SHARED} ${KERNEL_NPUBIN}
     DEPENDS ${KERNEL_OBJECT}
-    COMMENT "Linking Ascend C kernel to npubin"
+    COMMENT "Linking Ascend C kernel and extracting raw npubin"
   )
   
   add_custom_target(kernel_npubin ALL DEPENDS ${KERNEL_NPUBIN})
