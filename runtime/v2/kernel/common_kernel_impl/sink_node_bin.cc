@@ -13,9 +13,9 @@
 #include "graph/ge_error_codes.h"
 #include "register/kernel_registry.h"
 #include "graph/utils/math_util.h"
-#include "runtime/kernel.h"
+#include "rt_external_kernel.h"
 #include "kernel/kernel_log.h"
-#include "runtime/rt_ffts_plus.h"
+#include "rt_external_ffts.h"
 #include "common/checker.h"
 #include "engine/aicore/kernel/aicore_update_kernel.h"
 #include "exe_graph/runtime/extended_kernel_context.h"
@@ -63,7 +63,7 @@ UINT32 SinkNodeBinWithoutHandle(KernelContext *context) {
       kernel_unique_ids.push_back(0U); // store unique id persistent for unique 'stub func' which means kernel id
       kernel_unique_ids_addr = &kernel_unique_ids.back();
     }
-    GE_ASSERT_RT_OK(rtFunctionRegister(bin_handle, kernel_unique_ids_addr, stub_name, kernel_name, 0U));
+    GE_ASSERT_RT_OK(rtFunctionRegister(bin_handle, kernel_unique_ids_addr, stub_name, kernel_name, FUNC_MODE_NORMAL));
   }
   GE_ASSERT_NOTNULL(stub_func);
   GE_ASSERT_RT_OK(rtGetFunctionByName(stub_name, stub_func));
@@ -196,7 +196,7 @@ UINT32 SinkFFTSStaManualNodeBin(KernelContext *context) {
     kernel_unique_ids.push_back(0U); // store unique id persistent for unique 'stub func' which means kernel id
     kernel_unique_ids_addr = &kernel_unique_ids.back();
   }
-  GE_ASSERT_RT_OK(rtFunctionRegister(bin_handle, kernel_unique_ids_addr, stub_name, kernel_name, 0U));
+  GE_ASSERT_RT_OK(rtFunctionRegister(bin_handle, kernel_unique_ids_addr, stub_name, kernel_name, FUNC_MODE_NORMAL));
   uint32_t prefetch_cnt = 0U;
   void *addr = nullptr;
   GE_CHK_RT_RET(rtKernelGetAddrAndPrefCnt(bin_handle, 0U, kernel_unique_ids_addr, RT_STATIC_SHAPE_KERNEL, &addr,
@@ -240,7 +240,7 @@ UINT32 SinkFFTSStaAutoNodeBin(KernelContext *context) {
       kernel_unique_ids.push_back(0U); // store unique id persistent for unique 'stub func' which means kernel id
       kernel_unique_ids_addr = &kernel_unique_ids.back();
     }
-    GE_ASSERT_RT_OK(rtFunctionRegister(bin_handle, kernel_unique_ids_addr, stub_name, kernel_name, 0U));
+    GE_ASSERT_RT_OK(rtFunctionRegister(bin_handle, kernel_unique_ids_addr, stub_name, kernel_name, FUNC_MODE_NORMAL));
     uint32_t prefetch_cnt = 0U;
     void *addr = nullptr;
     GE_CHK_RT_RET(rtKernelGetAddrAndPrefCnt(bin_handle, 0U, kernel_unique_ids_addr, RT_STATIC_SHAPE_KERNEL, &addr,
@@ -468,7 +468,7 @@ UINT32 SinkMixStaticNodeBin(KernelContext *context) {
       kernel_unique_ids_addr = &kernel_unique_ids.back();
     }
     GELOGD("register for kernel:%s prefix %s stub_name %s", kernel_name, prefix, stub_name);
-    GE_ASSERT_RT_OK(rtFunctionRegister(bin_handle, kernel_unique_ids_addr, stub_name, kernel_name, 0U));
+    GE_ASSERT_RT_OK(rtFunctionRegister(bin_handle, kernel_unique_ids_addr, stub_name, kernel_name, FUNC_MODE_NORMAL));
     KernelFunctionCtx ctx(kernel_type, RT_STATIC_SHAPE_KERNEL, 0U, 0U, bin_handle, kernel_unique_ids_addr);
     if (GetKernelFuncInfoByKernelType(ctx, prefix, sink_ret) != ge::SUCCESS) {
       return ge::FAILED;
