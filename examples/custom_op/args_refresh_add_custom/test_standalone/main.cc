@@ -8,11 +8,12 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <iostream>
-#include <vector>
+#include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <iostream>
 #include <sstream>
+#include <vector>
 #include "acl/acl.h"
 #include "acl/acl_rt_compile.h"
 
@@ -25,7 +26,48 @@ constexpr uint32_t kBlockSize = 1024;
 constexpr uint32_t kMaxBlocks = 65535;
 constexpr const char *kKernelName = "add_custom";
 constexpr const char *kKernelSourceFile = "add_custom.asc";
-}  // namespace
+
+struct __attribute__((packed)) AddArgs {
+  const void *x_ptr __attribute__((aligned(8)));
+  const void *y_ptr __attribute__((aligned(8)));
+  void *z_ptr __attribute__((aligned(8)));
+};
+
+struct AclContext {
+  int32_t device_id = -1;
+  aclrtStream stream = nullptr;
+  aclrtBinHandle bin_handle = nullptr;
+  aclrtFuncHandle func_handle = nullptr;
+  void *x_ptr = nullptr;
+  void *y_ptr = nullptr;
+  void *z_ptr = nullptr;
+  void *dev_args = nullptr;
+
+  ~AclContext() {
+    if (dev_args != nullptr) {
+      aclrtFree(dev_args);
+    }
+    if (z_ptr != nullptr) {
+      aclrtFree(z_ptr);
+    }
+    if (y_ptr != nullptr) {
+      aclrtFree(y_ptr);
+    }
+    if (x_ptr != nullptr) {
+      aclrtFree(x_ptr);
+    }
+    if (bin_handle != nullptr) {
+      aclrtBinaryUnLoad(bin_handle);
+    }
+    if (stream != nullptr) {
+      aclrtDestroyStream(stream);
+    }
+    if (device_id >= 0) {
+      aclrtResetDevice(device_id);
+    }
+    aclFinalize();
+  }
+};
 
 std::string GetKernelSourcePath() {
   const char *opp_path = std::getenv("ASCEND_CUSTOM_OPP_PATH");
@@ -50,114 +92,82 @@ std::string LoadTextFromFile(const std::string &file_path) {
   return buffer.str();
 }
 
-int main() {
-  std::cout << "=== Standalone Kernel Test ===" << std::endl;
-
-  // 初始化 ACL
-  aclError ret = aclInit(nullptr);
-  if (ret != ACL_ERROR_NONE) {
-    std::cerr << "Failed to init ACL, error: " << ret << std::endl;
-    return 1;
+int32_t DetectDevice() {
+  const char *env_dev = std::getenv("ASCEND_DEVICE_ID");
+  if (env_dev != nullptr) {
+    return std::atoi(env_dev);
   }
-
-  // 自动检测可用设备
-  int32_t device_id = -1;
-  {
-    const char *env_dev = std::getenv("ASCEND_DEVICE_ID");
-    if (env_dev != nullptr) {
-      device_id = std::atoi(env_dev);
-    } else {
-      uint32_t dev_count = 0;
-      aclrtGetDeviceCount(&dev_count);
-      for (uint32_t i = 0; i < dev_count; ++i) {
-        if (aclrtSetDevice(static_cast<int32_t>(i)) == ACL_ERROR_NONE) {
-          device_id = static_cast<int32_t>(i);
-          aclrtResetDevice(static_cast<int32_t>(i));
-          break;
-        }
-      }
+  uint32_t dev_count = 0;
+  aclrtGetDeviceCount(&dev_count);
+  for (uint32_t i = 0; i < dev_count; ++i) {
+    if (aclrtSetDevice(static_cast<int32_t>(i)) == ACL_ERROR_NONE) {
+      aclrtResetDevice(static_cast<int32_t>(i));
+      return static_cast<int32_t>(i);
     }
   }
-  if (device_id < 0) {
+  return -1;
+}
+
+bool InitAcl(AclContext &ctx) {
+  if (aclInit(nullptr) != ACL_ERROR_NONE) {
+    std::cerr << "Failed to init ACL" << std::endl;
+    return false;
+  }
+
+  ctx.device_id = DetectDevice();
+  if (ctx.device_id < 0) {
     std::cerr << "No available NPU device found" << std::endl;
-    aclFinalize();
-    return 1;
-  }
-  std::cout << "[DEBUG] Using device_id=" << device_id << std::endl;
-
-  ret = aclrtSetDevice(device_id);
-  if (ret != ACL_ERROR_NONE) {
-    std::cerr << "Failed to set device " << device_id << ", error: " << ret << std::endl;
-    aclFinalize();
-    return 1;
+    return false;
   }
 
-  // 创建 stream
-  aclrtStream stream = nullptr;
-  ret = aclrtCreateStream(&stream);
-  if (ret != ACL_ERROR_NONE) {
-    std::cerr << "Failed to create stream, error: " << ret << std::endl;
-    aclrtResetDevice(device_id);
-    aclFinalize();
-    return 1;
+  if (aclrtSetDevice(ctx.device_id) != ACL_ERROR_NONE) {
+    std::cerr << "Failed to set device " << ctx.device_id << std::endl;
+    return false;
   }
-  std::cout << "[DEBUG] Created stream: " << stream << std::endl;
 
-  // RTC 编译 kernel
+  if (aclrtCreateStream(&ctx.stream) != ACL_ERROR_NONE) {
+    std::cerr << "Failed to create stream" << std::endl;
+    return false;
+  }
+
+  return true;
+}
+
+bool CompileKernel(AclContext &ctx) {
   const auto source_path = GetKernelSourcePath();
   const auto source = LoadTextFromFile(source_path);
   if (source.empty()) {
     std::cerr << "Failed to load kernel source from: " << source_path << std::endl;
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(device_id);
-    aclFinalize();
-    return 1;
+    return false;
   }
 
   aclrtcProg prog = nullptr;
-  ret = aclrtcCreateProg(&prog, source.c_str(), kKernelName, 0, nullptr, nullptr);
-  if (ret != ACL_ERROR_NONE) {
-    std::cerr << "aclrtcCreateProg failed, error: " << ret << std::endl;
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(device_id);
-    aclFinalize();
-    return 1;
+  if (aclrtcCreateProg(&prog, source.c_str(), kKernelName, 0, nullptr, nullptr) != ACL_ERROR_NONE) {
+    std::cerr << "aclrtcCreateProg failed" << std::endl;
+    return false;
   }
 
   const char *options[] = {"--npu-arch=dav-2201"};
-  ret = aclrtcCompileProg(prog, 1, options);
+  aclError ret = aclrtcCompileProg(prog, 1, options);
   if (ret != ACL_ERROR_NONE) {
     std::cerr << "aclrtcCompileProg failed, error: " << ret << std::endl;
     aclrtcDestroyProg(&prog);
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(device_id);
-    aclFinalize();
-    return 1;
+    return false;
   }
 
   size_t bin_size = 0;
   ret = aclrtcGetBinDataSize(prog, &bin_size);
   if (ret != ACL_ERROR_NONE) {
-    std::cerr << "aclrtcGetBinDataSize failed, error: " << ret << std::endl;
     aclrtcDestroyProg(&prog);
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(device_id);
-    aclFinalize();
-    return 1;
+    return false;
   }
 
   std::vector<char> bin_data(bin_size);
   ret = aclrtcGetBinData(prog, bin_data.data());
-  if (ret != ACL_ERROR_NONE) {
-    std::cerr << "aclrtcGetBinData failed, error: " << ret << std::endl;
-    aclrtcDestroyProg(&prog);
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(device_id);
-    aclFinalize();
-    return 1;
-  }
   aclrtcDestroyProg(&prog);
-  std::cout << "[DEBUG] RTC compiled kernel, binary size: " << bin_size << std::endl;
+  if (ret != ACL_ERROR_NONE) {
+    return false;
+  }
 
   aclrtBinaryLoadOption binary_load_option;
   aclrtBinaryLoadOptions binary_load_options;
@@ -166,202 +176,34 @@ int main() {
   binary_load_options.numOpt = 1;
   binary_load_options.options = &binary_load_option;
 
-  aclrtBinHandle bin_handle = nullptr;
-  ret = aclrtBinaryLoadFromData(bin_data.data(), bin_size, &binary_load_options, &bin_handle);
+  ret = aclrtBinaryLoadFromData(bin_data.data(), bin_size, &binary_load_options, &ctx.bin_handle);
   if (ret != ACL_ERROR_NONE) {
     std::cerr << "aclrtBinaryLoadFromData failed, error: " << ret << std::endl;
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(device_id);
-    aclFinalize();
-    return 1;
+    return false;
   }
 
-  aclrtFuncHandle func_handle = nullptr;
-  ret = aclrtBinaryGetFunction(bin_handle, kKernelName, &func_handle);
+  ret = aclrtBinaryGetFunction(ctx.bin_handle, kKernelName, &ctx.func_handle);
   if (ret != ACL_ERROR_NONE) {
     std::cerr << "aclrtBinaryGetFunction failed, error: " << ret << std::endl;
-    aclrtBinaryUnLoad(bin_handle);
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(device_id);
-    aclFinalize();
-    return 1;
-  }
-  std::cout << "[DEBUG] Kernel loaded via RTC: " << kKernelName << std::endl;
-
-  // 分配设备内存
-  void *x_ptr = nullptr;
-  void *y_ptr = nullptr;
-  void *z_ptr = nullptr;
-
-  ret = aclrtMalloc(&x_ptr, kDataSizeBytes, ACL_MEM_MALLOC_HUGE_FIRST);
-  if (ret != ACL_ERROR_NONE) {
-    std::cerr << "Failed to allocate x memory, error: " << ret << std::endl;
-    aclrtBinaryUnLoad(bin_handle);
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(device_id);
-    aclFinalize();
-    return 1;
+    return false;
   }
 
-  ret = aclrtMalloc(&y_ptr, kDataSizeBytes, ACL_MEM_MALLOC_HUGE_FIRST);
-  if (ret != ACL_ERROR_NONE) {
-    std::cerr << "Failed to allocate y memory, error: " << ret << std::endl;
-    aclrtFree(x_ptr);
-    aclrtBinaryUnLoad(bin_handle);
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(device_id);
-    aclFinalize();
-    return 1;
+  return true;
+}
+
+bool AllocateMemory(AclContext &ctx) {
+  if (aclrtMalloc(&ctx.x_ptr, kDataSizeBytes, ACL_MEM_MALLOC_HUGE_FIRST) != ACL_ERROR_NONE ||
+      aclrtMalloc(&ctx.y_ptr, kDataSizeBytes, ACL_MEM_MALLOC_HUGE_FIRST) != ACL_ERROR_NONE ||
+      aclrtMalloc(&ctx.z_ptr, kDataSizeBytes, ACL_MEM_MALLOC_HUGE_FIRST) != ACL_ERROR_NONE ||
+      aclrtMalloc(&ctx.dev_args, sizeof(AddArgs), ACL_MEM_MALLOC_HUGE_FIRST) != ACL_ERROR_NONE) {
+    std::cerr << "Failed to allocate device memory" << std::endl;
+    return false;
   }
+  return true;
+}
 
-  ret = aclrtMalloc(&z_ptr, kDataSizeBytes, ACL_MEM_MALLOC_HUGE_FIRST);
-  if (ret != ACL_ERROR_NONE) {
-    std::cerr << "Failed to allocate z memory, error: " << ret << std::endl;
-    aclrtFree(y_ptr);
-    aclrtFree(x_ptr);
-    aclrtBinaryUnLoad(bin_handle);
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(device_id);
-    aclFinalize();
-    return 1;
-  }
-
-  std::cout << "[DEBUG] Allocated device memory: x=" << x_ptr << " y=" << y_ptr << " z=" << z_ptr << std::endl;
-
-  // 准备 host 数据
-  std::vector<float> host_x(kNumElements);
-  std::vector<float> host_y(kNumElements);
-  std::vector<float> host_z(kNumElements);
-
-  for (int i = 0; i < kNumElements; ++i) {
-    host_x[i] = static_cast<float>(i % 100) / 100.0f;
-    host_y[i] = static_cast<float>((i + 50) % 100) / 100.0f;
-  }
-
-  // 拷贝数据到设备
-  ret = aclrtMemcpy(x_ptr, kDataSizeBytes, host_x.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE);
-  if (ret != ACL_ERROR_NONE) {
-    std::cerr << "Failed to copy x to device, error: " << ret << std::endl;
-    aclrtFree(z_ptr);
-    aclrtFree(y_ptr);
-    aclrtFree(x_ptr);
-    aclrtBinaryUnLoad(bin_handle);
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(device_id);
-    aclFinalize();
-    return 1;
-  }
-
-  ret = aclrtMemcpy(y_ptr, kDataSizeBytes, host_y.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE);
-  if (ret != ACL_ERROR_NONE) {
-    std::cerr << "Failed to copy y to device, error: " << ret << std::endl;
-    aclrtFree(z_ptr);
-    aclrtFree(y_ptr);
-    aclrtFree(x_ptr);
-    aclrtBinaryUnLoad(bin_handle);
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(device_id);
-    aclFinalize();
-    return 1;
-  }
-
-  std::cout << "[DEBUG] Copied input data to device" << std::endl;
-
-  // 计算 num_blocks
-  const uint32_t num_blocks = std::min((static_cast<uint32_t>(kNumElements) + kBlockSize - 1) / kBlockSize, kMaxBlocks);
-  std::cout << "[DEBUG] Launching kernel with num_blocks=" << num_blocks << std::endl;
-
-  // 准备 args
-  struct __attribute__((packed)) AddArgs {
-    const void *x_ptr __attribute__((aligned(8)));
-    const void *y_ptr __attribute__((aligned(8)));
-    void *z_ptr __attribute__((aligned(8)));
-  };
-
-  AddArgs args = {x_ptr, y_ptr, z_ptr};
-  std::cout << "[DEBUG] Args: x=" << x_ptr << " y=" << y_ptr << " z=" << z_ptr << std::endl;
-
-  // 分配 device args 并拷贝
-  void *dev_args = nullptr;
-  ret = aclrtMalloc(&dev_args, sizeof(args), ACL_MEM_MALLOC_HUGE_FIRST);
-  if (ret != ACL_ERROR_NONE) {
-    std::cerr << "Failed to allocate dev_args, error: " << ret << std::endl;
-    aclrtFree(z_ptr);
-    aclrtFree(y_ptr);
-    aclrtFree(x_ptr);
-    aclrtBinaryUnLoad(bin_handle);
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(device_id);
-    aclFinalize();
-    return 1;
-  }
-
-  ret = aclrtMemcpy(dev_args, sizeof(args), &args, sizeof(args), ACL_MEMCPY_HOST_TO_DEVICE);
-  if (ret != ACL_ERROR_NONE) {
-    std::cerr << "Failed to copy args to device, error: " << ret << std::endl;
-    aclrtFree(dev_args);
-    aclrtFree(z_ptr);
-    aclrtFree(y_ptr);
-    aclrtFree(x_ptr);
-    aclrtBinaryUnLoad(bin_handle);
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(device_id);
-    aclFinalize();
-    return 1;
-  }
-
-  // 启动 kernel
-  ret = aclrtLaunchKernelV2(func_handle, num_blocks, dev_args, sizeof(args), nullptr, stream);
-  if (ret != ACL_ERROR_NONE) {
-    std::cerr << "Failed to launch kernel, error: " << ret << std::endl;
-    aclrtFree(dev_args);
-    aclrtFree(z_ptr);
-    aclrtFree(y_ptr);
-    aclrtFree(x_ptr);
-    aclrtBinaryUnLoad(bin_handle);
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(device_id);
-    aclFinalize();
-    return 1;
-  }
-
-  std::cout << "[DEBUG] Kernel launched successfully" << std::endl;
-
-  // 同步 stream
-  ret = aclrtSynchronizeStream(stream);
-  if (ret != ACL_ERROR_NONE) {
-    std::cerr << "Failed to synchronize stream, error: " << ret << std::endl;
-    aclrtFree(dev_args);
-    aclrtFree(z_ptr);
-    aclrtFree(y_ptr);
-    aclrtFree(x_ptr);
-    aclrtBinaryUnLoad(bin_handle);
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(device_id);
-    aclFinalize();
-    return 1;
-  }
-
-  std::cout << "[DEBUG] Stream synchronized" << std::endl;
-
-  // 拷贝结果回 host
-  ret = aclrtMemcpy(host_z.data(), kDataSizeBytes, z_ptr, kDataSizeBytes, ACL_MEMCPY_DEVICE_TO_HOST);
-  if (ret != ACL_ERROR_NONE) {
-    std::cerr << "Failed to copy z from device, error: " << ret << std::endl;
-    aclrtFree(dev_args);
-    aclrtFree(z_ptr);
-    aclrtFree(y_ptr);
-    aclrtFree(x_ptr);
-    aclrtBinaryUnLoad(bin_handle);
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(device_id);
-    aclFinalize();
-    return 1;
-  }
-
-  std::cout << "[DEBUG] Copied output data from device" << std::endl;
-
-  // 验证结果
+bool VerifyResult(const std::vector<float> &host_x, const std::vector<float> &host_y,
+                  const std::vector<float> &host_z) {
   int error_count = 0;
   float max_error = 0.0f;
   for (int i = 0; i < kNumElements; ++i) {
@@ -371,8 +213,7 @@ int main() {
     if (error > 1e-5f) {
       error_count++;
       if (error_count <= 10) {
-        std::cerr << "[DEBUG] Error at [" << i << "]: expected=" << expected << ", got=" << host_z[i]
-                  << ", error=" << error << std::endl;
+        std::cerr << "[DEBUG] Error at [" << i << "]: expected=" << expected << ", got=" << host_z[i] << std::endl;
       }
     }
   }
@@ -380,20 +221,64 @@ int main() {
   if (error_count > 0) {
     std::cerr << "[ERROR] Precision check failed: " << error_count << " errors out of " << kNumElements
               << " elements, max_error=" << max_error << std::endl;
-  } else {
-    std::cout << "[INFO] Precision check passed, max_error=" << max_error << std::endl;
+    return false;
+  }
+  std::cout << "[INFO] Precision check passed, max_error=" << max_error << std::endl;
+  return true;
+}
+}  // namespace
+
+int main() {
+  std::cout << "=== Standalone Kernel Test ===" << std::endl;
+
+  AclContext ctx;
+  if (!InitAcl(ctx) || !CompileKernel(ctx) || !AllocateMemory(ctx)) {
+    return 1;
   }
 
-  // 清理
-  aclrtFree(dev_args);
-  aclrtFree(z_ptr);
-  aclrtFree(y_ptr);
-  aclrtFree(x_ptr);
-  aclrtBinaryUnLoad(bin_handle);
-  aclrtDestroyStream(stream);
-  aclrtResetDevice(device_id);
-  aclFinalize();
+  std::vector<float> host_x(kNumElements);
+  std::vector<float> host_y(kNumElements);
+  std::vector<float> host_z(kNumElements);
 
+  for (int i = 0; i < kNumElements; ++i) {
+    host_x[i] = static_cast<float>(i % 100) / 100.0f;
+    host_y[i] = static_cast<float>((i + 50) % 100) / 100.0f;
+  }
+
+  if (aclrtMemcpy(ctx.x_ptr, kDataSizeBytes, host_x.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE) !=
+          ACL_ERROR_NONE ||
+      aclrtMemcpy(ctx.y_ptr, kDataSizeBytes, host_y.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE) !=
+          ACL_ERROR_NONE) {
+    std::cerr << "Failed to copy input data to device" << std::endl;
+    return 1;
+  }
+
+  const uint32_t num_blocks = std::min((static_cast<uint32_t>(kNumElements) + kBlockSize - 1) / kBlockSize, kMaxBlocks);
+  AddArgs args = {ctx.x_ptr, ctx.y_ptr, ctx.z_ptr};
+
+  if (aclrtMemcpy(ctx.dev_args, sizeof(args), &args, sizeof(args), ACL_MEMCPY_HOST_TO_DEVICE) != ACL_ERROR_NONE) {
+    std::cerr << "Failed to copy args to device" << std::endl;
+    return 1;
+  }
+
+  aclError ret = aclrtLaunchKernelV2(ctx.func_handle, num_blocks, ctx.dev_args, sizeof(args), nullptr, ctx.stream);
+  if (ret != ACL_ERROR_NONE) {
+    std::cerr << "Failed to launch kernel, error: " << ret << std::endl;
+    return 1;
+  }
+
+  if (aclrtSynchronizeStream(ctx.stream) != ACL_ERROR_NONE) {
+    std::cerr << "Failed to synchronize stream" << std::endl;
+    return 1;
+  }
+
+  if (aclrtMemcpy(host_z.data(), kDataSizeBytes, ctx.z_ptr, kDataSizeBytes, ACL_MEMCPY_DEVICE_TO_HOST) !=
+      ACL_ERROR_NONE) {
+    std::cerr << "Failed to copy output data from device" << std::endl;
+    return 1;
+  }
+
+  bool success = VerifyResult(host_x, host_y, host_z);
   std::cout << "=== Test completed ===" << std::endl;
-  return error_count > 0 ? 1 : 0;
+  return success ? 0 : 1;
 }

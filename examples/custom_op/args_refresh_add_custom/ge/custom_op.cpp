@@ -7,12 +7,11 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#include <cmath>
-#include <cstring>
+#include <algorithm>
+#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <vector>
-#include <fstream>
 #include <dlfcn.h>
 #include "acl/acl_rt.h"
 #include "acl/acl_rt_compile.h"
@@ -27,6 +26,12 @@ constexpr uint32_t kBlockSize = 1024;
 constexpr uint32_t kMaxBlocks = 65535;
 constexpr const char *kKernelName = "add_custom";
 constexpr const char *kKernelSourceFile = "add_custom.asc";
+
+struct __attribute__((packed)) AddArgs {
+  const void *x_ptr __attribute__((aligned(8)));
+  const void *y_ptr __attribute__((aligned(8)));
+  void *z_ptr __attribute__((aligned(8)));
+};
 
 std::string GetCurrentLibraryDir() {
   Dl_info info{};
@@ -123,23 +128,37 @@ ge::graphStatus LoadKernel() {
     return ge::GRAPH_FAILED;
   }
 
-  std::cerr << "[DEBUG] Kernel compiled and loaded via RTC: " << kKernelName << ", binary size: " << bin_size
-            << std::endl;
   return ge::GRAPH_SUCCESS;
 }
 
-void UnloadKernel() {
-  if (g_bin_handle != nullptr) {
-    aclrtBinaryUnLoad(g_bin_handle);
-    g_bin_handle = nullptr;
-    g_func_handle = nullptr;
-  }
+uint32_t CalcNumBlocks(uint32_t n_elements) {
+  return std::min((n_elements + kBlockSize - 1) / kBlockSize, kMaxBlocks);
 }
 }  // namespace
 
 namespace ge {
 
-class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInferOp {
+class AddShapeInferOp : public ShapeInferOp {
+ public:
+  graphStatus InferShape(gert::InferShapeContext *ctx) override {
+    const auto *input_shape = ctx->GetInputShape(kInputX);
+    auto *output_shape = ctx->GetOutputShape(kOutputZ);
+    if (input_shape == nullptr || output_shape == nullptr) {
+      return GRAPH_FAILED;
+    }
+    output_shape->SetDimNum(input_shape->GetDimNum());
+    for (size_t i = 0; i < input_shape->GetDimNum(); ++i) {
+      output_shape->SetDim(i, input_shape->GetDim(i));
+    }
+    return GRAPH_SUCCESS;
+  }
+
+  graphStatus InferDataType(gert::InferDataTypeContext *ctx) override {
+    return ctx->SetOutputDataType(kOutputZ, ctx->GetInputDataType(kInputX));
+  }
+};
+
+class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public AddShapeInferOp {
  public:
   graphStatus Execute(gert::EagerOpExecutionContext *ctx) override {
     if (LoadKernel() != GRAPH_SUCCESS) {
@@ -158,29 +177,17 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
       return GRAPH_FAILED;
     }
 
-    const uint32_t n_elements = static_cast<uint32_t>(input_x->GetShapeSize());
-    const uint32_t num_blocks = std::min((n_elements + kBlockSize - 1) / kBlockSize, kMaxBlocks);
-
-    struct __attribute__((packed)) AddArgs {
-      const void *x_ptr __attribute__((aligned(8)));
-      const void *y_ptr __attribute__((aligned(8)));
-      void *z_ptr __attribute__((aligned(8)));
-    };
-
+    const uint32_t num_blocks = CalcNumBlocks(static_cast<uint32_t>(input_x->GetShapeSize()));
     AddArgs args = {input_x->GetAddr(), input_y->GetAddr(), const_cast<void *>(output_z->GetAddr())};
 
-    // 使用 MallocReadOnlyDevArgs 注册 args，让 GE 框架能够跟踪地址变化并调用 UpdateHostArgs
     const gert::KernelArgs *registered_args = ctx->MallocReadOnlyDevArgs(&args, sizeof(args));
     if (registered_args == nullptr) {
-      std::cerr << "MallocReadOnlyDevArgs failed" << std::endl;
       return GRAPH_FAILED;
     }
 
-    // 直接使用 MallocReadOnlyDevArgs 返回的 device args
     aclError ret = aclrtLaunchKernelV2(g_func_handle, num_blocks, registered_args->args_data,
                                        registered_args->args_size, nullptr, ctx->GetStream());
     if (ret != ACL_ERROR_NONE) {
-      std::cerr << "aclrtLaunchKernelV2 failed, error: " << ret << std::endl;
       return GRAPH_FAILED;
     }
 
@@ -188,7 +195,6 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
   }
 
   graphStatus UpdateHostArgs(gert::UpdateArgsContext *ctx) override {
-    update_count_++;
     const gert::Tensor *input_x = ctx->GetInputTensor(kInputX);
     const gert::Tensor *input_y = ctx->GetInputTensor(kInputY);
     const gert::Tensor *output_z = ctx->GetOutputTensor(kOutputZ);
@@ -202,12 +208,6 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
       return GRAPH_SUCCESS;
     }
 
-    struct __attribute__((packed)) AddArgs {
-      const void *x_ptr __attribute__((aligned(8)));
-      const void *y_ptr __attribute__((aligned(8)));
-      void *z_ptr __attribute__((aligned(8)));
-    };
-
     auto *args = static_cast<AddArgs *>(host_args->args_data);
     args->x_ptr = input_x->GetAddr();
     args->y_ptr = input_y->GetAddr();
@@ -215,41 +215,11 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
 
     return GRAPH_SUCCESS;
   }
-
-  graphStatus InferShape(gert::InferShapeContext *ctx) override {
-    const auto *input_shape = ctx->GetInputShape(kInputX);
-    auto *output_shape = ctx->GetOutputShape(kOutputZ);
-    if (input_shape == nullptr || output_shape == nullptr) {
-      return GRAPH_FAILED;
-    }
-    output_shape->SetDimNum(input_shape->GetDimNum());
-    for (size_t i = 0; i < input_shape->GetDimNum(); ++i) {
-      output_shape->SetDim(i, input_shape->GetDim(i));
-    }
-    return GRAPH_SUCCESS;
-  }
-
-  graphStatus InferDataType(gert::InferDataTypeContext *ctx) override {
-    return ctx->SetOutputDataType(kOutputZ, ctx->GetInputDataType(kInputX));
-  }
-
-  static int GetUpdateCount() {
-    return update_count_;
-  }
-
-  static void ResetUpdateCount() {
-    update_count_ = 0;
-  }
-
- private:
-  static int update_count_;
 };
-
-int AddRefreshOp::update_count_ = 0;
 
 REG_AUTO_MAPPING_OP(AddRefreshOp);
 
-class AddNoRefreshOp : public EagerExecuteOp, public ShapeInferOp {
+class AddNoRefreshOp : public EagerExecuteOp, public AddShapeInferOp {
  public:
   graphStatus Execute(gert::EagerOpExecutionContext *ctx) override {
     if (LoadKernel() != GRAPH_SUCCESS) {
@@ -268,64 +238,28 @@ class AddNoRefreshOp : public EagerExecuteOp, public ShapeInferOp {
       return GRAPH_FAILED;
     }
 
-    std::cerr << "[DEBUG] AddNoRefreshOp::Execute - input_x=" << input_x->GetAddr() << " input_y=" << input_y->GetAddr()
-              << " output_z=" << output_z->GetAddr() << std::endl;
-
-    const uint32_t n_elements = static_cast<uint32_t>(input_x->GetShapeSize());
-    const uint32_t num_blocks = std::min((n_elements + kBlockSize - 1) / kBlockSize, kMaxBlocks);
-
-    struct __attribute__((packed)) AddArgs {
-      const void *x_ptr __attribute__((aligned(8)));
-      const void *y_ptr __attribute__((aligned(8)));
-      void *z_ptr __attribute__((aligned(8)));
-    };
-
+    const uint32_t num_blocks = CalcNumBlocks(static_cast<uint32_t>(input_x->GetShapeSize()));
     AddArgs args = {input_x->GetAddr(), input_y->GetAddr(), const_cast<void *>(output_z->GetAddr())};
 
-    // 分配 device memory 并拷贝 args
     void *dev_args = nullptr;
     aclError ret = aclrtMalloc(&dev_args, sizeof(args), ACL_MEM_MALLOC_HUGE_FIRST);
     if (ret != ACL_ERROR_NONE) {
-      std::cerr << "Failed to allocate dev_args, error: " << ret << std::endl;
       return GRAPH_FAILED;
     }
 
     ret = aclrtMemcpy(dev_args, sizeof(args), &args, sizeof(args), ACL_MEMCPY_HOST_TO_DEVICE);
     if (ret != ACL_ERROR_NONE) {
-      std::cerr << "Failed to copy args to device, error: " << ret << std::endl;
       aclrtFree(dev_args);
       return GRAPH_FAILED;
     }
-
-    std::cerr << "[DEBUG] AddNoRefreshOp::Execute - launching kernel with n_elements=" << n_elements
-              << " num_blocks=" << num_blocks << std::endl;
 
     ret = aclrtLaunchKernelV2(g_func_handle, num_blocks, dev_args, sizeof(args), nullptr, ctx->GetStream());
     if (ret != ACL_ERROR_NONE) {
-      std::cerr << "aclrtLaunchKernelV2 failed, error: " << ret << std::endl;
       aclrtFree(dev_args);
       return GRAPH_FAILED;
     }
 
-    std::cerr << "[DEBUG] AddNoRefreshOp::Execute - kernel launched successfully" << std::endl;
     return GRAPH_SUCCESS;
-  }
-
-  graphStatus InferShape(gert::InferShapeContext *ctx) override {
-    const auto *input_shape = ctx->GetInputShape(kInputX);
-    auto *output_shape = ctx->GetOutputShape(kOutputZ);
-    if (input_shape == nullptr || output_shape == nullptr) {
-      return GRAPH_FAILED;
-    }
-    output_shape->SetDimNum(input_shape->GetDimNum());
-    for (size_t i = 0; i < input_shape->GetDimNum(); ++i) {
-      output_shape->SetDim(i, input_shape->GetDim(i));
-    }
-    return GRAPH_SUCCESS;
-  }
-
-  graphStatus InferDataType(gert::InferDataTypeContext *ctx) override {
-    return ctx->SetOutputDataType(kOutputZ, ctx->GetInputDataType(kInputX));
   }
 };
 
