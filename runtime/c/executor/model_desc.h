@@ -28,30 +28,26 @@ static inline aclrtMemMallocPolicy ConvertMemTypeToPolicy(uint32_t mem_type) {
   // Map memory type to ACL_MEM_TYPE (reverse of GetMemTypeFromPolicy)
   uint32_t acl_type = (type_bits == RT_MEMORY_DDR) ? 0x0100 : 0x1000;
   
-  // Map policy flags to ACL_MEM_MALLOC (reverse of g_pageMap)
-  uint32_t acl_policy;
-  switch (policy_bits) {
-    case RT_MEMORY_POLICY_HUGE_PAGE_FIRST:
-      acl_policy = ACL_MEM_MALLOC_HUGE_FIRST;
+  // Policy mapping table (reverse of g_pageMap)
+  static const struct {
+    uint32_t rt_policy;
+    uint32_t acl_policy;
+  } policy_map[] = {
+    {RT_MEMORY_POLICY_HUGE_PAGE_FIRST, ACL_MEM_MALLOC_HUGE_FIRST},
+    {RT_MEMORY_POLICY_HUGE_PAGE_ONLY, ACL_MEM_MALLOC_HUGE_ONLY},
+    {RT_MEMORY_POLICY_DEFAULT_PAGE_ONLY, ACL_MEM_MALLOC_NORMAL_ONLY},
+    {RT_MEMORY_POLICY_HUGE_PAGE_FIRST_P2P, ACL_MEM_MALLOC_HUGE_FIRST_P2P},
+    {RT_MEMORY_POLICY_HUGE_PAGE_ONLY_P2P, ACL_MEM_MALLOC_HUGE_ONLY_P2P},
+    {RT_MEMORY_POLICY_DEFAULT_PAGE_ONLY_P2P, ACL_MEM_MALLOC_NORMAL_ONLY_P2P}
+  };
+  
+  // Search table for matching policy
+  uint32_t acl_policy = ACL_MEM_MALLOC_HUGE_FIRST;  // default
+  for (size_t i = 0; i < sizeof(policy_map) / sizeof(policy_map[0]); ++i) {
+    if (policy_map[i].rt_policy == policy_bits) {
+      acl_policy = policy_map[i].acl_policy;
       break;
-    case RT_MEMORY_POLICY_HUGE_PAGE_ONLY:
-      acl_policy = ACL_MEM_MALLOC_HUGE_ONLY;
-      break;
-    case RT_MEMORY_POLICY_DEFAULT_PAGE_ONLY:
-      acl_policy = ACL_MEM_MALLOC_NORMAL_ONLY;
-      break;
-    case RT_MEMORY_POLICY_HUGE_PAGE_FIRST_P2P:
-      acl_policy = ACL_MEM_MALLOC_HUGE_FIRST_P2P;
-      break;
-    case RT_MEMORY_POLICY_HUGE_PAGE_ONLY_P2P:
-      acl_policy = ACL_MEM_MALLOC_HUGE_ONLY_P2P;
-      break;
-    case RT_MEMORY_POLICY_DEFAULT_PAGE_ONLY_P2P:
-      acl_policy = ACL_MEM_MALLOC_NORMAL_ONLY_P2P;
-      break;
-    default:
-      acl_policy = ACL_MEM_MALLOC_HUGE_FIRST;
-      break;
+    }
   }
   
   return (aclrtMemMallocPolicy)(acl_type | acl_policy);
