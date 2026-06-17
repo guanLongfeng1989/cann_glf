@@ -121,6 +121,9 @@ fi
 info "Step 2/2: run session_run (online perf comparison)"
 (
   cd "${BUILD_DIR}"
+  export DUMP_GE_GRAPH=2
+  export DUMP_GRAPH_LEVEL=2
+  export DUMP_GRAPH_PATH=./dumpgraph
   ./args_refresh_session_run
 )
 

@@ -147,6 +147,9 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
       return GRAPH_FAILED;
     }
 
+    std::cerr << "[DEBUG] AddRefreshOp::Execute - registered_args: dev=" << registered_args->args_data
+              << " size=" << registered_args->args_size << std::endl;
+
     // 直接使用 MallocReadOnlyDevArgs 返回的 device args
     aclError ret = aclrtLaunchKernelV2(g_func_handle, num_blocks, registered_args->args_data,
                                        registered_args->args_size, nullptr, ctx->GetStream());
@@ -177,6 +180,8 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
       return GRAPH_SUCCESS;
     }
 
+    const gert::KernelArgs *dev_args = ctx->GetKernelArgs(gert::Placement::kPlacementDevice, 0);
+
     struct __attribute__((packed)) AddArgs {
       const void *x_ptr __attribute__((aligned(8)));
       const void *y_ptr __attribute__((aligned(8)));
@@ -184,6 +189,9 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
     };
 
     auto *args = static_cast<AddArgs *>(host_args->args_data);
+    std::cerr << "[DEBUG] UpdateHostArgs - host_args=" << host_args->args_data << " size=" << host_args->args_size
+              << " dev_args=" << (dev_args ? dev_args->args_data : nullptr)
+              << " dev_size=" << (dev_args ? dev_args->args_size : 0) << std::endl;
     std::cerr << "[DEBUG] UpdateHostArgs - old: x=" << args->x_ptr << " y=" << args->y_ptr << " z=" << args->z_ptr
               << std::endl;
 
