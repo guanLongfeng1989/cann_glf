@@ -196,6 +196,16 @@ ge::graphStatus SplitConstTensor(KernelContext *context) {
   shape_tensor->SetDataType(tensor->GetDataType());
   shape_tensor->MutableFormat() = tensor->GetFormat();
   shape_tensor->GetShape() = tensor->GetShape();
+  const ExtendedKernelContext *extend_context = reinterpret_cast<const ExtendedKernelContext *>(context);
+  const ComputeNodeInfo *compute_node_info = extend_context->GetComputeNodeInfo();
+  const char *node_name = (compute_node_info != nullptr) ? compute_node_info->GetNodeName() : "unknown";
+  GELOGI("[ShapeDebug] SplitConstTensor: node=%s, storage_shape_dim=%zu, origin_shape_dim=%zu, is_scalar=%d, "
+         "tensor_size=%zu",
+         node_name,
+         shape_tensor->GetShape().GetStorageShape().GetDimNum(),
+         shape_tensor->GetShape().GetOriginShape().GetDimNum(),
+         shape_tensor->GetShape().GetStorageShape().IsScalar(),
+         gtd->GetSize());
   // const tensor's TensorData doesn't have manager, so use RefTensorToGtd.
   GE_ASSERT_SUCCESS(TensorUtils::RefTensorToGtd(*tensor, *stream_id, *gtd));
   return ge::GRAPH_SUCCESS;
