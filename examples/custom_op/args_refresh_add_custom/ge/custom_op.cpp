@@ -124,8 +124,11 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
     gert::Tensor *output_z = nullptr;
     if (output_z_const != nullptr && output_z_const->GetAddr() != nullptr) {
       output_z = const_cast<gert::Tensor *>(output_z_const);
+      std::cerr << "[DEBUG] AddRefreshOp::Execute - using provided output_z=" << output_z->GetAddr() << std::endl;
     } else {
       output_z = ctx->MallocOutputTensor(kOutputZ, input_x->GetShape(), input_x->GetFormat(), input_x->GetDataType());
+      std::cerr << "[DEBUG] AddRefreshOp::Execute - allocated new output_z="
+                << (output_z ? output_z->GetAddr() : nullptr) << std::endl;
     }
     if (output_z == nullptr) {
       return GRAPH_FAILED;
@@ -145,16 +148,18 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
 
     AddArgs args = {input_x->GetAddr(), input_y->GetAddr(), const_cast<void *>(output_z->GetAddr())};
 
-    const gert::KernelArgs *dev_args = ctx->MallocReadOnlyDevArgs(&args, sizeof(args));
-    if (dev_args == nullptr) {
+    // 使用 MallocReadOnlyDevArgs 注册 args，让 GE 框架能够跟踪地址变化并调用 UpdateHostArgs
+    const gert::KernelArgs *registered_args = ctx->MallocReadOnlyDevArgs(&args, sizeof(args));
+    if (registered_args == nullptr) {
       std::cerr << "MallocReadOnlyDevArgs failed" << std::endl;
       return GRAPH_FAILED;
     }
 
-    aclError ret = aclrtLaunchKernelWithHostArgs(g_func_handle, num_blocks, ctx->GetStream(), nullptr,
-                                                 static_cast<void *>(&args), sizeof(args), nullptr, 0);
+    // 直接使用 MallocReadOnlyDevArgs 返回的 device args
+    aclError ret = aclrtLaunchKernelV2(g_func_handle, num_blocks, registered_args->args_data,
+                                       registered_args->args_size, nullptr, ctx->GetStream());
     if (ret != ACL_ERROR_NONE) {
-      std::cerr << "aclrtLaunchKernelWithHostArgs failed, error: " << ret << std::endl;
+      std::cerr << "aclrtLaunchKernelV2 failed, error: " << ret << std::endl;
       return GRAPH_FAILED;
     }
 
@@ -255,8 +260,11 @@ class AddNoRefreshOp : public EagerExecuteOp, public ShapeInferOp {
     gert::Tensor *output_z = nullptr;
     if (output_z_const != nullptr && output_z_const->GetAddr() != nullptr) {
       output_z = const_cast<gert::Tensor *>(output_z_const);
+      std::cerr << "[DEBUG] AddNoRefreshOp::Execute - using provided output_z=" << output_z->GetAddr() << std::endl;
     } else {
       output_z = ctx->MallocOutputTensor(kOutputZ, input_x->GetShape(), input_x->GetFormat(), input_x->GetDataType());
+      std::cerr << "[DEBUG] AddNoRefreshOp::Execute - allocated new output_z="
+                << (output_z ? output_z->GetAddr() : nullptr) << std::endl;
     }
     if (output_z == nullptr) {
       return GRAPH_FAILED;
@@ -276,19 +284,28 @@ class AddNoRefreshOp : public EagerExecuteOp, public ShapeInferOp {
 
     AddArgs args = {input_x->GetAddr(), input_y->GetAddr(), const_cast<void *>(output_z->GetAddr())};
 
-    const gert::KernelArgs *dev_args = ctx->MallocReadOnlyDevArgs(&args, sizeof(args));
-    if (dev_args == nullptr) {
-      std::cerr << "MallocReadOnlyDevArgs failed" << std::endl;
+    // 分配 device memory 并拷贝 args
+    void *dev_args = nullptr;
+    aclError ret = aclrtMalloc(&dev_args, sizeof(args), ACL_MEM_MALLOC_HUGE_FIRST);
+    if (ret != ACL_ERROR_NONE) {
+      std::cerr << "Failed to allocate dev_args, error: " << ret << std::endl;
+      return GRAPH_FAILED;
+    }
+
+    ret = aclrtMemcpy(dev_args, sizeof(args), &args, sizeof(args), ACL_MEMCPY_HOST_TO_DEVICE);
+    if (ret != ACL_ERROR_NONE) {
+      std::cerr << "Failed to copy args to device, error: " << ret << std::endl;
+      aclrtFree(dev_args);
       return GRAPH_FAILED;
     }
 
     std::cerr << "[DEBUG] AddNoRefreshOp::Execute - launching kernel with n_elements=" << n_elements
               << " num_blocks=" << num_blocks << std::endl;
 
-    aclError ret = aclrtLaunchKernelWithHostArgs(g_func_handle, num_blocks, ctx->GetStream(), nullptr,
-                                                 static_cast<void *>(&args), sizeof(args), nullptr, 0);
+    ret = aclrtLaunchKernelV2(g_func_handle, num_blocks, dev_args, sizeof(args), nullptr, ctx->GetStream());
     if (ret != ACL_ERROR_NONE) {
-      std::cerr << "aclrtLaunchKernelWithHostArgs failed, error: " << ret << std::endl;
+      std::cerr << "aclrtLaunchKernelV2 failed, error: " << ret << std::endl;
+      aclrtFree(dev_args);
       return GRAPH_FAILED;
     }
 

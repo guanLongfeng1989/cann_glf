@@ -242,11 +242,40 @@ int main() {
   AddArgs args = {x_ptr, y_ptr, z_ptr};
   std::cout << "[DEBUG] Args: x=" << x_ptr << " y=" << y_ptr << " z=" << z_ptr << std::endl;
 
-  // 启动 kernel - 使用 host args，runtime 自动处理 H2D
-  ret = aclrtLaunchKernelWithHostArgs(func_handle, num_blocks, stream, nullptr, static_cast<void *>(&args),
-                                      sizeof(args), nullptr, 0);
+  // 分配 device args 并拷贝
+  void *dev_args = nullptr;
+  ret = aclrtMalloc(&dev_args, sizeof(args), ACL_MEM_MALLOC_HUGE_FIRST);
+  if (ret != ACL_ERROR_NONE) {
+    std::cerr << "Failed to allocate dev_args, error: " << ret << std::endl;
+    aclrtFree(z_ptr);
+    aclrtFree(y_ptr);
+    aclrtFree(x_ptr);
+    aclrtBinaryUnLoad(bin_handle);
+    aclrtDestroyStream(stream);
+    aclrtResetDevice(device_id);
+    aclFinalize();
+    return 1;
+  }
+
+  ret = aclrtMemcpy(dev_args, sizeof(args), &args, sizeof(args), ACL_MEMCPY_HOST_TO_DEVICE);
+  if (ret != ACL_ERROR_NONE) {
+    std::cerr << "Failed to copy args to device, error: " << ret << std::endl;
+    aclrtFree(dev_args);
+    aclrtFree(z_ptr);
+    aclrtFree(y_ptr);
+    aclrtFree(x_ptr);
+    aclrtBinaryUnLoad(bin_handle);
+    aclrtDestroyStream(stream);
+    aclrtResetDevice(device_id);
+    aclFinalize();
+    return 1;
+  }
+
+  // 启动 kernel
+  ret = aclrtLaunchKernelV2(func_handle, num_blocks, dev_args, sizeof(args), nullptr, stream);
   if (ret != ACL_ERROR_NONE) {
     std::cerr << "Failed to launch kernel, error: " << ret << std::endl;
+    aclrtFree(dev_args);
     aclrtFree(z_ptr);
     aclrtFree(y_ptr);
     aclrtFree(x_ptr);
@@ -263,6 +292,7 @@ int main() {
   ret = aclrtSynchronizeStream(stream);
   if (ret != ACL_ERROR_NONE) {
     std::cerr << "Failed to synchronize stream, error: " << ret << std::endl;
+    aclrtFree(dev_args);
     aclrtFree(z_ptr);
     aclrtFree(y_ptr);
     aclrtFree(x_ptr);
@@ -279,6 +309,7 @@ int main() {
   ret = aclrtMemcpy(host_z.data(), kDataSizeBytes, z_ptr, kDataSizeBytes, ACL_MEMCPY_DEVICE_TO_HOST);
   if (ret != ACL_ERROR_NONE) {
     std::cerr << "Failed to copy z from device, error: " << ret << std::endl;
+    aclrtFree(dev_args);
     aclrtFree(z_ptr);
     aclrtFree(y_ptr);
     aclrtFree(x_ptr);
@@ -315,6 +346,7 @@ int main() {
   }
 
   // 清理
+  aclrtFree(dev_args);
   aclrtFree(z_ptr);
   aclrtFree(y_ptr);
   aclrtFree(x_ptr);

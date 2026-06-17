@@ -140,6 +140,7 @@ double BenchmarkGraph(ge::Session &session, uint32_t graph_id, aclrtStream strea
   }
   std::cout << "[DEBUG] Input verification: " << input_error << " errors" << std::endl;
 
+  void *ge_output_addr = nullptr;
   for (int i = 0; i < warmup; ++i) {
     auto inputs = BuildDeviceInputTensors(x_ptr, y_ptr);
     auto outputs = BuildDeviceOutputTensors(z_ptr);
@@ -155,7 +156,8 @@ double BenchmarkGraph(ge::Session &session, uint32_t graph_id, aclrtStream strea
     // 同步 stream 确保 kernel 执行完成
     aclrtSynchronizeStream(stream);
     if (!outputs.empty()) {
-      std::cerr << "[DEBUG] After ExecuteGraphWithStreamAsync - output addr=" << outputs[0].GetAddr() << std::endl;
+      ge_output_addr = outputs[0].GetAddr();
+      std::cerr << "[DEBUG] After ExecuteGraphWithStreamAsync - output addr=" << ge_output_addr << std::endl;
     }
   }
 
@@ -176,8 +178,11 @@ double BenchmarkGraph(ge::Session &session, uint32_t graph_id, aclrtStream strea
   const auto end = std::chrono::steady_clock::now();
   const double total_ms = std::chrono::duration<double, std::milli>(end - start).count();
 
-  // 精度校验：拷贝结果回 host
-  ret = aclrtMemcpy(host_z.data(), kDataSizeBytes, z_ptr, kDataSizeBytes, ACL_MEMCPY_DEVICE_TO_HOST);
+  // 精度校验：从 GE 框架实际输出的地址拷贝结果
+  void *verify_addr = (ge_output_addr != nullptr) ? ge_output_addr : z_ptr;
+  std::cout << "[DEBUG] Using verify addr: " << verify_addr << " (ge_output=" << ge_output_addr << ", z_ptr=" << z_ptr
+            << ")" << std::endl;
+  ret = aclrtMemcpy(host_z.data(), kDataSizeBytes, verify_addr, kDataSizeBytes, ACL_MEMCPY_DEVICE_TO_HOST);
   if (ret != ACL_ERROR_NONE) {
     std::cerr << "[ERROR] Failed to copy z from device: " << ret << std::endl;
   }
