@@ -200,6 +200,18 @@ ge::graphStatus InferShape(KernelContext *context) {
   auto extend_context = reinterpret_cast<ExtendedKernelContext *>(context);
   auto compute_node_info = extend_context->GetComputeNodeInfo();
   GE_ASSERT_NOTNULL(compute_node_info);
+  GELOGI("[ShapeDebug] InferShape enter: node=%s, type=%s, input_num=%zu",
+         extend_context->GetNodeName(), extend_context->GetNodeType(),
+         compute_node_info->GetInputsNum());
+  for (size_t i = 0U; i < compute_node_info->GetInputsNum(); ++i) {
+    const StorageShape *storage_shape = context->GetInputPointer<StorageShape>(i);
+    if (storage_shape != nullptr) {
+      GELOGI("[ShapeDebug] InferShape input[%zu]: storage_dim=%zu, origin_dim=%zu, is_scalar=%d",
+             i, storage_shape->GetStorageShape().GetDimNum(),
+             storage_shape->GetOriginShape().GetDimNum(),
+             storage_shape->GetStorageShape().IsScalar());
+    }
+  }
   auto op_infer_fun = GetOpInferShapeFun(context);
   GE_ASSERT_NOTNULL(op_infer_fun);
   auto ret = op_infer_fun(context);
