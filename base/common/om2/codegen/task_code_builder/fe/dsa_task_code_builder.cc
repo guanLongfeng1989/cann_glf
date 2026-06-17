@@ -119,6 +119,7 @@ Status DSATaskCodeBuilder::InitHbmArgsTable(TaskSemanticContributeContext &conte
 
 Status DSATaskCodeBuilder::Contribute(TaskSemanticContributeContext &context) {
   FillTaskSemanticHeader(context, header_);
+  task_type_ = context.task_type;
   GE_ASSERT_NOTNULL(context.runtime);
   GE_ASSERT_NOTNULL(context.op_desc);
 
@@ -282,70 +283,64 @@ void DSATaskCodeBuilder::RenderHbmArgsCopy(const VarRef &sqe_var, std::vector<Bo
       instance_handle_, args_table_, false, true);
 }
 
-Status DSATaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
-  (void)items.push_back(ast_.Comment("============================= " + header_.op_name
-                               + " ==============================="));
+int64_t DSATaskCodeBuilder::ParseOpIndex(const domi::TaskDef &task_def) {
+  const domi::DSATaskDef &dsa_task = task_def.dsa_task();
+  return static_cast<int64_t>(dsa_task.op_index());
+}
 
-  for (auto &addr : input_addrs_) {
-    GE_ASSERT_TRUE(addr.tensor_info.has_value(), "[OM2] DSA input tensor info is required for %s.",
-                   addr.symbol_hint.c_str());
-    const auto &tensor_info = *addr.tensor_info;
-    const std::string shape_var_name = addr.symbol_hint + "_shape";
-    (void)items.push_back(
-        ast_.VarDecl("std::vector<int64_t>", shape_var_name, ast_.InitList(ConvertToArgs(tensor_info.shape_dims))));
-    const auto device_addr = (addr.kind == AddrValueKind::kConstTensor && addr.const_index.has_value())
-                                 ? Arg(constants_[static_cast<int64_t>(*addr.const_index)])
-                                 : Arg(GetAddr(total_dev_mem_ptr_, addr.mem_offset));
-    (void)items.push_back(ast_.VarDecl("Om2Tensor", addr.symbol_hint, ast_.Call("BuildOm2Tensor", {
-        device_addr,
-        ast_.ULong(tensor_info.size),
-        tensor_info.data_type,
-        tensor_info.format,
-        ast_.Var("std::vector<int64_t>", shape_var_name).Data(),
-        ast_.Var("std::vector<int64_t>", shape_var_name).Size()})));
-  }
-  for (auto &addr : output_addrs_) {
-    GE_ASSERT_TRUE(addr.tensor_info.has_value(), "[OM2] DSA output tensor info is required for %s.",
-                   addr.symbol_hint.c_str());
-    const auto &tensor_info = *addr.tensor_info;
-    const std::string shape_var_name = addr.symbol_hint + "_shape";
-    (void)items.push_back(
-        ast_.VarDecl("std::vector<int64_t>", shape_var_name, ast_.InitList(ConvertToArgs(tensor_info.shape_dims))));
-    (void)items.push_back(ast_.VarDecl("Om2Tensor", addr.symbol_hint, ast_.Call("BuildOm2Tensor", {
-        GetAddr(total_dev_mem_ptr_, addr.mem_offset),
-        ast_.ULong(tensor_info.size),
-        tensor_info.data_type,
-        tensor_info.format,
-        ast_.Var("std::vector<int64_t>", shape_var_name).Data(),
-        ast_.Var("std::vector<int64_t>", shape_var_name).Size()})));
-  }
-  for (auto &addr : workspace_addrs_) {
-    if (!addr.is_reused_from_upstream) {
-      auto &base_ptr = (addr.memory_type == (kSessionScopeMemoryMask | RT_MEMORY_HBM))
-                           ? session_scope_mem_ptr_ : total_dev_mem_ptr_;
-      (void)items.push_back(ast_.VarDecl("auto", addr.symbol_hint,
-                                   GetAddr(base_ptr, addr.mem_offset)));
+Status DSATaskCodeBuilder::AssembleBuildData() {
+  build_data_ = DsaBuildData{};
+  uint64_t current_args_offset = 0U;
+  // input1 / input2 placeholders
+  const auto add_placeholder = [&]() {
+    OpArgDesc arg;
+    arg.type = 7;
+    arg.args_offset = current_args_offset;
+    current_args_offset += 8U;
+    build_data_.ordered_args.push_back(std::move(arg));
+  };
+  add_placeholder();
+  add_placeholder();
+  // input_addrs_, output_addrs_, workspace_addrs_ using ConvertAddrDesc
+  auto add_addr_entries = [&](const std::vector<AddrSemantic> &addrs) {
+    for (const auto &addr : addrs) {
+      OpArgDesc arg = TaskCodeBuilderUtil::ConvertAddrDesc(addr);
+      arg.args_offset = current_args_offset;
+      current_args_offset += 8U;
+      build_data_.ordered_args.push_back(std::move(arg));
     }
-  }
-
-  auto sqe_var = ast_.Var("rtStarsDsaSqe_t", "op" + std::to_string(header_.op_index) + "_dsa_sqe");
-  (void)items.push_back(ast_.VarDecl(sqe_var, ast_.InitList({})));
-
-  (void)items.push_back(ast_.Assign(sqe_var.Attr("sqeHeader").Attr("type"), ast_.UInt(static_cast<uint64_t>(dsa_sqe_.sqe_type))));
-  (void)items.push_back(ast_.Assign(sqe_var.Attr("start"), ast_.UInt(static_cast<uint64_t>(dsa_sqe_.start))));
-  (void)items.push_back(ast_.Assign(sqe_var.Attr("functionType"), ast_.UInt(static_cast<uint64_t>(dsa_sqe_.distribution_type))));
-  (void)items.push_back(ast_.Assign(sqe_var.Attr("dataType"), ast_.UInt(static_cast<uint64_t>(dsa_sqe_.data_type))));
-  (void)items.push_back(ast_.Assign(sqe_var.Attr("algoType"), ast_.UInt(static_cast<uint64_t>(dsa_sqe_.alg_type))));
-  (void)items.push_back(ast_.Assign(sqe_var.Attr("paramVldBitmap"), ast_.UInt(static_cast<uint64_t>(dsa_sqe_.param_vld_bitmap))));
-  (void)items.push_back(ast_.Assign(sqe_var.Attr("paramAddrValBitmap"), ast_.UInt(static_cast<uint64_t>(dsa_sqe_.param_addr_val_bitmap))));
-  (void)items.push_back(ast_.Assign(sqe_var.Attr("kernelCredit"), kDsaKernelCredit));
-
-  RenderSqeAddrFields(sqe_var, items);
-  RenderSqeVarFields(sqe_var, items);
-  RenderHbmArgsCopy(sqe_var, items);
-
+  };
+  add_addr_entries(input_addrs_);
+  add_addr_entries(output_addrs_);
+  add_addr_entries(workspace_addrs_);
+  // Index computation
+  const uint32_t num_inputs = static_cast<uint32_t>(input_addrs_.size());
+  const uint32_t num_outputs = static_cast<uint32_t>(output_addrs_.size());
+  const uint32_t output_base = 2U + num_inputs;
+  const uint32_t ws_base = output_base + num_outputs;
+  const uint32_t state_from_ws = (workspace_addrs_.size() == kDSAWorkspaceAddrSize) ? 1U : 0U;
+  const bool has_input2 = (input_addrs_.size() == kDSAStateInputAddrSize) ||
+      ((input_addrs_.size() == kDSAArgsInputAddrSize) &&
+       (workspace_addrs_.size() == kDSAWorkspaceAddrSize));
+  build_data_.task_data = DsaTaskData{dsa_sqe_.sqe_type, static_cast<uint32_t>(sizeof(rtStarsDsaSqe_t)),
+                                       header_.stream_id, 0U,
+                                       dsa_sqe_.start, dsa_sqe_.distribution_type, dsa_sqe_.data_type, dsa_sqe_.alg_type,
+                                       dsa_sqe_.param_vld_bitmap, dsa_sqe_.param_addr_val_bitmap,
+                                       dsa_sqe_.seed_value, dsa_sqe_.seed_is_addr,
+                                       dsa_sqe_.random_count_value, dsa_sqe_.random_count_is_addr,
+                                       dsa_sqe_.input1_value, dsa_sqe_.input1_is_addr,
+                                       dsa_sqe_.input2_value, dsa_sqe_.input2_is_addr,
+                                       static_cast<uint32_t>(hbm_entry_.has_value() ? hbm_entry_->table_index : 0U),
+                                       static_cast<uint32_t>(hbm_entry_.has_value() ? hbm_entry_->args_size : 0U),
+                                       output_base,
+                                       state_from_ws ? ws_base : (output_base - 1U),
+                                       3U, 2U,
+                                       kDSAInput1AddrIndex + 2U, kDSAInput2AddrIndex + 2U,
+                                       state_from_ws != 0U, has_input2,
+                                       static_cast<uint32_t>(task_type_), {}};
   return SUCCESS;
 }
+
 
 Status DSATaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
   auto sqe = ast_.Var("const void *const", "sqe");
@@ -368,12 +363,284 @@ Status DSATaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
                            ast_.StaticCast("uint32_t", kDSARtGeneralCtrlSubType))),
       ast_.Return("ACL_SUCCESS"),
   }));
+  // dispatch function
+  std::vector<BodyItem> body;
+  auto op = ast_.Var("const OpDef *", "op");
+  auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+
+  (void)body.push_back(
+      ast_.Comment("=== DSA op ==="));
+
+  // --- 1. Declare SQE struct, zero-init ---
+  auto sqe = ast_.Var("rtStarsDsaSqe_t", "sqe");
+  (void)body.push_back(ast_.VarDecl(sqe, ast_.InitList({})));
+
+  // --- 2. SQE scalar fields ---
+  auto d = op.Arrow("task_data").Attr("dsa");
+  (void)body.push_back(ast_.Assign(sqe.Attr("sqeHeader").Attr("type"), d.Attr("sqe_type")));
+  (void)body.push_back(ast_.Assign(sqe.Attr("start"), d.Attr("start")));
+  (void)body.push_back(ast_.Assign(sqe.Attr("functionType"), d.Attr("distribution_type")));
+  (void)body.push_back(ast_.Assign(sqe.Attr("dataType"), d.Attr("data_type")));
+  (void)body.push_back(ast_.Assign(sqe.Attr("algoType"), d.Attr("alg_type")));
+  (void)body.push_back(ast_.Assign(sqe.Attr("paramVldBitmap"), d.Attr("param_vld_bitmap")));
+  (void)body.push_back(ast_.Assign(sqe.Attr("paramAddrValBitmap"), d.Attr("param_addr_val_bitmap")));
+  (void)body.push_back(ast_.Assign(sqe.Attr("kernelCredit"), ast_.UInt(kDsaKernelCredit)));
+
+  // --- 3. SQE address fields ---
+  // Resolve op->args[i] via ResolveOpAddr
+  auto argAddr = [&](uint32_t idx) -> Arg {
+    return ast_.Call("ResolveOpAddr",
+        {op.Arrow("args")[idx].Attr("mem_src"), op.Arrow("args")[idx].Attr("offset"),
+         ctx.Attr("total_dev_mem_ptr"),
+         ctx.Attr("session_scope_mem_ptr"), ctx.Attr("constants")});
+  };
+
+  // Split a uintptr into (low32, high32) on SQE fields
+  auto doSplit = [&](const char *var_name, Arg low_attr, Arg high_attr, Arg addr_expr) {
+    (void)body.push_back(ast_.VarDecl(ast_.Var("uintptr_t", var_name),
+        ast_.ReinterpretCast("uintptr_t", std::move(addr_expr))));
+    (void)body.push_back(ast_.Assign(low_attr,
+        ast_.StaticCast("uint32_t", ast_.Var("", var_name) & ast_.UInt(kMask32Bits))));
+    (void)body.push_back(ast_.Assign(high_attr,
+        ast_.StaticCast("uint32_t", ast_.Var("", var_name) >> ast_.UInt(32U))));
+  };
+
+  // Resolve op->args[i] via ResolveOpAddr (runtime index)
+  auto argAddrExpr = [&](Arg idx) -> Arg {
+    return ast_.Call("ResolveOpAddr",
+        {op.Arrow("args")[idx].Attr("mem_src"), op.Arrow("args")[idx].Attr("offset"),
+         ctx.Attr("total_dev_mem_ptr"),
+         ctx.Attr("session_scope_mem_ptr"), ctx.Attr("constants")});
+  };
+
+  // dsaCfgResultAddr = output addr (from table idx_output)
+  doSplit("_result_addr",
+      sqe.Attr("dsaCfgResultAddrLow"), sqe.Attr("dsaCfgResultAddrHigh"),
+      argAddrExpr(d.Attr("idx_output")));
+  // dsaCfgStateAddr = workspace addr or last input (from table idx_state)
+  doSplit("_state_addr",
+      sqe.Attr("dsaCfgStateAddrLow"), sqe.Attr("dsaCfgStateAddrHigh"),
+      argAddrExpr(d.Attr("idx_state")));
+  // dsaCfgParamAddr = args table dev_addr
+  {
+    auto a = ast_.Var("ArgsInfo *", "ai");
+    (void)body.push_back(ast_.VarDecl(a,
+        ctx.Attr("args_table").Attr("GetArgsInfo")(d.Attr("hbm_table_index"))));
+    doSplit("_param_addr",
+        sqe.Attr("dsaCfgParamAddrLow"), sqe.Attr("dsaCfgParamAddrHigh"), a.Arrow("dev_addr"));
+  }
+  // dsaCfgSeed
+  {
+    auto v = ast_.Var("uint64_t", "_seed");
+    (void)body.push_back(ast_.VarDecl(v, d.Attr("seed_value")));
+    (void)body.push_back(ast_.If(Arg(d.Attr("seed_is_addr")),
+        {ast_.Assign(v,
+            ast_.ReinterpretCast("uint64_t", argAddr(3U)))}));
+    doSplit("_seed_addr",
+        sqe.Attr("dsaCfgSeedLow"), sqe.Attr("dsaCfgSeedHigh"), v);
+  }
+  // dsaCfgNumber
+  {
+    auto v = ast_.Var("uint64_t", "_cnt");
+    (void)body.push_back(ast_.VarDecl(v, d.Attr("random_count_value")));
+    (void)body.push_back(ast_.If(Arg(d.Attr("random_count_is_addr")),
+        {ast_.Assign(v,
+            ast_.ReinterpretCast("uint64_t", argAddr(2U)))}));
+    doSplit("_cnt_addr",
+        sqe.Attr("dsaCfgNumberLow"), sqe.Attr("dsaCfgNumberHigh"), v);
+  }
+
+  // --- 4. HBM IO args copy ---
+  // Build flat uint64 vector: [input1/immed, input2/immed, all_inputs, all_outputs]
+  auto iov = ast_.Var("std::vector<uint64_t>", "iov");
+  (void)body.push_back(ast_.VarDecl(iov));
+  (void)body.push_back(ast_.Call("", {iov.Attr("reserve")(op.Arrow("num_args"))}));
+
+  // input1: immediate or addr (runtime branch from table)
+  {
+    auto v = ast_.Var("uint64_t", "_in1");
+    (void)body.push_back(ast_.VarDecl(v));
+    (void)body.push_back(ast_.If(Arg(d.Attr("input1_is_addr")),
+        {ast_.Assign(v,
+            ast_.ReinterpretCast("uint64_t", argAddrExpr(ast_.UInt(kDSAInput1AddrIndex + 2U))))},
+        {ast_.Assign(v, d.Attr("input1_value"))}));
+    (void)body.push_back(ast_.Call("", {iov.Attr("push_back")(v)}));
+  }
+  // input2: immediate or addr (runtime branch from table), conditional on has_input2
+  {
+    auto v = ast_.Var("uint64_t", "_in2");
+    (void)body.push_back(ast_.VarDecl(v));
+    (void)body.push_back(ast_.If(Arg(d.Attr("input2_is_addr")),
+        {ast_.Assign(v,
+            ast_.ReinterpretCast("uint64_t", argAddrExpr(ast_.UInt(kDSAInput2AddrIndex + 2U))))},
+        {ast_.Assign(v, d.Attr("input2_value"))}));
+    (void)body.push_back(ast_.If(
+        !d.Attr("input1_is_addr") || d.Attr("has_input2"),
+        {ast_.Call("", {iov.Attr("push_back")(v)})}));
+  }
+  // All remaining args (input_addrs[0..N-1], output_addrs[0..M-1])
+  (void)body.push_back(ast_.For(
+      ast_.VarDecl("uint32_t", "_i", ast_.UInt(2U)),
+      ast_.Var("", "_i") < op.Arrow("num_args"),
+      ast_.PostInc(ast_.Var("", "_i")),
+      {ast_.Call("", {iov.Attr("push_back")(
+          ast_.ReinterpretCast("uint64_t",
+              ast_.Call("ResolveOpAddr",
+                  {op.Arrow("args")[ast_.Var("", "_i")].Attr("mem_src"),
+                   op.Arrow("args")[ast_.Var("", "_i")].Attr("offset"),
+                   ctx.Attr("total_dev_mem_ptr"), ctx.Attr("session_scope_mem_ptr"),
+                   ctx.Attr("constants")})))})}
+  ));
+  // HBM args copy: two-step process
+  {
+    auto a = ast_.Var("ArgsInfo *", "ai2");
+    (void)body.push_back(ast_.VarDecl(a,
+        ctx.Attr("args_table").Attr("GetArgsInfo")(d.Attr("hbm_table_index"))));
+
+    // Step 1: MemcpyS - copy iov to host_addr (host -> host)
+    (void)body.push_back(ChkStatus(ast_.Call("MemcpyS",
+        {a.Arrow("host_addr"), a.Arrow("size"),
+         iov.Data(), iov.Size() * ast_.Sizeof("uint64_t")})));
+
+    // Step 2: AclrtMemcpy - copy iov to dev_addr (host -> device)
+    (void)body.push_back(ChkStatus(ast_.Call("aclrtMemcpy",
+        {a.Arrow("dev_addr"), a.Arrow("size"),
+         iov.Data(), iov.Size() * ast_.Sizeof("uint64_t"),
+         "ACL_MEMCPY_HOST_TO_DEVICE"})));
+  }
+
+  // --- 5. RT tag ---
+  (void)body.push_back(ChkRt(ast_.Call("RtSetTaskTag", {op.Arrow("op_name")})));
+
+  // --- 6. Dump flag ---
+  auto dd = ast_.Var("uint8_t", "dd");
+  (void)body.push_back(ast_.VarDecl(dd,
+      ast_.Call("GetIsDataDump",
+          {op.Arrow("op_name"), ctx.Attr("model_id"), ctx.Attr("instance_handle")})));
+  auto df = ast_.Var("const uint32_t", "df");
+  (void)body.push_back(ast_.VarDecl(df, ast_.StaticCast("uint32_t", dd) * ast_.UInt(2U)));
+
+  // --- 7. KernelDsaTaskDistribute with 4 args ---
+  (void)body.push_back(ChkStatus(ast_.Call("KernelDsaTaskDistribute",
+      {sqe.Addr(),
+       ast_.StaticCast("uint32_t", ast_.Sizeof("rtStarsDsaSqe_t")),
+       ctx.Attr("stream_list")[d.Attr("stream_id")],
+       df})));
+
+  // -- 构造 IO Report 信息 --
+  auto dsa_io_tensors = ast_.Var("std::vector<Om2Tensor>", "dsa_io_tensors");
+  (void)body.push_back(ast_.VarDecl(dsa_io_tensors));
+  (void)body.push_back(ast_.Call("", {dsa_io_tensors.Attr("reserve")(op.Arrow("num_args"))}));
+  auto dsa_report_inputs = ast_.Var("std::vector<Om2TaskIoEntry>", "dsa_report_inputs");
+  (void)body.push_back(ast_.VarDecl(dsa_report_inputs));
+  auto dsa_report_outputs = ast_.Var("std::vector<Om2TaskIoEntry>", "dsa_report_outputs");
+  (void)body.push_back(ast_.VarDecl(dsa_report_outputs));
+  auto dsa_report_ws_addrs = ast_.Var("std::vector<uint64_t>", "dsa_report_ws_addrs");
+  (void)body.push_back(ast_.VarDecl(dsa_report_ws_addrs));
+  auto dsa_report_ws_sizes = ast_.Var("std::vector<uint64_t>", "dsa_report_ws_sizes");
+  (void)body.push_back(ast_.VarDecl(dsa_report_ws_sizes));
+
+  (void)body.push_back(ast_.For(
+      ast_.VarDecl("uint32_t", "_i", ast_.UInt(0)),
+      ast_.Var("", "_i") < op.Arrow("num_args"),
+      ast_.PostInc(ast_.Var("", "_i")), {
+          ast_.If(
+              (op.Arrow("args")[ast_.Var("", "_i")].Attr("type") == ast_.Var("", "OP_ARG_INPUT")) ||
+              (op.Arrow("args")[ast_.Var("", "_i")].Attr("type") == ast_.Var("", "OP_ARG_OUTPUT")),
+              {
+                  dsa_io_tensors.PushBack(ast_.Call("BuildOm2Tensor", {
+                      ast_.Call("ResolveOpAddr",
+                          {op.Arrow("args")[ast_.Var("", "_i")].Attr("mem_src"),
+                           op.Arrow("args")[ast_.Var("", "_i")].Attr("offset"),
+                           ctx.Attr("total_dev_mem_ptr"),
+                           ctx.Attr("session_scope_mem_ptr"),
+                           ctx.Attr("constants")}),
+                      op.Arrow("args")[ast_.Var("", "_i")].Attr("size"),
+                      op.Arrow("args")[ast_.Var("", "_i")].Attr("data_type"),
+                      op.Arrow("args")[ast_.Var("", "_i")].Attr("format"),
+                      op.Arrow("args")[ast_.Var("", "_i")].Attr("shape"),
+                      op.Arrow("args")[ast_.Var("", "_i")].Attr("num_shape_dims")})),
+                  ast_.VarDecl(ast_.Var("Om2TaskIoEntry", "_entry"), ast_.InitList({
+                      dsa_io_tensors.Attr("back").Addr(),
+                      op.Arrow("args")[ast_.Var("", "_i")].Attr("args_offset")})),
+                  ast_.If(
+                      op.Arrow("args")[ast_.Var("", "_i")].Attr("type") == ast_.Var("", "OP_ARG_INPUT"),
+                      {dsa_report_inputs.PushBack(ast_.Var("", "_entry"))},
+                      {dsa_report_outputs.PushBack(ast_.Var("", "_entry"))})
+              },
+              {ast_.If(
+                  op.Arrow("args")[ast_.Var("", "_i")].Attr("type") == ast_.Var("", "OP_ARG_WORKSPACE"),
+                  {
+                      ast_.VarDecl(ast_.Var("void *", "_ws_addr"),
+                          ast_.Call("ResolveOpAddr",
+                              {op.Arrow("args")[ast_.Var("", "_i")].Attr("mem_src"),
+                               op.Arrow("args")[ast_.Var("", "_i")].Attr("offset"),
+                               ctx.Attr("total_dev_mem_ptr"),
+                               ctx.Attr("session_scope_mem_ptr"),
+                               ctx.Attr("constants")})),
+                      dsa_report_ws_addrs.PushBack(
+                          ast_.ReinterpretCast("uint64_t", ast_.Var("", "_ws_addr"))),
+                      dsa_report_ws_sizes.PushBack(
+                          op.Arrow("args")[ast_.Var("", "_i")].Attr("size")),
+                  })}
+          ),
+      }));
+
+  // -- Report with is_raw_address=1（empty vector 的 data() 返回 nullptr） --
+  {
+    auto hbm_ai = ast_.Var("ArgsInfo *", "hbm_ai");
+    (void)body.push_back(ast_.VarDecl(hbm_ai,
+        ctx.Attr("args_table").Attr("GetArgsInfo")(d.Attr("hbm_table_index"))));
+    (void)body.push_back(ChkStatus(ast_.Call("ReportLaunchedOm2Task", {
+        op.Attr("op_name"),
+        op.Attr("op_type"),
+        op.Attr("op_desc_id"),
+        ast_.ReinterpretCast("uintptr_t", hbm_ai.Arrow("dev_addr")),
+        hbm_ai.Arrow("size"),
+        dsa_report_inputs.Data(),
+        ast_.StaticCast("uint64_t", dsa_report_inputs.Size()),
+        dsa_report_outputs.Data(),
+        ast_.StaticCast("uint32_t", dsa_report_outputs.Size()),
+        dsa_report_ws_addrs.Data(),
+        dsa_report_ws_sizes.Data(),
+        ast_.StaticCast("uint32_t", dsa_report_ws_sizes.Size()),
+        d.Attr("task_type"),
+        ctx.Attr("stream_list")[d.Attr("stream_id")],
+        ctx.Attr("model_id"),
+        ctx.Attr("instance_handle"),
+        ast_.UInt(1U)})));  // is_raw_address = true
+  }
+
+  GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::AppendDispatchFunc(ast_, kDispatchFuncName, body, items));
   return SUCCESS;
 }
 
-int64_t DSATaskCodeBuilder::ParseOpIndex(const domi::TaskDef &task_def) {
-  const domi::DSATaskDef &dsa_task = task_def.dsa_task();
-  return static_cast<int64_t>(dsa_task.op_index());
+Status DSATaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) {
+  GE_ASSERT_SUCCESS(AssembleBuildData());
+  fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
+  fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
+  fields.push_back({"argsInfo", TaskCodeBuilderUtil::RenderOpArgDesc(ast_, build_data_.ordered_args)});
+  const auto &data = build_data_.task_data;
+  fields.push_back({"task_data", ast_.InitListWithDesignators(
+      {{"dsa", ast_.InitList({data.sqe_type, data.sqe_size, data.stream_id, data.dump_flag,
+                               data.start, data.distribution_type, data.data_type, data.alg_type,
+                               data.param_vld_bitmap, data.param_addr_val_bitmap,
+                               static_cast<int64_t>(data.seed_value), static_cast<int64_t>(data.seed_is_addr),
+                               static_cast<int64_t>(data.random_count_value), static_cast<int64_t>(data.random_count_is_addr),
+                               static_cast<int64_t>(data.input1_value), static_cast<int64_t>(data.input1_is_addr),
+                               static_cast<int64_t>(data.input2_value), static_cast<int64_t>(data.input2_is_addr),
+                               data.hbm_table_index, data.hbm_args_size,
+                               data.idx_output, data.idx_state,
+                               data.idx_seed, data.idx_count,
+                               data.idx_input1, data.idx_input2,
+                               static_cast<int64_t>(data.state_from_workspace),
+                               static_cast<int64_t>(data.has_input2),
+                               static_cast<int64_t>(data.task_type)})}})});
+  return SUCCESS;
+}
+
+std::string DSATaskCodeBuilder::GetFuncName() const {
+  return kDispatchFuncName;
 }
 
 REGISTER_TASK_CODE_BUILDER(MODEL_TASK_DSA, DSATaskCodeBuilder);
