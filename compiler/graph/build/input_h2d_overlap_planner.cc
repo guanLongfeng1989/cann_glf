@@ -323,11 +323,10 @@ bool IsInputH2DOverlapPlanAdmittedByPolicy(const InputH2DOverlapCopyGroupPlan &g
 Status BuildPendingPlanIfEnabled(
     const ComputeGraphPtr &compute_graph, const std::map<uint64_t, size_t> &mem_type_to_mem_offset,
     const size_t zero_copy_mem_size, const std::vector<std::vector<int64_t>> &sub_mem_offsets,
-    const StreamAllocator &stream_allocator, InputH2DOverlapOption &selected_option,
-    InputH2DOverlapPendingPlan &pending_plan) {
+    const StreamAllocator &stream_allocator, InputH2DOverlapPendingPlan &pending_plan) {
   GE_CHECK_NOTNULL(compute_graph);
   pending_plan = InputH2DOverlapPendingPlan();
-  selected_option = InputH2DOverlapOption::kDisabled;
+  InputH2DOverlapOption selected_option = InputH2DOverlapOption::kDisabled;
   GE_CHK_STATUS_RET(GetInputH2DOverlapOption(selected_option), "[Get][InputH2DOverlapOption] failed.");
   if (selected_option == InputH2DOverlapOption::kDisabled) {
     return SUCCESS;
@@ -348,18 +347,16 @@ Status BuildPendingPlanIfEnabled(
     return SUCCESS;
   }
 
-  const auto feature_map_size = GetDefaultFeatureMapMemorySize(mem_type_to_mem_offset, zero_copy_mem_size);
-  const auto feature_map_allocation_base_id =
-      GetInputH2DOverlapFeatureMapAllocationBaseId(compute_graph, feature_map_size);
   std::vector<InputH2DOverlapCopyInfo> copy_infos;
   if (sub_mem_offsets.empty()) {
+    const auto feature_map_size = GetDefaultFeatureMapMemorySize(mem_type_to_mem_offset, zero_copy_mem_size);
+    const auto feature_map_allocation_base_id =
+        GetInputH2DOverlapFeatureMapAllocationBaseId(compute_graph, feature_map_size);
     GE_CHK_STATUS_RET(BuildCopyInfosFromFeatureMap(
         candidate_plan, feature_map_allocation_base_id, feature_map_size, copy_infos),
         "[Build][InputH2DOverlapCopyInfos] failed.");
   } else {
-    GE_CHK_STATUS_RET(BuildCopyInfosFromSubMemOffsets(
-        candidate_plan, feature_map_allocation_base_id, sub_mem_offsets, copy_infos),
-        "[Build][InputH2DOverlapCopyInfos] failed.");
+    GELOGD("[InputH2DOverlap] sub memory info is present. Use runtime-resolved copy info for planned inputs.");
   }
   InputH2DOverlapCopyGroupPlan group_plan;
   GE_ASSERT_SUCCESS(SelectInputs(candidate_plan, copy_infos, group_plan),
@@ -453,10 +450,9 @@ Status InputH2DOverlapPlanner::Prepare(const ComputeGraphPtr &compute_graph,
                                         StreamAllocator &stream_allocator) {
   plan_ = InputH2DOverlapPendingPlan();
 
-  InputH2DOverlapOption selected_option = InputH2DOverlapOption::kDisabled;
   InputH2DOverlapPendingPlan pending_plan;
   GE_CHK_STATUS_RET(BuildPendingPlanIfEnabled(compute_graph, mem_type_to_mem_offset, zero_copy_mem_size,
-                                              sub_mem_offsets, stream_allocator, selected_option, pending_plan),
+                                              sub_mem_offsets, stream_allocator, pending_plan),
                     "[Build][InputH2DOverlapPendingPlan] failed.");
   if (pending_plan.empty()) {
     return SUCCESS;

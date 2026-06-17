@@ -157,10 +157,6 @@ struct InputH2DOverlapFinalPlan {
 Status AnalyzeInputs(const ComputeGraphPtr &compute_graph, InputH2DOverlapCandidatePlan &plan);
 Status BuildCopyInfosFromFeatureMap(const InputH2DOverlapCandidatePlan &plan, uint32_t feature_map_allocation_id,
                                     uint64_t feature_map_size, std::vector<InputH2DOverlapCopyInfo> &copy_infos);
-Status BuildCopyInfosFromSubMemOffsets(const InputH2DOverlapCandidatePlan &plan,
-                                       uint32_t feature_map_allocation_base_id,
-                                       const std::vector<std::vector<int64_t>> &sub_mem_offsets,
-                                       std::vector<InputH2DOverlapCopyInfo> &copy_infos);
 Status SelectInputs(const InputH2DOverlapCandidatePlan &plan,
                     const std::vector<InputH2DOverlapCopyInfo> &copy_infos,
                     InputH2DOverlapCopyGroupPlan &group_plan);
