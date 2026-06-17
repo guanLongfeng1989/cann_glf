@@ -586,34 +586,6 @@ TEST_F(UtestModelBuilderTest, BuildCopyInfosFromFeatureMap_BuildsCopyOnlyInfos) 
   EXPECT_EQ(copy_infos[1].size, 128U);
 }
 
-TEST_F(UtestModelBuilderTest, BuildCopyInfosFromSubMemOffsets_UsesRuntimeResolvedCopyInfo) {
-  auto graph = std::make_shared<ComputeGraph>("input_h2d_sub_mem_copy_info");
-  auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 0, 64);
-  auto data1 = AddInputH2DOverlapDataNode(graph, "data1", 1, 1024, 128);
-  auto relu0 = AddInputH2DOverlapOpNode(graph, "relu0", "Relu", 1U, 1U, 0, 64);
-  auto relu1 = AddInputH2DOverlapOpNode(graph, "relu1", "Relu", 1U, 1U, 1, 128);
-  auto netoutput = AddInputH2DOverlapOpNode(graph, "netoutput", NETOUTPUT, 2U, 0U, 0);
-
-  ASSERT_EQ(GraphUtils::AddEdge(data0->GetOutDataAnchor(0), relu0->GetInDataAnchor(0)), GRAPH_SUCCESS);
-  ASSERT_EQ(GraphUtils::AddEdge(data1->GetOutDataAnchor(0), relu1->GetInDataAnchor(0)), GRAPH_SUCCESS);
-  ASSERT_EQ(GraphUtils::AddEdge(relu0->GetOutDataAnchor(0), netoutput->GetInDataAnchor(0)), GRAPH_SUCCESS);
-  ASSERT_EQ(GraphUtils::AddEdge(relu1->GetOutDataAnchor(0), netoutput->GetInDataAnchor(1)), GRAPH_SUCCESS);
-  ASSERT_EQ(graph->TopologicalSorting(), GRAPH_SUCCESS);
-
-  InputH2DOverlapCandidatePlan candidate_plan;
-  ASSERT_EQ(AnalyzeInputs(graph, candidate_plan), SUCCESS);
-
-  std::vector<std::vector<int64_t>> sub_mem_offsets = {
-      {RT_MEMORY_HBM, 0, 512, 0},
-      {RT_MEMORY_HBM, 512, 512, 0},
-      {RT_MEMORY_HBM, 1024, 512, 0},
-      {RT_MEMORY_HBM, 1536, 512, 0},
-  };
-  std::vector<InputH2DOverlapCopyInfo> copy_infos;
-  ASSERT_EQ(BuildCopyInfosFromSubMemOffsets(candidate_plan, 1U, sub_mem_offsets, copy_infos), SUCCESS);
-  ASSERT_TRUE(copy_infos.empty());
-}
-
 TEST_F(UtestModelBuilderTest, BuildCopyInfosFromFeatureMap_SkipOutsideFeatureMap) {
   auto graph = std::make_shared<ComputeGraph>("input_h2d_copy_info_skip");
   auto data = AddInputH2DOverlapDataNode(graph, "data", 0, 128, 64);
@@ -845,6 +817,73 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_StoresPendingPlanWithoutCha
   ASSERT_EQ(ret, SUCCESS);
   EXPECT_EQ(builder.stream_allocator_.GetStandaloneWaitEvents().size(), 2U);
   EXPECT_EQ(graph->FindNode("input_h2d_model_builder_plan_Recv_0"), nullptr);
+}
+
+TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_SubMemOffsetsUsesRuntimeResolvedInputs) {
+  auto graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_sub_mem");
+  auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 0, 64);
+  auto data1 = AddInputH2DOverlapDataNode(graph, "data1", 1, 1024, 128);
+  auto relu0 = AddInputH2DOverlapOpNode(graph, "relu0", "Relu", 1U, 1U, 0, 64);
+  auto relu1 = AddInputH2DOverlapOpNode(graph, "relu1", "Relu", 1U, 1U, 1, 128);
+  auto netoutput = AddInputH2DOverlapOpNode(graph, "netoutput", NETOUTPUT, 2U, 0U, 0);
+
+  ASSERT_EQ(GraphUtils::AddEdge(data0->GetOutDataAnchor(0), relu0->GetInDataAnchor(0)), GRAPH_SUCCESS);
+  ASSERT_EQ(GraphUtils::AddEdge(data1->GetOutDataAnchor(0), relu1->GetInDataAnchor(0)), GRAPH_SUCCESS);
+  ASSERT_EQ(GraphUtils::AddEdge(relu0->GetOutDataAnchor(0), netoutput->GetInDataAnchor(0)), GRAPH_SUCCESS);
+  ASSERT_EQ(GraphUtils::AddEdge(relu1->GetOutDataAnchor(0), netoutput->GetInDataAnchor(1)), GRAPH_SUCCESS);
+  ASSERT_EQ(graph->TopologicalSorting(), GRAPH_SUCCESS);
+
+  Graph2SubGraphInfoList subgraphs;
+  std::map<std::string, int32_t> stream_max_parallel_num;
+  ModelBuilder builder(0U, graph, subgraphs, stream_max_parallel_num, false);
+  builder.mem_type_to_mem_offset_[RT_MEMORY_HBM] = 2048U;
+  builder.zero_copy_mem_size_ = 0U;
+  builder.sub_mem_offsets_ = {
+      {RT_MEMORY_HBM, 0, 512, 0},
+      {RT_MEMORY_HBM, 512, 512, 0},
+      {RT_MEMORY_HBM, 1024, 512, 0},
+      {RT_MEMORY_HBM, 1536, 512, 0},
+  };
+
+  const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
+  auto graph_options = old_graph_options;
+  graph_options["ge.compile.inputH2DOverlap"] = "force";
+  ge::GetThreadLocalContext().SetGraphOption(graph_options);
+  const auto ret = builder.PrepareInputH2DOverlap();
+  ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
+
+  ASSERT_EQ(ret, SUCCESS);
+  ASSERT_EQ(builder.stream_allocator_.AssignStandaloneWaitEvents(), SUCCESS);
+  builder.stream_num_ = 2;
+  builder.event_num_ = 2;
+  ASSERT_EQ(builder.AddInputH2DOverlapCopyStream(), SUCCESS);
+
+  domi::ModelTaskDef model_task_def;
+  auto wait_task0 = model_task_def.add_task();
+  wait_task0->set_type(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_EVENT_WAIT));
+  wait_task0->set_stream_id(0U);
+  wait_task0->set_event_id(0U);
+  auto wait_task1 = model_task_def.add_task();
+  wait_task1->set_type(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_EVENT_WAIT));
+  wait_task1->set_stream_id(1U);
+  wait_task1->set_event_id(1U);
+
+  ge::Model model;
+  const size_t task_size = model_task_def.ByteSizeLong();
+  ge::Buffer serial_buff(task_size);
+  ASSERT_TRUE(model_task_def.SerializeToArray(serial_buff.GetData(), static_cast<int32_t>(serial_buff.GetSize())));
+  ASSERT_TRUE(AttrUtils::SetZeroCopyBytes(model, MODEL_ATTR_TASKS, std::move(serial_buff)));
+  ASSERT_EQ(builder.SaveInputH2DOverlapPlan(model), SUCCESS);
+
+  InputH2DOverlapFinalPlan saved_plan;
+  ASSERT_TRUE(input_h2d_overlap_test::GetPlanAttr(model, saved_plan));
+  ASSERT_EQ(saved_plan.groups.size(), 2U);
+  ASSERT_EQ(saved_plan.groups[0].inputs.size(), 1U);
+  EXPECT_EQ(saved_plan.groups[0].inputs[0].allocation_id, UINT32_MAX);
+  EXPECT_EQ(saved_plan.groups[0].inputs[0].allocation_offset, 0U);
+  ASSERT_EQ(saved_plan.groups[1].inputs.size(), 1U);
+  EXPECT_EQ(saved_plan.groups[1].inputs[0].allocation_id, UINT32_MAX);
+  EXPECT_EQ(saved_plan.groups[1].inputs[0].allocation_offset, 0U);
 }
 
 TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_AutoRejectsSingleCopyGroup) {
