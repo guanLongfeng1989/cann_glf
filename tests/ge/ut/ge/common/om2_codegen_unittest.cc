@@ -861,6 +861,7 @@ TEST_F(Om2CodegenUt, StablePartProvider_AllIds_Ok) {
       {StablePartId::kGenerateJsonFile, "aclError GenerateJsonFile"},
       {StablePartId::kInterfaceDumpApis, "struct Om2TaskInfo"},
       {StablePartId::kLoadAndRunDumpHelpers, "aclError ReportLaunchedOm2Task"},
+      {StablePartId::kOm2LogMacros, "#define OM2_LOGD"},
   };
 
   for (const auto &test_case : cases) {
@@ -872,5 +873,20 @@ TEST_F(Om2CodegenUt, StablePartProvider_AllIds_Ok) {
   std::string output;
   ASSERT_EQ(ResolveStablePart(static_cast<StablePartId>(0xff), output), FAILED);
   EXPECT_TRUE(output.empty());
+}
+
+TEST_F(Om2CodegenUt, StablePartProvider_Om2LogMacros_Ok) {
+  std::string output;
+  ASSERT_EQ(ResolveStablePart(StablePartId::kOm2LogMacros, output), SUCCESS);
+  ExpectContainsAll(output, {
+      "#define OM2_LOGD",
+      "#define OM2_LOGI",
+      "#define OM2_LOGW",
+      "#define OM2_LOGE",
+      "Om2GetTid",
+      "Om2IsLogEnable",
+      "OM2_MODULE_NAME",
+      "OM2_LOG_HEADER",
+  });
 }
 }  // namespace ge
