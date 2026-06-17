@@ -19,18 +19,10 @@ Status EventWaitTaskCodeBuilder::Contribute(TaskSemanticContributeContext &conte
   event_id_ = context.task_def.event_id();
   GE_ASSERT_TRUE(event_id_ < context.runtime->event_num,
                  "[OM2][Check][Param] event list size:%u, cur:%u!", context.runtime->event_num, event_id_);
+  GE_ASSERT_SUCCESS(AssembleBuildData());
   return SUCCESS;
 }
 
-Status EventWaitTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
-  items.push_back(ast_.Comment("============================= " + header_.op_name + " ==============================="));
-  items.push_back(ChkStatus(ast_.Call("KernelEventWaitDistribute", {
-      ast_.Str(header_.op_name),
-      event_list_[static_cast<int32_t>(event_id_)],
-      stream_list_[static_cast<int32_t>(header_.stream_id)],
-  })));
-  return SUCCESS;
-}
 
 Status EventWaitTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
   auto op_name = ast_.Var("const char_t *const", "op_name");
@@ -43,6 +35,15 @@ Status EventWaitTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items
       ChkStatus(AclrtResetEvent(event, stream)),
       ast_.Return("ACL_SUCCESS"),
   }));
+  std::vector<BodyItem> body;
+  auto op = ast_.Var("const OpDef *", "op");
+  auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+  body.push_back(ChkStatus(ast_.Call("KernelEventWaitDistribute", {
+      op.Arrow("op_name"),
+      ctx.Attr("event_list")[op.Arrow("task_data").Attr("event").Attr("event_id")],
+      ctx.Attr("stream_list")[op.Arrow("task_data").Attr("event").Attr("stream_id")],
+  })));
+  GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::RenderDispatchFunc(ast_, kDispatchFuncName, body, items));
   return SUCCESS;
 }
 
@@ -51,6 +52,23 @@ int64_t EventWaitTaskCodeBuilder::ParseOpIndex(const domi::TaskDef &task_def) {
     return kInvalidOpIndex;
   }
   return static_cast<int64_t>(task_def.event_ex().op_index());
+}
+
+Status EventWaitTaskCodeBuilder::AssembleBuildData() {
+  build_data_.event_id = event_id_;
+  build_data_.stream_id = header_.stream_id;
+  return SUCCESS;
+}
+
+std::string EventWaitTaskCodeBuilder::GetFuncName() const { return kDispatchFuncName; }
+
+Status EventWaitTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) {
+  // build_data_ 已在 Contribute 中通过 AssembleBuildData 填充
+  fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
+  fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
+  fields.push_back({"task_data", ast_.DesignatedInit(
+      {{"event", ast_.InitList({build_data_.event_id, build_data_.stream_id})}})});
+  return SUCCESS;
 }
 
 REGISTER_TASK_CODE_BUILDER(MODEL_TASK_EVENT_WAIT, EventWaitTaskCodeBuilder);

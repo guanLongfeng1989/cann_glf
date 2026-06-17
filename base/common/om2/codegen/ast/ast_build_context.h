@@ -212,7 +212,7 @@ class AstBuildContext {
   CCastExpr *CCast(const std::string &target_type, Arg expr) const;
   InitListExpr *InitList(std::initializer_list<Arg> items, bool compact = false) const;
   InitListExpr *InitList(const std::vector<Arg> &items, bool compact = false) const;
-  DesignatedInitListExpr *InitListWithDesignators(
+  DesignatedInitListExpr *DesignatedInit(
       const std::vector<std::pair<std::string, Arg>> &members, bool compact = false) const;
   VarRef Var(const std::string &type_name, const std::string &symbol_name) const;
   ExprRef Assign(Arg lhs, Arg rhs) const;

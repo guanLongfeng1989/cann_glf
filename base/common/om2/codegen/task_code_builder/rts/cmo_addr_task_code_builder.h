@@ -15,19 +15,30 @@
 #include "graph/args_format_desc.h"
 
 namespace ge {
+constexpr const char *kDispatchFuncName = "DispatchCmoAddr";
+constexpr uint32_t kDispatchType = 18U;
+struct CmoAddrBuildData {
+  std::vector<OpArgDesc> ordered_args;        // IO 地址条目（不含 CUSTOM_VALUE）
+  std::vector<OpArgDesc> custom_value_args;   // CUSTOM_VALUE 写回条目
+  uint32_t args_size{0U}, align_offset{0U}, cmo_op_code{0U};
+  uint32_t stream_id{0U}, args_table_idx{0U};
+  uint32_t io_offset{0U}, num_io_addrs{0U};
+};
+
 class CmoAddrTaskCodeBuilder : public TaskCodeBuilder {
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
+  std::string GetFuncName() const override;
   Status Contribute(TaskSemanticContributeContext &context) override;
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
+  Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
+  Status AssembleBuildData();
+  CmoAddrBuildData build_data_;
   Status BuildOrderedArgs(TaskSemanticContributeContext &context, const AddrSemantic &src_addr_node);
   void AppendOrderedArgValue(const AddrSemantic &semantic, uint64_t current_host_offset);
-  Status CollectIoAddrVars(std::vector<BodyItem> &items, std::vector<Arg> &args_vars);
-  void RenderCustomValueWriteback(std::vector<BodyItem> &items);
   std::string BuildAutoArgsFormat(const TaskSemanticContributeContext &context) const;
 
   std::string args_format_str_;
@@ -49,6 +60,7 @@ class CmoAddrTaskCodeBuilder : public TaskCodeBuilder {
   uint32_t cmo_op_code_{0U};
   std::optional<ArgsTableEntrySemantic> entry_;
 };
+
 }  // namespace ge
 
 #endif  // AIR_CXX_BASE_COMMON_OM2_CODEGEN_TASK_CODE_BUILDER_RTS_CMO_ADDR_TASK_CODE_BUILDER_H_

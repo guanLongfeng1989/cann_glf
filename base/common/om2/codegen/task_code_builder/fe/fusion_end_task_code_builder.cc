@@ -14,17 +14,16 @@
 #include "common/opskernel/ops_kernel_info_types.h"
 
 namespace ge {
+std::string FusionEndTaskCodeBuilder::GetFuncName() const {
+  return kDispatchFuncName;
+}
+
 Status FusionEndTaskCodeBuilder::Contribute(TaskSemanticContributeContext &context) {
   FillTaskSemanticHeader(context, header_);
+  GE_ASSERT_SUCCESS(AssembleBuildData());
   return SUCCESS;
 }
 
-Status FusionEndTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
-  auto stream_list = ast_.Var("std::vector<aclrtStream>", "stream_list_");
-  items.push_back(ast_.Comment("============================= FUSION_END ==============================="));
-  items.push_back(ChkStatus(ast_.Call("KernelFusionEndDistribute", {stream_list[header_.stream_id]})));
-  return SUCCESS;
-}
 
 Status FusionEndTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
   auto stream = ast_.Var("aclrtStream", "stream");
@@ -32,6 +31,29 @@ Status FusionEndTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items
       ast_.IgnoreOutput(RtKernelFusionEnd(stream)),
       ast_.Return("ACL_SUCCESS"),
   }));
+  // dispatch function
+  std::vector<BodyItem> body;
+  auto op = ast_.Var("const OpDef *", "op");
+  auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+  body.push_back(ChkStatus(ast_.Call("KernelFusionEndDistribute",
+      {ctx.Attr("stream_list")[op.Arrow("task_data").Attr("fusion_end").Attr("stream_id")]})));
+  GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::RenderDispatchFunc(ast_, kDispatchFuncName, body, items));
+  return SUCCESS;
+}
+
+Status FusionEndTaskCodeBuilder::AssembleBuildData() {
+  build_data_.stream_id = header_.stream_id;
+  return SUCCESS;
+}
+
+Status FusionEndTaskCodeBuilder::RenderOpDefTableFields(
+    std::vector<std::pair<std::string, Arg>> &fields) {
+  // build_data_ 已在 Contribute 中通过 AssembleBuildData 填充
+  fields.push_back({"dispatch_type",
+      ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
+  fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
+  fields.push_back({"task_data", ast_.DesignatedInit(
+      {{"fusion_end", ast_.InitList({build_data_.stream_id})}})});
   return SUCCESS;
 }
 
