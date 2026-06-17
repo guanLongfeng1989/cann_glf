@@ -17,8 +17,8 @@
 #include <vector>
 #include <functional>
 
-#include "graph/build/dag/dag_types.h"
-#include "graph/build/dag/dag_edge.h"
+#include "common/minidag/dag_types.h"
+#include "common/minidag/dag_edge.h"
 
 namespace minidag {
 struct NodeCost {

@@ -14,8 +14,8 @@
 #include <common/share_graph.h>
 #include "api/gelib/gelib.h"
 #include "graph/build/stream/dag_adapter.h"
-#include "graph/build/dag/dag_stream_allocator.h"
-#include "graph/build/dag/dag_types.h"
+#include "common/minidag/dag_stream_allocator.h"
+#include "common/minidag/dag_types.h"
 #include "engines/manager/engine_manager/dnnengine_manager.h"
 #include "register/custom_pass_context_impl.h"
 #include <graph_utils_ex.h>

@@ -14,11 +14,11 @@
 #include <string>
 #include <vector>
 
-#include "graph/build/dag/dag_graph.h"
-#include "graph/build/dag/dag_node.h"
-#include "graph/build/dag/dag_edge.h"
-#include "graph/build/dag/dag_stream_allocator.h"
-#include "graph/build/dag/dag_types.h"
+#include "common/minidag/dag_graph.h"
+#include "common/minidag/dag_node.h"
+#include "common/minidag/dag_edge.h"
+#include "common/minidag/dag_stream_allocator.h"
+#include "common/minidag/dag_types.h"
 
 namespace minidag {
 

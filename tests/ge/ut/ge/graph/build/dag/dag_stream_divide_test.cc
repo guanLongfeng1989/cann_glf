@@ -11,7 +11,7 @@
 #include <gtest/gtest.h>
 #include <set>
 #include <vector>
-#include "graph/build/dag/dag_stream_divide.h"
+#include "common/minidag/dag_stream_divide.h"
 
 namespace {
 

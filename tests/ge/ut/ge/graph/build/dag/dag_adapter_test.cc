@@ -17,7 +17,7 @@
 #include <graph_utils_ex.h>
 
 #include "graph/build/stream/dag_adapter.h"
-#include "graph/build/dag/dag_types.h"
+#include "common/minidag/dag_types.h"
 #include "framework/common/ge_inner_error_codes.h"
 #include "external/graph/graph.h"
 #include "external/graph/operator.h"

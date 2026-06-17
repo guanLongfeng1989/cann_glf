@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "graph/build/dag/dag_stream_merger.h"
+#include "common/minidag/dag_stream_merger.h"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -17,7 +17,7 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
-#include "graph/build/dag/dag_log.h"
+#include "common/minidag/dag_log.h"
 
 namespace minidag {
 namespace {
