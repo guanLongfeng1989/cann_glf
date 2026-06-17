@@ -199,6 +199,9 @@ void TaskScheduler::RecycleTaskWhenExecuteFailed() {
         worker_group.FetchResult(completed_tasks);
       }
       total_completed_count_ += completed_tasks.size();
+      if (completed_tasks.size() > 0U) {
+        (void)task_producer_->Recycle(completed_tasks);
+      }
     }
   }
 }

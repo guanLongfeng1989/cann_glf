@@ -69,6 +69,8 @@ v1 保障存量 OM 模型的兼容性，v2 为动态 shape 场景提供更灵活
 
 默认 producer 分配策略保留旧的任务类型分区语义：`thread_num=2` 时 `MEMORY` 使用逻辑线程 0，`NORMAL` 和 `LAUNCH` 使用逻辑线程 1；`thread_num>=3` 时 `MEMORY` 使用逻辑线程 0，`LAUNCH` 使用逻辑线程 1，`NORMAL` 在 `[2, thread_num)` 范围内轮询。若 task 未设置 `logical_thread_id` 或 ID 超出实际逻辑 worker 数，Scheduler 直接返回失败，不做 fallback。
 
+`KernelTaskProducer` 是该默认策略的特例：它在 `Prepare()` 完成 `ExecTask` 与 watcher 依赖构建后，将 kernel task 映射为公共 `base/common/minidag` 的 `DAGGraph`，使用 `DagStreamAllocator::ByPathCover` 按路径覆盖算法分配 stream，再将 stream id 压缩写回 `ExecTask.logical_thread_id`。这里的 `thread_num=N` 表示最多使用 N 个逻辑 worker，因此 minidag 配置为 `base_stream_id=0`、`max_stream_id=N-1`；若 minidag 内部生成的 stream id 不连续，运行时只保留相对分组关系并映射到 `[0, N)` 范围。`ExecTaskType::MEMORY` 对应的 DAG 节点统一设置 `rt2_memory_serial` serial flag，使并行 MEMORY kernel 在 minidag 分配阶段保持串行约束。`ChainTaskProducer`、`OpTaskProducer` 和 `SingleOpTaskProducer` 仍使用默认类型映射，不接入 minidag。
+
 ---
 
 ## 2. v1 模型加载：从 OM 到设备的映射
