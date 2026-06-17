@@ -92,7 +92,7 @@ static ModelDescRefObj *CreateModelDescRefObj(void) {
   mdlDescRefObj->modelDesc.modelDbgHandle = NULL;
   InitModelInOutInfo(&mdlDescRefObj->modelDesc.ioInfo);
   InitModelFifoInfo(&mdlDescRefObj->modelDesc.fifoInfo);
-  mdlDescRefObj->modelDesc.memType = RT_MEMORY_DEFAULT;
+  mdlDescRefObj->modelDesc.memType = ACL_MEM_MALLOC_HUGE_FIRST;
   GELOGD("create model desc ref obj success.");
   return mdlDescRefObj;
 }
