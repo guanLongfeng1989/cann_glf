@@ -25,10 +25,11 @@ static inline aclrtMemMallocPolicy ConvertMemTypeToPolicy(uint32_t mem_type) {
   uint32_t type_bits = mem_type & 0xFF;
   uint32_t policy_bits = mem_type & ~0xFF;
   uint32_t acl_type = (type_bits == RT_MEMORY_DDR) ? 0x0100 : 0x1000;
-  static const struct {
+  struct PolicyMapping {
     uint32_t rt_policy;
     uint32_t acl_policy;
-  } kPolicyMap[] = {
+  };
+  static const PolicyMapping kPolicyMap[] = {
     { RT_MEMORY_POLICY_HUGE_PAGE_FIRST,      ACL_MEM_MALLOC_HUGE_FIRST      },
     { RT_MEMORY_POLICY_HUGE_PAGE_ONLY,       ACL_MEM_MALLOC_HUGE_ONLY       },
     { RT_MEMORY_POLICY_DEFAULT_PAGE_ONLY,    ACL_MEM_MALLOC_NORMAL_ONLY     },
