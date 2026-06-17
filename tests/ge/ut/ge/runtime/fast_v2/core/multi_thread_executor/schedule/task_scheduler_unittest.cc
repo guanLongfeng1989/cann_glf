@@ -25,6 +25,146 @@
 using namespace gert;
 
 namespace {
+class DelayedFetchWorker : public TaskWorker {
+ public:
+  explicit DelayedFetchWorker(size_t delay_fetch_count) : delay_fetch_count_(delay_fetch_count) {}
+
+  bool Start() override {
+    is_running_ = true;
+    return true;
+  }
+
+  void Stop() override {
+    is_running_ = false;
+  }
+
+  bool IsRunning() const override {
+    return is_running_;
+  }
+
+  bool Submit(ExecTask &task) override {
+    (void)task.Execute();
+    completed_task_ = &task;
+    return true;
+  }
+
+  size_t Submit(TaskPackage &task_package) override {
+    size_t count = 0U;
+    while (auto task = task_package.pop_front()) {
+      if (!Submit(*task)) {
+        task_package.push_front(*task);
+        break;
+      }
+      ++count;
+    }
+    return count;
+  }
+
+  size_t Fetch(TaskPackage &task_package) override {
+    if (delay_fetch_count_ > 0U) {
+      --delay_fetch_count_;
+      return 0U;
+    }
+    if (completed_task_ == nullptr) {
+      return 0U;
+    }
+    task_package.push_back(*completed_task_);
+    completed_task_ = nullptr;
+    return 1U;
+  }
+
+  void WaitDone(TaskPackage &task_package) override {
+    delay_fetch_count_ = 0U;
+    (void)Fetch(task_package);
+    Stop();
+  }
+
+  void WakeupThreads() override {}
+
+  void SleepThreads() override {}
+
+  void SetExecuteStream(aclrtStream) override {}
+
+  void SetSubscriber(int, ExecutorSubscriber *) override {}
+
+  void GetAllThreadId(std::vector<uint32_t> &) override {}
+
+  size_t GetPendingSize() const override {
+    return 0U;
+  }
+
+  size_t GetCompletedSize() const override {
+    return completed_task_ == nullptr ? 0U : 1U;
+  }
+
+  void Dump() const override {}
+
+ private:
+  bool is_running_{false};
+  size_t delay_fetch_count_{0U};
+  ExecTask *completed_task_{nullptr};
+};
+
+class RecycleCountingProducer : public TaskProducer {
+ public:
+  ge::Status Prepare(const void *execution_data) override {
+    const auto ed = reinterpret_cast<const ExecutionData *>(execution_data);
+    failed_task_.reset(new (std::nothrow) ExecTask(0U, ExecTaskType::NORMAL, ed->base_ed.nodes[0]));
+    success_task_.reset(new (std::nothrow) ExecTask(1U, ExecTaskType::NORMAL, ed->base_ed.nodes[1]));
+    GE_ASSERT_NOTNULL(failed_task_);
+    GE_ASSERT_NOTNULL(success_task_);
+    failed_task_->SetLogicalThreadId(0U);
+    success_task_->SetLogicalThreadId(1U);
+    return ge::SUCCESS;
+  }
+
+  ge::Status StartUp() override {
+    produced_ = false;
+    return ge::SUCCESS;
+  }
+
+  TaskPackage Produce() override {
+    TaskPackage tasks;
+    if (!produced_) {
+      tasks.push_back(*failed_task_);
+      tasks.push_back(*success_task_);
+      produced_ = true;
+    }
+    return tasks;
+  }
+
+  ge::Status Recycle(TaskPackage &package) override {
+    while (auto task = package.pop_front()) {
+      ++recycled_count_;
+      if (task->GetKernelRet() != ge::GRAPH_SUCCESS) {
+        return ge::FAILED;
+      }
+    }
+    return ge::SUCCESS;
+  }
+
+  ge::Status FreeAllTask(TaskPackage &package) override {
+    package.clear();
+    return ge::SUCCESS;
+  }
+
+  ge::Status EndUp() override {
+    return ge::SUCCESS;
+  }
+
+  void Dump() const override {}
+
+  size_t GetRecycledCount() const {
+    return recycled_count_;
+  }
+
+ private:
+  std::unique_ptr<ExecTask> failed_task_;
+  std::unique_ptr<ExecTask> success_task_;
+  bool produced_{false};
+  size_t recycled_count_{0U};
+};
+
 class TaskWithoutLogicalThreadProducer : public TaskProducer {
  public:
   explicit TaskWithoutLogicalThreadProducer(size_t logical_thread_id = kInvalidLogicalThreadId)
@@ -159,6 +299,44 @@ TEST_F(TaskSchedulerUnitTest, should_fail_when_logical_thread_id_out_of_range) {
 
   ASSERT_EQ(ge::GRAPH_SUCCESS, scheduler->Prepare(TaskScheduler::ScheduleData{executionData.Data()}));
   ASSERT_NE(kStatusSuccess, scheduler->Schedule());
+  delete scheduler;
+}
+
+TEST_F(TaskSchedulerUnitTest, should_recycle_completed_tasks_after_execute_failed) {
+  auto producer = new (std::nothrow) RecycleCountingProducer();
+  ASSERT_NE(producer, nullptr);
+  auto scheduler = new (std::nothrow) TaskScheduler(*producer);
+  ASSERT_NE(scheduler, nullptr);
+  auto failed_worker = new (std::nothrow) DelayedFetchWorker(0U);
+  auto success_worker = new (std::nothrow) DelayedFetchWorker(1U);
+  ASSERT_NE(failed_worker, nullptr);
+  ASSERT_NE(success_worker, nullptr);
+  ASSERT_EQ(ge::SUCCESS, scheduler->AddWorker(*failed_worker, ExecTaskType::NORMAL));
+  ASSERT_EQ(ge::SUCCESS, scheduler->AddWorker(*success_worker, ExecTaskType::NORMAL));
+
+  FakeExecutionData execution_data(2);
+  execution_data.FuncFailed(0, ge::FAILED).StartNodes({0, 1});
+  ASSERT_EQ(ge::GRAPH_SUCCESS, scheduler->Prepare(TaskScheduler::ScheduleData{execution_data.Data()}));
+
+  ASSERT_NE(kStatusSuccess, scheduler->Schedule());
+  EXPECT_EQ(producer->GetRecycledCount(), 2U);
+  delete scheduler;
+}
+
+TEST_F(TaskSchedulerUnitTest, should_not_execute_watcher_after_dependency_failed) {
+  TaskSchedulerConfig cfg;
+  cfg.producer_cfg.type = TaskProducerType::KERNEL;
+  cfg.AddLogicalThreadWorkers(3U, TaskThreadMode::LOW_LOAD);
+
+  FakeExecutionData execution_data(3);
+  execution_data.Chain({0, 1}).StartNodes({0}).FuncFailed(0, ge::FAILED);
+
+  auto scheduler = TaskSchedulerFactory::GetInstance().Create(cfg);
+  ASSERT_NE(scheduler, nullptr);
+  ASSERT_EQ(ge::GRAPH_SUCCESS, scheduler->Prepare(TaskScheduler::ScheduleData{execution_data.Data()}));
+
+  ASSERT_NE(kStatusSuccess, scheduler->Schedule());
+  EXPECT_TRUE(KernelSpy::GetInstance().nodes.empty());
   delete scheduler;
 }
 
