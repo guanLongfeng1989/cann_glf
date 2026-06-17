@@ -29,13 +29,13 @@ g++ -std=c++17 \
   "${SCRIPT_DIR}/main.cc" \
   -I"${ASCEND_HOME_PATH}/include" \
   -L"${ASCEND_HOME_PATH}/lib64" \
-  -lascendcl -lacl_rt \
+  -lascendcl -lacl_rt -lacl_rtc \
   -Wl,-rpath,"${ASCEND_HOME_PATH}/lib64"
 info "Compiled: ${SCRIPT_DIR}/test_kernel"
 
-# 检查 npubin 是否存在，不存在则先编译主项目
-if [[ ! -f "${OUTPUT_DIR}/op_graph/lib/linux/aarch64/add_custom.npubin" ]]; then
-  info "npubin not found, building main project first..."
+# 检查 kernel 源码是否存在，不存在则先编译主项目（会拷贝源码到 output）
+if [[ ! -f "${OUTPUT_DIR}/op_graph/lib/linux/aarch64/add_custom.asc" ]]; then
+  info "kernel source not found, building main project first..."
   bash "${PROJECT_DIR}/run.sh"
 fi
 

@@ -1,6 +1,5 @@
 cmake_minimum_required(VERSION 3.14)
-find_package(ASC REQUIRED)
-project(args_refresh_add_custom LANGUAGES ASC CXX)
+project(args_refresh_add_custom LANGUAGES CXX)
 
 option(ARGS_REFRESH_BUILD_CUSTOM_OP "Build libcust_opapi.so" ON)
 option(ARGS_REFRESH_BUILD_SESSION_RUN "Build session_run" ON)
@@ -59,41 +58,9 @@ endif()
 add_definitions(-D__ASCEND_C__)
 
 if(ARGS_REFRESH_BUILD_CUSTOM_OP)
-  # 编译 Ascend C kernel 为独立的 npubin 文件
-  set(KERNEL_SOURCE "${CMAKE_SOURCE_DIR}/add_custom_kernel/add_custom.asc")
-  set(KERNEL_OBJECT "${CMAKE_BINARY_DIR}/add_custom.o")
-  set(KERNEL_NPUBIN "${CMAKE_BINARY_DIR}/add_custom.npubin")
-  
-  # 编译 .asc 为 .o
-  add_custom_command(
-    OUTPUT ${KERNEL_OBJECT}
-    COMMAND ${ASCEND_HOME_PATH}/bin/bisheng 
-            --npu-soc=Ascend910B3 
-            -c ${KERNEL_SOURCE} 
-            -o ${KERNEL_OBJECT}
-            -I${CMAKE_SOURCE_DIR}/add_custom_kernel
-            -I${ASCEND_HOME_PATH}/include
-    DEPENDS ${KERNEL_SOURCE}
-    COMMENT "Compiling Ascend C kernel to object file"
-  )
-  
-  # 链接 .o 为 shared object，再提取 .aicore_binary section 为 raw npubin
-  set(KERNEL_SHARED "${CMAKE_BINARY_DIR}/add_custom_shared.so")
-  add_custom_command(
-    OUTPUT ${KERNEL_NPUBIN}
-    COMMAND ${ASCEND_HOME_PATH}/bin/bisheng 
-            --npu-soc=Ascend910B3 
-            -shared
-            ${KERNEL_OBJECT} 
-            -o ${KERNEL_SHARED}
-    COMMAND ${CMAKE_OBJCOPY} -O binary --only-section=.aicore_binary ${KERNEL_SHARED} ${KERNEL_NPUBIN}
-    DEPENDS ${KERNEL_OBJECT}
-    COMMENT "Linking Ascend C kernel and extracting raw npubin"
-  )
-  
-  add_custom_target(kernel_npubin ALL DEPENDS ${KERNEL_NPUBIN})
-  
-  # 编译 custom_op.cpp 为共享库
+  set(KERNEL_SOURCE_FILE "${CMAKE_SOURCE_DIR}/add_custom_kernel/add_custom.asc")
+  configure_file("${KERNEL_SOURCE_FILE}" "${CUSTOM_OP_OUTPUT_DIR}/add_custom.asc" COPYONLY)
+
   add_library(cust_opapi SHARED
     ge/custom_op.cpp
   )
@@ -118,6 +85,7 @@ if(ARGS_REFRESH_BUILD_CUSTOM_OP)
     target_link_libraries(cust_opapi PRIVATE
       -Wl,--no-as-needed
       ascendcl
+      acl_rtc
       acl_rt
       ge_compiler
       ge_common
@@ -140,25 +108,9 @@ if(ARGS_REFRESH_BUILD_CUSTOM_OP)
     RUNTIME_OUTPUT_DIRECTORY "${CUSTOM_OP_OUTPUT_DIR}"
     ARCHIVE_OUTPUT_DIRECTORY "${CUSTOM_OP_OUTPUT_DIR}"
   )
-  
-  add_dependencies(cust_opapi kernel_npubin)
-  
-  # 复制 npubin 文件到输出目录
-  add_custom_command(TARGET cust_opapi POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy ${KERNEL_NPUBIN} ${CUSTOM_OP_OUTPUT_DIR}/add_custom.npubin
-    COMMENT "Copying npubin to output directory"
-  )
 
   install(FILES "${OP_PROTO_HEADER_SOURCE_FILE}"
     DESTINATION "${CUSTOM_OP_INCLUDE_DIR}"
-  )
-
-  set(CUSTOM_INSTALL_PATH ${CMAKE_SOURCE_DIR}/build)
-  set(OPS_INFO_PATH ${CMAKE_SOURCE_DIR}/add_custom_kernel)
-
-  add_npu_support_target(
-      OPS_INFO_DIR ${OPS_INFO_PATH}
-      OUT_DIR ${CUSTOM_INSTALL_PATH}
   )
 endif()
 

@@ -12,7 +12,9 @@
 #include <vector>
 #include <cmath>
 #include <fstream>
+#include <sstream>
 #include "acl/acl.h"
+#include "acl/acl_rt_compile.h"
 
 namespace {
 constexpr int64_t kDim0 = 4096;
@@ -22,9 +24,10 @@ constexpr size_t kDataSizeBytes = static_cast<size_t>(kNumElements) * sizeof(flo
 constexpr uint32_t kBlockSize = 1024;
 constexpr uint32_t kMaxBlocks = 65535;
 constexpr const char *kKernelName = "add_custom";
+constexpr const char *kKernelSourceFile = "add_custom.asc";
 }  // namespace
 
-std::string GetNpubinPath() {
+std::string GetKernelSourcePath() {
   const char *opp_path = std::getenv("ASCEND_CUSTOM_OPP_PATH");
   if (opp_path != nullptr) {
     std::string path = opp_path;
@@ -32,9 +35,19 @@ std::string GetNpubinPath() {
     if (colon_pos != std::string::npos) {
       path = path.substr(0, colon_pos);
     }
-    return path + "/op_graph/lib/linux/aarch64/add_custom.npubin";
+    return path + "/op_graph/lib/linux/aarch64/" + kKernelSourceFile;
   }
-  return "add_custom.npubin";
+  return kKernelSourceFile;
+}
+
+std::string LoadTextFromFile(const std::string &file_path) {
+  std::ifstream file(file_path, std::ios::in);
+  if (!file) {
+    return {};
+  }
+  std::ostringstream buffer;
+  buffer << file.rdbuf();
+  return buffer.str();
 }
 
 int main() {
@@ -90,64 +103,90 @@ int main() {
   }
   std::cout << "[DEBUG] Created stream: " << stream << std::endl;
 
-  // 加载 kernel
-  std::string npubin_path = GetNpubinPath();
-  std::ifstream file(npubin_path, std::ios::binary | std::ios::ate);
-  if (!file.is_open()) {
-    std::cerr << "Failed to open npubin file: " << npubin_path << std::endl;
+  // RTC 编译 kernel
+  const auto source_path = GetKernelSourcePath();
+  const auto source = LoadTextFromFile(source_path);
+  if (source.empty()) {
+    std::cerr << "Failed to load kernel source from: " << source_path << std::endl;
     aclrtDestroyStream(stream);
     aclrtResetDevice(device_id);
     aclFinalize();
     return 1;
   }
 
-  std::streamsize size = file.tellg();
-  file.seekg(0, std::ios::beg);
-
-  std::vector<uint8_t> buffer(size);
-  if (!file.read(reinterpret_cast<char *>(buffer.data()), size)) {
-    std::cerr << "Failed to read npubin file: " << npubin_path << std::endl;
-    file.close();
+  aclrtcProg prog = nullptr;
+  ret = aclrtcCreateProg(&prog, source.c_str(), kKernelName, 0, nullptr, nullptr);
+  if (ret != ACL_ERROR_NONE) {
+    std::cerr << "aclrtcCreateProg failed, error: " << ret << std::endl;
     aclrtDestroyStream(stream);
     aclrtResetDevice(device_id);
     aclFinalize();
     return 1;
   }
-  file.close();
 
-  aclrtBinary binary = aclrtCreateBinary(buffer.data(), size);
-  if (binary == nullptr) {
-    std::cerr << "Failed to create binary" << std::endl;
+  const char *options[] = {"--npu-arch=dav-2201"};
+  ret = aclrtcCompileProg(prog, 1, options);
+  if (ret != ACL_ERROR_NONE) {
+    std::cerr << "aclrtcCompileProg failed, error: " << ret << std::endl;
+    aclrtcDestroyProg(&prog);
     aclrtDestroyStream(stream);
     aclrtResetDevice(device_id);
     aclFinalize();
     return 1;
   }
+
+  size_t bin_size = 0;
+  ret = aclrtcGetBinDataSize(prog, &bin_size);
+  if (ret != ACL_ERROR_NONE) {
+    std::cerr << "aclrtcGetBinDataSize failed, error: " << ret << std::endl;
+    aclrtcDestroyProg(&prog);
+    aclrtDestroyStream(stream);
+    aclrtResetDevice(device_id);
+    aclFinalize();
+    return 1;
+  }
+
+  std::vector<char> bin_data(bin_size);
+  ret = aclrtcGetBinData(prog, bin_data.data());
+  if (ret != ACL_ERROR_NONE) {
+    std::cerr << "aclrtcGetBinData failed, error: " << ret << std::endl;
+    aclrtcDestroyProg(&prog);
+    aclrtDestroyStream(stream);
+    aclrtResetDevice(device_id);
+    aclFinalize();
+    return 1;
+  }
+  aclrtcDestroyProg(&prog);
+  std::cout << "[DEBUG] RTC compiled kernel, binary size: " << bin_size << std::endl;
+
+  aclrtBinaryLoadOption binary_load_option;
+  aclrtBinaryLoadOptions binary_load_options;
+  binary_load_option.type = ACL_RT_BINARY_LOAD_OPT_MAGIC;
+  binary_load_option.value.magic = ACL_RT_BINARY_MAGIC_ELF_VECTOR_CORE;
+  binary_load_options.numOpt = 1;
+  binary_load_options.options = &binary_load_option;
 
   aclrtBinHandle bin_handle = nullptr;
-  ret = aclrtBinaryLoad(binary, &bin_handle);
+  ret = aclrtBinaryLoadFromData(bin_data.data(), bin_size, &binary_load_options, &bin_handle);
   if (ret != ACL_ERROR_NONE) {
-    std::cerr << "Failed to load binary, error: " << ret << std::endl;
-    aclrtDestroyBinary(binary);
+    std::cerr << "aclrtBinaryLoadFromData failed, error: " << ret << std::endl;
     aclrtDestroyStream(stream);
     aclrtResetDevice(device_id);
     aclFinalize();
     return 1;
   }
-  aclrtDestroyBinary(binary);
 
   aclrtFuncHandle func_handle = nullptr;
   ret = aclrtBinaryGetFunction(bin_handle, kKernelName, &func_handle);
   if (ret != ACL_ERROR_NONE) {
-    std::cerr << "Failed to get function: " << kKernelName << ", error: " << ret << std::endl;
+    std::cerr << "aclrtBinaryGetFunction failed, error: " << ret << std::endl;
     aclrtBinaryUnLoad(bin_handle);
     aclrtDestroyStream(stream);
     aclrtResetDevice(device_id);
     aclFinalize();
     return 1;
   }
-  std::cout << "[DEBUG] Kernel loaded successfully: " << kKernelName << " from " << npubin_path << std::endl;
-  std::cout << "[DEBUG] bin_handle=" << bin_handle << " func_handle=" << func_handle << std::endl;
+  std::cout << "[DEBUG] Kernel loaded via RTC: " << kKernelName << std::endl;
 
   // 分配设备内存
   void *x_ptr = nullptr;

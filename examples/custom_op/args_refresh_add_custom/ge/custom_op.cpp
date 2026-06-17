@@ -10,9 +10,12 @@
 #include <cmath>
 #include <cstring>
 #include <iostream>
+#include <sstream>
 #include <vector>
 #include <fstream>
+#include <dlfcn.h>
 #include "acl/acl_rt.h"
+#include "acl/acl_rt_compile.h"
 #include "graph/custom_op.h"
 #include "add_custom.h"
 
@@ -23,22 +26,32 @@ constexpr size_t kOutputZ = 0U;
 constexpr uint32_t kBlockSize = 1024;
 constexpr uint32_t kMaxBlocks = 65535;
 constexpr const char *kKernelName = "add_custom";
+constexpr const char *kKernelSourceFile = "add_custom.asc";
 
-// 动态获取 npubin 路径
-std::string GetNpubinPath() {
-  // 从环境变量获取 OPP 路径
-  const char *opp_path = std::getenv("ASCEND_CUSTOM_OPP_PATH");
-  if (opp_path != nullptr) {
-    std::string path = opp_path;
-    // 如果路径包含多个目录（用冒号分隔），取第一个
-    size_t colon_pos = path.find(':');
-    if (colon_pos != std::string::npos) {
-      path = path.substr(0, colon_pos);
-    }
-    return path + "/op_graph/lib/linux/aarch64/add_custom.npubin";
+std::string GetCurrentLibraryDir() {
+  Dl_info info{};
+  if ((dladdr(reinterpret_cast<void *>(&GetCurrentLibraryDir), &info) == 0) || (info.dli_fname == nullptr)) {
+    return {};
   }
-  // 默认路径
-  return "add_custom.npubin";
+  const std::string library_path = info.dli_fname;
+  const auto pos = library_path.find_last_of('/');
+  if (pos == std::string::npos) {
+    return ".";
+  }
+  if (pos == 0) {
+    return "/";
+  }
+  return library_path.substr(0, pos);
+}
+
+std::string LoadTextFromFile(const std::string &file_path) {
+  std::ifstream file(file_path, std::ios::in);
+  if (!file) {
+    return {};
+  }
+  std::ostringstream buffer;
+  buffer << file.rdbuf();
+  return buffer.str();
 }
 
 aclrtBinHandle g_bin_handle = nullptr;
@@ -49,50 +62,69 @@ ge::graphStatus LoadKernel() {
     return ge::GRAPH_SUCCESS;
   }
 
-  std::string npubin_path = GetNpubinPath();
-
-  // 读取文件到内存
-  std::ifstream file(npubin_path, std::ios::binary | std::ios::ate);
-  if (!file.is_open()) {
-    std::cerr << "Failed to open npubin file: " << npubin_path << std::endl;
+  const auto lib_dir = GetCurrentLibraryDir();
+  const auto source_path = lib_dir + "/" + kKernelSourceFile;
+  const auto source = LoadTextFromFile(source_path);
+  if (source.empty()) {
+    std::cerr << "Failed to load kernel source from: " << source_path << std::endl;
     return ge::GRAPH_FAILED;
   }
 
-  std::streamsize size = file.tellg();
-  file.seekg(0, std::ios::beg);
-
-  std::vector<uint8_t> buffer(size);
-  if (!file.read(reinterpret_cast<char *>(buffer.data()), size)) {
-    std::cerr << "Failed to read npubin file: " << npubin_path << std::endl;
+  aclrtcProg prog = nullptr;
+  aclError ret = aclrtcCreateProg(&prog, source.c_str(), kKernelName, 0, nullptr, nullptr);
+  if (ret != ACL_ERROR_NONE) {
+    std::cerr << "aclrtcCreateProg failed, error: " << ret << std::endl;
     return ge::GRAPH_FAILED;
   }
-  file.close();
 
-  // 使用与 compilable_add_custom 相同的加载选项
+  const char *options[] = {"--npu-arch=dav-2201"};
+  ret = aclrtcCompileProg(prog, 1, options);
+  if (ret != ACL_ERROR_NONE) {
+    std::cerr << "aclrtcCompileProg failed, error: " << ret << std::endl;
+    aclrtcDestroyProg(&prog);
+    return ge::GRAPH_FAILED;
+  }
+
+  size_t bin_size = 0;
+  ret = aclrtcGetBinDataSize(prog, &bin_size);
+  if (ret != ACL_ERROR_NONE) {
+    std::cerr << "aclrtcGetBinDataSize failed, error: " << ret << std::endl;
+    aclrtcDestroyProg(&prog);
+    return ge::GRAPH_FAILED;
+  }
+
+  std::vector<char> bin_data(bin_size);
+  ret = aclrtcGetBinData(prog, bin_data.data());
+  if (ret != ACL_ERROR_NONE) {
+    std::cerr << "aclrtcGetBinData failed, error: " << ret << std::endl;
+    aclrtcDestroyProg(&prog);
+    return ge::GRAPH_FAILED;
+  }
+  aclrtcDestroyProg(&prog);
+
   aclrtBinaryLoadOption binary_load_option;
   aclrtBinaryLoadOptions binary_load_options;
-
   binary_load_option.type = ACL_RT_BINARY_LOAD_OPT_MAGIC;
   binary_load_option.value.magic = ACL_RT_BINARY_MAGIC_ELF_VECTOR_CORE;
-
   binary_load_options.numOpt = 1;
   binary_load_options.options = &binary_load_option;
 
-  aclError ret = aclrtBinaryLoadFromData(buffer.data(), size, &binary_load_options, &g_bin_handle);
+  ret = aclrtBinaryLoadFromData(bin_data.data(), bin_size, &binary_load_options, &g_bin_handle);
   if (ret != ACL_ERROR_NONE) {
-    std::cerr << "Failed to load npubin data from: " << npubin_path << ", error: " << ret << std::endl;
+    std::cerr << "aclrtBinaryLoadFromData failed, error: " << ret << std::endl;
     return ge::GRAPH_FAILED;
   }
 
   ret = aclrtBinaryGetFunction(g_bin_handle, kKernelName, &g_func_handle);
   if (ret != ACL_ERROR_NONE) {
-    std::cerr << "Failed to get function: " << kKernelName << ", error: " << ret << std::endl;
+    std::cerr << "aclrtBinaryGetFunction failed, error: " << ret << std::endl;
     aclrtBinaryUnLoad(g_bin_handle);
     g_bin_handle = nullptr;
     return ge::GRAPH_FAILED;
   }
 
-  std::cerr << "[DEBUG] Kernel loaded successfully: " << kKernelName << " from " << npubin_path << std::endl;
+  std::cerr << "[DEBUG] Kernel compiled and loaded via RTC: " << kKernelName << ", binary size: " << bin_size
+            << std::endl;
   return ge::GRAPH_SUCCESS;
 }
 
@@ -126,9 +158,6 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
       return GRAPH_FAILED;
     }
 
-    std::cerr << "[DEBUG] AddRefreshOp::Execute - input_x=" << input_x->GetAddr() << " input_y=" << input_y->GetAddr()
-              << " output_z=" << output_z->GetAddr() << std::endl;
-
     const uint32_t n_elements = static_cast<uint32_t>(input_x->GetShapeSize());
     const uint32_t num_blocks = std::min((n_elements + kBlockSize - 1) / kBlockSize, kMaxBlocks);
 
@@ -147,9 +176,6 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
       return GRAPH_FAILED;
     }
 
-    std::cerr << "[DEBUG] AddRefreshOp::Execute - registered_args: dev=" << registered_args->args_data
-              << " size=" << registered_args->args_size << std::endl;
-
     // 直接使用 MallocReadOnlyDevArgs 返回的 device args
     aclError ret = aclrtLaunchKernelV2(g_func_handle, num_blocks, registered_args->args_data,
                                        registered_args->args_size, nullptr, ctx->GetStream());
@@ -167,10 +193,6 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
     const gert::Tensor *input_y = ctx->GetInputTensor(kInputY);
     const gert::Tensor *output_z = ctx->GetOutputTensor(kOutputZ);
 
-    std::cerr << "[DEBUG] UpdateHostArgs called - input_x=" << (input_x ? input_x->GetAddr() : nullptr)
-              << " input_y=" << (input_y ? input_y->GetAddr() : nullptr)
-              << " output_z=" << (output_z ? output_z->GetAddr() : nullptr) << std::endl;
-
     if (input_x == nullptr || input_y == nullptr || output_z == nullptr) {
       return GRAPH_SUCCESS;
     }
@@ -180,8 +202,6 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
       return GRAPH_SUCCESS;
     }
 
-    const gert::KernelArgs *dev_args = ctx->GetKernelArgs(gert::Placement::kPlacementDevice, 0);
-
     struct __attribute__((packed)) AddArgs {
       const void *x_ptr __attribute__((aligned(8)));
       const void *y_ptr __attribute__((aligned(8)));
@@ -189,23 +209,9 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
     };
 
     auto *args = static_cast<AddArgs *>(host_args->args_data);
-    std::cerr << "[DEBUG] UpdateHostArgs - host_args=" << host_args->args_data << " size=" << host_args->args_size
-              << " dev_args=" << (dev_args ? dev_args->args_data : nullptr)
-              << " dev_size=" << (dev_args ? dev_args->args_size : 0) << std::endl;
-    std::cerr << "[DEBUG] UpdateHostArgs - old: x=" << args->x_ptr << " y=" << args->y_ptr << " z=" << args->z_ptr
-              << std::endl;
-
-    const void *new_x = input_x->GetAddr();
-    const void *new_y = input_y->GetAddr();
-    void *new_z = const_cast<void *>(output_z->GetAddr());
-
-    bool addr_changed = (args->x_ptr != new_x) || (args->y_ptr != new_y) || (args->z_ptr != new_z);
-
-    args->x_ptr = new_x;
-    args->y_ptr = new_y;
-    args->z_ptr = new_z;
-    std::cerr << "[DEBUG] UpdateHostArgs - new: x=" << args->x_ptr << " y=" << args->y_ptr << " z=" << args->z_ptr
-              << " changed=" << addr_changed << std::endl;
+    args->x_ptr = input_x->GetAddr();
+    args->y_ptr = input_y->GetAddr();
+    args->z_ptr = const_cast<void *>(output_z->GetAddr());
 
     return GRAPH_SUCCESS;
   }
