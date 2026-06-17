@@ -93,8 +93,8 @@ Status OpdebugRegister::CreateOpDebugTaskByStream(aclrtStream const stream, cons
 
 Status OpdebugRegister::MallocP2PDebugMem(const void * const op_debug_addr) {
   const uint64_t debug_addrs_tmp = PtrToValue(op_debug_addr);
-  GE_CHK_RT_RET(aclrtMalloc(&p2p_debug_addr_, kDebugP2pSize, ACL_MEM_TYPE_HIGH_BAND_WIDTH));
-  GE_CHK_RT_RET(aclrtMemcpy(p2p_debug_addr_, sizeof(uint64_t), &debug_addrs_tmp, sizeof(uint64_t),
+  GE_CHK_RT_RET(ge::AclrtMalloc(&p2p_debug_addr_, kDebugP2pSize, RT_MEMORY_HBM, GE_MODULE_NAME_U16));
+  GE_CHK_ACL_RET(aclrtMemcpy(p2p_debug_addr_, sizeof(uint64_t), &debug_addrs_tmp, sizeof(uint64_t),
       ACL_MEMCPY_HOST_TO_DEVICE));
   return SUCCESS;
 }
