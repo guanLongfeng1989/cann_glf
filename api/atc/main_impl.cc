@@ -60,7 +60,6 @@ const char *const kModeSupport =
     "The value must be selected from the following: 0(model to framework model), "
     "1(framework model to json), 3(only pre-check), "
     "5(pbtxt to json), 6(display model info), "
-    "7(convert a model to the OM2 format), "
     "30(model to execute-om for nano, an .om file for nano chips).";
 const char *const kModelToJsonSupport =
     "The framework must be selected from {0(Caffe), 3(TensorFlow), 5(Onnx)} when model is set to 1(JSON).";
@@ -74,12 +73,10 @@ const long kMinAvailableMem = 2097152;  // 2 * 1024 * 1024
 
 const std::string kFilePreffix(".om");
 const std::string kPreloadFilePreffix(".exeom");
-const std::string kOm2FilePreffix(".om2");
 const std::string dbgSuffix(".dbg");
 
 const std::map<ge::RunMode, std::string> kFilePrefixMap = {
     {ge::GEN_EXE_OM_FOR_NANO, kPreloadFilePreffix},
-    {ge::GEN_OM2_MODEL, kOm2FilePreffix},
 };
 
 const int64_t kEnableFlag = 1;
@@ -123,30 +120,6 @@ void SetOptionNameMap(std::map<std::string, std::string> &options) {
   options.emplace(ge::OPTION_NAME_MAP, option_name_map.dump());
 }
 }  // namespace
-
-const std::unordered_set<std::string> kOm2UnsuppotedFlag = {
-    "input_hint_shape",
-    "om",
-    "singleop",
-    "check_report",
-    "json",
-    "host_env_os",
-    "host_env_cpu",
-    "virtual_type",
-    "insert_op_conf",
-    "op_name_map",
-    "enable_small_channel",
-    "quant_dumpable",
-    "ac_parallel_enable",
-    "tiling_schedule_optimize",
-    "dump_mode",
-    "display_model_info",
-    "status_check",
-    "save_original_model",
-    "compress_weight_conf",
-    "enable_compress_weight",
-    "enable_attr_compression",
-};
 
 namespace ge {
 const std::string kAtcUsageCommand = "atc";
@@ -779,32 +752,9 @@ class GFlagUtils {
     return true;
   }
 
-  static Status CheckOm2OptionValid(const std::string &name, const std::string &value) {
-    GELOGI("start to check option[%s], value[%s]", name.c_str(), value.c_str());
-    if (kOm2UnsuppotedFlag.find(name) == kOm2UnsuppotedFlag.end()) {
-      return ge::SUCCESS;
-    }
-    REPORT_PREDEFINED_ERR_MSG(
-        "E10001", std::vector<const char *>({"parameter", "value", "reason"}),
-        std::vector<const char *>({name.c_str(), value.c_str(), "this option is not supported in om2 mode."}));
-    GELOGE(ge::PARAM_INVALID, "[Check][Option]option [%s] is not supported in om2 mode.", name.c_str());
-    return ge::PARAM_INVALID;
-  }
-
-  static Status CheckOm2UserOptionsValid(const std::unordered_map<std::string, std::string> &user_options) {
-    for (const auto &opt : user_options) {
-      GE_ASSERT_SUCCESS(CheckOm2OptionValid(opt.first, opt.second), "[Check][OM2][UserOption] failed!");
-    }
-    for (const auto &opt : GetRawAppliedFlagOptions()) {
-      GE_ASSERT_SUCCESS(CheckOm2OptionValid(opt.first, opt.second), "[Check][OM2][RawOption] failed!");
-    }
-    return ge::SUCCESS;
-  }
-  
   static Status CheckFlags() {
     const bool is_mode_om = ((FLAGS_mode == static_cast<int32_t>(RunMode::GEN_OM_MODEL)) ||
-                             (FLAGS_mode == static_cast<int32_t>(RunMode::GEN_EXE_OM_FOR_NANO)) ||
-                             (FLAGS_mode == static_cast<int32_t>(RunMode::GEN_OM2_MODEL)));
+                             (FLAGS_mode == static_cast<int32_t>(RunMode::GEN_EXE_OM_FOR_NANO)));
 
     const bool is_dbg = (FLAGS_mode == static_cast<int32_t>(RunMode::GEN_EXE_OM_FOR_NANO));
 
@@ -959,9 +909,6 @@ class GFlagUtils {
       GE_ASSERT_SUCCESS(CheckValidValueRange("--static_model_ops_lower_limit", FLAGS_static_model_ops_lower_limit, -1L,
                                              std::numeric_limits<int64_t>::max()),
                         "[Check][StaticModelOpsLowerLimit]failed!");
-    }
-    if (FLAGS_mode == static_cast<int32_t>(RunMode::GEN_OM2_MODEL)) {
-      GE_ASSERT_SUCCESS(CheckOm2UserOptionsValid(ge::flgs::GetUserOptions()), "[Check][OM2][UserOptions] failed!");
     }
     return SUCCESS;
   }
@@ -1505,7 +1452,6 @@ static Status GenerateOfflineModel(GeGenerator &ge_generator, Graph graph,
                                    std::string output, std::vector<GeTensor> inputs) {
   std::map<int32_t, OfflineModelFormat> flags_mode_map = {
     {GEN_EXE_OM_FOR_NANO, OfflineModelFormat::OM_FORMAT_NANO},
-    {GEN_OM2_MODEL, OfflineModelFormat::OM_FORMAT_OM2},
   };
 
   if (flags_mode_map.find(FLAGS_mode) != flags_mode_map.end()) {
@@ -2121,7 +2067,6 @@ Status CheckRet(Status ret) {
     {RunMode::GEN_EXE_OM, "ATC generate execute-om "},
     {RunMode::MODEL_TO_EXE_OM, "ATC convert model to execute-om "},
     {RunMode::GEN_EXE_OM_FOR_NANO, "ATC generate execute-om for nano "},
-    {RunMode::GEN_OM2_MODEL, "ATC generate OM2 model "},
   };
   string info = "";
   if (flags_mode_info_map.find(FLAGS_mode) != flags_mode_info_map.end()) {
@@ -2202,8 +2147,7 @@ bool IsGenerateOmMode() {
   return (FLAGS_mode == static_cast<int32_t>(RunMode::GEN_OM_MODEL)) ||
          (FLAGS_mode == static_cast<int32_t>(RunMode::GEN_EXE_OM)) ||
          (FLAGS_mode == static_cast<int32_t>(RunMode::ONLY_PRE_CHECK)) ||
-         (FLAGS_mode == static_cast<int32_t>(RunMode::GEN_EXE_OM_FOR_NANO)) ||
-         (FLAGS_mode == static_cast<int32_t>(RunMode::GEN_OM2_MODEL));
+         (FLAGS_mode == static_cast<int32_t>(RunMode::GEN_EXE_OM_FOR_NANO));
 }
 
 Status ReportInvalidRunMode() {
