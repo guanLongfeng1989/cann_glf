@@ -71,6 +71,7 @@ const std::string kConvSubgraphName = "conv_subgraph";
 const std::string kMatMulNodeType = "MatMulV3";
 const std::string kMatMulBatchMatmulNodeType = "BatchMatMulV3";
 const std::string kConv2DNodeType = "Conv2DV2";
+const std::string kExtendConv2DNodeType = "ExtendConv2D";
 constexpr int32_t kSocVersionLen = 50;
 
 gert::KernelContextHolder BuildTilingParseContextHolder(const ge::OpDescPtr &op_desc, const char_t * const compile_info,
@@ -698,7 +699,12 @@ static ge::graphStatus AutofuseNodeTiling(const ge::Operator &op, const fe::Plat
       static_cast<void *>(workspace_size.get());
 
   // 获取tiling函数
-  std::string get_tiling_data_size_func_name = is_cube ? "GetTilingDataSizeVec" : "GetTilingDataSize";
+  std::string get_tiling_data_size_func_name;
+  if (is_cube) {
+    get_tiling_data_size_func_name = "GetTilingDataSizeVec";
+  } else {
+    get_tiling_data_size_func_name = "GetTilingDataSize";
+  }
   GetTilingDataFunc const get_tiling_data_size_func =
       reinterpret_cast<GetTilingDataFunc>(mmDlsym(handle, get_tiling_data_size_func_name.c_str()));
   GE_ASSERT_NOTNULL(get_tiling_data_size_func, "Failed to Dlsym function: %s", get_tiling_data_size_func_name.c_str());
@@ -717,7 +723,12 @@ static ge::graphStatus AutofuseNodeTiling(const ge::Operator &op, const fe::Plat
           .Outputs(outputs_holder)
           .Build(node->GetOpDesc());
   GE_ASSERT_NOTNULL(autofuse_tiling_context_holder.context_);
-  std::string tiling_func_name = is_cube ? "TilingFuncVec" : "TilingFunc";
+  std::string tiling_func_name;
+  if (is_cube) {
+    tiling_func_name = "TilingFuncVec";
+  } else {
+    tiling_func_name = "TilingFunc";
+  }
   TilingFunc const tiling_func = reinterpret_cast<TilingFunc>(mmDlsym(handle, tiling_func_name.c_str()));
   GE_ASSERT_NOTNULL(tiling_func, "Failed to Dlsym function: %s", tiling_func_name.c_str());
   GE_ASSERT_GRAPH_SUCCESS(
@@ -847,7 +858,7 @@ ge::graphStatus AicoreRtParseAndTiling(const ge::Operator &op, const fe::PlatFor
     if (conv_subgraph != nullptr) {
       GELOGI("Get autofuse conv node: %s", op_desc->GetName().c_str());
       for (auto &node : conv_subgraph->GetAllNodes()) {
-        if (node->GetType() == kConv2DNodeType.c_str()) {
+        if (node->GetType() == kConv2DNodeType.c_str() || node->GetType() == kExtendConv2DNodeType.c_str()) {
           GE_ASSERT_GRAPH_SUCCESS(AutofuseNodeWithConvTiling(op, ge_platform_infos, run_info, node));
           return ge::GRAPH_SUCCESS;
         }
