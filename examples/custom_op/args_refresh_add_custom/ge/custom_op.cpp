@@ -33,6 +33,7 @@
 #include "acl/acl_rt.h"
 #include "graph/custom_op.h"
 #include "add_custom.h"
+#include "add_custom_kernel.h"
 #include "utils/rtc_kernel_loader.h"
 #include "utils/log.h"
 
@@ -44,15 +45,14 @@ namespace {
  * kOutputZ: 输出张量索引
  * kBlockSize: 每个 block 处理的元素数量
  * kMaxBlocks: 最大 block 数量
- * kKernelName: kernel 函数名称
  * kKernelSourceFile: kernel 源码文件名
+ * kAddCustomKernelName: kernel 函数名称（定义在 add_custom_kernel.h 中）
  */
 constexpr size_t kInputX = 0U;
 constexpr size_t kInputY = 1U;
 constexpr size_t kOutputZ = 0U;
 constexpr uint32_t kBlockSize = 1024;
 constexpr uint32_t kMaxBlocks = 65535;
-constexpr const char *kKernelName = "add_custom";
 constexpr const char *kKernelSourceFile = "add_custom.asc";
 
 /**
@@ -89,7 +89,7 @@ RtcKernelLoader g_kernel_loader;
  * @return GRAPH_SUCCESS 表示成功，GRAPH_FAILED 表示失败
  */
 ge::graphStatus LoadKernel() {
-  return g_kernel_loader.Load(kKernelName, kKernelSourceFile);
+  return g_kernel_loader.Load(kAddCustomKernelName, kKernelSourceFile);
 }
 
 /**

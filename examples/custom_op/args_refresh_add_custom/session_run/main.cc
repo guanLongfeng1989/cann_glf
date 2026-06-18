@@ -187,10 +187,123 @@ bool VerifyResult(const std::vector<float> &host_x, const std::vector<float> &ho
 }
 
 /**
+ * @brief 性能测试上下文，持有测试所需的所有状态
+ */
+struct BenchmarkContext {
+  void *x_ptrs[2];
+  void *y_ptrs[2];
+  void *z_ptrs[2];
+  std::vector<float> host_x;
+  std::vector<float> host_y;
+  std::vector<float> host_z;
+  std::vector<gert::Tensor> inputs_set[2];
+  std::vector<gert::Tensor> outputs_set[2];
+
+  /**
+   * @brief 初始化上下文：分配内存、准备数据、构建 tensor
+   */
+  void Init() {
+    x_ptrs[0] = AllocDeviceMemory();
+    x_ptrs[1] = AllocDeviceMemory();
+    y_ptrs[0] = AllocDeviceMemory();
+    y_ptrs[1] = AllocDeviceMemory();
+    z_ptrs[0] = AllocDeviceMemory();
+    z_ptrs[1] = AllocDeviceMemory();
+
+    LOG_INFO("Memory set 0: x=", x_ptrs[0], " y=", y_ptrs[0], " z=", z_ptrs[0]);
+    LOG_INFO("Memory set 1: x=", x_ptrs[1], " y=", y_ptrs[1], " z=", z_ptrs[1]);
+
+    host_x.resize(kNumElements);
+    host_y.resize(kNumElements);
+    host_z.resize(kNumElements);
+
+    std::mt19937 rng(42);
+    std::uniform_real_distribution<float> dist(0.0f, 1.0f);
+    for (int i = 0; i < kNumElements; ++i) {
+      host_x[i] = dist(rng);
+      host_y[i] = dist(rng);
+    }
+
+    for (int s = 0; s < 2; ++s) {
+      aclrtMemcpy(x_ptrs[s], kDataSizeBytes, host_x.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE);
+      aclrtMemcpy(y_ptrs[s], kDataSizeBytes, host_y.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE);
+    }
+
+    inputs_set[0] = BuildDeviceInputTensors(x_ptrs[0], y_ptrs[0]);
+    inputs_set[1] = BuildDeviceInputTensors(x_ptrs[1], y_ptrs[1]);
+    outputs_set[0] = BuildDeviceOutputTensors(z_ptrs[0]);
+    outputs_set[1] = BuildDeviceOutputTensors(z_ptrs[1]);
+  }
+
+  /**
+   * @brief 释放所有设备内存
+   */
+  void Cleanup() {
+    for (int j = 0; j < 2; ++j) {
+      FreeDeviceMemory(x_ptrs[j]);
+      FreeDeviceMemory(y_ptrs[j]);
+      FreeDeviceMemory(z_ptrs[j]);
+    }
+  }
+};
+
+/**
+ * @brief 执行预热轮次
+ *
+ * 交替使用两组内存执行 warmup 轮，稳定性能
+ *
+ * @param session GE 会话对象
+ * @param graph_id 要测试的图 ID
+ * @param stream 执行流
+ * @param ctx 性能测试上下文
+ * @param warmup 预热轮数
+ * @return true 表示成功，false 表示失败
+ */
+bool RunWarmup(ge::Session &session, uint32_t graph_id, aclrtStream stream, BenchmarkContext &ctx, int warmup) {
+  for (int i = 0; i < warmup; ++i) {
+    int s = i % 2;
+    const auto ret = session.ExecuteGraphWithStreamAsync(graph_id, stream, ctx.inputs_set[s], ctx.outputs_set[s]);
+    if (ret != ge::SUCCESS) {
+      LOG_ERROR("ExecuteGraphWithStreamAsync warmup failed, ret: ", ret);
+      return false;
+    }
+  }
+  aclrtSynchronizeStream(stream);
+  return true;
+}
+
+/**
+ * @brief 执行性能测试并计时
+ *
+ * 交替使用两组内存执行 rounds 轮，测量总耗时
+ *
+ * @param session GE 会话对象
+ * @param graph_id 要测试的图 ID
+ * @param stream 执行流
+ * @param ctx 性能测试上下文
+ * @param rounds 测试轮数
+ * @return 总耗时（微秒），失败返回 -1.0
+ */
+double RunBenchmark(ge::Session &session, uint32_t graph_id, aclrtStream stream, BenchmarkContext &ctx, int rounds) {
+  const auto start = std::chrono::steady_clock::now();
+  for (int i = 0; i < rounds; ++i) {
+    int s = i % 2;
+    const auto ret = session.ExecuteGraphWithStreamAsync(graph_id, stream, ctx.inputs_set[s], ctx.outputs_set[s]);
+    if (ret != ge::SUCCESS) {
+      LOG_ERROR("ExecuteGraphWithStreamAsync bench failed at round ", i, ", ret: ", ret);
+      return -1.0;
+    }
+  }
+  aclrtSynchronizeStream(stream);
+  const auto end = std::chrono::steady_clock::now();
+  return std::chrono::duration<double, std::micro>(end - start).count();
+}
+
+/**
  * @brief 对指定图进行性能测试
  *
  * 执行流程：
- * 1. 分配两组设备内存并准备测试数据
+ * 1. 初始化上下文（分配内存、准备数据、构建 tensor）
  * 2. 执行 warmup 轮预热（交替使用两组内存）
  * 3. 执行 rounds 轮性能测试并计时（交替使用两组内存）
  * 4. 验证计算结果精度
@@ -204,85 +317,28 @@ bool VerifyResult(const std::vector<float> &host_x, const std::vector<float> &ho
  * @param stream 执行流
  * @param warmup 预热轮数
  * @param rounds 测试轮数
- * @return 总耗时（毫秒），失败返回 -1.0
+ * @return 总耗时（微秒），失败返回 -1.0
  */
 double BenchmarkGraph(ge::Session &session, uint32_t graph_id, aclrtStream stream, int warmup, int rounds) {
-  // 分配两组设备内存，交替使用以触发地址变化
-  void *x_ptrs[2] = {AllocDeviceMemory(), AllocDeviceMemory()};
-  void *y_ptrs[2] = {AllocDeviceMemory(), AllocDeviceMemory()};
-  void *z_ptrs[2] = {AllocDeviceMemory(), AllocDeviceMemory()};
+  BenchmarkContext ctx;
+  ctx.Init();
 
-  LOG_INFO("Memory set 0: x=", x_ptrs[0], " y=", y_ptrs[0], " z=", z_ptrs[0]);
-  LOG_INFO("Memory set 1: x=", x_ptrs[1], " y=", y_ptrs[1], " z=", z_ptrs[1]);
-
-  // 准备主机测试数据（使用固定种子确保可重复性）
-  std::vector<float> host_x(kNumElements);
-  std::vector<float> host_y(kNumElements);
-  std::vector<float> host_z(kNumElements);
-  std::mt19937 rng(42);
-  std::uniform_real_distribution<float> dist(0.0f, 1.0f);
-  for (int i = 0; i < kNumElements; ++i) {
-    host_x[i] = dist(rng);
-    host_y[i] = dist(rng);
+  if (!RunWarmup(session, graph_id, stream, ctx, warmup)) {
+    ctx.Cleanup();
+    return -1.0;
   }
 
-  // 将输入数据拷贝到两组设备内存
-  for (int s = 0; s < 2; ++s) {
-    aclrtMemcpy(x_ptrs[s], kDataSizeBytes, host_x.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE);
-    aclrtMemcpy(y_ptrs[s], kDataSizeBytes, host_y.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE);
+  const double total_us = RunBenchmark(session, graph_id, stream, ctx, rounds);
+  if (total_us < 0.0) {
+    ctx.Cleanup();
+    return -1.0;
   }
 
-  // 预先构建两组 tensor，避免在计时循环中构建
-  std::vector<gert::Tensor> inputs_set[2] = {BuildDeviceInputTensors(x_ptrs[0], y_ptrs[0]),
-                                             BuildDeviceInputTensors(x_ptrs[1], y_ptrs[1])};
-  std::vector<gert::Tensor> outputs_set[2] = {BuildDeviceOutputTensors(z_ptrs[0]), BuildDeviceOutputTensors(z_ptrs[1])};
+  aclrtMemcpy(ctx.host_z.data(), kDataSizeBytes, ctx.z_ptrs[(rounds - 1) % 2], kDataSizeBytes,
+              ACL_MEMCPY_DEVICE_TO_HOST);
+  VerifyResult(ctx.host_x, ctx.host_y, ctx.host_z);
 
-  // 预热阶段：执行 warmup 轮，交替使用两组内存
-  for (int i = 0; i < warmup; ++i) {
-    int s = i % 2;
-    const auto ret = session.ExecuteGraphWithStreamAsync(graph_id, stream, inputs_set[s], outputs_set[s]);
-    if (ret != ge::SUCCESS) {
-      LOG_ERROR("ExecuteGraphWithStreamAsync warmup failed, ret: ", ret);
-      for (int j = 0; j < 2; ++j) {
-        FreeDeviceMemory(x_ptrs[j]);
-        FreeDeviceMemory(y_ptrs[j]);
-        FreeDeviceMemory(z_ptrs[j]);
-      }
-      return -1.0;
-    }
-  }
-  aclrtSynchronizeStream(stream);
-
-  // 性能测试阶段：执行 rounds 轮并计时，交替使用两组内存
-  // 只测量 ExecuteGraphWithStreamAsync 的时间
-  const auto start = std::chrono::steady_clock::now();
-  for (int i = 0; i < rounds; ++i) {
-    int s = i % 2;
-    const auto ret = session.ExecuteGraphWithStreamAsync(graph_id, stream, inputs_set[s], outputs_set[s]);
-    if (ret != ge::SUCCESS) {
-      LOG_ERROR("ExecuteGraphWithStreamAsync bench failed at round ", i, ", ret: ", ret);
-      for (int j = 0; j < 2; ++j) {
-        FreeDeviceMemory(x_ptrs[j]);
-        FreeDeviceMemory(y_ptrs[j]);
-        FreeDeviceMemory(z_ptrs[j]);
-      }
-      return -1.0;
-    }
-  }
-  aclrtSynchronizeStream(stream);
-  const auto end = std::chrono::steady_clock::now();
-  const double total_us = std::chrono::duration<double, std::micro>(end - start).count();
-
-  // 验证计算结果精度（使用 benchmark 最后一轮的输出地址）
-  aclrtMemcpy(host_z.data(), kDataSizeBytes, z_ptrs[(rounds - 1) % 2], kDataSizeBytes, ACL_MEMCPY_DEVICE_TO_HOST);
-  VerifyResult(host_x, host_y, host_z);
-
-  // 释放设备内存
-  for (int j = 0; j < 2; ++j) {
-    FreeDeviceMemory(x_ptrs[j]);
-    FreeDeviceMemory(y_ptrs[j]);
-    FreeDeviceMemory(z_ptrs[j]);
-  }
+  ctx.Cleanup();
   return total_us;
 }
 
