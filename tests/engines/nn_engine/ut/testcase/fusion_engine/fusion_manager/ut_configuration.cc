@@ -611,7 +611,7 @@ TEST_F(configuration_ut, getgraphfilepath_vectorcore)
   PlatformUtils::Instance().soc_version_ = soc_version;
   options.emplace(ge::PRECISION_MODE, ALLOW_FP32_TO_FP16);
   options.emplace("ge.socVersion", "Ascend910B1");
-  config.is_init_ = false;
+  config.is_init_ = true;
   config.lib_path_ = GetCodeDir() + "/tests/engines/nn_engine/depends/CANN_910b_stub/cann/x86_64-linux/lib64/";
   config.ascend_ops_path_ = GetCodeDir();
   config.Initialize(options);
