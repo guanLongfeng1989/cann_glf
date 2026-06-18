@@ -9,29 +9,14 @@
  */
 
 #include "rtc_kernel_loader.h"
+#include "log.h"
 
 #include <dlfcn.h>
 #include <fstream>
-#include <iostream>
 #include <sstream>
 #include <vector>
 
 #include "acl/acl_rt_compile.h"
-
-template <typename... Args>
-void LogError(const char *file, int line, Args &&...args) {
-  std::cerr << "[ERROR] " << file << ":" << line << " ";
-  (std::cerr << ... << std::forward<Args>(args)) << std::endl;
-}
-
-template <typename... Args>
-void LogWarning(const char *file, int line, Args &&...args) {
-  std::cerr << "[WARNING] " << file << ":" << line << " ";
-  (std::cerr << ... << std::forward<Args>(args)) << std::endl;
-}
-
-#define LOG_ERROR(...) LogError(__FILE__, __LINE__, __VA_ARGS__)
-#define LOG_WARNING(...) LogWarning(__FILE__, __LINE__, __VA_ARGS__)
 
 RtcKernelLoader::~RtcKernelLoader() {
   Unload();

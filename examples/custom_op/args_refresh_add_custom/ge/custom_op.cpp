@@ -28,35 +28,13 @@
 
 #include <algorithm>
 #include <fstream>
-#include <iostream>
 #include <sstream>
 #include <vector>
 #include "acl/acl_rt.h"
 #include "graph/custom_op.h"
 #include "add_custom.h"
 #include "utils/rtc_kernel_loader.h"
-
-/**
- * @brief 日志宏，自动附加文件名和行号
- *
- * 使用 variadic template 实现，支持逗号分隔的参数拼接
- * LOG_ERROR: 错误日志，用于致命错误
- * LOG_WARNING: 警告日志，用于非致命问题
- */
-template <typename... Args>
-void LogError(const char *file, int line, Args &&...args) {
-  std::cerr << "[ERROR] " << file << ":" << line << " ";
-  (std::cerr << ... << std::forward<Args>(args)) << std::endl;
-}
-
-template <typename... Args>
-void LogWarning(const char *file, int line, Args &&...args) {
-  std::cerr << "[WARNING] " << file << ":" << line << " ";
-  (std::cerr << ... << std::forward<Args>(args)) << std::endl;
-}
-
-#define LOG_ERROR(...) LogError(__FILE__, __LINE__, __VA_ARGS__)
-#define LOG_WARNING(...) LogWarning(__FILE__, __LINE__, __VA_ARGS__)
+#include "utils/log.h"
 
 namespace {
 /**

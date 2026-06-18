@@ -11,7 +11,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
-#include <iostream>
 #include <map>
 #include <memory>
 #include <random>
@@ -24,20 +23,7 @@
 #include "tensor.h"
 #include "types.h"
 #include "add_custom.h"
-
-/**
- * @brief 日志宏，自动附加文件名和行号
- *
- * 使用 variadic template 实现，支持逗号分隔的参数拼接
- * 示例: LOG_ERROR("Failed to load, error: ", ret)
- */
-template <typename... Args>
-void LogError(const char *file, int line, Args &&...args) {
-  std::cerr << "[ERROR] " << file << ":" << line << " ";
-  (std::cerr << ... << std::forward<Args>(args)) << std::endl;
-}
-
-#define LOG_ERROR(...) LogError(__FILE__, __LINE__, __VA_ARGS__)
+#include "utils/log.h"
 
 using ge::Operator;
 
@@ -196,7 +182,7 @@ bool VerifyResult(const std::vector<float> &host_x, const std::vector<float> &ho
     LOG_ERROR("Precision check failed: ", error_count, " errors, max_error=", max_error);
     return false;
   }
-  std::cout << "[INFO] Precision check passed, max_error=" << max_error << std::endl;
+  LOG_INFO("Precision check passed, max_error=", max_error);
   return true;
 }
 
@@ -226,8 +212,8 @@ double BenchmarkGraph(ge::Session &session, uint32_t graph_id, aclrtStream strea
   void *y_ptrs[2] = {AllocDeviceMemory(), AllocDeviceMemory()};
   void *z_ptrs[2] = {AllocDeviceMemory(), AllocDeviceMemory()};
 
-  std::cout << "[DEBUG] Memory set 0: x=" << x_ptrs[0] << " y=" << y_ptrs[0] << " z=" << z_ptrs[0] << std::endl;
-  std::cout << "[DEBUG] Memory set 1: x=" << x_ptrs[1] << " y=" << y_ptrs[1] << " z=" << z_ptrs[1] << std::endl;
+  LOG_INFO("Memory set 0: x=", x_ptrs[0], " y=", y_ptrs[0], " z=", z_ptrs[0]);
+  LOG_INFO("Memory set 1: x=", x_ptrs[1], " y=", y_ptrs[1], " z=", z_ptrs[1]);
 
   // 准备主机测试数据（使用固定种子确保可重复性）
   std::vector<float> host_x(kNumElements);
@@ -350,9 +336,8 @@ bool SetupGraph(ge::Session &session, uint32_t graph_id, const std::unique_ptr<g
  * @return 0 表示成功，1 表示失败
  */
 int RunPerformanceComparison(ge::Session &session, aclrtStream stream) {
-  std::cout << "[Perf] input shape: [" << kDim0 << ", " << kDim1 << "], float32, " << kDataSizeBytes / (1024 * 1024)
-            << "MB" << std::endl;
-  std::cout << "[Perf] rounds: " << kBenchRounds << std::endl;
+  LOG_INFO("[Perf] input shape: [", kDim0, ", ", kDim1, "], float32, ", kDataSizeBytes / (1024 * 1024), "MB");
+  LOG_INFO("[Perf] rounds: ", kBenchRounds);
 
   // 分别测试两个图的性能
   const double refresh_us = BenchmarkGraph(session, kRefreshGraphId, stream, kWarmupRounds, kBenchRounds);
@@ -368,10 +353,9 @@ int RunPerformanceComparison(ge::Session &session, aclrtStream stream) {
   const double no_refresh_avg = no_refresh_us / kBenchRounds;
   const double speedup = no_refresh_us / refresh_us;
 
-  std::cout << "[Perf] With    ArgsUpdater: " << refresh_us << " us (avg " << refresh_avg << " us/round)" << std::endl;
-  std::cout << "[Perf] Without ArgsUpdater: " << no_refresh_us << " us (avg " << no_refresh_avg << " us/round)"
-            << std::endl;
-  std::cout << "[Perf] Speedup: " << speedup << " x" << std::endl;
+  LOG_INFO("[Perf] With    ArgsUpdater: ", refresh_us, " us (avg ", refresh_avg, " us/round)");
+  LOG_INFO("[Perf] Without ArgsUpdater: ", no_refresh_us, " us (avg ", no_refresh_avg, " us/round)");
+  LOG_INFO("[Perf] Speedup: ", speedup, " x");
 
   return 0;
 }

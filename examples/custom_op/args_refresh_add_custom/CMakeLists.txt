@@ -127,6 +127,7 @@ if(ARGS_REFRESH_BUILD_SESSION_RUN)
   if(ASCEND_HOME_PATH)
     target_include_directories(args_refresh_session_run PRIVATE
       "${CUSTOM_OP_INCLUDE_DIR}"
+      "${CMAKE_SOURCE_DIR}/ge"
       "${ASCEND_HOME_PATH}/include"
       "${ASCEND_HOME_PATH}/include/graph"
       "${ASCEND_HOME_PATH}/include/ge"
