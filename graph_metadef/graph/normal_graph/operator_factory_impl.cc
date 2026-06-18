@@ -17,6 +17,7 @@
 #include "common/util/mem_utils.h"
 #include "graph_metadef/common/ge_common/util.h"
 #include "graph/debug/ge_util.h"
+#include "register/op_lib_register_impl.h"
 
 extern "C" {
 void ReleaseOpsRegInfo();
@@ -494,6 +495,7 @@ void OperatorFactoryImpl::BackupAndClearRegInfoOnce() {
       }
       operator_creators_->clear();
     }
+    OpLibRegistry::GetInstance().SetInitFalse();
     GELOGI("backup register info success, v2 count: %zu, v1 count: %zu", backup_v2_count, backup_v1_count);
   });
 }
