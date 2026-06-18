@@ -24,6 +24,34 @@ error() {
   echo "[ERROR] $*" >&2
 }
 
+# 在后台显示 spinner 动画，表示正在进行耗时操作
+# 用法: start_spinner "消息" ... 执行操作 ... stop_spinner
+_spinner_pid=""
+start_spinner() {
+  local msg="$1"
+  (
+    local chars='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
+    local i=0
+    while true; do
+      local char="${chars:i%${#chars}:1}"
+      printf "\r%s %s" "${char}" "${msg}"
+      sleep 0.1
+      i=$((i + 1))
+    done
+  ) &
+  _spinner_pid=$!
+  disown
+}
+
+stop_spinner() {
+  if [[ -n "${_spinner_pid}" ]]; then
+    kill "${_spinner_pid}" 2>/dev/null || true
+    wait "${_spinner_pid}" 2>/dev/null || true
+    printf "\r%*s\r" 80 ""
+    _spinner_pid=""
+  fi
+}
+
 detect_opp_os_dir() {
   local os_name
   os_name="$(uname -s | tr '[:upper:]' '[:lower:]')"
@@ -108,7 +136,17 @@ JOBS="$(detect_jobs)"
 
 info "Step 1/2: configure and build sample targets"
 cmake -S "${PROJECT_DIR}" -B "${BUILD_DIR}" -DCMAKE_BUILD_TYPE=Release
-cmake --build "${BUILD_DIR}" -j"${JOBS}"
+BUILD_LOG="${BUILD_DIR}/build.log"
+start_spinner "Building custom op library..."
+if cmake --build "${BUILD_DIR}" -j"${JOBS}" > "${BUILD_LOG}" 2>&1; then
+  stop_spinner
+  info "Build completed"
+else
+  stop_spinner
+  error "Build failed, last 20 lines of build log:"
+  tail -20 "${BUILD_LOG}" >&2
+  exit 1
+fi
 cmake --install "${BUILD_DIR}"
 export ASCEND_CUSTOM_OPP_PATH="${OUTPUT_DIR}:${ASCEND_CUSTOM_OPP_PATH:-}"
 info "ASCEND_CUSTOM_OPP_PATH=${ASCEND_CUSTOM_OPP_PATH}"
