@@ -602,7 +602,7 @@ TEST_F(configuration_ut, get_opsstoreinfo_vectorcore)
   }
 }
 
-TEST_F(configuration_ut, DISABLED_getgraphfilepath_vectorcore)
+TEST_F(configuration_ut, getgraphfilepath_vectorcore)
 {
   string graph_file_path;
   Configuration config(fe::VECTOR_CORE_NAME);
@@ -614,6 +614,7 @@ TEST_F(configuration_ut, DISABLED_getgraphfilepath_vectorcore)
   config.is_init_ = false;
   config.lib_path_ = GetCodeDir() + "/tests/engines/nn_engine/depends/CANN_910b_stub/cann/x86_64-linux/lib64/";
   config.ascend_ops_path_ = GetCodeDir();
+  config.content_map_["fusionrulemgr.vectorcore.graphfilepath"] = "built-in/fusion_rules/vector_core/built_in_graph_rules.json";
   config.Initialize(options);
   Status status = config.GetGraphFilePath(graph_file_path);
   EXPECT_EQ(status, SUCCESS);
