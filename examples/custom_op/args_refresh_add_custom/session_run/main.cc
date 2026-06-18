@@ -204,11 +204,14 @@ bool VerifyResult(const std::vector<float> &host_x, const std::vector<float> &ho
  * @brief 对指定图进行性能测试
  *
  * 执行流程：
- * 1. 分配设备内存并准备测试数据
- * 2. 执行 warmup 轮预热
- * 3. 执行 rounds 轮性能测试并计时
+ * 1. 分配两组设备内存并准备测试数据
+ * 2. 执行 warmup 轮预热（交替使用两组内存）
+ * 3. 执行 rounds 轮性能测试并计时（交替使用两组内存）
  * 4. 验证计算结果精度
  * 5. 释放设备内存
+ *
+ * 两组内存交替使用可以触发 UpdateHostArgs 中的地址变化，
+ * 更真实地体现 ArgsUpdater 的优化效果。
  *
  * @param session GE 会话对象
  * @param graph_id 要测试的图 ID
@@ -218,10 +221,13 @@ bool VerifyResult(const std::vector<float> &host_x, const std::vector<float> &ho
  * @return 总耗时（毫秒），失败返回 -1.0
  */
 double BenchmarkGraph(ge::Session &session, uint32_t graph_id, aclrtStream stream, int warmup, int rounds) {
-  // 分配设备内存
-  void *x_ptr = AllocDeviceMemory();
-  void *y_ptr = AllocDeviceMemory();
-  void *z_ptr = AllocDeviceMemory();
+  // 分配两组设备内存，交替使用以触发地址变化
+  void *x_ptrs[2] = {AllocDeviceMemory(), AllocDeviceMemory()};
+  void *y_ptrs[2] = {AllocDeviceMemory(), AllocDeviceMemory()};
+  void *z_ptrs[2] = {AllocDeviceMemory(), AllocDeviceMemory()};
+
+  std::cout << "[DEBUG] Memory set 0: x=" << x_ptrs[0] << " y=" << y_ptrs[0] << " z=" << z_ptrs[0] << std::endl;
+  std::cout << "[DEBUG] Memory set 1: x=" << x_ptrs[1] << " y=" << y_ptrs[1] << " z=" << z_ptrs[1] << std::endl;
 
   // 准备主机测试数据（使用固定种子确保可重复性）
   std::vector<float> host_x(kNumElements);
@@ -234,56 +240,68 @@ double BenchmarkGraph(ge::Session &session, uint32_t graph_id, aclrtStream strea
     host_y[i] = dist(rng);
   }
 
-  // 将输入数据拷贝到设备
-  aclrtMemcpy(x_ptr, kDataSizeBytes, host_x.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE);
-  aclrtMemcpy(y_ptr, kDataSizeBytes, host_y.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE);
+  // 将输入数据拷贝到两组设备内存
+  for (int s = 0; s < 2; ++s) {
+    aclrtMemcpy(x_ptrs[s], kDataSizeBytes, host_x.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE);
+    aclrtMemcpy(y_ptrs[s], kDataSizeBytes, host_y.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE);
+  }
 
-  // 预热阶段：执行 warmup 轮，稳定性能
+  // 预先构建两组 tensor，避免在计时循环中构建
+  std::vector<gert::Tensor> inputs_set[2] = {BuildDeviceInputTensors(x_ptrs[0], y_ptrs[0]),
+                                             BuildDeviceInputTensors(x_ptrs[1], y_ptrs[1])};
+  std::vector<gert::Tensor> outputs_set[2] = {BuildDeviceOutputTensors(z_ptrs[0]), BuildDeviceOutputTensors(z_ptrs[1])};
+
+  // 预热阶段：执行 warmup 轮，交替使用两组内存
   void *ge_output_addr = nullptr;
   for (int i = 0; i < warmup; ++i) {
-    auto inputs = BuildDeviceInputTensors(x_ptr, y_ptr);
-    auto outputs = BuildDeviceOutputTensors(z_ptr);
-    const auto ret = session.ExecuteGraphWithStreamAsync(graph_id, stream, inputs, outputs);
+    int s = i % 2;
+    const auto ret = session.ExecuteGraphWithStreamAsync(graph_id, stream, inputs_set[s], outputs_set[s]);
     if (ret != ge::SUCCESS) {
       LOG_ERROR("ExecuteGraphWithStreamAsync warmup failed, ret: ", ret);
-      FreeDeviceMemory(x_ptr);
-      FreeDeviceMemory(y_ptr);
-      FreeDeviceMemory(z_ptr);
+      for (int j = 0; j < 2; ++j) {
+        FreeDeviceMemory(x_ptrs[j]);
+        FreeDeviceMemory(y_ptrs[j]);
+        FreeDeviceMemory(z_ptrs[j]);
+      }
       return -1.0;
     }
     aclrtSynchronizeStream(stream);
-    if (!outputs.empty()) {
-      ge_output_addr = outputs[0].GetAddr();
+    if (!outputs_set[s].empty()) {
+      ge_output_addr = outputs_set[s][0].GetAddr();
     }
   }
 
-  // 性能测试阶段：执行 rounds 轮并计时
+  // 性能测试阶段：执行 rounds 轮并计时，交替使用两组内存
+  // 只测量 ExecuteGraphWithStreamAsync + aclrtSynchronizeStream 的时间
   const auto start = std::chrono::steady_clock::now();
   for (int i = 0; i < rounds; ++i) {
-    auto inputs = BuildDeviceInputTensors(x_ptr, y_ptr);
-    auto outputs = BuildDeviceOutputTensors(z_ptr);
-    const auto ret = session.ExecuteGraphWithStreamAsync(graph_id, stream, inputs, outputs);
+    int s = i % 2;
+    const auto ret = session.ExecuteGraphWithStreamAsync(graph_id, stream, inputs_set[s], outputs_set[s]);
     if (ret != ge::SUCCESS) {
       LOG_ERROR("ExecuteGraphWithStreamAsync bench failed at round ", i, ", ret: ", ret);
-      FreeDeviceMemory(x_ptr);
-      FreeDeviceMemory(y_ptr);
-      FreeDeviceMemory(z_ptr);
+      for (int j = 0; j < 2; ++j) {
+        FreeDeviceMemory(x_ptrs[j]);
+        FreeDeviceMemory(y_ptrs[j]);
+        FreeDeviceMemory(z_ptrs[j]);
+      }
       return -1.0;
     }
+    aclrtSynchronizeStream(stream);
   }
-  aclrtSynchronizeStream(stream);
   const auto end = std::chrono::steady_clock::now();
   const double total_ms = std::chrono::duration<double, std::milli>(end - start).count();
 
-  // 验证计算结果精度
-  void *verify_addr = (ge_output_addr != nullptr) ? ge_output_addr : z_ptr;
+  // 验证计算结果精度（使用最后一轮的输出地址）
+  void *verify_addr = (ge_output_addr != nullptr) ? ge_output_addr : z_ptrs[(rounds - 1) % 2];
   aclrtMemcpy(host_z.data(), kDataSizeBytes, verify_addr, kDataSizeBytes, ACL_MEMCPY_DEVICE_TO_HOST);
   VerifyResult(host_x, host_y, host_z);
 
   // 释放设备内存
-  FreeDeviceMemory(x_ptr);
-  FreeDeviceMemory(y_ptr);
-  FreeDeviceMemory(z_ptr);
+  for (int j = 0; j < 2; ++j) {
+    FreeDeviceMemory(x_ptrs[j]);
+    FreeDeviceMemory(y_ptrs[j]);
+    FreeDeviceMemory(z_ptrs[j]);
+  }
   return total_ms;
 }
 
