@@ -14,3 +14,6 @@
 
 // Kernel function name for runtime loading
 constexpr const char *kAddCustomKernelName = "add_custom";
+
+// Kernel block size (must match add_custom.asc)
+constexpr uint32_t kAddCustomBlockSize = 1024;

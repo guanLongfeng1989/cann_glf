@@ -43,15 +43,13 @@ namespace {
  *
  * kInputX/kInputY: 输入张量索引
  * kOutputZ: 输出张量索引
- * kBlockSize: 每个 block 处理的元素数量
  * kMaxBlocks: 最大 block 数量
- * kKernelSourceFile: kernel 源码文件名
+ * kAddCustomBlockSize: kernel block 大小（定义在 add_custom_kernel.h 中）
  * kAddCustomKernelName: kernel 函数名称（定义在 add_custom_kernel.h 中）
  */
 constexpr size_t kInputX = 0U;
 constexpr size_t kInputY = 1U;
 constexpr size_t kOutputZ = 0U;
-constexpr uint32_t kBlockSize = 1024;
 constexpr uint32_t kMaxBlocks = 65535;
 constexpr const char *kKernelSourceFile = "add_custom.asc";
 
@@ -96,13 +94,13 @@ ge::graphStatus LoadKernel() {
  * @brief 计算 kernel 启动的 block 数量
  *
  * 根据元素总数计算需要的 block 数量，上限为 kMaxBlocks
- * 公式：ceil(n_elements / kBlockSize)，但不超过 kMaxBlocks
+ * 公式：ceil(n_elements / kAddCustomBlockSize)，但不超过 kMaxBlocks
  *
  * @param n_elements 元素总数
  * @return block 数量
  */
 uint32_t CalcNumBlocks(uint32_t n_elements) {
-  return std::min((n_elements + kBlockSize - 1) / kBlockSize, kMaxBlocks);
+  return std::min((n_elements + kAddCustomBlockSize - 1) / kAddCustomBlockSize, kMaxBlocks);
 }
 }  // namespace
 

@@ -11,6 +11,7 @@
 #ifndef RTC_KERNEL_LOADER_H
 #define RTC_KERNEL_LOADER_H
 
+#include <mutex>
 #include "acl/acl_rt.h"
 #include "graph/custom_op.h"
 
@@ -22,6 +23,8 @@
  * 2. 使用 RTC 编译 kernel
  * 3. 加载编译后的 binary
  * 4. 获取函数句柄
+ *
+ * 线程安全：使用 mutex 保护 Load 操作，支持多线程并发调用
  *
  * 使用示例：
  * @code
@@ -47,6 +50,7 @@ class RtcKernelLoader {
    *
    * 从 source_file 加载源码，使用 RTC 编译，获取函数句柄
    * 如果已加载则直接返回成功
+   * 线程安全：内部使用 mutex 保护，支持多线程并发调用
    *
    * @param kernel_name kernel 函数名称
    * @param source_file kernel 源码文件名（相对于动态库目录）
@@ -99,6 +103,7 @@ class RtcKernelLoader {
    */
   static std::string GetRtcCompileOption();
 
+  mutable std::mutex mutex_;
   aclrtBinHandle bin_handle_ = nullptr;
   aclrtFuncHandle func_handle_ = nullptr;
 };

@@ -63,7 +63,15 @@ std::string RtcKernelLoader::GetRtcCompileOption() {
 }
 
 ge::graphStatus RtcKernelLoader::Load(const char *kernel_name, const char *source_file) {
-  // 已加载则直接返回
+  // 快速检查：已加载则直接返回（无锁）
+  if (func_handle_ != nullptr) {
+    return ge::GRAPH_SUCCESS;
+  }
+
+  // 加锁保护，防止多线程重复加载
+  std::lock_guard<std::mutex> lock(mutex_);
+
+  // 双重检查：加锁后再次检查是否已加载
   if (func_handle_ != nullptr) {
     return ge::GRAPH_SUCCESS;
   }

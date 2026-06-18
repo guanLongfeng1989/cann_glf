@@ -201,14 +201,23 @@ struct BenchmarkContext {
 
   /**
    * @brief 初始化上下文：分配内存、准备数据、构建 tensor
+   * @return true 表示成功，false 表示失败
    */
-  void Init() {
+  bool Init() {
     x_ptrs[0] = AllocDeviceMemory();
     x_ptrs[1] = AllocDeviceMemory();
     y_ptrs[0] = AllocDeviceMemory();
     y_ptrs[1] = AllocDeviceMemory();
     z_ptrs[0] = AllocDeviceMemory();
     z_ptrs[1] = AllocDeviceMemory();
+
+    // 检查内存分配是否成功
+    for (int i = 0; i < 2; ++i) {
+      if (x_ptrs[i] == nullptr || y_ptrs[i] == nullptr || z_ptrs[i] == nullptr) {
+        LOG_ERROR("Failed to allocate device memory for set ", i);
+        return false;
+      }
+    }
 
     LOG_INFO("Memory set 0: x=", x_ptrs[0], " y=", y_ptrs[0], " z=", z_ptrs[0]);
     LOG_INFO("Memory set 1: x=", x_ptrs[1], " y=", y_ptrs[1], " z=", z_ptrs[1]);
@@ -225,14 +234,24 @@ struct BenchmarkContext {
     }
 
     for (int s = 0; s < 2; ++s) {
-      aclrtMemcpy(x_ptrs[s], kDataSizeBytes, host_x.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE);
-      aclrtMemcpy(y_ptrs[s], kDataSizeBytes, host_y.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE);
+      aclError ret = aclrtMemcpy(x_ptrs[s], kDataSizeBytes, host_x.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE);
+      if (ret != ACL_ERROR_NONE) {
+        LOG_ERROR("Failed to copy x data to device for set ", s, ", error: ", ret);
+        return false;
+      }
+      ret = aclrtMemcpy(y_ptrs[s], kDataSizeBytes, host_y.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE);
+      if (ret != ACL_ERROR_NONE) {
+        LOG_ERROR("Failed to copy y data to device for set ", s, ", error: ", ret);
+        return false;
+      }
     }
 
     inputs_set[0] = BuildDeviceInputTensors(x_ptrs[0], y_ptrs[0]);
     inputs_set[1] = BuildDeviceInputTensors(x_ptrs[1], y_ptrs[1]);
     outputs_set[0] = BuildDeviceOutputTensors(z_ptrs[0]);
     outputs_set[1] = BuildDeviceOutputTensors(z_ptrs[1]);
+
+    return true;
   }
 
   /**
@@ -321,7 +340,10 @@ double RunBenchmark(ge::Session &session, uint32_t graph_id, aclrtStream stream,
  */
 double BenchmarkGraph(ge::Session &session, uint32_t graph_id, aclrtStream stream, int warmup, int rounds) {
   BenchmarkContext ctx;
-  ctx.Init();
+  if (!ctx.Init()) {
+    LOG_ERROR("Failed to initialize benchmark context");
+    return -1.0;
+  }
 
   if (!RunWarmup(session, graph_id, stream, ctx, warmup)) {
     ctx.Cleanup();
