@@ -150,6 +150,7 @@ TEST_F(configuration_st, loadconfigfile_success)
   options.emplace(ge::PRECISION_MODE, ALLOW_FP32_TO_FP16);
   string soc_version = "Ascend910B1";
   PlatformUtils::Instance().soc_version_ = soc_version;
+  config.lib_path_ = GetCodeDir() + "/tests/engines/nn_engine/depends/CANN_910b_stub/cann/x86_64-linux/lib64/";
   config.content_map_.clear();
   Status status = config.LoadConfigFile();
   EXPECT_EQ(status, SUCCESS);
@@ -1693,7 +1694,22 @@ TEST_F(configuration_st, session_graph_config_params_01) {
   options.emplace(ge::CUSTOMIZE_DTYPES, GetCodeDir() + "/tests/engines/nn_engine/ut/stub/custom.cfg");
   options.emplace(ge::MODIFY_MIXLIST, GetCodeDir() + "/tests/engines/nn_engine/config/mix_list/op_mix_list1.json");
   config.is_init_ = false;
+  config.lib_path_ = GetCodeDir() + "/tests/engines/nn_engine/depends/CANN_910b_stub/cann/x86_64-linux/lib64/";
+  config.ascend_ops_path_ = GetCodeDir();
   Status ret = config.Initialize(options);
+  if (config.op_debug_config_parse_ == nullptr) {
+    config.op_debug_config_parse_ = std::make_shared<OpDebugConfigParser>();
+  }
+  if (config.impl_mode_parser_ == nullptr) {
+    config.impl_mode_parser_ = std::make_shared<OpImplModeConfigParser>(config.ascend_ops_path_);
+  }
+  if (config.cust_dtypes_parser_ == nullptr) {
+    config.cust_dtypes_parser_ = std::make_shared<OpCustDtypesConfigParser>();
+  }
+  if (config.mix_list_parser_ == nullptr) {
+    config.mix_list_parser_ = std::make_shared<ModifyMixlistConfigParser>();
+    config.mix_list_parser_->InitializeFromOptions(options);
+  }
   ge::GetThreadLocalContext().SetGraphOption(options);
   ret = config.RefreshParameters();
   EXPECT_EQ(ret, SUCCESS);
