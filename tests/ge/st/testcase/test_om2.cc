@@ -2421,8 +2421,10 @@ TEST_F(Om2St, MainImplBuildConfig_ToGlobalOption) {
   auto saved_graph_options = GetThreadLocalContext().GetAllGraphOptions();
 
   (void)ge::GEFinalize();
-  GeRunningEnvFaker ge_env;
-  ge_env.InstallDefault();
+  // 不使用 GeRunningEnvFaker，避免安装 fake engines/ops 影响后续测试
+  // 直接重新初始化 GE
+  ReInitGe();
+
   // 同时清理 graph_options_ 和 global_options_，防止前序测试残留
   GetThreadLocalContext().SetGraphOption({});
   GetMutableGlobalOptions().erase("ge.buildConfig");
@@ -2449,7 +2451,6 @@ TEST_F(Om2St, MainImplBuildConfig_ToGlobalOption) {
   if (iter != options.end()) {
     EXPECT_EQ(iter->second, "make -s CXX=c++");
   }
-  ReInitGe();
 
   // 恢复 GE 状态，避免影响后续测试
   GetThreadLocalContext().SetGraphOption(saved_graph_options);
