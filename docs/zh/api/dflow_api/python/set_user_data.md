@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 set_user_data(self, user_data: bytearray, offset: int = 0)
-```
+```python
 
 ## 参数说明
 
@@ -32,13 +32,13 @@ set_user_data(self, user_data: bytearray, offset: int = 0)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 flow_info = FlowInfo(...)
 user_data_str = "UserData123"
 user_data_array = bytearray(user_data_str, 'utf-8')
 flow_info.set_user_data(user_data_array)
-```
+```python
 
 ## 约束说明
 

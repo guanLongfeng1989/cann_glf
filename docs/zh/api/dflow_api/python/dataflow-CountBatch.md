@@ -16,9 +16,9 @@ CountBatch功能是指基于UDF为计算处理点将多个数据按batch\_size�
 
 ## 函数原型
 
-```
+```python
 CountBatch(batch_size=0, slide_stride=0, timeout=0, padding=False)
-```
+```python
 
 ## 参数说明
 
@@ -37,7 +37,7 @@ CountBatch(batch_size=0, slide_stride=0, timeout=0, padding=False)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 # 按需设置count_batch中的各个属性值，通过构造方法直接传入
 count_batch = df.CountBatch(batch_size=300, slide_stride=5,timeout=10,padding=300)
@@ -46,7 +46,7 @@ count_batch = df.CountBatch()
 count_batch.batch_size = 300
 # 通过FlowNode的map_input接口使用
 df.FlowNode(...).map_input(..., [count_batch])
-```
+```python
 
 ## 约束说明
 

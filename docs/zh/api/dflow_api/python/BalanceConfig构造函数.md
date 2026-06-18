@@ -13,9 +13,9 @@ BalanceConfig构造函数。
 
 ## 函数原型
 
-```
+```python
 __init__(self, row_num: int, col_num: int, affinity_policy: AffinityPolicy = AffinityPolicy.NO_AFFINITY) -> None
-```
+```python
 
 ## 参数说明
 

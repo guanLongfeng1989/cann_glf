@@ -13,10 +13,10 @@ FuncProcessPoint的构造函数，返回一个FuncProcessPoint对象。
 
 ## 函数原型
 
-```
+```python
 class FuncProcessPoint(compile_config_path: Optional[str] = None, name: Optional[str] = None,
 py_func: Optional = None, workspace_dir: Optional = None)
-```
+```python
 
 ## 参数说明
 
@@ -29,9 +29,9 @@ py_func: Optional = None, workspace_dir: Optional = None)
 
 UDF的编译配置文件示例如下：
 
-    ```
+```python
     {"func_list":[{"func_name":"Add", "inputs_index":[1,0], "outputs_index":[0]}],"input_num":2,"output_num":1,"target_bin":"libadd.so","workspace":"./","cmakelist_path":"CMakeLists.txt","compiler": "./cpu_compile.json","running_resources_info":[{"type":"cpu","num":2},{"type":"memory","num":100}],"heavy_load":false}
-    ```
+```python
 
 **表 1**  FuncProcessPoint的json配置文件
 
@@ -55,9 +55,9 @@ UDF的编译配置文件示例如下：
 
 compiler的json配置内容示例和各字段解释如下。
 
-    ```
+```python
     {"compiler":[{"resource_type":"X86","toolchain":"/usr/bin/g++"},{"resource_type":"Aarch","toolchain":"/usr/bin/g++"},{"resource_type":"Ascend","toolchain":"/usr/local/Ascend/hcc"}]}
-    ```
+```python
 
 **表 2**  compiler的json配置文件
 
@@ -69,13 +69,13 @@ compiler的json配置内容示例和各字段解释如下。
 
 buf\_cfg的json配置内容示例和各字段解释如下。
 
-    ```
+```python
     "buf_cfg":[{"total_size":2097152,"blk_size":256,"max_buf_size":8192,"page_type":"normal"},        // 1.total:2M  max:8K
                {"total_size":10485760,"blk_size":4096,"max_buf_size":8388608,"page_type":"normal"},   // 2.total:10M  max:8M
                {"total_size":2097152,"blk_size":256,"max_buf_size":8192,"page_type":"huge"},          // 3.total:2M  max:8K     
                {"total_size":10485760,"blk_size":8192,"max_buf_size":8388608,"page_type":"huge"},     // 4.total:10M  max:8M
                {"total_size":69206016,"blk_size":8192,"max_buf_size":67108864,"page_type":"huge"}]    // 5.total:66M  max:64M
-      ```             
+```python
   
 说明：
 <br>- 如上样例共配置了5个内存档位，前两条针对普通内存，后三条针对大页内存。
@@ -114,7 +114,7 @@ CMakeLists文件相关内容如下：
   - 编译脚本要使用RESOURCE\_TYPE变量判断资源类型，如果当前UDF不支持某一个资源类型，需要将对应的注释放开。
   - CMakeLists sample如下：
 
-        ```
+```python
         cmake_minimum_required(VERSION 3.5)
         PROJECT(UDF)
         if ("x${RESOURCE_TYPE}" STREQUAL "xAscend")
@@ -212,7 +212,7 @@ CMakeLists文件相关内容如下：
           )]]
         endif()
         
-        ```
+```python
 
 ## 返回值
 
@@ -222,10 +222,10 @@ CMakeLists文件相关内容如下：
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 pp = df.FuncProcessPoint(...)
-```
+```python
 
 ## 约束说明
 

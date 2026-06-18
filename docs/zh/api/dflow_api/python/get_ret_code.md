@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 get_ret_code() -> int
-```
+```python
 
 ## 参数说明
 

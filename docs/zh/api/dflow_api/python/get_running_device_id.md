@@ -14,9 +14,9 @@
 
 ## 函数原型
 
-```
+```python
 get_running_device_id(self) -> int
-```
+```python
 
 ## 参数说明
 
@@ -33,4 +33,3 @@ get_running_device_id(self) -> int
 ## 约束说明
 
 无
-

@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 set_transaction_id(self, transaction_id) -> None
-```
+```python
 
 ## 参数说明
 

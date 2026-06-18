@@ -13,9 +13,9 @@ FlowGraphProcessPoint构造函数，返回一个FlowGraphProcessPoint对象。
 
 ## 函数原型
 
-```
+```python
 FlowGraphProcessPoint(flow_graph, compile_config_path="", name=None)
-```
+```python
 
 ## 参数说明
 
@@ -33,10 +33,10 @@ FlowGraphProcessPoint(flow_graph, compile_config_path="", name=None)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 pp1 = df.FlowGraphProcessPoint(...)
-```
+```python
 
 ## 约束说明
 

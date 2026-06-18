@@ -13,9 +13,9 @@ Tensor构造函数。
 
 ## 函数原型
 
-```
+```python
 __init__(self, data: Any, *, tensor_desc: TensorDesc = None) -> None
-```
+```python
 
 ## 参数说明
 

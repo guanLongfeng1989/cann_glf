@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 set_end_time(self, end_time : int) -> None
-```
+```python
 
 ## 参数说明
 

@@ -17,9 +17,9 @@
 
 ## 函数原型
 
-```
+```python
 set_contains_n_mapping_node(self, contains_n_mapping_node: bool)
-```
+```python
 
 ## 参数说明
 
@@ -33,11 +33,11 @@ set_contains_n_mapping_node(self, contains_n_mapping_node: bool)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 graph = df.FlowGraph(...)
 graph.set_contains_n_mapping_node(True)
-```
+```python
 
 ## 约束说明
 

@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 deserialize_from_file(pkl_file, work_path=None)
-```
+```python
 
 ## 参数说明
 
@@ -30,10 +30,10 @@ deserialize_from_file(pkl_file, work_path=None)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 obj = df.msg_type_register.deserialize_from_file('file1')
-```
+```python
 
 ## 约束说明
 

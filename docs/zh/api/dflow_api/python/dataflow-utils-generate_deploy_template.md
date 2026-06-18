@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 generate_deploy_template(graph, file_path)
-```
+```python
 
 ## 参数说明
 
@@ -30,12 +30,12 @@ generate_deploy_template(graph, file_path)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 #省略构图过程
 dag = df.FlowGraph([output])
 df.utils.generate_deploy_template(dag, "deploy_info.json")
-```
+```python
 
 ## 约束说明
 

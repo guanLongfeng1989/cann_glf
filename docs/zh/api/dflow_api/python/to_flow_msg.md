@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 to_flow_msg(self, tensor)
-```
+```python
 
 ## 参数说明
 

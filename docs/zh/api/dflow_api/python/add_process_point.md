@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 add_process_point(pp)
-```
+```python
 
 ## 参数说明
 
@@ -31,12 +31,12 @@ add_process_point(pp)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 pp = df.FuncProcessPoint(...)
 flow_node = df.FlowNode(...)
 flow_node.add_process_point(pp)
-```
+```python
 
 ## 约束说明
 

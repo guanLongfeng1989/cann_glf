@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 numpy(copy=False)
-```
+```python
 
 ## 参数说明
 
@@ -31,10 +31,10 @@ numpy(copy=False)
 
 ## 调用示例
 
-```
+```python
 tensor = Tensor(1)
 array = tensor.numpy()
-```
+```python
 
 ## 约束说明
 

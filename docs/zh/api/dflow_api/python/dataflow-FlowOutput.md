@@ -15,9 +15,9 @@
 
 ## 函数原型
 
-```
+```python
 FlowOutput(node, index)
-```
+```python
 
 ## 参数说明
 

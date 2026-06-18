@@ -17,9 +17,9 @@ TimeBatch功能是基于UDF为前提的。
 
 ## 函数原型
 
-```
+```python
 TimeBatch(time_window=0, batch_dim=0, drop_remainder=False)
-```
+```python
 
 ## 参数说明
 
@@ -37,7 +37,7 @@ TimeBatch(time_window=0, batch_dim=0, drop_remainder=False)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 # 按需设置time_batch中的各个属性值
 time_batch = df.TimeBatch()
@@ -45,7 +45,7 @@ time_batch.time_window = 5
 time_batch.batch_dim = 0
 # 通过FlowNode的map_input接口使用
 df.FlowNode(...).map_input(..., [time_batch])
-```
+```python
 
 ## 约束说明
 

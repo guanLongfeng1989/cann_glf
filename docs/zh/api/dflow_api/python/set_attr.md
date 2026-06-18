@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 set_attr(attr_name, attr_value)
-```
+```python
 
 ## 参数说明
 
@@ -32,14 +32,14 @@ set_attr(attr_name, attr_value)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 pp = df.FuncProcessPoint(...)
 flow_node = df.FlowNode(...)
 flow_node.set_attr("_flow_attr",True)
 flow_node.set_attr("_flow_attr_depth",5)
 flow_node.set_attr("_flow_attr_enqueue_policy","FIFO")
-```
+```python
 
 ## 约束说明
 

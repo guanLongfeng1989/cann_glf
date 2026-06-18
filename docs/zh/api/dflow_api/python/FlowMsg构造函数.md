@@ -13,9 +13,9 @@ FlowMsg的构造函数。
 
 ## 函数原型
 
-```
+```python
 __init__(self, flow_msg: flowfunc_wrapper.FlowMsg) -> None
-```
+```python
 
 ## 参数说明
 

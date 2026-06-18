@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 fnode(input_num, output_num, name=None)
-```
+```python
 
 ## 参数说明
 
@@ -31,11 +31,11 @@ fnode(input_num, output_num, name=None)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 pp1 = df.GraphProcessPoint(...)
 flow_node = pp1.fnode(input_num=2, output_num=1)
-```
+```python
 
 ## 约束说明
 

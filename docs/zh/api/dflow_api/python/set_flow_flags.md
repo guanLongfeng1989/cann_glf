@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 set_flow_flags(self, flow_flags: int) -> None
-```
+```python
 
 ## 参数说明
 

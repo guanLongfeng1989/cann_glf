@@ -28,11 +28,11 @@
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 flow_info = df.FlowInfo()
 flow_info.flow_flags = df.FlowFlag.DATA_FLOW_FLAG_EOS
-```
+```python
 
 ## 约束说明
 

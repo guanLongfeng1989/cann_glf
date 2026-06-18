@@ -13,9 +13,9 @@ UDF主动上报异常。
 
 ## 函数原型
 
-```
+```python
 raise_exception(self, exception_code: int, user_context_id: int)
-```
+```python
 
 ## 参数说明
 

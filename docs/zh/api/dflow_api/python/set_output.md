@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 set_output(self, index, output: Union[FlowMsg, np.ndarray, fw.FlowMsg], balance_config: BalanceConfig = None) -> int
-```
+```python
 
 ## 参数说明
 

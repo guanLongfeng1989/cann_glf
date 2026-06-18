@@ -13,9 +13,9 @@ UDF执行时获取当前UDF的运行实例个数，该信息来源于data\_flow\
 
 ## 函数原型
 
-```
+```python
 get_running_instance_num()
-```
+```python
 
 ## 参数说明
 
@@ -27,14 +27,14 @@ get_running_instance_num()
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 
 @df.pyflow
 def func():
     print('running instance_num = ', df.get_running_instance_num())
     return a + b
-```
+```python
 
 ## 约束说明
 

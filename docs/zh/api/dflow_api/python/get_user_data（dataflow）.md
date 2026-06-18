@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 get_user_data(self, size: int = 0, offset: int = 0) -> bytearray
-```
+```python
 
 ## 参数说明
 
@@ -32,7 +32,7 @@ get_user_data(self, size: int = 0, offset: int = 0) -> bytearray
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 graph = df.FlowGraph(...)
 user_data_str = "UserData123"
@@ -41,7 +41,7 @@ flowinfo = result[1]
 fetch_user_data = flowinfo.get_user_data(len(user_data_str))
 name = fetch_user_data.decode('utf-8')
 print(name)
-```
+```python
 
 ## 约束说明
 

@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 set_multi_outputs(self, index, outputs: List[Union[FlowMsg, np.ndarray, fw.FlowMsg]], balance_config: BalanceConfig) -> int
-```
+```python
 
 ## 参数说明
 

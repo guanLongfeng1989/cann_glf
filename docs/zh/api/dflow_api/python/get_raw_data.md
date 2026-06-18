@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 get_raw_data(self)
-```
+```python
 
 ## 参数说明
 

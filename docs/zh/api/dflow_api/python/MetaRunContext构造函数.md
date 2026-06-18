@@ -13,9 +13,9 @@ MetaRunContext构造函数。
 
 ## 函数原型
 
-```
+```python
 __init__(self, run_context: fw.MetaRunContext) -> None
-```
+```python
 
 ## 参数说明
 

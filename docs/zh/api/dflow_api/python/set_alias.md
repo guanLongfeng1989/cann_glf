@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 def set_alias(self, name) -> FlowNode
-```
+```python
 
 ## 参数说明
 
@@ -29,11 +29,11 @@ def set_alias(self, name) -> FlowNode
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 flow_node = df.FlowNode(...)
 flow_node.set_alias(name="hello")
-```
+```python
 
 ## 约束说明
 

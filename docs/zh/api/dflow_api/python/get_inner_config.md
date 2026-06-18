@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 get_inner_config(self)
-```
+```python
 
 ## 参数说明
 

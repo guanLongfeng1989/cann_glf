@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 set_exception_catch(self, enable_exception_catch: bool = False)
-```
+```python
 
 ## 参数说明
 
@@ -29,11 +29,11 @@ set_exception_catch(self, enable_exception_catch: bool = False)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 graph = df.FlowGraph(...)
 graph.enable_exception_catch(True)
-```
+```python
 
 ## 约束说明
 

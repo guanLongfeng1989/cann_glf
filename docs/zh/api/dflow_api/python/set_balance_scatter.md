@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 set_balance_scatter(self) -> None
-```
+```python
 
 ## 参数说明
 
@@ -27,11 +27,11 @@ set_balance_scatter(self) -> None
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 flow_node = df.FlowNode(...)
 flow_node.set_balance_scatter()
-```
+```python
 
 ## 约束说明
 

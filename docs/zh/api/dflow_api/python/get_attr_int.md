@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 get_attr_int(self, name: str) -> Tuple[int, int]
-```
+```python
 
 ## 参数说明
 

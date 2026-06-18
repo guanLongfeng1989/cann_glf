@@ -13,9 +13,9 @@ UDF获取其他UDF节点上报的异常。
 
 ## 函数原型
 
-```
+```python
 get_exception(self) -> tuple
-```
+```python
 
 ## 参数说明
 

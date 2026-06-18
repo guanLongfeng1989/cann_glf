@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 get_element_cnt(self) -> int
-```
+```python
 
 ## 参数说明
 

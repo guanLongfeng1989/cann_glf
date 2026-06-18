@@ -13,12 +13,12 @@
 
 ## 函数原型
 
-```
+```python
 @property
 def transaction_id(self)
 @transaction_id.setter
 def transaction_id(self, new_value)
-```
+```python
 
 ## 参数说明
 
@@ -32,13 +32,13 @@ transaction\_id的属性。
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 graph = df.FlowGraph(...)
 flowinfo = FlowInfo(...)
 flowinfo.transaction_id = 10
 print(flowinfo.transaction_id)
-```
+```python
 
 ## 约束说明
 

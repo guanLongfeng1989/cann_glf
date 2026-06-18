@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 set_inputs_align_attrs(self, align_max_cache_num: int, align_timeout: int, dropout_when_not_align: bool = False)
-```
+```python
 
 ## 参数说明
 
@@ -31,11 +31,11 @@ set_inputs_align_attrs(self, align_max_cache_num: int, align_timeout: int, dropo
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 graph = df.FlowGraph(...)
 graph.set_inputs_align_attrs(256, 600 * 1000, False)
-```
+```python
 
 ## 约束说明
 

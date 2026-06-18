@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 feed_data(feed_dict, flow_info=None, timeout=-1, partial_inputs = False) -> int
-```
+```python
 
 ## 参数说明
 
@@ -34,11 +34,11 @@ feed_data(feed_dict, flow_info=None, timeout=-1, partial_inputs = False) -> int
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 graph = df.FlowGraph(...)
 graph.feed_data(...)
-```
+```python
 
 ## 约束说明
 

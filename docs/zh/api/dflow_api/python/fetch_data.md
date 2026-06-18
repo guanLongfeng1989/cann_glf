@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 fetch_data(indexes=None, timeout=-1)
-```
+```python
 
 ## 参数说明
 
@@ -34,12 +34,12 @@ fetch_data(indexes=None, timeout=-1)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 graph = df.FlowGraph(...)
 graph.feed_data(...)
 graph.fetch_data(...)
-```
+```python
 
 ## 约束说明
 

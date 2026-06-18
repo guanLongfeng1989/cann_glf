@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 set_data_pos(self, pos: List[Tuple[int, int]])
-```
+```python
 
 ## 参数说明
 

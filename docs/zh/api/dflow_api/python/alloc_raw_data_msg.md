@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 alloc_raw_data_msg(self, size, align:Optional[int] = 64) -> FlowMsg
-```
+```python
 
 ## 参数说明
 

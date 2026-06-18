@@ -13,9 +13,9 @@ UDF执行时获取当前UDF的运行实例ID，该信息来源于data\_flow\_dep
 
 ## 函数原型
 
-```
+```python
 get_running_instance_id()
-```
+```python
 
 ## 参数说明
 
@@ -27,14 +27,14 @@ get_running_instance_id()
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 
 @df.pyflow
 def func():
     print('running instance_id = ', df.get_running_instance_id())
     return a + b
-```
+```python
 
 ## 约束说明
 

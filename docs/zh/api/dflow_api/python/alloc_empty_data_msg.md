@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 alloc_empty_data_msg(self) -> FlowMsg
-```
+```python
 
 ## 参数说明
 

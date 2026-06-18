@@ -13,12 +13,12 @@
 
 ## 函数原型
 
-```
+```python
 @property
 def end_time(self)
 @end_time.setter
 def end_time(self, new_value)
-```
+```python
 
 ## 参数说明
 
@@ -32,13 +32,13 @@ end\_time属性。
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 graph = df.FlowGraph(...)
 flowinfo = FlowInfo(...)
 flowinfo.end_time = 200
 print(flowinfo.end_time)
-```
+```python
 
 ## 约束说明
 

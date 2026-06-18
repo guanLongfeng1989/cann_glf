@@ -13,9 +13,9 @@ DataFlow的graph，由输入节点FlowData和计算节点FlowNode构成。
 
 ## 函数原型
 
-```
+```python
 FlowGraph(outputs, graph_options={}, name=None, graphpp_builder_async = False)
-```
+```python
 
 ## 参数说明
 
@@ -34,10 +34,10 @@ FlowGraph(outputs, graph_options={}, name=None, graphpp_builder_async = False)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 graph = df.FlowGraph(...)
-```
+```python
 
 ## 约束说明
 

@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 __call__(*inputs)
-```
+```python
 
 ## 参数说明
 
@@ -36,12 +36,12 @@ __call__(*inputs)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 data = df.FlowData()
 flow_node = df.FlowNode(...)
 flow_output = flow_node(data)
-```
+```python
 
 ## 约束说明
 

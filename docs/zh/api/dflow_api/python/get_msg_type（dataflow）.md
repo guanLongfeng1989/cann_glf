@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 get_msg_type(clz)
-```
+```python
 
 ## 参数说明
 
@@ -29,14 +29,14 @@ get_msg_type(clz)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 class TestClass():
     def __init__(self, name, val):
         self.name = name
         self.val = val
 msg_type = df.msg_type_register.get_msg_type(TestClass)
-```
+```python
 
 ## 约束说明
 

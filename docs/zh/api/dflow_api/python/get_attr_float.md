@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 get_attr_float(self, name: str) -> Tuple[int, float]
-```
+```python
 
 ## 参数说明
 

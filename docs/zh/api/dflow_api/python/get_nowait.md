@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 get_nowait(self)
-```
+```python
 
 ## 参数说明
 

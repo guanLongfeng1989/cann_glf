@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 finalize()
-```
+```python
 
 ## 参数说明
 
@@ -27,14 +27,14 @@ finalize()
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 # 初始化
 df.init(...)
 # dataflow处理逻辑
 # 释放资源
 df.finalize()
-```
+```python
 
 ## 约束说明
 
