@@ -38,6 +38,7 @@ const char *const kMMV3Type = "MatMulV3";
 const char *const kBMMV3Type = "BatchMatMulV3";
 const char *const kConv2DType = "Conv2D";
 const char *const kConv2DV2Type = "Conv2DV2";
+const char *const kExtendConv2DType = "ExtendConv2D";
 
 GeShape TransferShapeBetweenHwcnNchw(const GeShape& old_shape, const Format& old_format, const Format& new_format) {
   if (old_shape.GetDimNum() != 4U) {
@@ -56,33 +57,93 @@ GeShape TransferShapeBetweenHwcnNchw(const GeShape& old_shape, const Format& old
   return old_shape;
 }
 
+int32_t MatchOrgInputIndexByPeer(const Node *org_node, const OutDataAnchor *peer_anchor) {
+  GE_ASSERT_NOTNULL(org_node);
+  GE_ASSERT_NOTNULL(peer_anchor);
+  for (const auto &in_anchor : org_node->GetAllInDataAnchors()) {
+    if (in_anchor == nullptr) {
+      continue;
+    }
+    if (in_anchor->GetPeerOutAnchor().get() == peer_anchor) {
+      return in_anchor->GetIdx();
+    }
+  }
+  return -1;
+}
+
 graphStatus CreateConvSubgraphAttr(const NodePtr &node, vector<const Node *> &compute_ops,
                                    size_t &cube_real_inputs) {
   const auto &sub_graph = ComGraphMakeShared<ComputeGraph>(kConvSubgraph + node->GetName());
   GE_ASSERT_NOTNULL(sub_graph);
+  GELOGI("autofuse conv_subgraph compute_ops size %zu", compute_ops.size());
   for (auto *org_node : compute_ops) {
-    if (org_node->GetType() == kConv2DV2Type) {
+    GELOGI("autofuse conv_subgraph org_node->GetType() %s", org_node->GetType().c_str());
+    if (org_node->GetType() == kConv2DV2Type || org_node->GetType() == kExtendConv2DType) {
       const auto &op_desc = GraphUtils::CopyOpDesc(org_node->GetOpDesc(), nullptr);
       GE_ASSERT_NOTNULL(op_desc);
       op_desc->SetName(org_node->GetName());
+      // Keep conv type explicit for later rt2 dispatch. Some compatibility paths may mutate type metadata.
+      op_desc->SetType(org_node->GetType());
       auto conv_output_desc = op_desc->MutableOutputDesc(0);
+      GE_ASSERT_NOTNULL(conv_output_desc);
       const auto data_format = conv_output_desc->GetFormat(); // 1.单算子在自动融合后formatJudge更新format，自动融合需在subgraph更新format
+      std::vector<int32_t> compact_to_org_index(cube_real_inputs, -1);
+      for (auto compact_idx = 0U; compact_idx < cube_real_inputs; ++compact_idx) {
+        const auto &src_anchor = node->GetInDataAnchor(compact_idx);
+        GE_ASSERT_NOTNULL(src_anchor);
+        auto peer_anchor = src_anchor->GetPeerOutAnchor();
+        GE_ASSERT_NOTNULL(peer_anchor);
+        // Fix logic mismatch: fused AscBackend node keeps compacted input order, while original ExtendConv2D
+        // may keep sparse optional slots (e.g. offset_w missing but scale0 present at index 4).
+        const int32_t org_input_index = MatchOrgInputIndexByPeer(org_node, peer_anchor.get());
+        GE_ASSERT_TRUE(org_input_index >= 0,
+                       "autofuse conv_subgraph failed to match origin input index, fused_node=%s org_node=%s type=%s "
+                       "compact_input_idx=%zu peer=%s out_idx=%d",
+                       node->GetNamePtr(), org_node->GetNamePtr(), org_node->GetType().c_str(), compact_idx,
+                       peer_anchor->GetOwnerNode() == nullptr ? "nullptr" : peer_anchor->GetOwnerNode()->GetNamePtr(),
+                       peer_anchor->GetIdx());
+        compact_to_org_index[compact_idx] = org_input_index;
+      }
       auto conv_node = sub_graph->AddNode(op_desc);
       GE_ASSERT_NOTNULL(conv_node);
-      for (auto i = 0U; i < cube_real_inputs; i++) {
-        auto conv_input_desc = op_desc->MutableInputDesc(i);
-        GE_ASSERT_NOTNULL(conv_input_desc);
-        const auto old_format = conv_input_desc->GetFormat();
-        conv_input_desc->SetFormat(data_format); // 2.conv节点的输入更新为与输出一致（filter输入会不一样，单算子执行时tiling会校验这个format一致）
-        const auto new_shape = TransferShapeBetweenHwcnNchw(conv_input_desc->GetShape(), old_format, data_format);
-        conv_input_desc->SetShape(new_shape);
-        conv_input_desc->SetOriginShape(new_shape);
-        const auto &src_anchor = node->GetInDataAnchor(i);
+      for (auto compact_idx = 0U; compact_idx < cube_real_inputs; ++compact_idx) {
+        const auto org_input_index = compact_to_org_index[compact_idx];
+        GE_ASSERT_TRUE(org_input_index >= 0);
+        const auto &src_anchor = node->GetInDataAnchor(compact_idx);
         GE_ASSERT_NOTNULL(src_anchor);
         auto peer_anchor = src_anchor->GetPeerOutAnchor();
         GE_ASSERT_NOTNULL(peer_anchor);
         auto peer_node = peer_anchor->GetOwnerNode();
         GE_ASSERT_NOTNULL(peer_node);
+        auto conv_input_desc = op_desc->MutableInputDesc(static_cast<uint32_t>(org_input_index));
+        if (conv_input_desc == nullptr) {
+          // Real graph may keep IR input definitions but not materialize tensor desc for connected optional inputs.
+          // Recover the missing desc from current peer output according to original IR slot mapping.
+          const auto &ir_inputs = op_desc->GetIrInputs();
+          GE_ASSERT_TRUE(ir_inputs.size() > static_cast<size_t>(org_input_index),
+                         "autofuse conv_subgraph ir input out of range, conv_node=%s type=%s org_input_idx=%d "
+                         "ir_input_size=%zu",
+                         conv_node->GetNamePtr(), conv_node->GetType().c_str(), org_input_index, ir_inputs.size());
+          const auto &input_name = ir_inputs[static_cast<size_t>(org_input_index)].first;
+          const auto peer_out_desc = peer_node->GetOpDesc()->GetOutputDescPtr(peer_anchor->GetIdx());
+          GE_ASSERT_NOTNULL(peer_out_desc);
+          GELOGW("autofuse conv_subgraph recover missing input desc: conv_node=%s type=%s compact_input_idx=%zu "
+                 "org_input_idx=%d input_name=%s peer=%s out_idx=%d",
+                 conv_node->GetNamePtr(), conv_node->GetType().c_str(), compact_idx, org_input_index, input_name.c_str(),
+                 peer_node->GetNamePtr(), peer_anchor->GetIdx());
+          GE_ASSERT_GRAPH_SUCCESS(op_desc->UpdateInputDesc(input_name, *peer_out_desc));
+          conv_input_desc = op_desc->MutableInputDesc(static_cast<uint32_t>(org_input_index));
+        }
+        GE_ASSERT_NOTNULL(conv_input_desc);
+        GELOGI("autofuse conv_subgraph input map: fused_node=%s conv_node=%s type=%s compact_input_idx=%zu -> "
+               "org_input_idx=%d peer=%s out_idx=%d",
+               node->GetNamePtr(), conv_node->GetNamePtr(), conv_node->GetType().c_str(), compact_idx, org_input_index,
+               peer_node->GetNamePtr(), peer_anchor->GetIdx());
+        const auto old_format = conv_input_desc->GetFormat();
+        conv_input_desc->SetFormat(data_format); // 2.conv节点的输入更新为与输出一致（filter输入会不一样，单算子执行时tiling会校验这个format一致）
+        const auto new_shape = TransferShapeBetweenHwcnNchw(conv_input_desc->GetShape(), old_format, data_format);
+        conv_input_desc->SetShape(new_shape);
+        conv_input_desc->SetOriginShape(new_shape);
         const auto &peer_op_desc = GraphUtils::CopyOpDesc(peer_node->GetOpDesc(), nullptr);
         GE_ASSERT_NOTNULL(peer_op_desc);
         peer_op_desc->SetName(peer_node->GetName());
@@ -90,8 +151,24 @@ graphStatus CreateConvSubgraphAttr(const NodePtr &node, vector<const Node *> &co
         GE_ASSERT_NOTNULL(conv_peer_node);
         const auto &peer_node_out_anchor = conv_peer_node->GetOutDataAnchor(peer_anchor->GetIdx());
         GE_ASSERT_NOTNULL(peer_node_out_anchor);
-        GE_ASSERT_GRAPH_SUCCESS(GraphUtils::AddEdge(peer_node_out_anchor, conv_node->GetInDataAnchor(i)));
+        GE_ASSERT_GRAPH_SUCCESS(GraphUtils::AddEdge(peer_node_out_anchor,
+                                                    conv_node->GetInDataAnchor(static_cast<uint32_t>(org_input_index))));
       }
+      // Enforce output desc consistency from original conv node to prevent optional-input desc recovery from
+      // accidentally polluting output slots in autofuse runtime path.
+      const auto org_out0 = org_node->GetOpDesc()->GetOutputDescPtr(0U);
+      GE_ASSERT_NOTNULL(org_out0);
+      GE_ASSERT_GRAPH_SUCCESS(op_desc->UpdateOutputDesc(0U, *org_out0));
+      if (org_node->GetType() == kExtendConv2DType) {
+        const auto org_out1 = org_node->GetOpDesc()->GetOutputDescPtr(1U);
+        GE_ASSERT_NOTNULL(org_out1);
+        GE_ASSERT_GRAPH_SUCCESS(op_desc->UpdateOutputDesc(1U, *org_out1));
+      }
+      GELOGI("autofuse conv_subgraph normalized outputs: conv_node=%s type=%s out0_dtype=%d out1_dtype=%d",
+             conv_node->GetNamePtr(), conv_node->GetType().c_str(),
+             static_cast<int32_t>(op_desc->GetOutputDescPtr(0U)->GetDataType()),
+             op_desc->GetOutputDescPtr(1U) == nullptr ? -1 :
+             static_cast<int32_t>(op_desc->GetOutputDescPtr(1U)->GetDataType()));
       break;
     }
   }
@@ -175,7 +252,10 @@ bool IsCubeSkipLifting(const NodePtr &node, const size_t min_compute_nodes,
       continue;
     }
     if (asc_node->GetType() == kConv2DType || asc_node->GetType() == kConv2DBias ||
-        asc_node->GetType() == kConv2DOffset || asc_node->GetType() == kConv2DOffsetBias) {
+        asc_node->GetType() == kConv2DOffset || asc_node->GetType() == kConv2DOffsetBias ||
+        asc_node->GetType() == kExtendConv2D || asc_node->GetType() == kExtendConv2DBias ||
+        asc_node->GetType() == kExtendConv2DScale ||
+        asc_node->GetType() == kExtendConv2DBiasScale) {
       has_conv = true;
     } else {
       // 当前cube只有matmul和conv，非conv就是matmul
