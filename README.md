@@ -1,4 +1,4 @@
-# GE（Graph Engine 图引擎）
+# GE（Graph Engine 图引擎）CI_TEST
 
 ## 🔥 Latest News
 
