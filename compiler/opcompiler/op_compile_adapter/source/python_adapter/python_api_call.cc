@@ -66,6 +66,7 @@ PyObject* GenPyContextDict(const std::string &opFuncName, const std::string opMo
     std::string hostEnvOsStr;
     const std::string hostEnvOs = "host_env_os";
     if (ge::GetContext().GetOption("ge.host_env_os", hostEnvOsStr) == ge::GRAPH_SUCCESS && !hostEnvOsStr.empty()) {
+        TE_INFOLOGF("[ATCLOG-01] Pass host_env_os=%s from GE context to Python context dict.", hostEnvOsStr.c_str());
         PyObject *pyHostEnvOs = HandleManager::Instance()._Py_BuildValue("s", hostEnvOsStr.c_str());
         AUTO_PY_DECREF(pyHostEnvOs);
         ret = HandleManager::Instance().TE_PyDict_SetItemString(pyContextDict, hostEnvOs.c_str(), pyHostEnvOs);
@@ -79,6 +80,7 @@ PyObject* GenPyContextDict(const std::string &opFuncName, const std::string opMo
     std::string hostEnvCpuStr;
     const std::string hostEnvCpu = "host_env_cpu";
     if (ge::GetContext().GetOption("ge.host_env_cpu", hostEnvCpuStr) == ge::GRAPH_SUCCESS && !hostEnvCpuStr.empty()) {
+        TE_INFOLOGF("[ATCLOG-02] Pass host_env_cpu=%s from GE context to Python context dict.", hostEnvCpuStr.c_str());
         PyObject *pyHostEnvCpu = HandleManager::Instance()._Py_BuildValue("s", hostEnvCpuStr.c_str());
         AUTO_PY_DECREF(pyHostEnvCpu);
         ret = HandleManager::Instance().TE_PyDict_SetItemString(pyContextDict, hostEnvCpu.c_str(), pyHostEnvCpu);
