@@ -121,19 +121,7 @@ fi
 info "Step 2/2: run session_run (online perf comparison)"
 (
   cd "${BUILD_DIR}"
-  export DUMP_GE_GRAPH=2
-  export DUMP_GRAPH_LEVEL=2
-  export DUMP_GRAPH_PATH=./dumpgraph
-  
-  # 使用 msprof 采集 profiling 数据
-  PROFILING_OUTPUT="${PROJECT_DIR}/profiling_output"
-  mkdir -p "${PROFILING_OUTPUT}"
-  
-  "${ASCEND_HOME_PATH}/bin/msprof" \
-    --output="${PROFILING_OUTPUT}" \
-    --task-time=l1 \
-    --ai-core=on \
-    --application="./args_refresh_session_run"
+  ./args_refresh_session_run
 )
 
 info "Sample pipeline finished."
