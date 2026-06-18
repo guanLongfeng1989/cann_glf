@@ -59,8 +59,8 @@ void ExecutorSubscribersScheduler::Init(const std::shared_ptr<const SubscriberEx
   const auto is_tracer_enabled = []() -> bool { return GlobalTracer::GetInstance()->GetEnableFlags() != 0UL; };
   AddBuiltIn<ExecutorTracer>(BuiltInSubscriberType::kTracer, 0UL, extend_info, kSubExeGraphTypeEnd, is_tracer_enabled);
 
-  const auto is_dump_enabled = []() -> bool { return (GlobalDumper::GetInstance()->IsEnableSubscribeDump()); };
-  AddBuiltIn<ExecutorDumper>(BuiltInSubscriberType::kDumper, 0UL, extend_info, kMainExeGraph, is_dump_enabled);
+  // const auto is_dump_enabled = []() -> bool { return (GlobalDumper::GetInstance()->IsEnableSubscribeDump()); };
+  // AddBuiltIn<ExecutorDumper>(BuiltInSubscriberType::kDumper, 0UL, extend_info, kMainExeGraph, is_dump_enabled);
 
   const auto is_cann_profiler_enabled = []() -> bool {
     return GlobalProfilingWrapper::GetInstance()->IsEnabled(ProfilingType::kTaskTime);
