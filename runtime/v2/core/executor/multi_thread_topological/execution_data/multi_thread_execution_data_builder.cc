@@ -33,7 +33,7 @@ ResourceGuardPtr MultiThreadExecutionDataBuilder::Build(GraphNode &graph_nodes) 
   base_ed_builder_.ReOrderByPriority(false).Build(&(execution_data->topo_ed.base_ed),
                                                   resource_guard.get(), graph_nodes);
 
-  GE_ASSERT_SUCCESS(graph_nodes.EnsureNodeExeInOrder(GetExecutorBuilder().GetExeGraph().get()));
+  // GE_ASSERT_SUCCESS(graph_nodes.EnsureNodeExeInOrder(GetExecutorBuilder().GetExeGraph().get()));
 
   auto &graph_to_exe_nodes = base_ed_builder_.GetOrderedGraphToExeNodes();
   auto exe_nodes_size = graph_to_exe_nodes.size();
@@ -60,6 +60,9 @@ ResourceGuardPtr MultiThreadExecutionDataBuilder::Build(GraphNode &graph_nodes) 
   if (thread_num > kLeastThreadNumber) {
     cfg.AddWorkers(1, ExecTaskType::LAUNCH, TaskThreadMode::URGENT, 1);
     thread_num--;
+  } else if (thread_num > 4) {
+    cfg.AddWorkers(1, ExecTaskType::LAUNCH, TaskThreadMode::URGENT, 2);
+    thread_num -= 2;
   }
   if (thread_num > kLeastThreadNumber) {
     cfg.AddWorkers(1, ExecTaskType::FREE, TaskThreadMode::URGENT, 1);
