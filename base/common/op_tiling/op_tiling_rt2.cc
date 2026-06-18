@@ -71,6 +71,7 @@ const std::string kConvSubgraphName = "conv_subgraph";
 const std::string kMatMulNodeType = "MatMulV3";
 const std::string kMatMulBatchMatmulNodeType = "BatchMatMulV3";
 const std::string kConv2DNodeType = "Conv2DV2";
+const std::string kExtendConv2DNodeType = "ExtendConv2D";
 constexpr int32_t kSocVersionLen = 50;
 
 gert::KernelContextHolder BuildTilingParseContextHolder(const ge::OpDescPtr &op_desc, const char_t * const compile_info,
@@ -800,6 +801,36 @@ ge::graphStatus AutofuseNodeWithConvTiling(const ge::Operator &op, const fe::Pla
                                            OpRunInfoV2 &run_info, ge::ConstNodePtr node) {
   ge::Operator conv_op = ge::OpDescUtils::CreateOperatorFromNode(node);
   auto op_desc = ge::OpDescUtils::GetOpDescFromOperator(conv_op);
+  GE_ASSERT_NOTNULL(op_desc);
+  GE_ASSERT_NOTNULL(node);
+  GE_ASSERT_NOTNULL(node->GetOpDesc());
+  // Force runtime tiling opdesc to follow original conv node semantic type/outputs from conv_subgraph.
+  // This avoids selecting Conv2DV2 branch when autofuse wrapper metadata is ambiguous.
+  op_desc->SetType(node->GetType());
+  const auto src_out0 = node->GetOpDesc()->GetOutputDescPtr(0U);
+  GE_ASSERT_NOTNULL(src_out0);
+  GE_ASSERT_GRAPH_SUCCESS(op_desc->UpdateOutputDesc(0U, *src_out0));
+  if (node->GetType() == kExtendConv2DNodeType.c_str()) {
+    const auto src_out1 = node->GetOpDesc()->GetOutputDescPtr(1U);
+    GE_ASSERT_NOTNULL(src_out1);
+    GE_ASSERT_GRAPH_SUCCESS(op_desc->UpdateOutputDesc(1U, *src_out1));
+  }
+  GELOGI("autofuse conv rt2 prepare: node=%s type=%s input_num=%u output_num=%u",
+         op_desc->GetName().c_str(), op_desc->GetType().c_str(), op_desc->GetInputsSize(), op_desc->GetOutputsSize());
+  for (uint32_t i = 0U; i < op_desc->GetInputsSize(); ++i) {
+    const auto in_desc = op_desc->GetInputDescPtr(i);
+    GE_ASSERT_NOTNULL(in_desc);
+    GELOGI("autofuse conv rt2 input[%u]: dtype=%d format=%d origin_format=%d", i,
+           static_cast<int32_t>(in_desc->GetDataType()), static_cast<int32_t>(in_desc->GetFormat()),
+           static_cast<int32_t>(in_desc->GetOriginFormat()));
+  }
+  for (uint32_t i = 0U; i < op_desc->GetOutputsSize(); ++i) {
+    const auto out_desc = op_desc->GetOutputDescPtr(i);
+    GE_ASSERT_NOTNULL(out_desc);
+    GELOGI("autofuse conv rt2 output[%u]: dtype=%d format=%d origin_format=%d", i,
+           static_cast<int32_t>(out_desc->GetDataType()), static_cast<int32_t>(out_desc->GetFormat()),
+           static_cast<int32_t>(out_desc->GetOriginFormat()));
+  }
   const auto &space_registry = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry(
       static_cast<gert::OppImplVersionTag>(op_desc->GetOppImplVersion()));
   GE_ASSERT_NOTNULL(space_registry);
@@ -851,7 +882,7 @@ ge::graphStatus AicoreRtParseAndTiling(const ge::Operator &op, const fe::PlatFor
     if (conv_subgraph != nullptr) {
       GELOGI("Get autofuse conv node: %s", op_desc->GetName().c_str());
       for (auto &node : conv_subgraph->GetAllNodes()) {
-        if (node->GetType() == kConv2DNodeType.c_str()) {
+        if (node->GetType() == kConv2DNodeType.c_str() || node->GetType() == kExtendConv2DNodeType.c_str()) {
           GE_ASSERT_GRAPH_SUCCESS(AutofuseNodeWithConvTiling(op, ge_platform_infos, run_info, node));
           return ge::GRAPH_SUCCESS;
         }

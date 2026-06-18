@@ -67,6 +67,9 @@ bool IsNodeHasControlEdges(const NodePtr &node) {
 std::vector<loop::KernelBox> GetNodeKernelBoxes(const NodePtr &node) {
   std::vector<loop::KernelBox> kernel_boxes;
   for (auto &anchor : node->GetAllOutDataAnchors()) {
+    if (anchor == nullptr || anchor->GetPeerInDataAnchors().empty()) {
+      continue;
+    }
     kernel_boxes.push_back(loop::GetKernelBox(anchor));
   }
   return kernel_boxes;
@@ -195,8 +198,13 @@ std::vector<loop::KernelBox> GetRealizedKernelBoxes(const ge::NodePtr &node, con
     GELOGI("Node %s has no kernel box.", node->GetName().c_str());
     return {};
   }
+  size_t connected_output_num = 0U;
   for (auto &anchor : node->GetAllOutDataAnchors()) {
     GE_ASSERT_NOTNULL(anchor);
+    if (anchor->GetPeerInDataAnchors().empty()) {
+      continue;
+    }
+    ++connected_output_num;
     auto kernel_box = loop::GetKernelBox(anchor);
     if (kernel_box.IsExternKernel()) {
       GELOGI("Kernel box %s is external.", node->GetName().c_str(), kernel_box.Name().c_str());
@@ -220,7 +228,7 @@ std::vector<loop::KernelBox> GetRealizedKernelBoxes(const ge::NodePtr &node, con
     GELOGI("Node %s has no realized kernel box.", node->GetName().c_str());
     return {};
   }
-  if (realized_kernel_boxes.size() != node->GetAllOutDataAnchorsSize()) {
+  if (realized_kernel_boxes.size() != connected_output_num) {
     if (IsNodeHasControlEdges(node)) {
       GELOGI("Node %s has control edge but has non-realized kernel box.", node->GetName().c_str());
       return {};
