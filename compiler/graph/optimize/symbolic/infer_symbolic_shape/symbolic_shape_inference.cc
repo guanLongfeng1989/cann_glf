@@ -30,6 +30,8 @@
 #include "base/registry/op_impl_space_registry_v2.h"
 #include "graph/symbolizer/guard_dfx_context.h"
 
+#include <algorithm>
+
 namespace ge {
 namespace {
 constexpr int64_t kMaxSymbolicValueSize = 200;
@@ -82,6 +84,18 @@ bool IsInputDescValid(const ge::GeTensorDesc &input_desc, size_t &invalid_index_
     return false;
   }
   return true;
+}
+
+bool IsInputDataDependencyByOpInferDepends(const ge::OpDescPtr &op_desc, const size_t instance_index) {
+  if (op_desc == nullptr) {
+    return false;
+  }
+  const auto &op_infer_depends = op_desc->GetOpInferDepends();
+  if (op_infer_depends.empty()) {
+    return false;
+  }
+  const auto input_name = op_desc->GetValidInputNameByIndex(static_cast<uint32_t>(instance_index));
+  return std::find(op_infer_depends.cbegin(), op_infer_depends.cend(), input_name) != op_infer_depends.cend();
 }
 
 bool IsSupportInfer(const ge::OpDescPtr &op_desc) {
@@ -261,7 +275,9 @@ Status ConstructInferSymbolShapeContextInputs(const NodePtr &node, const gert::O
     GE_ASSERT_GRAPH_SUCCESS(ge::OpDescUtils::GetInputIrIndexByInstanceIndex(op_desc, instance_index, ir_index),
                               "[Get][InputIrIndexByInstanceIndex] failed, op[%s], instance index[%zu], input_index[%zu]",
                               op_desc->GetName().c_str(), instance_index, i);
-    auto holder = GetInputSymbolTensorHolder(op, op_desc, i, func.IsInputDataDependency(ir_index));
+    const auto is_data_dependency = func.IsInputDataDependency(ir_index) ||
+                                    IsInputDataDependencyByOpInferDepends(op_desc, instance_index);
+    auto holder = GetInputSymbolTensorHolder(op, op_desc, i, is_data_dependency);
     inputs.emplace_back(std::move(holder));
   }
   return ge::GRAPH_SUCCESS;
