@@ -209,22 +209,11 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
       return GRAPH_FAILED;
     }
 
-    // 记录旧地址和新地址，用于验证地址刷新是否正确
-    auto *args = static_cast<AddArgs *>(host_args->args_data);
-    const void *old_x = args->x_ptr;
-    const void *old_y = args->y_ptr;
-    const void *old_z = args->z_ptr;
-    const void *new_x = input_x->GetAddr();
-    const void *new_y = input_y->GetAddr();
-    const void *new_z = output_z->GetAddr();
-
-    std::cout << "[UpdateHostArgs] old: x=" << old_x << " y=" << old_y << " z=" << old_z << " -> new: x=" << new_x
-              << " y=" << new_y << " z=" << new_z << std::endl;
-
     // 仅刷新 args 中的地址字段
-    args->x_ptr = new_x;
-    args->y_ptr = new_y;
-    args->z_ptr = const_cast<void *>(new_z);
+    auto *args = static_cast<AddArgs *>(host_args->args_data);
+    args->x_ptr = input_x->GetAddr();
+    args->y_ptr = input_y->GetAddr();
+    args->z_ptr = const_cast<void *>(output_z->GetAddr());
 
     return GRAPH_SUCCESS;
   }
