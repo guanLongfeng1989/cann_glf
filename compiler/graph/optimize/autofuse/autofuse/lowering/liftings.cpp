@@ -38,6 +38,7 @@ const char *const kMMV3Type = "MatMulV3";
 const char *const kBMMV3Type = "BatchMatMulV3";
 const char *const kConv2DType = "Conv2D";
 const char *const kConv2DV2Type = "Conv2DV2";
+const char *const kExtendConv2DType = "ExtendConv2D";
 
 GeShape TransferShapeBetweenHwcnNchw(const GeShape& old_shape, const Format& old_format, const Format& new_format) {
   if (old_shape.GetDimNum() != 4U) {
@@ -60,8 +61,10 @@ graphStatus CreateConvSubgraphAttr(const NodePtr &node, vector<const Node *> &co
                                    size_t &cube_real_inputs) {
   const auto &sub_graph = ComGraphMakeShared<ComputeGraph>(kConvSubgraph + node->GetName());
   GE_ASSERT_NOTNULL(sub_graph);
+  GELOGI("autofuse conv_subgraph compute_ops size %zu", compute_ops.size());
   for (auto *org_node : compute_ops) {
-    if (org_node->GetType() == kConv2DV2Type) {
+    GELOGI("autofuse conv_subgraph node->GetType() %s", node->GetType().c_str());
+    if (org_node->GetType() == kConv2DV2Type || org_node->GetType() == kExtendConv2DType) {
       const auto &op_desc = GraphUtils::CopyOpDesc(org_node->GetOpDesc(), nullptr);
       GE_ASSERT_NOTNULL(op_desc);
       op_desc->SetName(org_node->GetName());
@@ -175,7 +178,10 @@ bool IsCubeSkipLifting(const NodePtr &node, const size_t min_compute_nodes,
       continue;
     }
     if (asc_node->GetType() == kConv2DType || asc_node->GetType() == kConv2DBias ||
-        asc_node->GetType() == kConv2DOffset || asc_node->GetType() == kConv2DOffsetBias) {
+        asc_node->GetType() == kConv2DOffset || asc_node->GetType() == kConv2DOffsetBias ||
+        asc_node->GetType() == kExtendConv2D || asc_node->GetType() == kExtendConv2DBias ||
+        asc_node->GetType() == kExtendConv2DScale ||
+        asc_node->GetType() == kExtendConv2DBiasScale) {
       has_conv = true;
     } else {
       // 当前cube只有matmul和conv，非conv就是matmul

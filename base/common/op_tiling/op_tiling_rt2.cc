@@ -71,6 +71,7 @@ const std::string kConvSubgraphName = "conv_subgraph";
 const std::string kMatMulNodeType = "MatMulV3";
 const std::string kMatMulBatchMatmulNodeType = "BatchMatMulV3";
 const std::string kConv2DNodeType = "Conv2DV2";
+const std::string kExtendConv2DNodeType = "ExtendConv2D";
 constexpr int32_t kSocVersionLen = 50;
 
 gert::KernelContextHolder BuildTilingParseContextHolder(const ge::OpDescPtr &op_desc, const char_t * const compile_info,
@@ -851,7 +852,7 @@ ge::graphStatus AicoreRtParseAndTiling(const ge::Operator &op, const fe::PlatFor
     if (conv_subgraph != nullptr) {
       GELOGI("Get autofuse conv node: %s", op_desc->GetName().c_str());
       for (auto &node : conv_subgraph->GetAllNodes()) {
-        if (node->GetType() == kConv2DNodeType.c_str()) {
+        if (node->GetType() == kConv2DNodeType.c_str() || node->GetType() == kExtendConv2DNodeType.c_str()) {
           GE_ASSERT_GRAPH_SUCCESS(AutofuseNodeWithConvTiling(op, ge_platform_infos, run_info, node));
           return ge::GRAPH_SUCCESS;
         }
