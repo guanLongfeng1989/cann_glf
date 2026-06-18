@@ -8,7 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <algorithm>
+#include <map>
 #include <regex>
+#include <set>
+#include <vector>
 
 #include "asc_backend_fusion_decider.h"
 #include "common/checker.h"
@@ -24,6 +28,106 @@
 #include "graph/utils/graph_utils.h"
 #include "utils/auto_fuse_config.h"
 #include "utils/not_fuse_reason_code.h"
+
+namespace {
+const size_t kMaxFullPairingGroupSize = 35U;
+
+bool IsSameFuseType(const ge::NodePtr &node1, const ge::NodePtr &node2) {
+  const auto attr1 = ge::BackendUtils::GetNodeAutoFuseAttr(node1);
+  const auto attr2 = ge::BackendUtils::GetNodeAutoFuseAttr(node2);
+  return (attr1 != nullptr) && (attr2 != nullptr) && (attr1->GetFuseType() == attr2->GetFuseType());
+}
+
+bool IsSameFuseTypeGroup(const std::vector<ge::NodePtr> &nodes) {
+  if (nodes.empty()) {
+    return false;
+  }
+
+  const auto first_attr = ge::BackendUtils::GetNodeAutoFuseAttr(nodes.front());
+  if (first_attr == nullptr) {
+    return false;
+  }
+  const auto fuse_type = first_attr->GetFuseType();
+  for (const auto &node : nodes) {
+    const auto attr = ge::BackendUtils::GetNodeAutoFuseAttr(node);
+    if ((attr == nullptr) || (attr->GetFuseType() != fuse_type)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void AddAdjacentPairsByTopoOrder(const std::vector<ge::NodePtr> &nodes,
+                                 std::set<std::pair<ge::NodePtr, ge::NodePtr>> &pairs) {
+  if (nodes.size() <= 1U) {
+    return;
+  }
+
+  auto sorted_nodes = nodes;
+  std::sort(sorted_nodes.begin(), sorted_nodes.end(), [](const ge::NodePtr &left, const ge::NodePtr &right) {
+    return left->GetOpDesc()->GetId() < right->GetOpDesc()->GetId();
+  });
+  for (size_t index = 1U; index < sorted_nodes.size(); ++index) {
+    pairs.insert(std::make_pair(sorted_nodes[index - 1U], sorted_nodes[index]));
+  }
+}
+
+void PruneSameTypePossibleFusePairs(std::set<std::pair<ge::NodePtr, ge::NodePtr>> &pairs) {
+  if (pairs.size() <= kMaxFullPairingGroupSize) {
+    return;
+  }
+
+  std::map<ge::loop::FuseType, std::vector<ge::NodePtr>> nodes_by_fuse_type;
+  std::set<std::pair<ge::Node *, ge::Node *>> pair_keys;
+  std::set<ge::Node *> grouped_nodes;
+  for (const auto &node_pair : pairs) {
+    pair_keys.insert({node_pair.first.get(), node_pair.second.get()});
+    if (!IsSameFuseType(node_pair.first, node_pair.second)) {
+      continue;
+    }
+    const auto attr = ge::BackendUtils::GetNodeAutoFuseAttr(node_pair.first);
+    if (grouped_nodes.insert(node_pair.first.get()).second) {
+      nodes_by_fuse_type[attr->GetFuseType()].emplace_back(node_pair.first);
+    }
+    if (grouped_nodes.insert(node_pair.second.get()).second) {
+      nodes_by_fuse_type[attr->GetFuseType()].emplace_back(node_pair.second);
+    }
+  }
+
+  std::set<ge::loop::FuseType> large_fuse_types;
+  for (const auto &nodes : nodes_by_fuse_type) {
+    if (nodes.second.size() > kMaxFullPairingGroupSize) {
+      large_fuse_types.insert(nodes.first);
+    }
+  }
+  if (large_fuse_types.empty()) {
+    return;
+  }
+
+  std::set<std::pair<ge::NodePtr, ge::NodePtr>> pruned_pairs;
+  for (const auto &node_pair : pairs) {
+    const auto attr = ge::BackendUtils::GetNodeAutoFuseAttr(node_pair.first);
+    if (!IsSameFuseType(node_pair.first, node_pair.second) ||
+        (large_fuse_types.find(attr->GetFuseType()) == large_fuse_types.end())) {
+      pruned_pairs.insert(node_pair);
+    }
+  }
+  for (const auto &nodes : nodes_by_fuse_type) {
+    if (large_fuse_types.find(nodes.first) == large_fuse_types.end()) {
+      continue;
+    }
+    std::set<std::pair<ge::NodePtr, ge::NodePtr>> adjacent_pairs;
+    AddAdjacentPairsByTopoOrder(nodes.second, adjacent_pairs);
+    for (const auto &node_pair : adjacent_pairs) {
+      if ((pair_keys.find({node_pair.first.get(), node_pair.second.get()}) != pair_keys.end()) ||
+          (pair_keys.find({node_pair.second.get(), node_pair.first.get()}) != pair_keys.end())) {
+        pruned_pairs.insert(node_pair);
+      }
+    }
+  }
+  pairs.swap(pruned_pairs);
+}
+}
 
 namespace ge {
 using namespace autofuse;
@@ -770,14 +874,40 @@ Status AscBackendFusionDecider::GetAllFusePossibilityNodes(const ComputeGraphPtr
       GE_ASSERT_NOTNULL(data2_out_anchor);
       auto data2_out_size = data2_out_anchor->GetPeerInDataAnchors().size();
 
-      for (size_t i = 0U; i < data1_out_size; ++i) {
-        auto data1_out_anchor_peer = data1_out_anchor->GetPeerInDataAnchors().at(i);
-        GE_ASSERT_NOTNULL(data1_out_anchor_peer);
-        for (size_t j = 0U; j < data2_out_size; ++j) {
-          auto data2_out_anchor_peer = data2_out_anchor->GetPeerInDataAnchors().at(j);
+      std::vector<NodePtr> output_nodes;
+      if ((data1_out_size > kMaxFullPairingGroupSize) && (data2_out_size > kMaxFullPairingGroupSize)) {
+        output_nodes.reserve(data1_out_size + data2_out_size);
+        for (const auto &data1_peer : data1_out_anchor->GetPeerInDataAnchors()) {
+          GE_ASSERT_NOTNULL(data1_peer);
+          output_nodes.emplace_back(data1_peer->GetOwnerNode());
+        }
+        for (const auto &data2_peer : data2_out_anchor->GetPeerInDataAnchors()) {
+          GE_ASSERT_NOTNULL(data2_peer);
+          output_nodes.emplace_back(data2_peer->GetOwnerNode());
+        }
+      }
+
+      if ((data1_out_size > kMaxFullPairingGroupSize) && (data2_out_size > kMaxFullPairingGroupSize) &&
+          IsSameFuseTypeGroup(output_nodes)) {
+        const auto min_out_size = std::min(data1_out_size, data2_out_size);
+        for (size_t i = 0U; i < min_out_size; ++i) {
+          auto data1_out_anchor_peer = data1_out_anchor->GetPeerInDataAnchors().at(i);
+          GE_ASSERT_NOTNULL(data1_out_anchor_peer);
+          auto data2_out_anchor_peer = data2_out_anchor->GetPeerInDataAnchors().at(i);
           GE_ASSERT_NOTNULL(data2_out_anchor_peer);
           fuse_possibility_map.insert(
               std::make_pair(data1_out_anchor_peer->GetOwnerNode(), data2_out_anchor_peer->GetOwnerNode()));
+        }
+      } else {
+        for (size_t i = 0U; i < data1_out_size; ++i) {
+          auto data1_out_anchor_peer = data1_out_anchor->GetPeerInDataAnchors().at(i);
+          GE_ASSERT_NOTNULL(data1_out_anchor_peer);
+          for (size_t j = 0U; j < data2_out_size; ++j) {
+            auto data2_out_anchor_peer = data2_out_anchor->GetPeerInDataAnchors().at(j);
+            GE_ASSERT_NOTNULL(data2_out_anchor_peer);
+            fuse_possibility_map.insert(
+                std::make_pair(data1_out_anchor_peer->GetOwnerNode(), data2_out_anchor_peer->GetOwnerNode()));
+          }
         }
       }
     }
@@ -833,6 +963,7 @@ ComputeGraphPtr AscBackendFusionDecider::MergeGraphToFusedAscBackendNode(const C
   GE_ASSERT_SUCCESS(GetPossibleFuseNodePairFromSubgraph(fuse_possibility_map, to_be_merged_subgraph));
   GE_ASSERT_SUCCESS(
       GetAllFusePossibilityNodes(merged_subgraph, to_be_merged_subgraph, fuse_possibility_map, node_fuse_info));
+  PruneSameTypePossibleFusePairs(fuse_possibility_map);
   for (const auto &node_pair : fuse_possibility_map) {
     GELOGI("node %s(%s) and node %s(%s) possible fuse again.", node_pair.first->GetNamePtr(),
            node_pair.first->GetType().c_str(), node_pair.second->GetNamePtr(), node_pair.second->GetType().c_str());

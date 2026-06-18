@@ -10,6 +10,8 @@
  */
 #include <gtest/gtest.h>
 
+#include <chrono>
+
 #include "graph/attribute_group/attr_group_symbolic_desc.h"
 #include "graph/attribute_group/attr_group_shape_env.h"
 #include "graph/debug/ge_attr_define.h"
@@ -1948,6 +1950,85 @@ TEST_F(LoweringAndCanfuseUT, BroadcastToProdAxisProbe) {
   }
   EXPECT_EQ(broadcast_count, 1U);
   EXPECT_GT(prod_count, 0U);
+  SetCurShapeEnvContext(nullptr);
+}
+
+TEST_F(LoweringAndCanfuseUT, ReluFanoutWithControlEdgesCompileTime) {
+  constexpr size_t kReluCount = 100U;
+  [this]() {
+    auto data = es_graph_->CreateInput(0, "data0", nullptr);
+    data.SetSymbolShape({"1", "16"});
+
+    std::vector<es::Tensor> relu_outputs;
+    relu_outputs.reserve(kReluCount);
+    for (size_t i = 0U; i < kReluCount; ++i) {
+      auto relu = es::Relu(data);
+      relu.SetSymbolShape({"1", "16"});
+      es_graph_->SetOutput(relu, static_cast<int32_t>(i));
+      relu_outputs.emplace_back(relu);
+    }
+
+    auto concat = es::ConcatD(relu_outputs, 0, static_cast<int64_t>(kReluCount));
+    concat.SetSymbolShape({"100", "16"});
+    es_graph_->SetOutput(concat, static_cast<int32_t>(kReluCount));
+  }();
+
+  auto graph = es_graph_->Build();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+
+  auto shape_desc = std::make_shared<OpDesc>("ShapeN_0", "ShapeN");
+  for (size_t i = 0U; i < kReluCount; ++i) {
+    GeTensorDesc input_desc(GeShape({1, 16}), FORMAT_ND, DT_FLOAT);
+    GeTensorDesc output_desc(GeShape({2}), FORMAT_ND, DT_INT64);
+    shape_desc->AddInputDesc("x" + std::to_string(i), input_desc);
+    shape_desc->AddOutputDesc("y" + std::to_string(i), output_desc);
+  }
+  const auto shape_n = cg->AddNode(shape_desc);
+  ASSERT_NE(shape_n, nullptr);
+
+  for (size_t i = 0U; i < kReluCount; ++i) {
+    const auto relu = cg->FindNode("Relu_" + std::to_string(i));
+    ASSERT_NE(relu, nullptr);
+    ASSERT_EQ(GraphUtils::AddEdge(relu->GetOutControlAnchor(), shape_n->GetInControlAnchor()), GRAPH_SUCCESS);
+  }
+  EXPECT_EQ(shape_n->GetInControlNodesSize(), kReluCount);
+
+  const auto netoutput = cg->FindNode("NetOutput");
+  ASSERT_NE(netoutput, nullptr);
+  EXPECT_EQ(netoutput->GetAllInDataAnchorsSize(), kReluCount + 1U);
+
+  const auto start_time = std::chrono::steady_clock::now();
+  ge::PatternFusion patter_fusion;
+  ASSERT_EQ(patter_fusion.RunAllPatternFusion(cg), GRAPH_SUCCESS);
+  const auto after_pattern_fusion = std::chrono::steady_clock::now();
+
+  ge::AscIrLowerer lowerer;
+  ASSERT_EQ(lowerer.Lowering(cg), GRAPH_SUCCESS);
+  const auto after_lowering = std::chrono::steady_clock::now();
+  ASSERT_EQ(asc_adapt::GeFallback(cg), GRAPH_SUCCESS);
+  const auto after_fallback = std::chrono::steady_clock::now();
+
+  FusionStrategySolver fusion_strategy_solver;
+  FusionDeciderRegistry::Instance().Register(std::unique_ptr<FusionDecider>(new AscBackendFusionDecider()));
+  EXPECT_EQ(fusion_strategy_solver.Fuse(cg), SUCCESS);
+  const auto after_fuse = std::chrono::steady_clock::now();
+  ASSERT_EQ(lowerer.Lifting(cg), GRAPH_SUCCESS);
+  const auto after_lifting = std::chrono::steady_clock::now();
+  AscBackendPostProcessor post_processor;
+  EXPECT_EQ(post_processor.Do(cg), SUCCESS);
+  const auto end_time = std::chrono::steady_clock::now();
+
+  const auto to_ms = [](const auto begin, const auto end) {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(end - begin).count();
+  };
+  std::cout << "ReluFanoutWithControlEdgesCompileTime: pattern_fusion_ms="
+            << to_ms(start_time, after_pattern_fusion) << ", lowering_ms="
+            << to_ms(after_pattern_fusion, after_lowering) << ", fallback_ms="
+            << to_ms(after_lowering, after_fallback) << ", fuse_ms=" << to_ms(after_fallback, after_fuse)
+            << ", lifting_ms=" << to_ms(after_fuse, after_lifting) << ", post_process_ms="
+            << to_ms(after_lifting, end_time) << ", total_ms=" << to_ms(start_time, end_time) << std::endl;
+
   SetCurShapeEnvContext(nullptr);
 }
 

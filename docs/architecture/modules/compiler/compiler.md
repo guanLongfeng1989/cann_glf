@@ -316,6 +316,8 @@ Python 层会自动创建 ES `GraphBuilder`、图输入、图输出和 pattern c
 
 自动融合子系统（`compiler/graph/optimize/autofuse/`）包含完整的子目录结构：`ascendc/`（AscendC 算子融合）、`ascir/`、`att/`、`codegen/`、`compiler/`、`optimize/` 等，表明它不仅做融合决策，还涉及融合后算子的代码生成——这是一条从算子分类到代码生成的完整路径。
 
+自动融合候选生成会对同源、同融合类型的大规模 fan-out 节点组做剪枝：超过阈值时只保留拓扑相邻候选，避免 O(N^2) 候选枚举和重复子图合并开销；跨融合类型候选仍保持原有全量判断。
+
 ## 4. 引擎分区
 
 ### 4.1 引擎分区的必要性
