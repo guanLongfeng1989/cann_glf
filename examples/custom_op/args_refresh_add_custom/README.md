@@ -6,7 +6,7 @@
 - 算子编程语言：`Ascend C`（RTC 运行时编译）
 - 编译方式：`.cpp` 编译 host 侧 custom op，kernel 源码通过 RTC 在运行时编译为 device binary
 - 核心链路：`Ascend C kernel 源码 -> RTC 运行时编译 -> GE 交付件 -> 进程内构图 -> Session::ExecuteGraphWithStreamAsync 在线执行`
-- 与其他 sample 的区别：本样例聚焦 `ArgsUpdater` 接口与 `MallocReadOnlyDevArgs` 配合实现地址刷新，避免每次执行重新分配 device 侧 kernel args，从而提升重复执行性能。
+- 与其他 sample 的区别：本样例聚焦 `ArgsUpdater` 接口与 `MallocReadOnlyDevArgs` 配合实现地址刷新，通过 GE 框架管理 args 同步，避免额外的 D2D 拷贝（MEMCPY_ASYNC），从而提升重复执行性能。
 
 本样例展示 `ArgsUpdater` 地址刷新机制的完整链路：以 Ascend C Add 算子为例，输入 shape 为 `[4096, 4096]` float32（16M 元素，64MB），定义两个功能相同的算子——`AddRefreshOp`（实现 `ArgsUpdater` 接口）和 `AddNoRefreshOp`（不实现），通过 `Session::ExecuteGraphWithStreamAsync` 在线执行对比两者的性能差异。
 
@@ -109,7 +109,7 @@ args_refresh_add_custom
 重点文件：
 
 - `ge/custom_op.cpp`
-  自定义算子的核心主流程。`AddRefreshOp` 同时实现 `EagerExecuteOp`、`ArgsUpdater` 和 `ShapeInferOp`；`AddNoRefreshOp` 仅实现 `EagerExecuteOp` 和 `ShapeInferOp`。两者 `Execute` 逻辑相同：通过 `RtcKernelLoader` 加载 kernel、分配输出 tensor、通过 `MallocReadOnlyDevArgs` 分配 device 侧 args、调用 `aclrtLaunchKernelV2` 发起 kernel。区别在于 `AddRefreshOp` 额外实现了 `UpdateHostArgs` 回调，在后续执行时仅刷新 args 中的地址字段，避免重新分配 device 内存。
+  自定义算子的核心主流程。`AddRefreshOp` 同时实现 `EagerExecuteOp`、`ArgsUpdater` 和 `ShapeInferOp`；`AddNoRefreshOp` 仅实现 `EagerExecuteOp` 和 `ShapeInferOp`。两者都通过 `RtcKernelLoader` 加载 kernel、分配输出 tensor、调用 `aclrtLaunchKernelV2` 发起 kernel。区别在于 `AddRefreshOp` 通过 `MallocReadOnlyDevArgs` 注册 args 并实现 `UpdateHostArgs` 回调，由 GE 框架管理 args 同步；`AddNoRefreshOp` 未注册 args，GE 框架无法感知地址变化，每次执行都需要额外的 D2D 拷贝（MEMCPY_ASYNC）来同步 kernel args 到设备。
 - `ge/utils/rtc_kernel_loader.cpp`
   RTC kernel 加载器，封装了从源码编译到加载的完整流程：读取 kernel 源码 → `aclrtcCreateProg` → `aclrtcCompileProg` → `aclrtcGetBinData` → `aclrtBinaryLoadFromData` → `aclrtBinaryGetFunction`。支持动态获取 NPU 架构生成编译选项。
 - `ge/utils/log.h`
@@ -128,9 +128,9 @@ args_refresh_add_custom
 ### 在线执行（Session::ExecuteGraphWithStreamAsync）
 
 1. `session_run/main.cc` 构建两张图：`refresh_graph`（使用 `AddRefreshOp`）和 `no_refresh_graph`（使用 `AddNoRefreshOp`），输入 shape 均为 `[4096, 4096]` float32。
-2. `ge/custom_op.cpp` 中 `Execute` 回调在首次执行时通过 `RtcKernelLoader` 编译并加载 kernel，通过 `ctx->MallocOutputTensor(...)` 分配输出 tensor，再通过 `ctx->MallocReadOnlyDevArgs(...)` 将 `AddArgs` 结构体拷贝到 device 侧只读内存。
-3. `AddRefreshOp` 额外实现 `UpdateHostArgs` 回调：在后续执行时，GE 框架调用此回调，算子从 `ctx->GetKernelArgs(kPlacementHost, 0)` 获取 host 侧 args 指针，直接刷新其中的输入/输出 tensor 地址，无需重新调用 `MallocReadOnlyDevArgs`。
-4. `AddNoRefreshOp` 未实现 `ArgsUpdater`，每次执行都需重新分配 device 侧 args 并做 H2D 拷贝。
+2. `ge/custom_op.cpp` 中 `Execute` 回调在首次执行时通过 `RtcKernelLoader` 编译并加载 kernel，通过 `ctx->MallocOutputTensor(...)` 分配输出 tensor。注意：`Execute` 只在模型加载时调用一次，后续模型下沉到设备执行时不再调用。
+3. `AddRefreshOp` 通过 `ctx->MallocReadOnlyDevArgs(...)` 将 `AddArgs` 结构体注册到 GE 框架，并额外实现 `UpdateHostArgs` 回调：在后续每次执行时，GE 框架调用此回调刷新 host 侧 args 中的输入/输出 tensor 地址，然后由 GE 框架负责将变更高效同步到 device 侧。
+4. `AddNoRefreshOp` 未实现 `ArgsUpdater`，也未使用 `MallocReadOnlyDevArgs` 注册 args。虽然 Execute 中的 `aclrtMalloc` + `aclrtMemcpy` 只在首次执行时发生一次，但由于未注册 args，GE 框架无法感知地址变化，需要在图中插入额外的 Identity 算子来搬运数据，每次执行产生额外的 D2D 拷贝（MEMCPY_ASYNC）来同步 kernel args。
 5. 两者均通过 `aclrtLaunchKernelV2` 发起 Ascend C kernel 执行。
 6. 执行完成后，`session_run/main.cc` 统计并打印两者的总耗时和加速比。
 
@@ -150,7 +150,7 @@ args_refresh_add_custom
     └─ 仅刷新 args->x_ptr / y_ptr / z_ptr             → 更新 tensor 地址
 
   Execute()
-    └─ aclrtLaunchKernelV2(dev_args)                  → 复用已有 device args，无需重新分配
+    └─ aclrtLaunchKernelV2(dev_args)                  → 复用已有 device args，GE 框架自动同步地址变更
 ```
 
 `MallocReadOnlyDevArgs` 在首次执行时将 args 结构体拷贝到 device 侧并缓存；后续执行时 `UpdateHostArgs` 仅更新 host 侧 args 中的地址字段，GE 框架负责将变更同步到 device 侧，避免了 GE 框架为同步 kernel args 而执行的额外 D2D 拷贝（MEMCPY_ASYNC）。
@@ -239,6 +239,6 @@ RTC 编译在首次执行时完成，后续执行直接复用已编译的 kernel
 | 开销来源 | 耗时 | 占比 |
 | --- | --- | --- |
 | MEMCPY_ASYNC（D2D 拷贝） | ~308 us | 95% |
-| Host 侧开销（aclrtMalloc + aclrtMemcpy H2D） | ~15 us | 5% |
+| Identity 算子调度开销 | ~15 us | 5% |
 
-其中 MEMCPY_ASYNC 是 GE 框架为同步 kernel args 到设备而执行的 D2D 拷贝，每次约 102 us，每轮 3 次。
+`AddNoRefreshOp` 由于未通过 `MallocReadOnlyDevArgs` 注册 args，GE 框架在图编译阶段会插入额外的 Identity 算子来搬运数据。这些 Identity 算子在设备侧执行时产生 MEMCPY_ASYNC（D2D 拷贝），每次约 102 us，每轮 3 次。而 `AddRefreshOp` 通过 `UpdateHostArgs` 回调刷新地址，GE 框架能高效同步，无需插入 Identity 算子。
