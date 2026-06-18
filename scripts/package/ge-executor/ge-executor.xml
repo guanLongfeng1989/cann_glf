@@ -35,7 +35,7 @@
     <dir_info value="ge-executor" install_path="ge-executor" install_type="all">
         <path value="share" install_mod="750"/>
         <path value="share/info" install_mod="750"/>
-        <path value="share/info/ge-executor" install_mod="550"/>
+        <path value="share/info/ge-executor" install_mod="750"/>
         <path value="share/info/ge-executor/script" install_mod="550"/>
     </dir_info>
 </config>

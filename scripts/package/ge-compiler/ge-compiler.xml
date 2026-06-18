@@ -37,7 +37,7 @@
         <path value="compiler" install_mod="750"/>
         <path value="share" install_mod="750"/>
         <path value="share/info" install_mod="750"/>
-        <path value="share/info/ge-compiler" install_mod="550"/>
+        <path value="share/info/ge-compiler" install_mod="750"/>
         <path value="share/info/ge-compiler/script" install_mod="550"/>
         <path value="$(TARGET_ENV)/python" install_softlink="compiler/python"/>
     </dir_info>
