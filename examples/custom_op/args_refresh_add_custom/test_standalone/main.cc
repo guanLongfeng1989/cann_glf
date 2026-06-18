@@ -147,8 +147,16 @@ bool CompileKernel(AclContext &ctx) {
     return false;
   }
 
-  const char *options[] = {"--npu-arch=dav-2201"};
-  aclError ret = aclrtcCompileProg(prog, 1, options);
+  int64_t npu_arch = 0;
+  aclError ret = aclrtGetDeviceInfo(ctx.device_id, ACL_DEV_ATTR_NPU_ARCH, &npu_arch);
+  if (ret != ACL_ERROR_NONE) {
+    std::cerr << "Failed to get NPU arch, error: " << ret << ", using default dav-2201" << std::endl;
+    npu_arch = 2201;
+  }
+
+  const std::string compile_option = "--npu-arch=dav-" + std::to_string(npu_arch);
+  const char *options[] = {compile_option.c_str()};
+  ret = aclrtcCompileProg(prog, 1, options);
   if (ret != ACL_ERROR_NONE) {
     std::cerr << "aclrtcCompileProg failed, error: " << ret << std::endl;
     aclrtcDestroyProg(&prog);

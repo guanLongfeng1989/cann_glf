@@ -62,6 +62,20 @@ std::string LoadTextFromFile(const std::string &file_path) {
 aclrtBinHandle g_bin_handle = nullptr;
 aclrtFuncHandle g_func_handle = nullptr;
 
+std::string GetRtcCompileOption() {
+  int32_t device_id = 0;
+  aclrtGetDevice(&device_id);
+
+  int64_t npu_arch = 0;
+  aclError ret = aclrtGetDeviceInfo(device_id, ACL_DEV_ATTR_NPU_ARCH, &npu_arch);
+  if (ret != ACL_ERROR_NONE) {
+    std::cerr << "Failed to get NPU arch, error: " << ret << ", using default dav-2201" << std::endl;
+    return "--npu-arch=dav-2201";
+  }
+
+  return "--npu-arch=dav-" + std::to_string(npu_arch);
+}
+
 ge::graphStatus LoadKernel() {
   if (g_func_handle != nullptr) {
     return ge::GRAPH_SUCCESS;
@@ -82,7 +96,8 @@ ge::graphStatus LoadKernel() {
     return ge::GRAPH_FAILED;
   }
 
-  const char *options[] = {"--npu-arch=dav-2201"};
+  const std::string compile_option = GetRtcCompileOption();
+  const char *options[] = {compile_option.c_str()};
   ret = aclrtcCompileProg(prog, 1, options);
   if (ret != ACL_ERROR_NONE) {
     std::cerr << "aclrtcCompileProg failed, error: " << ret << std::endl;
