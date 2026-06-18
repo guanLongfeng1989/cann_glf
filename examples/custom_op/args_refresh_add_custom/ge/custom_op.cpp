@@ -203,12 +203,14 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
     const gert::Tensor *output_z = ctx->GetOutputTensor(kOutputZ);
 
     if (input_x == nullptr || input_y == nullptr || output_z == nullptr) {
-      return GRAPH_SUCCESS;
+      LOG_ERROR("UpdateHostArgs failed, input_x=" << input_x << " input_y=" << input_y << " output_z=" << output_z);
+      return GRAPH_FAILED;
     }
 
     const gert::KernelArgs *host_args = ctx->GetKernelArgs(gert::Placement::kPlacementHost, 0);
     if (host_args == nullptr) {
-      return GRAPH_SUCCESS;
+      LOG_ERROR("UpdateHostArgs failed, host_args is null");
+      return GRAPH_FAILED;
     }
 
     auto *args = static_cast<AddArgs *>(host_args->args_data);
