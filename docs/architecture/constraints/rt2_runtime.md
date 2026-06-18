@@ -45,7 +45,7 @@
 
 **具体原则：**
 
-- 新增kernel实现时，需要支持多线程调用。如果涉及处理临界资源（如内存相关kernel），需要给该kernel打上标记（通过kernel注册时注册ConcurrentCriticalSectionKey接口），以避免多线程执行场景下的资源竞争和异常。
+- 新增kernel实现时，需要支持多线程调用。当前 RT2 内存调度模型中，Alloc 类 kernel 仍默认标记 `ConcurrentCriticalSectionKey(kKernelUseMemory)` 并运行在 Memory 线程上；Free 类节点可由调度层识别后分流到 Free 线程。`SingleStreamL2Allocator` 通过 allocator-owned return queue 支持 Free 线程低成本归还，Memory 线程在后续 Alloc/OOM/Finalize 路径 drain 或 flush 缓存；flush 到 L1 时必须保持 `MemBlock::Free()` 释放语义，避免破坏底层 `ScalableAllocator` 的引用计数和 split span 合并状态。
 
 ---
 
@@ -59,4 +59,3 @@
 - 建议通过注册KernelTrace函数来打印执行时Kernel的维测信息。设计必要且有效的定位信息，以提高调试的效率和准确性。
 
 ---
-

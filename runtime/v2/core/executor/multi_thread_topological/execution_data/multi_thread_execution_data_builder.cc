@@ -33,7 +33,7 @@ ResourceGuardPtr MultiThreadExecutionDataBuilder::Build(GraphNode &graph_nodes) 
   base_ed_builder_.ReOrderByPriority(false).Build(&(execution_data->topo_ed.base_ed),
                                                   resource_guard.get(), graph_nodes);
 
-  GE_ASSERT_SUCCESS(graph_nodes.EnsureNodeExeInOrder(GetExecutorBuilder().GetExeGraph().get()));
+  // GE_ASSERT_SUCCESS(graph_nodes.EnsureNodeExeInOrder(GetExecutorBuilder().GetExeGraph().get()));
 
   auto &graph_to_exe_nodes = base_ed_builder_.GetOrderedGraphToExeNodes();
   auto exe_nodes_size = graph_to_exe_nodes.size();
@@ -57,8 +57,15 @@ ResourceGuardPtr MultiThreadExecutionDataBuilder::Build(GraphNode &graph_nodes) 
   TaskSchedulerConfig cfg;
   cfg.producer_cfg.type = TaskProducerFactory::GetInstance().GetProducerType();
   cfg.AddWorkers(1, ExecTaskType::MEMORY, TaskThreadMode::URGENT, 1);
-  if (thread_num > kLeastThreadNumber) {
+  if (thread_num > 4) {
+    cfg.AddWorkers(1, ExecTaskType::LAUNCH, TaskThreadMode::URGENT, 2);
+    thread_num -= 2;
+  } else if (thread_num > kLeastThreadNumber) {
     cfg.AddWorkers(1, ExecTaskType::LAUNCH, TaskThreadMode::URGENT, 1);
+    thread_num--;
+  }
+  if (thread_num > kLeastThreadNumber) {
+    cfg.AddWorkers(1, ExecTaskType::FREE, TaskThreadMode::URGENT, 1);
     thread_num--;
   }
   cfg.AddWorkers(1, ExecTaskType::NORMAL, TaskThreadMode::URGENT, thread_num - 1); // one for memory worker

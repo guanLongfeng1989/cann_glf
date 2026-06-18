@@ -10,9 +10,14 @@
 
 #ifndef AIR_CXX_RUNTIME_V2_KERNEL_MEMORY_SINGLE_STREAM_L_2_ALLOCATOR_H_
 #define AIR_CXX_RUNTIME_V2_KERNEL_MEMORY_SINGLE_STREAM_L_2_ALLOCATOR_H_
+#include <array>
+#include <mutex>
+#include <set>
+#include <vector>
 #include "exe_graph/runtime/gert_mem_allocator.h"
 #include "caching_mem_allocator.h"
 #include "ti_block_allocator.h"
+#include "kernel/memory/span/span_layer_id.h"
 
 namespace gert {
 namespace memory {
@@ -33,11 +38,33 @@ class SingleStreamL2Allocator : public GertAllocator {
   int64_t GetStreamNum() override;
   ge::graphStatus ShareFromTensorData(const TensorData &td, GertTensorData &gtd) override;
   void BirthRecycle(MultiStreamMemBlock *block);
+  static void FlushAllocatorCaches(CachingMemAllocator *l1_allocator);
+
+ private:
+  static constexpr size_t kPageShift = 16U;
+  static constexpr size_t kMaxCachedLayer = 64U;
+  static constexpr size_t kMaxCacheSize = 8U;
+
+  void DrainReturnQueue();
+  void PushLocal(ge::MemBlock *block, SpanLayerId layer_id);
+  ge::MemBlock *TryAllocLocal(SpanLayerId layer_id);
+  void FlushLayer(SpanLayerId layer_id);
+  void FlushAllCaches();
+  SpanLayerId GetLayerId(size_t block_size) const;
+  static std::mutex &RegistryLock();
+  static std::set<SingleStreamL2Allocator *> &Registry();
+  void RegisterAllocator();
+  void UnregisterAllocator();
 
  protected:
   ge::Allocator *l1_allocator_;
   MultiStreamMemBlockPool ms_block_pool_;
   TiGtdAllocator ti_allocator_;
+
+ private:
+  std::mutex return_queue_mutex_;
+  std::vector<ge::MemBlock *> return_queue_;
+  std::array<std::vector<ge::MemBlock *>, kMaxCachedLayer + 1U> free_lists_;
 };
 }  // namespace memory
 }  // namespace gert

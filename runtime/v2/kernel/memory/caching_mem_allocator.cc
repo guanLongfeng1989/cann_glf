@@ -13,6 +13,7 @@
 #include "common/plugin/ge_make_unique_util.h"
 #include "base/err_msg.h"
 #include "caching_mem_allocator.h"
+#include "single_stream_l2_allocator.h"
 
 #include "runtime/rt.h"
 
@@ -29,6 +30,24 @@ thread_local std::vector<CachingMemAllocator *> CachingMemAllocator::same_thread
 std::vector<CachingMemAllocator *> CachingMemAllocator::all_caching_mem_allocators_ = {};
 std::mutex CachingMemAllocator::mutex_;
 
+CachingMemAllocator::~CachingMemAllocator() {
+  memory::SingleStreamL2Allocator::FlushAllocatorCaches(this);
+  const std::lock_guard<std::mutex> lock(mutex_);
+  for (size_t i = 0U; i < same_thread_allocators_.size(); ++i) {
+    if (same_thread_allocators_[i] == this) {
+      same_thread_allocators_.erase(same_thread_allocators_.begin() + i);
+      break;
+    }
+  }
+  for (size_t i = 0U; i < all_caching_mem_allocators_.size(); ++i) {
+    if (all_caching_mem_allocators_[i] == this) {
+      all_caching_mem_allocators_.erase(all_caching_mem_allocators_.begin() + i);
+      break;
+    }
+  }
+  (void)Finalize(true);
+}
+
 ge::MemBlock *CachingMemAllocator::AllocateWithTryRecycle(size_t size) {
   auto addr = memory_pool_->Alloc(*this, size);
   if (addr != nullptr) {
@@ -42,6 +61,7 @@ ge::MemBlock *CachingMemAllocator::AllocateWithTryRecycle(size_t size) {
   memory_pool_->PrintDetails(DLOG_INFO);
   GELOGI("will synchronize on stream %p", stream_);
   GE_ASSERT_SUCCESS(Synchronize());
+  memory::SingleStreamL2Allocator::FlushAllocatorCaches(this);
   Recycle();
   addr = memory_pool_->Alloc(*this, size);
   if (addr == nullptr) {
@@ -52,6 +72,7 @@ ge::MemBlock *CachingMemAllocator::AllocateWithTryRecycle(size_t size) {
         continue;
       }
       GE_ASSERT_SUCCESS(same_thread_allocators_[i]->Synchronize());
+      memory::SingleStreamL2Allocator::FlushAllocatorCaches(same_thread_allocators_[i]);
       same_thread_allocators_[i]->memory_pool_->Recycle();
       addr = memory_pool_->Alloc(*this, size);
       if (addr == nullptr) {
@@ -133,6 +154,7 @@ std::unique_ptr<CachingMemAllocator> CachingMemAllocator::GetAllocator() {
 }
 
 ge::Status CachingMemAllocator::Finalize(bool no_log) {
+  memory::SingleStreamL2Allocator::FlushAllocatorCaches(this);
   return memory_pool_->Finalize(no_log);
 }
 
