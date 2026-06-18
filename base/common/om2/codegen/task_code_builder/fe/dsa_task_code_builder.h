@@ -15,6 +15,8 @@
 
 namespace ge {
 
+constexpr const char *kDispatchFuncName = "DispatchDsa";
+constexpr uint32_t kDispatchType = 19;
 struct DsaSqeSemantic {
   // SQE scalar fields (filled in Contribute from DSATaskDef, aligns with v1 InitSqe)
   uint8_t sqe_type{0U};
@@ -39,23 +41,40 @@ struct DsaSqeSemantic {
   bool input2_is_addr{false};
 };
 
+struct DsaBuildData {
+  std::vector<OpArgDesc> ordered_args;
+  uint32_t sqe_type, sqe_size, stream_id; uint8_t dump_flag;
+  uint32_t start, distribution_type, data_type, alg_type;
+  uint32_t param_vld_bitmap, param_addr_val_bitmap;
+  uint64_t seed_value; bool seed_is_addr;
+  uint64_t random_count_value; bool random_count_is_addr;
+  uint64_t input1_value; bool input1_is_addr;
+  uint64_t input2_value; bool input2_is_addr;
+  uint32_t hbm_table_index, hbm_args_size;
+  uint32_t idx_output, state_addr_idx, idx_seed, idx_count;
+  uint32_t idx_input1, idx_input2;
+  uint32_t num_iov_entries;
+  bool state_from_workspace;
+  bool has_input2{true};
+  uint32_t task_type;
+  std::vector<uint8_t> sqe_raw_data;
+};
+
 class DSATaskCodeBuilder : public TaskCodeBuilder {
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
   Status Contribute(TaskSemanticContributeContext &context) override;
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
+  std::string GetFuncName() const override;
+  Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
+  Status AssembleBuildData();
+  DsaBuildData build_data_;
+  ModelTaskType task_type_{ModelTaskType::MODEL_TASK_NOP};
   Status InitSqe(const domi::DSATaskDef &dsa_task);
   Status InitHbmArgsTable(TaskSemanticContributeContext &context);
-  void RenderSqeAddrFields(const VarRef &sqe_var, std::vector<BodyItem> &items);
-  void RenderSqeVarFields(const VarRef &sqe_var, std::vector<BodyItem> &items);
-  void RenderHbmArgsCopy(const VarRef &sqe_var, std::vector<BodyItem> &items);
-  void BuildIoArgsVars(std::vector<Arg> &io_args_vars, std::vector<BodyItem> &items);
-  void RenderAddrLowHigh(const ExprRef &sqe_attr_low, const ExprRef &sqe_attr_high,
-                         const std::string &addr_expr, std::vector<BodyItem> &items) const;
 
   DsaSqeSemantic dsa_sqe_;
 
