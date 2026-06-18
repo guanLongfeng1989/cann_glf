@@ -18,6 +18,7 @@
 #include "registry/op_impl_space_registry_v2.h"
 #include "framework/runtime/rt_session.h"
 #include "framework/runtime/dump/model_dump_manager.h"
+#include "framework/runtime/dump/profiling_config.h"
 #include "framework/common/framework_types_internal.h"
 #include "runtime/om2_model_executor.h"
 #include "common/checker.h"
@@ -90,6 +91,94 @@ struct ClassifiedConstItems {
   std::vector<Om2ConstItem> individual_consts;
   size_t max_index = 0U;
 };
+
+struct Om2LoadPerfContext {
+  uint32_t model_id = 0U;
+  int32_t device_id = -1;
+  uint64_t session_id = 0U;
+};
+
+bool IsOm2ModelLoadProfilingEnabled() {
+  return ge::dump::ProfilingConfig::Instance().IsModelLoadEnabled();
+}
+
+class Om2LoadPerfScope {
+ public:
+  Om2LoadPerfScope(const char *stage, const Om2LoadPerfContext &ctx)
+      : enabled_(IsOm2ModelLoadProfilingEnabled()),
+        stage_(stage),
+        ctx_(ctx),
+        start_(enabled_ ? ge::GetCurrentTimestamp() : 0U) {}
+
+  ~Om2LoadPerfScope() {
+    if (!enabled_) {
+      return;
+    }
+    const uint64_t cost_us = ge::GetCurrentTimestamp() - start_;
+    GEEVENT("[GEPERFTRACE][OM2][Load] stage=%s model_id=%u device_id=%d session_id=%" PRIu64
+            " cost_us=%" PRIu64,
+            stage_, ctx_.model_id, ctx_.device_id, ctx_.session_id, cost_us);
+  }
+
+ private:
+  bool enabled_;
+  const char *stage_;
+  Om2LoadPerfContext ctx_;
+  uint64_t start_;
+};
+
+struct ArchiveExtractStat {
+  uint64_t cost_us = 0U;
+  size_t bytes = 0U;
+  size_t count = 0U;
+};
+
+class ArchiveExtractPerfScope {
+ public:
+  ArchiveExtractPerfScope(const char *category, const std::string &file_name,
+                          const Om2LoadPerfContext &ctx, ArchiveExtractStat &stat)
+      : enabled_(IsOm2ModelLoadProfilingEnabled()),
+        category_(category),
+        file_name_(file_name),
+        ctx_(ctx),
+        stat_(stat),
+        start_(enabled_ ? ge::GetCurrentTimestamp() : 0U) {}
+
+  ~ArchiveExtractPerfScope() {
+    if (!enabled_) {
+      return;
+    }
+    const uint64_t cost_us = ge::GetCurrentTimestamp() - start_;
+    stat_.cost_us += cost_us;
+    stat_.bytes += size_;
+    ++stat_.count;
+    GEEVENT("[GEPERFTRACE][OM2][Load] stage=ParseArchiveFiles.Extract category=%s file=%s size=%zu "
+            "model_id=%u device_id=%d session_id=%" PRIu64 " cost_us=%" PRIu64,
+            category_, file_name_.c_str(), size_, ctx_.model_id, ctx_.device_id, ctx_.session_id, cost_us);
+  }
+
+  void SetSize(size_t size) {
+    size_ = size;
+  }
+
+ private:
+  bool enabled_;
+  const char *category_;
+  const std::string &file_name_;
+  Om2LoadPerfContext ctx_;
+  ArchiveExtractStat &stat_;
+  uint64_t start_;
+  size_t size_ = 0U;
+};
+
+void ReportArchiveExtractTotal(const char *category, const ArchiveExtractStat &stat, const Om2LoadPerfContext &ctx) {
+  if (!IsOm2ModelLoadProfilingEnabled() || (stat.count == 0U)) {
+    return;
+  }
+  GEEVENT("[GEPERFTRACE][OM2][Load] stage=ParseArchiveFiles.Total category=%s count=%zu bytes=%zu "
+          "model_id=%u device_id=%d session_id=%" PRIu64 " cost_us=%" PRIu64,
+          category, stat.count, stat.bytes, ctx.model_id, ctx.device_id, ctx.session_id, stat.cost_us);
+}
 
 std::pair<std::string, std::string> ExtractParentDirAndFileName(const std::string &abs_path) {
   if (abs_path.empty()) {
@@ -350,8 +439,15 @@ void ParseOpAttrJsonToMapInternal(const ge::JsonFile &op_attr_json,
 
 class Om2ModelExecutor::Impl {
  public:
+  void InitLoadPerfContext(const Om2ModelLoadArg &load_arg, uint64_t session_id) {
+    model_id_ = load_arg.model_id;
+    device_id_ = load_arg.device_id;
+    session_id_ = session_id;
+  }
+
   ge::Status ParseModel(ge::ModelData &model_data, ge::ReadonlyByteBuffer &weight_buf,
                         ge::JsonFile &constants_json, std::vector<KernelBinInfo> &kernel_bin_info) {
+    const Om2LoadPerfScope perf("Om2ModelExecutor::ParseModel", GetLoadPerfContext());
     has_model_ = false;
     CloseMemFd(run_model_info_.so_fd);
     run_model_info_ = RunModelInfo();
@@ -422,6 +518,13 @@ class Om2ModelExecutor::Impl {
                                ge::ReadonlyByteBuffer &weight_buf,
                                ge::JsonFile &constants_json,
                                std::vector<KernelBinInfo> &kernel_bin_info) {
+    const Om2LoadPerfContext perf_ctx = GetLoadPerfContext();
+    const Om2LoadPerfScope perf("Om2ModelExecutor::ParseArchiveFiles", perf_ctx);
+    ArchiveExtractStat weight_stat;
+    ArchiveExtractStat constants_config_stat;
+    ArchiveExtractStat op_attr_stat;
+    ArchiveExtractStat kernel_bin_stat;
+    ArchiveExtractStat so_stat;
     for (const auto &file_name : file_names) {
       if (IsFileNameEndsWith(file_name, "manifest.json") || IsFileNameEndsWith(file_name, "model_meta.json")) {
         continue;
@@ -430,20 +533,26 @@ class Om2ModelExecutor::Impl {
       size_t buff_size = 0UL;
       if (std::regex_search(file_name, std::regex("constant_\\d+$"))) {
         GELOGI("file name:%s is constant file.", file_name.c_str());
+        ArchiveExtractPerfScope extract_perf("weight", file_name, perf_ctx, weight_stat);
         auto buff_data = archive.ExtractToMem(file_name, buff_size);
+        extract_perf.SetSize(buff_size);
         GE_ASSERT_TRUE(buff_data != nullptr && buff_size != 0U);
         weight_buf = std::move(buff_data);
         continue;
       }
       if (IsFileNameEndsWith(file_name, "_constants_config.json")) {
+        ArchiveExtractPerfScope extract_perf("constants_config", file_name, perf_ctx, constants_config_stat);
         auto buff_data = archive.ExtractToMem(file_name, buff_size);
+        extract_perf.SetSize(buff_size);
         GE_ASSERT_TRUE(buff_data != nullptr && buff_size != 0U);
         constants_json = ge::JsonFile(buff_data.get(), buff_size);
         GE_ASSERT_TRUE(constants_json.IsValid());
         continue;
       }
       if (IsFileNameEndsWith(file_name, "op_attr.json")) {
+        ArchiveExtractPerfScope extract_perf("op_attr", file_name, perf_ctx, op_attr_stat);
         auto buff_data = archive.ExtractToMem(file_name, buff_size);
+        extract_perf.SetSize(buff_size);
         if (buff_data == nullptr || buff_size == 0U) {
           GELOGW("[OM2] op_attr.json not found, using empty json content.");
           run_model_info_.op_attr_json = ge::JsonFile(ge::JsonFile::json::object());
@@ -457,25 +566,35 @@ class Om2ModelExecutor::Impl {
         continue;
       }
       if (IsFileNameEndsWith(file_name, ".o")) {
+        ArchiveExtractPerfScope extract_perf("kernel_bin", file_name, perf_ctx, kernel_bin_stat);
         auto buff_data = archive.ExtractToMem(file_name, buff_size);
+        extract_perf.SetSize(buff_size);
         GE_ASSERT_TRUE(buff_data != nullptr && buff_size != 0U);
         auto file_info = ExtractParentDirAndFileName(file_name);
         kernel_bin_info.push_back({file_info.second, std::move(buff_data), buff_size});
         continue;
       }
       if (IsFileNameEndsWith(file_name, "lib" + run_model_info_.model_name + "_om2.so")) {
+        ArchiveExtractPerfScope extract_perf("so", file_name, perf_ctx, so_stat);
         auto buff_data = archive.ExtractToMem(file_name, buff_size);
+        extract_perf.SetSize(buff_size);
         GE_ASSERT_TRUE(buff_data != nullptr && buff_size != 0U);
         GE_ASSERT_SUCCESS(CreateSoMemFd(file_name, buff_data.get(), buff_size, run_model_info_.so_file,
                                         run_model_info_.so_fd));
       }
     }
+    ReportArchiveExtractTotal("weight", weight_stat, perf_ctx);
+    ReportArchiveExtractTotal("constants_config", constants_config_stat, perf_ctx);
+    ReportArchiveExtractTotal("op_attr", op_attr_stat, perf_ctx);
+    ReportArchiveExtractTotal("kernel_bin", kernel_bin_stat, perf_ctx);
+    ReportArchiveExtractTotal("so", so_stat, perf_ctx);
     return ge::SUCCESS;
   }
 
  public:
 
   ge::Status LoadSharedObject() {
+    const Om2LoadPerfScope perf("Om2ModelExecutor::LoadSharedObject", GetLoadPerfContext());
     GELOGI("[OM2] Begin loading so file %s", run_model_info_.so_file.c_str());
     GE_ASSERT_TRUE(!run_model_info_.so_file.empty());
     run_model_info_.so_handle = mmDlopen(run_model_info_.so_file.c_str(), MMPA_RTLD_NOW);
@@ -490,6 +609,7 @@ class Om2ModelExecutor::Impl {
   }
 
   ge::Status ResolveSymbols() {
+    const Om2LoadPerfScope perf("Om2ModelExecutor::ResolveSymbols", GetLoadPerfContext());
     GE_ASSERT_TRUE(run_model_info_.so_handle != nullptr);
     run_model_info_.create_func = reinterpret_cast<CreateFunc>(mmDlsym(run_model_info_.so_handle, "Om2ModelCreate"));
     GE_ASSERT_NOTNULL(run_model_info_.create_func);
@@ -509,6 +629,7 @@ class Om2ModelExecutor::Impl {
   ge::Status CreateModel(ge::ModelData &model_data, ge::ReadonlyByteBuffer &weight_buf,
                          std::vector<KernelBinInfo> &kernel_bin_info, const ge::JsonFile &constants_json,
                          const Om2ModelLoadArg &load_arg, uint64_t session_id, std::vector<void *> &constants) {
+    const Om2LoadPerfScope perf("Om2ModelExecutor::CreateModel", GetLoadPerfContext());
     GE_ASSERT_TRUE(has_model_);
     GE_ASSERT_TRUE(load_arg.device_id >= 0, "[OM2][Check] Invalid device id.");
     device_id_ = load_arg.device_id;
@@ -535,6 +656,7 @@ class Om2ModelExecutor::Impl {
   ge::Status CreateAndLoadModel(ge::ModelData &model_data, ge::ReadonlyByteBuffer &weight_buf,
                                 std::vector<KernelBinInfo> &kernel_bin_info, const ge::JsonFile &constants_json,
                                 const Om2ModelLoadArg &load_arg, uint64_t session_id) {
+    const Om2LoadPerfScope perf("Om2ModelExecutor::CreateAndLoadModel", GetLoadPerfContext());
     // The generated model consumes this pointer array during create/load, so keep it alive until LoadModel returns.
     std::vector<void *> constants;
     GE_ASSERT_SUCCESS(CreateModel(model_data, weight_buf, kernel_bin_info, constants_json, load_arg, session_id,
@@ -550,6 +672,7 @@ class Om2ModelExecutor::Impl {
   }
 
   ge::Status CreateDumpManager(const Om2ModelLoadArg &load_arg) {
+    const Om2LoadPerfScope perf("Om2ModelExecutor::CreateDumpManager", GetLoadPerfContext());
     model_id_ = load_arg.model_id;
     dump_manager_ = std::unique_ptr<ge::dump::ModelDumpManager>(
         new (std::nothrow) ge::dump::ModelDumpManager(load_arg.model_id));
@@ -558,6 +681,7 @@ class Om2ModelExecutor::Impl {
   }
 
   ge::Status InitModelDumpInfo(const Om2ModelLoadArg &load_arg) {
+    const Om2LoadPerfScope perf("Om2ModelExecutor::InitModelDumpInfo", GetLoadPerfContext());
     GE_ASSERT_NOTNULL(run_model_info_.rt_model_handle);
     GE_ASSERT_TRUE(dump_manager_ != nullptr);
     ge::dump::ModelDumpInfo model_dump_info{};
@@ -601,6 +725,7 @@ class Om2ModelExecutor::Impl {
   }
 
   ge::Status LoadModel() {
+    const Om2LoadPerfScope perf("Om2ModelExecutor::LoadModel", GetLoadPerfContext());
     GE_ASSERT_NOTNULL(run_model_info_.load_func);
     GE_ASSERT_NOTNULL(run_model_info_.model_handle);
     GE_ASSERT_SUCCESS(run_model_info_.load_func(&run_model_info_.model_handle));
@@ -608,6 +733,7 @@ class Om2ModelExecutor::Impl {
   }
 
   ge::Status DispatchDumpInfo() {
+    const Om2LoadPerfScope perf("Om2ModelExecutor::DispatchDumpInfo", GetLoadPerfContext());
     GE_ASSERT_TRUE(dump_manager_ != nullptr);
     GELOGI("[OM2][Dump] Dispatch dump info begin, model_id=%u, model_name=%s, root_graph_name=%s.",
            model_id_, run_model_info_.model_name.c_str(), run_model_info_.root_graph_name.c_str());
@@ -901,6 +1027,14 @@ class Om2ModelExecutor::Impl {
     owned_buffers_.clear();
   }
 
+  Om2LoadPerfContext GetLoadPerfContext() const {
+    Om2LoadPerfContext ctx;
+    ctx.model_id = model_id_;
+    ctx.device_id = device_id_;
+    ctx.session_id = session_id_;
+    return ctx;
+  }
+
   RunModelInfo run_model_info_;
   ModelMetaInfo model_meta_info_;
   std::unique_ptr<ge::dump::ModelDumpManager> dump_manager_;
@@ -924,6 +1058,9 @@ Om2ModelExecutor::~Om2ModelExecutor() {
 
 ge::Status Om2ModelExecutor::Load(ge::ModelData &model_data, const Om2ModelLoadArg &load_arg,
                                   const uint64_t session_id) const {
+  impl_->InitLoadPerfContext(load_arg, session_id);
+  const Om2LoadPerfScope perf("Om2ModelExecutor::Load", Om2LoadPerfContext{load_arg.model_id, load_arg.device_id,
+                                                                            session_id});
   ge::ReadonlyByteBuffer weight_buf;
   ge::JsonFile constants_json;
   std::vector<KernelBinInfo> kernel_bin_info;
