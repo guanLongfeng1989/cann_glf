@@ -153,27 +153,7 @@ uint32_t CalcNumBlocks(uint32_t n_elements) {
 
 namespace ge {
 
-class AddShapeInferOp : public ShapeInferOp {
- public:
-  graphStatus InferShape(gert::InferShapeContext *ctx) override {
-    const auto *input_shape = ctx->GetInputShape(kInputX);
-    auto *output_shape = ctx->GetOutputShape(kOutputZ);
-    if (input_shape == nullptr || output_shape == nullptr) {
-      return GRAPH_FAILED;
-    }
-    output_shape->SetDimNum(input_shape->GetDimNum());
-    for (size_t i = 0; i < input_shape->GetDimNum(); ++i) {
-      output_shape->SetDim(i, input_shape->GetDim(i));
-    }
-    return GRAPH_SUCCESS;
-  }
-
-  graphStatus InferDataType(gert::InferDataTypeContext *ctx) override {
-    return ctx->SetOutputDataType(kOutputZ, ctx->GetInputDataType(kInputX));
-  }
-};
-
-class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public AddShapeInferOp {
+class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInferOp {
  public:
   graphStatus Execute(gert::EagerOpExecutionContext *ctx) override {
     if (LoadKernel() != GRAPH_SUCCESS) {
@@ -230,11 +210,28 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public AddShapeI
 
     return GRAPH_SUCCESS;
   }
+
+  graphStatus InferShape(gert::InferShapeContext *ctx) override {
+    const auto *input_shape = ctx->GetInputShape(kInputX);
+    auto *output_shape = ctx->GetOutputShape(kOutputZ);
+    if (input_shape == nullptr || output_shape == nullptr) {
+      return GRAPH_FAILED;
+    }
+    output_shape->SetDimNum(input_shape->GetDimNum());
+    for (size_t i = 0; i < input_shape->GetDimNum(); ++i) {
+      output_shape->SetDim(i, input_shape->GetDim(i));
+    }
+    return GRAPH_SUCCESS;
+  }
+
+  graphStatus InferDataType(gert::InferDataTypeContext *ctx) override {
+    return ctx->SetOutputDataType(kOutputZ, ctx->GetInputDataType(kInputX));
+  }
 };
 
 REG_AUTO_MAPPING_OP(AddRefreshOp);
 
-class AddNoRefreshOp : public EagerExecuteOp, public AddShapeInferOp {
+class AddNoRefreshOp : public EagerExecuteOp, public ShapeInferOp {
  public:
   graphStatus Execute(gert::EagerOpExecutionContext *ctx) override {
     if (LoadKernel() != GRAPH_SUCCESS) {
@@ -275,6 +272,23 @@ class AddNoRefreshOp : public EagerExecuteOp, public AddShapeInferOp {
     }
 
     return GRAPH_SUCCESS;
+  }
+
+  graphStatus InferShape(gert::InferShapeContext *ctx) override {
+    const auto *input_shape = ctx->GetInputShape(kInputX);
+    auto *output_shape = ctx->GetOutputShape(kOutputZ);
+    if (input_shape == nullptr || output_shape == nullptr) {
+      return GRAPH_FAILED;
+    }
+    output_shape->SetDimNum(input_shape->GetDimNum());
+    for (size_t i = 0; i < input_shape->GetDimNum(); ++i) {
+      output_shape->SetDim(i, input_shape->GetDim(i));
+    }
+    return GRAPH_SUCCESS;
+  }
+
+  graphStatus InferDataType(gert::InferDataTypeContext *ctx) override {
+    return ctx->SetOutputDataType(kOutputZ, ctx->GetInputDataType(kInputX));
   }
 };
 
