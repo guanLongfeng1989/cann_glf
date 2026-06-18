@@ -17,6 +17,7 @@
 #include "common/configuration.h"
 #include "graph/ge_local_context.h"
 #include "common/fe_context_utils.h"
+#include "ge_common/ge_common_api_types.h"
 
 namespace fe {
 namespace {
@@ -566,7 +567,7 @@ bool FusionPriorityManager::CanCloseBufferFusion(const ge::ComputeGraph& graph) 
 
 size_t FusionPriorityManager::GetCurrentHashedKey() {
   std::string opt_val = "";
-  if (ge::GetThreadLocalContext().GetOption("ge.optimizationSwitch", opt_val) != ge::GRAPH_SUCCESS) {
+  if (ge::GetThreadLocalContext().GetOption(ge::OPTIMIZATION_SWITCH, opt_val) != ge::GRAPH_SUCCESS) {
     FE_LOGD("Get optimization switch failed.");
   }
   std::string opt_oolevel_val = "";

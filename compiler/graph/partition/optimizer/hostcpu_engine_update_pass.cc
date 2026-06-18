@@ -64,9 +64,9 @@ bool IsConstOp(const OpDescPtr &op_desc) {
 
 bool IsAnchorOp(const OpDescPtr &op_desc) {
   if ((strcmp(op_desc->GetTypePtr(), DATA) == 0)) {
-    bool is_excute_host = false;
-    (void)AttrUtils::GetBool(op_desc, "_host_tensor", is_excute_host);
-    if (is_excute_host) {
+    bool is_execute_host = false;
+    (void)AttrUtils::GetBool(op_desc, ATTR_NAME_HOST_TENSOR, is_execute_host);
+    if (is_execute_host) {
       GELOGI("[HostcpuEngineUpdatePass]: [%s] has been successfully added as the anchor.", op_desc->GetName().c_str());
       return true;
     }
@@ -240,8 +240,8 @@ bool HostcpuEngineUpdatePass::CheckAndMarkHostExec(const NodePtr &node, NodeEngi
     (void)AttrUtils::SetBool(op_desc, kSmallShapeHostcpu, true);
     node_atomic_engine_map[node] = kHostCpuEngineName;
     node_composite_engine_map[node] = kHostCpuEngineName;
-    GELOGI("[HostcpuEngineUpdatePass]: Set OpKernelLibName %s and OpEngineName %s to %s", kHostCpuOpKernelLibName,
-           kHostCpuEngineName, op_desc->GetName().c_str());
+    GELOGI("[HostcpuEngineUpdatePass]: Set OpKernelLibName %s and OpEngineName %s to %s",
+           kHostCpuOpKernelLibName.c_str(), kHostCpuEngineName.c_str(), op_desc->GetName().c_str());
     host_exe_ops_.insert(node);
     return true;
   }
