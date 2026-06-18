@@ -59,6 +59,12 @@ IsInferShapeV2RegisteredFunc OperatorFactoryImpl::is_infer_shape_v2_registered_f
 CustomOpInferShapeFunc OperatorFactoryImpl::custom_op_infer_shape_func_ = nullptr;
 CustomOpInferDataTypeFunc OperatorFactoryImpl::custom_op_infer_datatype_func_ = nullptr;
 
+OperatorFactoryImpl::ResetOpLibInitCallback OperatorFactoryImpl::reset_op_lib_init_callback_ = nullptr;
+
+void OperatorFactoryImpl::RegisterResetOpLibInitCallback(ResetOpLibInitCallback callback) {
+  reset_op_lib_init_callback_ = callback;
+}
+
 Operator OperatorFactoryImpl::CreateOperator(const std::string &operator_name, const std::string &operator_type) {
   if (operator_creators_v2_ != nullptr) {
     const std::map<std::string, ge::OpCreatorV2>::const_iterator
@@ -493,6 +499,9 @@ void OperatorFactoryImpl::BackupAndClearRegInfoOnce() {
         backup_v1_count = backup_operator_creators_v1_->size();
       }
       operator_creators_->clear();
+    }
+    if (reset_op_lib_init_callback_ != nullptr) {
+      reset_op_lib_init_callback_();
     }
     GELOGI("backup register info success, v2 count: %zu, v1 count: %zu", backup_v2_count, backup_v1_count);
   });

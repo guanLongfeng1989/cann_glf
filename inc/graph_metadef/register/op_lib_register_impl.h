@@ -37,6 +37,7 @@ class OpLibRegistry {
   void RegisterInitFunc(OpLibRegisterImpl &register_impl);
   graphStatus PreProcessForCustomOp();
   const char_t* InitAndGetCustomOpLibPath();
+  void SetInitFalse() { is_init_ = false; }
 
  private:
   void ClearHandles();

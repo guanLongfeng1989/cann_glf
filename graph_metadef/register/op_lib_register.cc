@@ -9,6 +9,7 @@
  */
 
 #include "register/op_lib_register_impl.h"
+#include "graph/operator_factory_impl.h"
 #include "graph_metadef/graph/debug/ge_util.h"
 
 #include "mmpa/mmpa_api.h"
@@ -58,6 +59,18 @@ OpLibRegister::OpLibRegister(OpLibRegister &&other) noexcept {
 }
 
 OpLibRegister::~OpLibRegister() = default;
+
+namespace {
+void ResetOpLibRegistryInitFlagCallback() {
+  OpLibRegistry::GetInstance().SetInitFalse();
+}
+struct ResetOpLibInitCallbackRegister {
+  ResetOpLibInitCallbackRegister() {
+    OperatorFactoryImpl::RegisterResetOpLibInitCallback(ResetOpLibRegistryInitFlagCallback);
+  }
+};
+static ResetOpLibInitCallbackRegister g_register_callback;
+}
 
 OpLibRegister &OpLibRegister::RegOpLibInit(OpLibRegister::OpLibInitFunc func) {
   if (impl_ != nullptr) {
