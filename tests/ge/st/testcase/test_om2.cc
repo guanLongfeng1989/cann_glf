@@ -2337,28 +2337,32 @@ TEST_F(Om2St, CrossCompileSystemCompiler_Ok) {
   EXPECT_EQ(SaveAicoreOm2WithGraphOptions(test_work_dir, options, "cross_system.om2"), SUCCESS);
 }
 
-// TEMPORARILY DISABLED: Investigating potential impact on fe_ut tests
-// TEST_F(Om2St, CrossCompileCannCompiler_Ok) {
-//   if (GetNativeMachine() != "x86_64") {
-//     GTEST_SKIP() << "cross-compile injection coverage runs on x86 host only";
-//   }
-//   ScopedTempDir temp_dir(test_work_dir);
-//   ASSERT_TRUE(temp_dir.IsValid());
-//   ASSERT_TRUE(PrepareMakeRuntime(temp_dir, "empty_bin"));
-//   ASSERT_TRUE(PrepareCannHeaderRoots(temp_dir));
-//   ASSERT_TRUE(PrepareAclRtStub(temp_dir, "ascend/devlib/linux/aarch64"));
-//   ASSERT_TRUE(PrepareFakeCompiler(temp_dir, "ascend/tools/hcc/bin/aarch64-target-linux-gnu-g++"));
-//
-//   ScopedEnvVar asan_guard("ASAN_OPTIONS", "detect_leaks=0:halt_on_error=0");
-//   ScopedEnvVar lsan_guard("LSAN_OPTIONS", "exitcode=0");
-//   ScopedEnvVar path_guard("PATH", temp_dir.Path("empty_bin").c_str());
-//   ScopedEnvVar ascend_home_guard("ASCEND_HOME_PATH", temp_dir.Path("ascend").c_str());
-//   const std::map<std::string, std::string> options = {
-//       {std::string(OPTION_HOST_ENV_OS), "linux"},
-//       {std::string(OPTION_HOST_ENV_CPU), "aarch64"}};
-//   // CI 环境可能缺少 rt.h 等头文件，不校验编译结果，仅保证覆盖交叉编译注入路径
-//   (void)SaveAicoreOm2WithGraphOptions(test_work_dir, options, "cross_cann.om2");
-// }
+TEST_F(Om2St, CrossCompileCannCompiler_Ok) {
+  if (GetNativeMachine() != "x86_64") {
+    GTEST_SKIP() << "cross-compile injection coverage runs on x86 host only";
+  }
+  ScopedTempDir temp_dir(test_work_dir);
+  ASSERT_TRUE(temp_dir.IsValid());
+  ASSERT_TRUE(PrepareMakeRuntime(temp_dir, "empty_bin"));
+  ASSERT_TRUE(PrepareCannHeaderRoots(temp_dir));
+  ASSERT_TRUE(PrepareAclRtStub(temp_dir, "ascend/devlib/linux/aarch64"));
+  ASSERT_TRUE(PrepareFakeCompiler(temp_dir, "ascend/tools/hcc/bin/aarch64-target-linux-gnu-g++"));
+
+  // 使用 RAII 确保环境变量在测试结束时被清理，避免影响并行测试
+  {
+    ScopedEnvVar asan_guard("ASAN_OPTIONS", "detect_leaks=0:halt_on_error=0");
+    ScopedEnvVar lsan_guard("LSAN_OPTIONS", "exitcode=0");
+    ScopedEnvVar path_guard("PATH", temp_dir.Path("empty_bin").c_str());
+    ScopedEnvVar ascend_home_guard("ASCEND_HOME_PATH", temp_dir.Path("ascend").c_str());
+    const std::map<std::string, std::string> options = {
+        {std::string(OPTION_HOST_ENV_OS), "linux"},
+        {std::string(OPTION_HOST_ENV_CPU), "aarch64"}};
+    // CI 环境可能缺少 rt.h 等头文件，不校验编译结果，仅保证覆盖交叉编译注入路径
+    (void)SaveAicoreOm2WithGraphOptions(test_work_dir, options, "cross_cann.om2");
+  }
+  // 显式确保环境变量已清理
+  unsetenv("ASCEND_HOME_PATH");
+}
 
 TEST_F(Om2St, CrossCompileCompilerMissing_Rejected) {
   if (GetNativeMachine() != "x86_64") {
@@ -2412,37 +2416,42 @@ TEST_F(Om2St, CrossCompileAscendHomeMissing_Rejected) {
   EXPECT_NE(SaveAicoreOm2WithGraphOptions(test_work_dir, options, "cross_ascend_home_missing.om2"), SUCCESS);
 }
 
-// TEMPORARILY DISABLED: Investigating potential impact on fe_ut tests
-// TEST_F(Om2St, MainImplBuildConfig_ToGlobalOption) {
-//   (void)ge::GEFinalize();
-//   GeRunningEnvFaker ge_env;
-//   ge_env.InstallDefault();
-//   // 同时清理 graph_options_ 和 global_options_，防止前序测试残留
-//   GetThreadLocalContext().SetGraphOption({});
-//   GetMutableGlobalOptions().erase("ge.buildConfig");
-//   std::string model_arg = "--model=" + std::string(CMAKE_BINARY_DIR) +
-//                           "/tests/ge/st/testcase/st_run_data/origin_model/add.pb";
-//   std::string output_arg = "--output=" + PathUtils::Join({test_work_dir, "main_impl_build_config"});
-//   std::string build_config_arg = "--build_config=make -s CXX=c++";
-//   char *argv[] = {"atc",
-//                   "--mode=7",
-//                   "--framework=3",
-//                   const_cast<char *>(model_arg.c_str()),
-//                   const_cast<char *>(output_arg.c_str()),
-//                   "--soc_version=Ascend310",
-//                   "--input_format=NCHW",
-//                   "--input_shape=Placeholder_1:1,256,256,3",
-//                   "--host_env_os=linux",
-//                   "--host_env_cpu=arm64",
-//                   const_cast<char *>(build_config_arg.c_str())};
-//   // CI 环境可能缺少交叉编译工具链，不校验编译结果，仅验证 build_config 选项能写入 GlobalOptions
-//   (void)main_impl(sizeof(argv) / sizeof(argv[0]), argv);
-//   auto &options = GetMutableGlobalOptions();
-//   const auto iter = options.find("ge.buildConfig");
-//   EXPECT_NE(iter, options.end());
-//   if (iter != options.end()) {
-//     EXPECT_EQ(iter->second, "make -s CXX=c++");
-//   }
-//   ReInitGe();
-// }
+TEST_F(Om2St, MainImplBuildConfig_ToGlobalOption) {
+  // 保存当前 GE 状态，测试结束后恢复
+  auto saved_graph_options = GetThreadLocalContext().GetAllGraphOptions();
+
+  (void)ge::GEFinalize();
+  GeRunningEnvFaker ge_env;
+  ge_env.InstallDefault();
+  // 同时清理 graph_options_ 和 global_options_，防止前序测试残留
+  GetThreadLocalContext().SetGraphOption({});
+  GetMutableGlobalOptions().erase("ge.buildConfig");
+  std::string model_arg = "--model=" + std::string(CMAKE_BINARY_DIR) +
+                          "/tests/ge/st/testcase/st_run_data/origin_model/add.pb";
+  std::string output_arg = "--output=" + PathUtils::Join({test_work_dir, "main_impl_build_config"});
+  std::string build_config_arg = "--build_config=make -s CXX=c++";
+  char *argv[] = {"atc",
+                  "--mode=7",
+                  "--framework=3",
+                  const_cast<char *>(model_arg.c_str()),
+                  const_cast<char *>(output_arg.c_str()),
+                  "--soc_version=Ascend310",
+                  "--input_format=NCHW",
+                  "--input_shape=Placeholder_1:1,256,256,3",
+                  "--host_env_os=linux",
+                  "--host_env_cpu=arm64",
+                  const_cast<char *>(build_config_arg.c_str())};
+  // CI 环境可能缺少交叉编译工具链，不校验编译结果，仅验证 build_config 选项能写入 GlobalOptions
+  (void)main_impl(sizeof(argv) / sizeof(argv[0]), argv);
+  auto &options = GetMutableGlobalOptions();
+  const auto iter = options.find("ge.buildConfig");
+  EXPECT_NE(iter, options.end());
+  if (iter != options.end()) {
+    EXPECT_EQ(iter->second, "make -s CXX=c++");
+  }
+  ReInitGe();
+
+  // 恢复 GE 状态，避免影响后续测试
+  GetThreadLocalContext().SetGraphOption(saved_graph_options);
+}
 }  // namespace ge
