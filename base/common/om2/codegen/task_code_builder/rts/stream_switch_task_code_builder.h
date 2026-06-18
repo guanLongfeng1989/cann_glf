@@ -15,16 +15,31 @@
 
 namespace ge {
 constexpr size_t kTrueBranchStreamNum_1 = 1U;
+constexpr const char *kDispatchFuncName = "DispatchStreamSwitch";
+constexpr uint32_t kDispatchType = 11U;
+
+struct StreamSwitchBuildData {
+  std::vector<OpArgDesc> ordered_args;
+  uint32_t true_stream_id{0U};
+  uint32_t stream_id{0U};
+  int32_t cond{0};
+  int32_t data_type{0};
+};
 
 class StreamSwitchTaskCodeBuilder : public TaskCodeBuilder {
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
+  std::string GetFuncName() const override;
   Status Contribute(TaskSemanticContributeContext &context) override;
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
+  Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
+  Status AssembleBuildData();
+  Status RenderKernelStreamSwitchDistribute(std::vector<DeclNode *> &items);
+  Status RenderDispatchStreamSwitchFunc(std::vector<DeclNode *> &items);
+  StreamSwitchBuildData build_data_;
   std::vector<AddrSemantic> input_addr_nodes_;
   uint32_t true_stream_id_{0U};
   uint32_t cond_ = 0U;
