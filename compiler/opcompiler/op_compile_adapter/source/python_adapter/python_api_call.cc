@@ -61,6 +61,34 @@ PyObject* GenPyContextDict(const std::string &opFuncName, const std::string opMo
             return nullptr;
         });
     }
+    
+    // Transparently transmit the ge.host_env_os and ge.host_env_cpu configuration values to Python for cross compilation
+    std::string hostEnvOsStr;
+    const std::string hostEnvOs = "host_env_os";
+    if (ge::GetContext().GetOption("ge.host_env_os", hostEnvOsStr) == ge::GRAPH_SUCCESS && !hostEnvOsStr.empty()) {
+        PyObject *pyHostEnvOs = HandleManager::Instance()._Py_BuildValue("s", hostEnvOsStr.c_str());
+        AUTO_PY_DECREF(pyHostEnvOs);
+        ret = HandleManager::Instance().TE_PyDict_SetItemString(pyContextDict, hostEnvOs.c_str(), pyHostEnvOs);
+        TE_FUSION_CHECK((ret != 0), {
+            TE_ERRLOG("module [%s] opFuncName [%s], opType [%s], Build PyDict_SetItemString [%s] failed.",
+                      opModule.c_str(), opFuncName.c_str(), opType.c_str(), hostEnvOs.c_str());
+            return nullptr;
+        });
+    }
+
+    std::string hostEnvCpuStr;
+    const std::string hostEnvCpu = "host_env_cpu";
+    if (ge::GetContext().GetOption("ge.host_env_cpu", hostEnvCpuStr) == ge::GRAPH_SUCCESS && !hostEnvCpuStr.empty()) {
+        PyObject *pyHostEnvCpu = HandleManager::Instance()._Py_BuildValue("s", hostEnvCpuStr.c_str());
+        AUTO_PY_DECREF(pyHostEnvCpu);
+        ret = HandleManager::Instance().TE_PyDict_SetItemString(pyContextDict, hostEnvCpu.c_str(), pyHostEnvCpu);
+        TE_FUSION_CHECK((ret != 0), {
+            TE_ERRLOG("module [%s] opFuncName [%s], opType [%s], Build PyDict_SetItemString [%s] failed.",
+                      opModule.c_str(), opFuncName.c_str(), opType.c_str(), hostEnvCpu.c_str());
+            return nullptr;
+        });
+    }
+    
     return pyContextDict;
 }
 }
