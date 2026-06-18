@@ -786,6 +786,10 @@ class GFlagUtils {
   }
   
   static Status CheckFlags() {
+    if (FLAGS_mode == static_cast<int32_t>(RunMode::GEN_OM2_MODEL)) {
+      GELOGE(FAILED, "[Check][Mode]mode 7 (OM2) is not supported.");
+      return FAILED;
+    }
     const bool is_mode_om = ((FLAGS_mode == static_cast<int32_t>(RunMode::GEN_OM_MODEL)) ||
                              (FLAGS_mode == static_cast<int32_t>(RunMode::GEN_EXE_OM_FOR_NANO)) ||
                              (FLAGS_mode == static_cast<int32_t>(RunMode::GEN_OM2_MODEL)));
