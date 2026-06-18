@@ -44,7 +44,7 @@ typedef struct _dcode_stub {
 
 int CheckLogLevel(int moduleId, int level)
 {
-    return level >= DLOG_ERROR;
+    return level >= DLOG_DEBUG;
 }
 
 const std::map<int, std::string> LOG_LEVEL_STR_MAP {

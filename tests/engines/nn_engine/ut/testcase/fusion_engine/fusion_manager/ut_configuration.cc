@@ -605,17 +605,17 @@ TEST_F(configuration_ut, get_opsstoreinfo_vectorcore)
 TEST_F(configuration_ut, getgraphfilepath_vectorcore)
 {
   string graph_file_path;
-  Configuration config(fe::VECTOR_CORE_NAME);
+  Configuration config1(fe::VECTOR_CORE_NAME);
   map<string, string> options;
   string soc_version = "Ascend910B";
   PlatformUtils::Instance().soc_version_ = soc_version;
   options.emplace(ge::PRECISION_MODE, ALLOW_FP32_TO_FP16);
   options.emplace("ge.socVersion", "Ascend910B1");
-  config.is_init_ = false;
-  config.lib_path_ = GetCodeDir() + "/tests/engines/nn_engine/depends/CANN_910b_stub/cann/x86_64-linux/lib64/";
-  config.ascend_ops_path_ = GetCodeDir();
-  config.Initialize(options);
-  Status status = config.GetGraphFilePath(graph_file_path);
+  config1.is_init_ = false;
+  config1.lib_path_ = GetCodeDir() + "/tests/engines/nn_engine/depends/CANN_910b_stub/cann/x86_64-linux/lib64/";
+  config1.ascend_ops_path_ = GetCodeDir();
+  config1.Initialize(options);
+  Status status = config1.GetGraphFilePath(graph_file_path);
   EXPECT_EQ(status, SUCCESS);
   EXPECT_NE(graph_file_path, "");
 }
