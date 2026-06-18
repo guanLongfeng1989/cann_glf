@@ -31,11 +31,10 @@
 #include <iostream>
 #include <sstream>
 #include <vector>
-#include <dlfcn.h>
 #include "acl/acl_rt.h"
-#include "acl/acl_rt_compile.h"
 #include "graph/custom_op.h"
 #include "add_custom.h"
+#include "utils/rtc_kernel_loader.h"
 
 /**
  * @brief 日志宏，自动附加文件名和行号
@@ -96,166 +95,23 @@ struct __attribute__((packed)) AddArgs {
 };
 
 /**
- * @brief 获取当前动态库所在目录
+ * @brief 全局 RTC Kernel 加载器实例
  *
- * 使用 dladdr 获取当前函数的地址信息，从而推断出动态库的路径
- * kernel 源码文件与动态库在同一目录
- *
- * @return 动态库目录路径，失败返回空字符串
+ * 使用单例模式管理 kernel 的加载和生命周期
+ * 首次调用 Load() 时编译并加载 kernel，后续调用直接返回
  */
-std::string GetCurrentLibraryDir() {
-  Dl_info info{};
-  if ((dladdr(reinterpret_cast<void *>(&GetCurrentLibraryDir), &info) == 0) || (info.dli_fname == nullptr)) {
-    return {};
-  }
-  const std::string library_path = info.dli_fname;
-  const auto pos = library_path.find_last_of('/');
-  if (pos == std::string::npos) {
-    return ".";
-  }
-  if (pos == 0) {
-    return "/";
-  }
-  return library_path.substr(0, pos);
-}
-
-/**
- * @brief 从文件加载文本内容
- *
- * @param file_path 文件路径
- * @return 文件内容，失败返回空字符串
- */
-std::string LoadTextFromFile(const std::string &file_path) {
-  std::ifstream file(file_path, std::ios::in);
-  if (!file) {
-    return {};
-  }
-  std::ostringstream buffer;
-  buffer << file.rdbuf();
-  return buffer.str();
-}
-
-/**
- * @brief 全局变量：kernel binary 句柄和函数句柄
- *
- * g_bin_handle: 加载的 kernel binary 句柄
- * g_func_handle: kernel 函数句柄，用于启动 kernel
- */
-aclrtBinHandle g_bin_handle = nullptr;
-aclrtFuncHandle g_func_handle = nullptr;
-
-/**
- * @brief 获取 RTC 编译选项
- *
- * 从设备信息中动态获取 NPU 架构，生成编译选项
- * 例如：--npu-arch=dav-2201
- *
- * @return RTC 编译选项字符串
- */
-std::string GetRtcCompileOption() {
-  int32_t device_id = 0;
-  aclrtGetDevice(&device_id);
-
-  int64_t npu_arch = 0;
-  aclError ret = aclrtGetDeviceInfo(device_id, ACL_DEV_ATTR_NPU_ARCH, &npu_arch);
-  if (ret != ACL_ERROR_NONE) {
-    LOG_WARNING("Failed to get NPU arch, error: ", ret, ", using default dav-2201");
-    return "--npu-arch=dav-2201";
-  }
-
-  return "--npu-arch=dav-" + std::to_string(npu_arch);
-}
+RtcKernelLoader g_kernel_loader;
 
 /**
  * @brief 加载 kernel
  *
- * 执行流程：
- * 1. 从动态库目录加载 kernel 源码
- * 2. 使用 RTC (Runtime Compile) 编译 kernel
- * 3. 获取编译后的 binary 数据
- * 4. 加载 binary 并获取函数句柄
- *
- * 使用全局变量缓存句柄，避免重复加载
+ * 委托给 RtcKernelLoader 处理 RTC 编译和加载流程
+ * 使用全局实例缓存句柄，避免重复加载
  *
  * @return GRAPH_SUCCESS 表示成功，GRAPH_FAILED 表示失败
  */
 ge::graphStatus LoadKernel() {
-  // 已加载则直接返回
-  if (g_func_handle != nullptr) {
-    return ge::GRAPH_SUCCESS;
-  }
-
-  // 加载 kernel 源码
-  const auto lib_dir = GetCurrentLibraryDir();
-  const auto source_path = lib_dir + "/" + kKernelSourceFile;
-  const auto source = LoadTextFromFile(source_path);
-  if (source.empty()) {
-    LOG_ERROR("Failed to load kernel source from: ", source_path);
-    return ge::GRAPH_FAILED;
-  }
-
-  // 创建 RTC 编译程序
-  aclrtcProg prog = nullptr;
-  aclError ret = aclrtcCreateProg(&prog, source.c_str(), kKernelName, 0, nullptr, nullptr);
-  if (ret != ACL_ERROR_NONE) {
-    LOG_ERROR("aclrtcCreateProg failed, error: ", ret);
-    return ge::GRAPH_FAILED;
-  }
-
-  // 编译 kernel
-  const std::string compile_option = GetRtcCompileOption();
-  const char *options[] = {compile_option.c_str()};
-  ret = aclrtcCompileProg(prog, 1, options);
-  if (ret != ACL_ERROR_NONE) {
-    LOG_ERROR("aclrtcCompileProg failed, error: ", ret);
-    aclrtcDestroyProg(&prog);
-    return ge::GRAPH_FAILED;
-  }
-
-  // 获取编译后的 binary 大小
-  size_t bin_size = 0;
-  ret = aclrtcGetBinDataSize(prog, &bin_size);
-  if (ret != ACL_ERROR_NONE) {
-    LOG_ERROR("aclrtcGetBinDataSize failed, error: ", ret);
-    aclrtcDestroyProg(&prog);
-    return ge::GRAPH_FAILED;
-  }
-
-  // 获取 binary 数据
-  std::vector<char> bin_data(bin_size);
-  ret = aclrtcGetBinData(prog, bin_data.data());
-  if (ret != ACL_ERROR_NONE) {
-    LOG_ERROR("aclrtcGetBinData failed, error: ", ret);
-    aclrtcDestroyProg(&prog);
-    return ge::GRAPH_FAILED;
-  }
-  aclrtcDestroyProg(&prog);
-
-  // 配置 binary 加载选项
-  aclrtBinaryLoadOption binary_load_option;
-  aclrtBinaryLoadOptions binary_load_options;
-  binary_load_option.type = ACL_RT_BINARY_LOAD_OPT_MAGIC;
-  binary_load_option.value.magic = ACL_RT_BINARY_MAGIC_ELF_VECTOR_CORE;
-  binary_load_options.numOpt = 1;
-  binary_load_options.options = &binary_load_option;
-
-  // 加载 binary
-  ret = aclrtBinaryLoadFromData(bin_data.data(), bin_size, &binary_load_options, &g_bin_handle);
-  if (ret != ACL_ERROR_NONE) {
-    LOG_ERROR("aclrtBinaryLoadFromData failed, error: ", ret);
-    return ge::GRAPH_FAILED;
-  }
-
-  // 获取 kernel 函数句柄
-  ret = aclrtBinaryGetFunction(g_bin_handle, kKernelName, &g_func_handle);
-  if (ret != ACL_ERROR_NONE) {
-    LOG_ERROR("aclrtBinaryGetFunction failed, error: ", ret);
-    aclrtBinaryUnLoad(g_bin_handle);
-    g_bin_handle = nullptr;
-    return ge::GRAPH_FAILED;
-  }
-
-  return ge::GRAPH_SUCCESS;
+  return g_kernel_loader.Load(kKernelName, kKernelSourceFile);
 }
 
 /**
@@ -336,7 +192,7 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
     }
 
     // 使用 device 侧的 args 启动 kernel
-    aclError ret = aclrtLaunchKernelV2(g_func_handle, num_blocks, registered_args->args_data,
+    aclError ret = aclrtLaunchKernelV2(g_kernel_loader.GetFuncHandle(), num_blocks, registered_args->args_data,
                                        registered_args->args_size, nullptr, ctx->GetStream());
     if (ret != ACL_ERROR_NONE) {
       LOG_ERROR("aclrtLaunchKernelV2 failed, error: ", ret);
@@ -496,7 +352,8 @@ class AddNoRefreshOp : public EagerExecuteOp, public ShapeInferOp {
     }
 
     // 使用 device 侧的 args 启动 kernel
-    ret = aclrtLaunchKernelV2(g_func_handle, num_blocks, dev_args, sizeof(args), nullptr, ctx->GetStream());
+    ret = aclrtLaunchKernelV2(g_kernel_loader.GetFuncHandle(), num_blocks, dev_args, sizeof(args), nullptr,
+                              ctx->GetStream());
     if (ret != ACL_ERROR_NONE) {
       LOG_ERROR("aclrtLaunchKernelV2 failed, error: ", ret);
       aclrtFree(dev_args);

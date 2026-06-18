@@ -63,6 +63,7 @@ if(ARGS_REFRESH_BUILD_CUSTOM_OP)
 
   add_library(cust_opapi SHARED
     ge/custom_op.cpp
+    ge/utils/rtc_kernel_loader.cpp
   )
   target_compile_options(cust_opapi PRIVATE
     ${COMMON_COMPILE_OPTIONS}
