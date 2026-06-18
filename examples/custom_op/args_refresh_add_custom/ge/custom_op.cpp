@@ -18,8 +18,20 @@
 #include "graph/custom_op.h"
 #include "add_custom.h"
 
-#define LOG_ERROR(msg) std::cerr << "[ERROR] " << __FILE__ << ":" << __LINE__ << " " << msg << std::endl
-#define LOG_WARNING(msg) std::cerr << "[WARNING] " << __FILE__ << ":" << __LINE__ << " " << msg << std::endl
+template <typename... Args>
+void LogError(const char *file, int line, Args &&...args) {
+  std::cerr << "[ERROR] " << file << ":" << line << " ";
+  (std::cerr << ... << std::forward<Args>(args)) << std::endl;
+}
+
+template <typename... Args>
+void LogWarning(const char *file, int line, Args &&...args) {
+  std::cerr << "[WARNING] " << file << ":" << line << " ";
+  (std::cerr << ... << std::forward<Args>(args)) << std::endl;
+}
+
+#define LOG_ERROR(...) LogError(__FILE__, __LINE__, __VA_ARGS__)
+#define LOG_WARNING(...) LogWarning(__FILE__, __LINE__, __VA_ARGS__)
 
 namespace {
 constexpr size_t kInputX = 0U;
@@ -72,7 +84,7 @@ std::string GetRtcCompileOption() {
   int64_t npu_arch = 0;
   aclError ret = aclrtGetDeviceInfo(device_id, ACL_DEV_ATTR_NPU_ARCH, &npu_arch);
   if (ret != ACL_ERROR_NONE) {
-    LOG_WARNING("Failed to get NPU arch, error: " << ret << ", using default dav-2201");
+    LOG_WARNING("Failed to get NPU arch, error: ", ret, ", using default dav-2201");
     return "--npu-arch=dav-2201";
   }
 
@@ -88,14 +100,14 @@ ge::graphStatus LoadKernel() {
   const auto source_path = lib_dir + "/" + kKernelSourceFile;
   const auto source = LoadTextFromFile(source_path);
   if (source.empty()) {
-    LOG_ERROR("Failed to load kernel source from: " << source_path);
+    LOG_ERROR("Failed to load kernel source from: ", source_path);
     return ge::GRAPH_FAILED;
   }
 
   aclrtcProg prog = nullptr;
   aclError ret = aclrtcCreateProg(&prog, source.c_str(), kKernelName, 0, nullptr, nullptr);
   if (ret != ACL_ERROR_NONE) {
-    LOG_ERROR("aclrtcCreateProg failed, error: " << ret);
+    LOG_ERROR("aclrtcCreateProg failed, error: ", ret);
     return ge::GRAPH_FAILED;
   }
 
@@ -103,7 +115,7 @@ ge::graphStatus LoadKernel() {
   const char *options[] = {compile_option.c_str()};
   ret = aclrtcCompileProg(prog, 1, options);
   if (ret != ACL_ERROR_NONE) {
-    LOG_ERROR("aclrtcCompileProg failed, error: " << ret);
+    LOG_ERROR("aclrtcCompileProg failed, error: ", ret);
     aclrtcDestroyProg(&prog);
     return ge::GRAPH_FAILED;
   }
@@ -111,7 +123,7 @@ ge::graphStatus LoadKernel() {
   size_t bin_size = 0;
   ret = aclrtcGetBinDataSize(prog, &bin_size);
   if (ret != ACL_ERROR_NONE) {
-    LOG_ERROR("aclrtcGetBinDataSize failed, error: " << ret);
+    LOG_ERROR("aclrtcGetBinDataSize failed, error: ", ret);
     aclrtcDestroyProg(&prog);
     return ge::GRAPH_FAILED;
   }
@@ -119,7 +131,7 @@ ge::graphStatus LoadKernel() {
   std::vector<char> bin_data(bin_size);
   ret = aclrtcGetBinData(prog, bin_data.data());
   if (ret != ACL_ERROR_NONE) {
-    LOG_ERROR("aclrtcGetBinData failed, error: " << ret);
+    LOG_ERROR("aclrtcGetBinData failed, error: ", ret);
     aclrtcDestroyProg(&prog);
     return ge::GRAPH_FAILED;
   }
@@ -134,13 +146,13 @@ ge::graphStatus LoadKernel() {
 
   ret = aclrtBinaryLoadFromData(bin_data.data(), bin_size, &binary_load_options, &g_bin_handle);
   if (ret != ACL_ERROR_NONE) {
-    LOG_ERROR("aclrtBinaryLoadFromData failed, error: " << ret);
+    LOG_ERROR("aclrtBinaryLoadFromData failed, error: ", ret);
     return ge::GRAPH_FAILED;
   }
 
   ret = aclrtBinaryGetFunction(g_bin_handle, kKernelName, &g_func_handle);
   if (ret != ACL_ERROR_NONE) {
-    LOG_ERROR("aclrtBinaryGetFunction failed, error: " << ret);
+    LOG_ERROR("aclrtBinaryGetFunction failed, error: ", ret);
     aclrtBinaryUnLoad(g_bin_handle);
     g_bin_handle = nullptr;
     return ge::GRAPH_FAILED;
@@ -167,7 +179,7 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
     const gert::Tensor *input_x = ctx->GetInputTensor(kInputX);
     const gert::Tensor *input_y = ctx->GetInputTensor(kInputY);
     if (input_x == nullptr || input_y == nullptr) {
-      LOG_ERROR("GetInputTensor failed, input_x=" << input_x << " input_y=" << input_y);
+      LOG_ERROR("GetInputTensor failed, input_x=", input_x, " input_y=", input_y);
       return GRAPH_FAILED;
     }
 
@@ -190,7 +202,7 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
     aclError ret = aclrtLaunchKernelV2(g_func_handle, num_blocks, registered_args->args_data,
                                        registered_args->args_size, nullptr, ctx->GetStream());
     if (ret != ACL_ERROR_NONE) {
-      LOG_ERROR("aclrtLaunchKernelV2 failed, error: " << ret);
+      LOG_ERROR("aclrtLaunchKernelV2 failed, error: ", ret);
       return GRAPH_FAILED;
     }
 
@@ -203,7 +215,7 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
     const gert::Tensor *output_z = ctx->GetOutputTensor(kOutputZ);
 
     if (input_x == nullptr || input_y == nullptr || output_z == nullptr) {
-      LOG_ERROR("UpdateHostArgs failed, input_x=" << input_x << " input_y=" << input_y << " output_z=" << output_z);
+      LOG_ERROR("UpdateHostArgs failed, input_x=", input_x, " input_y=", input_y, " output_z=", output_z);
       return GRAPH_FAILED;
     }
 
@@ -225,7 +237,7 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
     const auto *input_shape = ctx->GetInputShape(kInputX);
     auto *output_shape = ctx->GetOutputShape(kOutputZ);
     if (input_shape == nullptr || output_shape == nullptr) {
-      LOG_ERROR("InferShape failed, input_shape=" << input_shape << " output_shape=" << output_shape);
+      LOG_ERROR("InferShape failed, input_shape=", input_shape, " output_shape=", output_shape);
       return GRAPH_FAILED;
     }
     output_shape->SetDimNum(input_shape->GetDimNum());
@@ -253,7 +265,7 @@ class AddNoRefreshOp : public EagerExecuteOp, public ShapeInferOp {
     const gert::Tensor *input_x = ctx->GetInputTensor(kInputX);
     const gert::Tensor *input_y = ctx->GetInputTensor(kInputY);
     if (input_x == nullptr || input_y == nullptr) {
-      LOG_ERROR("GetInputTensor failed, input_x=" << input_x << " input_y=" << input_y);
+      LOG_ERROR("GetInputTensor failed, input_x=", input_x, " input_y=", input_y);
       return GRAPH_FAILED;
     }
 
@@ -270,20 +282,20 @@ class AddNoRefreshOp : public EagerExecuteOp, public ShapeInferOp {
     void *dev_args = nullptr;
     aclError ret = aclrtMalloc(&dev_args, sizeof(args), ACL_MEM_MALLOC_HUGE_FIRST);
     if (ret != ACL_ERROR_NONE) {
-      LOG_ERROR("aclrtMalloc failed, error: " << ret);
+      LOG_ERROR("aclrtMalloc failed, error: ", ret);
       return GRAPH_FAILED;
     }
 
     ret = aclrtMemcpy(dev_args, sizeof(args), &args, sizeof(args), ACL_MEMCPY_HOST_TO_DEVICE);
     if (ret != ACL_ERROR_NONE) {
-      LOG_ERROR("aclrtMemcpy failed, error: " << ret);
+      LOG_ERROR("aclrtMemcpy failed, error: ", ret);
       aclrtFree(dev_args);
       return GRAPH_FAILED;
     }
 
     ret = aclrtLaunchKernelV2(g_func_handle, num_blocks, dev_args, sizeof(args), nullptr, ctx->GetStream());
     if (ret != ACL_ERROR_NONE) {
-      LOG_ERROR("aclrtLaunchKernelV2 failed, error: " << ret);
+      LOG_ERROR("aclrtLaunchKernelV2 failed, error: ", ret);
       aclrtFree(dev_args);
       return GRAPH_FAILED;
     }
@@ -295,7 +307,7 @@ class AddNoRefreshOp : public EagerExecuteOp, public ShapeInferOp {
     const auto *input_shape = ctx->GetInputShape(kInputX);
     auto *output_shape = ctx->GetOutputShape(kOutputZ);
     if (input_shape == nullptr || output_shape == nullptr) {
-      LOG_ERROR("InferShape failed, input_shape=" << input_shape << " output_shape=" << output_shape);
+      LOG_ERROR("InferShape failed, input_shape=", input_shape, " output_shape=", output_shape);
       return GRAPH_FAILED;
     }
     output_shape->SetDimNum(input_shape->GetDimNum());

@@ -25,6 +25,14 @@
 #include "types.h"
 #include "add_custom.h"
 
+template <typename... Args>
+void LogError(const char *file, int line, Args &&...args) {
+  std::cerr << "[ERROR] " << file << ":" << line << " ";
+  (std::cerr << ... << std::forward<Args>(args)) << std::endl;
+}
+
+#define LOG_ERROR(...) LogError(__FILE__, __LINE__, __VA_ARGS__)
+
 using ge::Operator;
 
 namespace {
@@ -101,13 +109,13 @@ bool VerifyResult(const std::vector<float> &host_x, const std::vector<float> &ho
     if (error > 1e-5f) {
       error_count++;
       if (error_count <= 10) {
-        std::cerr << "[DEBUG] Error at [" << i << "]: expected=" << expected << ", got=" << host_z[i] << std::endl;
+        LOG_ERROR("Error at [", i, "]: expected=", expected, ", got=", host_z[i]);
       }
     }
   }
 
   if (error_count > 0) {
-    std::cerr << "[ERROR] Precision check failed: " << error_count << " errors, max_error=" << max_error << std::endl;
+    LOG_ERROR("Precision check failed: ", error_count, " errors, max_error=", max_error);
     return false;
   }
   std::cout << "[INFO] Precision check passed, max_error=" << max_error << std::endl;
@@ -138,7 +146,7 @@ double BenchmarkGraph(ge::Session &session, uint32_t graph_id, aclrtStream strea
     auto outputs = BuildDeviceOutputTensors(z_ptr);
     const auto ret = session.ExecuteGraphWithStreamAsync(graph_id, stream, inputs, outputs);
     if (ret != ge::SUCCESS) {
-      std::cerr << "ExecuteGraphWithStreamAsync warmup failed, ret: " << ret << std::endl;
+      LOG_ERROR("ExecuteGraphWithStreamAsync warmup failed, ret: ", ret);
       FreeDeviceMemory(x_ptr);
       FreeDeviceMemory(y_ptr);
       FreeDeviceMemory(z_ptr);
@@ -156,7 +164,7 @@ double BenchmarkGraph(ge::Session &session, uint32_t graph_id, aclrtStream strea
     auto outputs = BuildDeviceOutputTensors(z_ptr);
     const auto ret = session.ExecuteGraphWithStreamAsync(graph_id, stream, inputs, outputs);
     if (ret != ge::SUCCESS) {
-      std::cerr << "ExecuteGraphWithStreamAsync bench failed at round " << i << ", ret: " << ret << std::endl;
+      LOG_ERROR("ExecuteGraphWithStreamAsync bench failed at round ", i, ", ret: ", ret);
       FreeDeviceMemory(x_ptr);
       FreeDeviceMemory(y_ptr);
       FreeDeviceMemory(z_ptr);
@@ -181,18 +189,18 @@ bool SetupGraph(ge::Session &session, uint32_t graph_id, const std::unique_ptr<g
                 const char *name) {
   auto ret = session.AddGraph(graph_id, *graph);
   if (ret != ge::SUCCESS) {
-    std::cerr << "AddGraph " << name << " failed, ret: " << ret << std::endl;
+    LOG_ERROR("AddGraph ", name, " failed, ret: ", ret);
     return false;
   }
   ret = session.CompileGraph(graph_id);
   if (ret != ge::SUCCESS) {
-    std::cerr << "CompileGraph " << name << " failed, ret: " << ret << std::endl;
+    LOG_ERROR("CompileGraph ", name, " failed, ret: ", ret);
     return false;
   }
   std::map<ge::AscendString, ge::AscendString> load_options;
   ret = session.LoadGraph(graph_id, load_options, stream);
   if (ret != ge::SUCCESS) {
-    std::cerr << "LoadGraph " << name << " failed, ret: " << ret << std::endl;
+    LOG_ERROR("LoadGraph ", name, " failed, ret: ", ret);
     return false;
   }
   return true;
@@ -209,14 +217,14 @@ int main(int argc, char *argv[]) {
 
   const auto init_ret = ge::GEInitialize(options);
   if (init_ret != ge::SUCCESS) {
-    std::cerr << "GEInitialize failed, ret: " << init_ret << std::endl;
+    LOG_ERROR("GEInitialize failed, ret: ", init_ret);
     return 1;
   }
 
   aclrtStream stream = nullptr;
   aclError acl_ret = aclrtCreateStream(&stream);
   if (acl_ret != ACL_ERROR_NONE) {
-    std::cerr << "Failed to create stream, ret: " << acl_ret << std::endl;
+    LOG_ERROR("Failed to create stream, ret: ", acl_ret);
     return 1;
   }
 
@@ -261,12 +269,12 @@ int main(int argc, char *argv[]) {
 
   acl_ret = aclrtDestroyStream(stream);
   if (acl_ret != ACL_ERROR_NONE) {
-    std::cerr << "Failed to destroy stream, ret: " << acl_ret << std::endl;
+    LOG_ERROR("Failed to destroy stream, ret: ", acl_ret);
   }
 
   const auto finalize_ret = ge::GEFinalize();
   if (finalize_ret != ge::SUCCESS) {
-    std::cerr << "GEFinalize failed, ret: " << finalize_ret << std::endl;
+    LOG_ERROR("GEFinalize failed, ret: ", finalize_ret);
     return 1;
   }
   return ret_code;
