@@ -27,6 +27,14 @@ Status EmitFile(const GeneratedFileIndex file_index, const AstNode *unit, Om2Cod
   std::string code_content;
   GE_ASSERT_SUCCESS(unit->Accept(emitter, code_content), "[OM2] Program %zu code generation failed.",
                     static_cast<size_t>(file_index));
+  // atc 通过 /proc/self/fd/N 传递源码给编译器，导致 __FILE__ 展开为 fd 路径。
+  // 插入 #line 指令强制 __FILE__ 为正确的文件名。
+  const std::string &file_name = code_printer.GetFileName(file_index);
+  constexpr char kCppExt[] = ".cpp";
+  if (file_name.size() >= sizeof(kCppExt) - 1 &&
+      file_name.compare(file_name.size() - (sizeof(kCppExt) - 1), sizeof(kCppExt) - 1, kCppExt) == 0) {
+    code_content = "#line 1 \"" + file_name + "\"\n" + code_content;
+  }
   code_printer.AddContent(file_index, code_content);
   return SUCCESS;
 }
