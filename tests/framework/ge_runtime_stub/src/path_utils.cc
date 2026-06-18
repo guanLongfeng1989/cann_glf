@@ -114,7 +114,6 @@ int64_t PathUtils::RemoveDirectories(const std::string &path) {
       if (IsDirectory(file_name) && (0 != strcmp(p_dirent->d_name, ".")) && (0 != strcmp(p_dirent->d_name, ".."))) {
         result = RemoveDirectories(file_name);
         if (result < 0) {
-          closedir(p_dir);
           return result;
         }
       }
@@ -122,7 +121,6 @@ int64_t PathUtils::RemoveDirectories(const std::string &path) {
       else if ((0 != strcmp(p_dirent->d_name, ".")) && (0 != strcmp(p_dirent->d_name, ".."))) {
         result = remove(file_name.c_str());
         if (result < 0) {
-          closedir(p_dir);
           return result;
         }
       }
