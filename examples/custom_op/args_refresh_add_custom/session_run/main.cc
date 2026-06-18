@@ -289,7 +289,7 @@ double BenchmarkGraph(ge::Session &session, uint32_t graph_id, aclrtStream strea
     aclrtSynchronizeStream(stream);
   }
   const auto end = std::chrono::steady_clock::now();
-  const double total_ms = std::chrono::duration<double, std::milli>(end - start).count();
+  const double total_us = std::chrono::duration<double, std::micro>(end - start).count();
 
   // 验证计算结果精度（使用最后一轮的输出地址）
   void *verify_addr = (ge_output_addr != nullptr) ? ge_output_addr : z_ptrs[(rounds - 1) % 2];
@@ -302,7 +302,7 @@ double BenchmarkGraph(ge::Session &session, uint32_t graph_id, aclrtStream strea
     FreeDeviceMemory(y_ptrs[j]);
     FreeDeviceMemory(z_ptrs[j]);
   }
-  return total_ms;
+  return total_us;
 }
 
 /**
@@ -360,21 +360,21 @@ int RunPerformanceComparison(ge::Session &session, aclrtStream stream) {
   std::cout << "[Perf] rounds: " << kBenchRounds << std::endl;
 
   // 分别测试两个图的性能
-  const double refresh_ms = BenchmarkGraph(session, kRefreshGraphId, stream, kWarmupRounds, kBenchRounds);
-  const double no_refresh_ms = BenchmarkGraph(session, kNoRefreshGraphId, stream, kWarmupRounds, kBenchRounds);
+  const double refresh_us = BenchmarkGraph(session, kRefreshGraphId, stream, kWarmupRounds, kBenchRounds);
+  const double no_refresh_us = BenchmarkGraph(session, kNoRefreshGraphId, stream, kWarmupRounds, kBenchRounds);
 
   // 检查测试是否成功
-  if (refresh_ms < 0.0 || no_refresh_ms < 0.0) {
+  if (refresh_us < 0.0 || no_refresh_us < 0.0) {
     return 1;
   }
 
   // 计算并输出性能对比结果
-  const double refresh_avg = refresh_ms / kBenchRounds;
-  const double no_refresh_avg = no_refresh_ms / kBenchRounds;
-  const double speedup = no_refresh_ms / refresh_ms;
+  const double refresh_avg = refresh_us / kBenchRounds;
+  const double no_refresh_avg = no_refresh_us / kBenchRounds;
+  const double speedup = no_refresh_us / refresh_us;
 
-  std::cout << "[Perf] With    ArgsUpdater: " << refresh_ms << " ms (avg " << refresh_avg << " ms/round)" << std::endl;
-  std::cout << "[Perf] Without ArgsUpdater: " << no_refresh_ms << " ms (avg " << no_refresh_avg << " ms/round)"
+  std::cout << "[Perf] With    ArgsUpdater: " << refresh_us << " us (avg " << refresh_avg << " us/round)" << std::endl;
+  std::cout << "[Perf] Without ArgsUpdater: " << no_refresh_us << " us (avg " << no_refresh_avg << " us/round)"
             << std::endl;
   std::cout << "[Perf] Speedup: " << speedup << " x" << std::endl;
 
