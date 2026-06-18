@@ -9,20 +9,19 @@
  */
 
 #include "fusion_start_task_code_builder.h"
+#include "common/om2/codegen/task_code_builder/task_code_builder_util.h"
 #include "common/om2/codegen/task_code_builder_factory.h"
 #include "common/ge_common/debug/ge_log.h"
 #include "common/opskernel/ops_kernel_info_types.h"
 
 namespace ge {
-Status FusionStartTaskCodeBuilder::Contribute(TaskSemanticContributeContext &context) {
-  FillTaskSemanticHeader(context, header_);
-  return SUCCESS;
+std::string FusionStartTaskCodeBuilder::GetFuncName() const {
+  return kDispatchFuncName;
 }
 
-Status FusionStartTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
-  auto stream_list = ast_.Var("std::vector<aclrtStream>", "stream_list_");
-  items.push_back(ast_.Comment("============================= FUSION_START ==============================="));
-  items.push_back(ChkStatus(ast_.Call("KernelFusionStartDistribute", {stream_list[header_.stream_id]})));
+Status FusionStartTaskCodeBuilder::Contribute(TaskSemanticContributeContext &context) {
+  FillTaskSemanticHeader(context, header_);
+  GE_ASSERT_SUCCESS(AssembleBuildData());
   return SUCCESS;
 }
 
@@ -32,6 +31,29 @@ Status FusionStartTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &ite
       ast_.IgnoreOutput(RtKernelFusionStart(stream)),
       ast_.Return("ACL_SUCCESS"),
   }));
+  // dispatch function
+  std::vector<BodyItem> body;
+  auto op = ast_.Var("const OpDef *", "op");
+  auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+  body.push_back(ChkStatus(ast_.Call("KernelFusionStartDistribute",
+      {ctx.Attr("stream_list")[op.Arrow("task_data").Attr("fusion_start").Attr("stream_id")]})));
+  GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::RenderDispatchFunc(ast_, kDispatchFuncName, body, items));
+  return SUCCESS;
+}
+
+Status FusionStartTaskCodeBuilder::AssembleBuildData() {
+  build_data_.stream_id = header_.stream_id;
+  return SUCCESS;
+}
+
+Status FusionStartTaskCodeBuilder::RenderOpDefTableFields(
+    std::vector<std::pair<std::string, Arg>> &fields) {
+  // build_data_ 已在 Contribute 中通过 AssembleBuildData 填充
+  fields.push_back({"dispatch_type",
+      ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
+  fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
+  fields.push_back({"task_data", ast_.DesignatedInit(
+      {{"fusion_start", ast_.InitList({build_data_.stream_id})}})});
   return SUCCESS;
 }
 
