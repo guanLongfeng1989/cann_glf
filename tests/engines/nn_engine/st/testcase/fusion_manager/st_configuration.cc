@@ -150,6 +150,7 @@ TEST_F(configuration_st, loadconfigfile_success)
   options.emplace(ge::PRECISION_MODE, ALLOW_FP32_TO_FP16);
   string soc_version = "Ascend910B1";
   PlatformUtils::Instance().soc_version_ = soc_version;
+  config.lib_path_ = GetCodeDir() + "/tests/engines/nn_engine/depends/CANN_910b_stub/cann/x86_64-linux/lib64/";
   config.content_map_.clear();
   Status status = config.LoadConfigFile();
   EXPECT_EQ(status, SUCCESS);
