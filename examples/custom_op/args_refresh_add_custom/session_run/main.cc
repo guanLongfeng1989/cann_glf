@@ -252,7 +252,6 @@ double BenchmarkGraph(ge::Session &session, uint32_t graph_id, aclrtStream strea
   std::vector<gert::Tensor> outputs_set[2] = {BuildDeviceOutputTensors(z_ptrs[0]), BuildDeviceOutputTensors(z_ptrs[1])};
 
   // 预热阶段：执行 warmup 轮，交替使用两组内存
-  void *ge_output_addr = nullptr;
   for (int i = 0; i < warmup; ++i) {
     int s = i % 2;
     const auto ret = session.ExecuteGraphWithStreamAsync(graph_id, stream, inputs_set[s], outputs_set[s]);
@@ -265,14 +264,11 @@ double BenchmarkGraph(ge::Session &session, uint32_t graph_id, aclrtStream strea
       }
       return -1.0;
     }
-    aclrtSynchronizeStream(stream);
-    if (!outputs_set[s].empty()) {
-      ge_output_addr = outputs_set[s][0].GetAddr();
-    }
   }
+  aclrtSynchronizeStream(stream);
 
   // 性能测试阶段：执行 rounds 轮并计时，交替使用两组内存
-  // 只测量 ExecuteGraphWithStreamAsync + aclrtSynchronizeStream 的时间
+  // 只测量 ExecuteGraphWithStreamAsync 的时间
   const auto start = std::chrono::steady_clock::now();
   for (int i = 0; i < rounds; ++i) {
     int s = i % 2;
@@ -286,14 +282,13 @@ double BenchmarkGraph(ge::Session &session, uint32_t graph_id, aclrtStream strea
       }
       return -1.0;
     }
-    aclrtSynchronizeStream(stream);
   }
+  aclrtSynchronizeStream(stream);
   const auto end = std::chrono::steady_clock::now();
   const double total_us = std::chrono::duration<double, std::micro>(end - start).count();
 
-  // 验证计算结果精度（使用最后一轮的输出地址）
-  void *verify_addr = (ge_output_addr != nullptr) ? ge_output_addr : z_ptrs[(rounds - 1) % 2];
-  aclrtMemcpy(host_z.data(), kDataSizeBytes, verify_addr, kDataSizeBytes, ACL_MEMCPY_DEVICE_TO_HOST);
+  // 验证计算结果精度（使用 benchmark 最后一轮的输出地址）
+  aclrtMemcpy(host_z.data(), kDataSizeBytes, z_ptrs[(rounds - 1) % 2], kDataSizeBytes, ACL_MEMCPY_DEVICE_TO_HOST);
   VerifyResult(host_x, host_y, host_z);
 
   // 释放设备内存
