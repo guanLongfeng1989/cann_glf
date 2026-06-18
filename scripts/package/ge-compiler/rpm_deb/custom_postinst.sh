@@ -10,7 +10,7 @@
 # -----------------------------------------------------------------------------------------------------------
 
 sourcedir="${INSTALL_PATH}"
-pkg_arch_name=$(uname -m)
+pkg_arch_name=$(PKG_ARCH_NAME)
 # WHL_INSTALL_DIR_PATH=$(python3 -c "import sysconfig; print(sysconfig.get_path('purelib'))" 2>/dev/null)
 WHL_INSTALL_DIR_PATH="${sourcedir}/python/site-packages"
 unset PYTHONPATH
@@ -49,7 +49,7 @@ libge_runner.so
 libge_runner_v2.so"
 
 sourcedir="${INSTALL_PATH}"
-pkg_arch_name="$(uname -m)"
+pkg_arch_name="$(PKG_ARCH_NAME)"
 
 create_stub_softlink() {
     local install_path="${sourcedir}"
@@ -68,5 +68,3 @@ create_stub_softlink() {
 }
 
 create_stub_softlink
-
-exit 0

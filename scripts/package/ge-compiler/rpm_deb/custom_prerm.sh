@@ -33,7 +33,7 @@ libge_runner.so
 libge_runner_v2.so"
 
 sourcedir="${INSTALL_PATH}"
-pkg_arch_name="$(uname -m)"
+pkg_arch_name="$(PKG_ARCH_NAME)"
 
 remove_stub_softlink() {
     local install_path="${sourcedir}"
@@ -48,5 +48,3 @@ remove_stub_softlink() {
 }
 
 remove_stub_softlink
-
-exit 0

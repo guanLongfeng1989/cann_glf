@@ -21,7 +21,7 @@ liblowering.so
 libregister.so"
 
 sourcedir="${INSTALL_PATH}"
-pkg_arch_name="$(uname -m)"
+pkg_arch_name="$(PKG_ARCH_NAME)"
 
 create_stub_softlink() {
     local install_path="${sourcedir}"
@@ -40,5 +40,3 @@ create_stub_softlink() {
 }
 
 create_stub_softlink
-
-exit 0
