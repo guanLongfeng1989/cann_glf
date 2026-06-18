@@ -59,6 +59,10 @@ OpLibRegister::OpLibRegister(OpLibRegister &&other) noexcept {
 
 OpLibRegister::~OpLibRegister() = default;
 
+extern "C" void ResetOpLibRegistryInitFlag() {
+  ge::OpLibRegistry::GetInstance().SetInitFalse();
+}
+
 OpLibRegister &OpLibRegister::RegOpLibInit(OpLibRegister::OpLibInitFunc func) {
   if (impl_ != nullptr) {
     impl_->SetInitFunc(func);

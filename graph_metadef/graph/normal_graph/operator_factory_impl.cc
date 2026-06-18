@@ -20,6 +20,7 @@
 
 extern "C" {
 void ReleaseOpsRegInfo();
+void ResetOpLibRegistryInitFlag();
 }
 
 void ReleaseOpsRegInfo() {
@@ -494,6 +495,7 @@ void OperatorFactoryImpl::BackupAndClearRegInfoOnce() {
       }
       operator_creators_->clear();
     }
+    ResetOpLibRegistryInitFlag();
     GELOGI("backup register info success, v2 count: %zu, v1 count: %zu", backup_v2_count, backup_v1_count);
   });
 }
