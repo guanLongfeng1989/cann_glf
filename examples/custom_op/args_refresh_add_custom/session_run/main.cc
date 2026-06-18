@@ -25,6 +25,12 @@
 #include "types.h"
 #include "add_custom.h"
 
+/**
+ * @brief 日志宏，自动附加文件名和行号
+ *
+ * 使用 variadic template 实现，支持逗号分隔的参数拼接
+ * 示例: LOG_ERROR("Failed to load, error: ", ret)
+ */
 template <typename... Args>
 void LogError(const char *file, int line, Args &&...args) {
   std::cerr << "[ERROR] " << file << ":" << line << " ";
@@ -36,6 +42,17 @@ void LogError(const char *file, int line, Args &&...args) {
 using ge::Operator;
 
 namespace {
+/**
+ * @brief 常量定义
+ *
+ * kRefreshGraphId: 使用 ArgsUpdater 的图 ID
+ * kNoRefreshGraphId: 不使用 ArgsUpdater 的图 ID
+ * kDim0/kDim1: 输入张量维度 [4096, 4096]
+ * kNumElements: 总元素数量
+ * kDataSizeBytes: 数据总字节数 (64MB)
+ * kWarmupRounds: 预热轮数，用于稳定性能
+ * kBenchRounds: 性能测试轮数
+ */
 constexpr uint32_t kRefreshGraphId = 0U;
 constexpr uint32_t kNoRefreshGraphId = 1U;
 constexpr int64_t kDim0 = 4096;
@@ -45,8 +62,22 @@ constexpr size_t kDataSizeBytes = static_cast<size_t>(kNumElements) * sizeof(flo
 constexpr int kWarmupRounds = 5;
 constexpr int kBenchRounds = 100;
 
+/**
+ * @brief 构建计算图
+ *
+ * 根据 use_refresh 参数选择使用 AddRefreshOp（带 ArgsUpdater）或 AddNoRefreshOp（不带 ArgsUpdater）
+ * 两个算子功能相同，区别在于是否支持地址刷新优化
+ *
+ * @param name 图名称
+ * @param op_name 算子名称
+ * @param use_refresh 是否使用 ArgsUpdater
+ * @return 构建好的图对象
+ */
 std::unique_ptr<ge::Graph> BuildGraph(const char *name, const char *op_name, bool use_refresh) {
+  // 创建输入张量描述：[4096, 4096] 的 float32 数据，ND 格式
   ge::TensorDesc input_desc(ge::Shape({kDim0, kDim1}), ge::FORMAT_ND, ge::DT_FLOAT);
+
+  // 创建两个 Data 算子作为图的输入
   auto data_x = ge::op::Data("data_x");
   data_x.update_input_desc_x(input_desc);
   data_x.update_output_desc_y(input_desc);
@@ -57,6 +88,7 @@ std::unique_ptr<ge::Graph> BuildGraph(const char *name, const char *op_name, boo
   std::vector<Operator> inputs = {data_x, data_y};
   std::vector<Operator> outputs;
 
+  // 根据参数选择算子类型
   if (use_refresh) {
     auto add = ge::op::AddRefreshOp(op_name).set_input_x(data_x).set_input_y(data_y);
     outputs.push_back(add);
@@ -70,18 +102,40 @@ std::unique_ptr<ge::Graph> BuildGraph(const char *name, const char *op_name, boo
   return graph;
 }
 
+/**
+ * @brief 分配设备内存
+ *
+ * 在 NPU 上分配 kDataSizeBytes (64MB) 的设备内存
+ * 使用 ACL_MEM_MALLOC_HUGE_FIRST 策略优先分配大页内存
+ *
+ * @return 分配的设备内存指针，失败返回 nullptr
+ */
 void *AllocDeviceMemory() {
   void *dev_ptr = nullptr;
   aclrtMalloc(&dev_ptr, kDataSizeBytes, ACL_MEM_MALLOC_HUGE_FIRST);
   return dev_ptr;
 }
 
+/**
+ * @brief 释放设备内存
+ *
+ * @param ptr 要释放的设备内存指针
+ */
 void FreeDeviceMemory(void *ptr) {
   if (ptr != nullptr) {
     aclrtFree(ptr);
   }
 }
 
+/**
+ * @brief 构建设备输入张量
+ *
+ * 将设备内存指针包装成 gert::Tensor 对象，用于传递给 GE 框架
+ *
+ * @param x_ptr 输入 x 的设备内存指针
+ * @param y_ptr 输入 y 的设备内存指针
+ * @return 包含两个输入张量的向量
+ */
 std::vector<gert::Tensor> BuildDeviceInputTensors(void *x_ptr, void *y_ptr) {
   std::vector<gert::Tensor> inputs(2);
   inputs[0] = {
@@ -91,6 +145,14 @@ std::vector<gert::Tensor> BuildDeviceInputTensors(void *x_ptr, void *y_ptr) {
   return inputs;
 }
 
+/**
+ * @brief 构建设备输出张量
+ *
+ * 将设备内存指针包装成 gert::Tensor 对象，用于接收计算结果
+ *
+ * @param z_ptr 输出 z 的设备内存指针
+ * @return 包含一个输出张量的向量
+ */
 std::vector<gert::Tensor> BuildDeviceOutputTensors(void *z_ptr) {
   std::vector<gert::Tensor> outputs(1);
   outputs[0] = {
@@ -98,14 +160,29 @@ std::vector<gert::Tensor> BuildDeviceOutputTensors(void *z_ptr) {
   return outputs;
 }
 
+/**
+ * @brief 验证计算结果精度
+ *
+ * 逐元素比较 host_z[i] 与预期值 (host_x[i] + host_y[i])
+ * 容差阈值为 1e-5，超过阈值的元素计为错误
+ *
+ * @param host_x 输入 x 的主机数据
+ * @param host_y 输入 y 的主机数据
+ * @param host_z 输出 z 的主机数据（从设备拷贝回来）
+ * @return true 表示精度校验通过，false 表示失败
+ */
 bool VerifyResult(const std::vector<float> &host_x, const std::vector<float> &host_y,
                   const std::vector<float> &host_z) {
   int error_count = 0;
   float max_error = 0.0f;
+
+  // 逐元素计算误差
   for (int i = 0; i < kNumElements; ++i) {
     float expected = host_x[i] + host_y[i];
     float error = std::abs(host_z[i] - expected);
     max_error = std::max(max_error, error);
+
+    // 超过容差阈值则计为错误
     if (error > 1e-5f) {
       error_count++;
       if (error_count <= 10) {
@@ -114,6 +191,7 @@ bool VerifyResult(const std::vector<float> &host_x, const std::vector<float> &ho
     }
   }
 
+  // 输出校验结果
   if (error_count > 0) {
     LOG_ERROR("Precision check failed: ", error_count, " errors, max_error=", max_error);
     return false;
@@ -122,11 +200,30 @@ bool VerifyResult(const std::vector<float> &host_x, const std::vector<float> &ho
   return true;
 }
 
+/**
+ * @brief 对指定图进行性能测试
+ *
+ * 执行流程：
+ * 1. 分配设备内存并准备测试数据
+ * 2. 执行 warmup 轮预热
+ * 3. 执行 rounds 轮性能测试并计时
+ * 4. 验证计算结果精度
+ * 5. 释放设备内存
+ *
+ * @param session GE 会话对象
+ * @param graph_id 要测试的图 ID
+ * @param stream 执行流
+ * @param warmup 预热轮数
+ * @param rounds 测试轮数
+ * @return 总耗时（毫秒），失败返回 -1.0
+ */
 double BenchmarkGraph(ge::Session &session, uint32_t graph_id, aclrtStream stream, int warmup, int rounds) {
+  // 分配设备内存
   void *x_ptr = AllocDeviceMemory();
   void *y_ptr = AllocDeviceMemory();
   void *z_ptr = AllocDeviceMemory();
 
+  // 准备主机测试数据（使用固定种子确保可重复性）
   std::vector<float> host_x(kNumElements);
   std::vector<float> host_y(kNumElements);
   std::vector<float> host_z(kNumElements);
@@ -137,9 +234,11 @@ double BenchmarkGraph(ge::Session &session, uint32_t graph_id, aclrtStream strea
     host_y[i] = dist(rng);
   }
 
+  // 将输入数据拷贝到设备
   aclrtMemcpy(x_ptr, kDataSizeBytes, host_x.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE);
   aclrtMemcpy(y_ptr, kDataSizeBytes, host_y.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE);
 
+  // 预热阶段：执行 warmup 轮，稳定性能
   void *ge_output_addr = nullptr;
   for (int i = 0; i < warmup; ++i) {
     auto inputs = BuildDeviceInputTensors(x_ptr, y_ptr);
@@ -158,6 +257,7 @@ double BenchmarkGraph(ge::Session &session, uint32_t graph_id, aclrtStream strea
     }
   }
 
+  // 性能测试阶段：执行 rounds 轮并计时
   const auto start = std::chrono::steady_clock::now();
   for (int i = 0; i < rounds; ++i) {
     auto inputs = BuildDeviceInputTensors(x_ptr, y_ptr);
@@ -175,28 +275,47 @@ double BenchmarkGraph(ge::Session &session, uint32_t graph_id, aclrtStream strea
   const auto end = std::chrono::steady_clock::now();
   const double total_ms = std::chrono::duration<double, std::milli>(end - start).count();
 
+  // 验证计算结果精度
   void *verify_addr = (ge_output_addr != nullptr) ? ge_output_addr : z_ptr;
   aclrtMemcpy(host_z.data(), kDataSizeBytes, verify_addr, kDataSizeBytes, ACL_MEMCPY_DEVICE_TO_HOST);
   VerifyResult(host_x, host_y, host_z);
 
+  // 释放设备内存
   FreeDeviceMemory(x_ptr);
   FreeDeviceMemory(y_ptr);
   FreeDeviceMemory(z_ptr);
   return total_ms;
 }
 
+/**
+ * @brief 设置并加载图
+ *
+ * 执行图的完整生命周期：添加 -> 编译 -> 加载
+ *
+ * @param session GE 会话对象
+ * @param graph_id 图 ID
+ * @param graph 图对象
+ * @param stream 执行流
+ * @param name 图名称（用于日志）
+ * @return true 表示成功，false 表示失败
+ */
 bool SetupGraph(ge::Session &session, uint32_t graph_id, const std::unique_ptr<ge::Graph> &graph, aclrtStream stream,
                 const char *name) {
+  // 添加图到会话
   auto ret = session.AddGraph(graph_id, *graph);
   if (ret != ge::SUCCESS) {
     LOG_ERROR("AddGraph ", name, " failed, ret: ", ret);
     return false;
   }
+
+  // 编译图
   ret = session.CompileGraph(graph_id);
   if (ret != ge::SUCCESS) {
     LOG_ERROR("CompileGraph ", name, " failed, ret: ", ret);
     return false;
   }
+
+  // 加载图到设备
   std::map<ge::AscendString, ge::AscendString> load_options;
   ret = session.LoadGraph(graph_id, load_options, stream);
   if (ret != ge::SUCCESS) {
@@ -207,20 +326,73 @@ bool SetupGraph(ge::Session &session, uint32_t graph_id, const std::unique_ptr<g
 }
 }  // namespace
 
+/**
+ * @brief 运行性能对比测试
+ *
+ * 对比 AddRefreshOp（带 ArgsUpdater）和 AddNoRefreshOp（不带 ArgsUpdater）的性能
+ * 输出每轮平均耗时和加速比
+ *
+ * @param session GE 会话对象
+ * @param stream 执行流
+ * @return 0 表示成功，1 表示失败
+ */
+int RunPerformanceComparison(ge::Session &session, aclrtStream stream) {
+  std::cout << "[Perf] input shape: [" << kDim0 << ", " << kDim1 << "], float32, " << kDataSizeBytes / (1024 * 1024)
+            << "MB" << std::endl;
+  std::cout << "[Perf] rounds: " << kBenchRounds << std::endl;
+
+  // 分别测试两个图的性能
+  const double refresh_ms = BenchmarkGraph(session, kRefreshGraphId, stream, kWarmupRounds, kBenchRounds);
+  const double no_refresh_ms = BenchmarkGraph(session, kNoRefreshGraphId, stream, kWarmupRounds, kBenchRounds);
+
+  // 检查测试是否成功
+  if (refresh_ms < 0.0 || no_refresh_ms < 0.0) {
+    return 1;
+  }
+
+  // 计算并输出性能对比结果
+  const double refresh_avg = refresh_ms / kBenchRounds;
+  const double no_refresh_avg = no_refresh_ms / kBenchRounds;
+  const double speedup = no_refresh_ms / refresh_ms;
+
+  std::cout << "[Perf] With    ArgsUpdater: " << refresh_ms << " ms (avg " << refresh_avg << " ms/round)" << std::endl;
+  std::cout << "[Perf] Without ArgsUpdater: " << no_refresh_ms << " ms (avg " << no_refresh_avg << " ms/round)"
+            << std::endl;
+  std::cout << "[Perf] Speedup: " << speedup << " x" << std::endl;
+
+  return 0;
+}
+
+/**
+ * @brief 主函数
+ *
+ * 执行流程：
+ * 1. 初始化 GE 框架和 ACL
+ * 2. 构建两个计算图（带/不带 ArgsUpdater）
+ * 3. 编译并加载图
+ * 4. 运行性能对比测试
+ * 5. 清理资源
+ */
 int main(int argc, char *argv[]) {
   (void)argc;
   (void)argv;
+
+  // GE 初始化选项
+  // ge.exec.deviceId: 指定使用的 NPU 设备 ID
+  // ge.graphRunMode: 1 表示 PRIORITY_GRAPH 模式，确保走在线执行链路
   std::map<ge::AscendString, ge::AscendString> options = {
       {"ge.exec.deviceId", "0"},
       {"ge.graphRunMode", "1"},
   };
 
+  // 初始化 GE 框架
   const auto init_ret = ge::GEInitialize(options);
   if (init_ret != ge::SUCCESS) {
     LOG_ERROR("GEInitialize failed, ret: ", init_ret);
     return 1;
   }
 
+  // 创建 ACL 执行流
   aclrtStream stream = nullptr;
   aclError acl_ret = aclrtCreateStream(&stream);
   if (acl_ret != ACL_ERROR_NONE) {
@@ -230,48 +402,36 @@ int main(int argc, char *argv[]) {
 
   int ret_code = 0;
   {
+    // 创建 GE 会话
     ge::Session session(options);
 
+    // 构建两个计算图：一个带 ArgsUpdater，一个不带
     auto refresh_graph = BuildGraph("refresh_graph", "add_refresh", true);
     auto no_refresh_graph = BuildGraph("no_refresh_graph", "add_no_refresh", false);
 
+    // 编译并加载两个图
     if (!SetupGraph(session, kRefreshGraphId, refresh_graph, stream, "refresh") ||
         !SetupGraph(session, kNoRefreshGraphId, no_refresh_graph, stream, "no_refresh")) {
       ret_code = 1;
     }
 
+    // 运行性能对比测试
     if (ret_code == 0) {
-      std::cout << "[Perf] input shape: [" << kDim0 << ", " << kDim1 << "], float32, " << kDataSizeBytes / (1024 * 1024)
-                << "MB" << std::endl;
-      std::cout << "[Perf] rounds: " << kBenchRounds << std::endl;
-
-      const double refresh_ms = BenchmarkGraph(session, kRefreshGraphId, stream, kWarmupRounds, kBenchRounds);
-      const double no_refresh_ms = BenchmarkGraph(session, kNoRefreshGraphId, stream, kWarmupRounds, kBenchRounds);
-
-      if (refresh_ms < 0.0 || no_refresh_ms < 0.0) {
-        ret_code = 1;
-      } else {
-        const double refresh_avg = refresh_ms / kBenchRounds;
-        const double no_refresh_avg = no_refresh_ms / kBenchRounds;
-        const double speedup = no_refresh_ms / refresh_ms;
-
-        std::cout << "[Perf] With    ArgsUpdater: " << refresh_ms << " ms (avg " << refresh_avg << " ms/round)"
-                  << std::endl;
-        std::cout << "[Perf] Without ArgsUpdater: " << no_refresh_ms << " ms (avg " << no_refresh_avg << " ms/round)"
-                  << std::endl;
-        std::cout << "[Perf] Speedup: " << speedup << " x" << std::endl;
-      }
+      ret_code = RunPerformanceComparison(session, stream);
     }
 
+    // 移除图
     (void)session.RemoveGraph(kRefreshGraphId);
     (void)session.RemoveGraph(kNoRefreshGraphId);
   }
 
+  // 销毁执行流
   acl_ret = aclrtDestroyStream(stream);
   if (acl_ret != ACL_ERROR_NONE) {
     LOG_ERROR("Failed to destroy stream, ret: ", acl_ret);
   }
 
+  // 清理 GE 框架
   const auto finalize_ret = ge::GEFinalize();
   if (finalize_ret != ge::SUCCESS) {
     LOG_ERROR("GEFinalize failed, ret: ", finalize_ret);
