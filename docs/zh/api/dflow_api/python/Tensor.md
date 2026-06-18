@@ -13,9 +13,9 @@ Tensor的构造函数。
 
 ## 函数原型
 
-```
+```python
 Tensor(data, *, tensor_desc: TensorDesc=None)
-```
+```python
 
 ## 参数说明
 
@@ -32,11 +32,11 @@ Tensor(data, *, tensor_desc: TensorDesc=None)
 
 ## 调用示例
 
-```
+```python
 tensor = Tensor([1])
 tensor = Tensor(numpy.array([1]))
 tensor = Tensor([1], tensor_desc=TensorDesc(dataflow.DT_FLOAT, [1]))
-```
+```python
 
 ## 约束说明
 

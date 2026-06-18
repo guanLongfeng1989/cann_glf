@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 装饰器@method
-```
+```python
 
 ## 参数说明
 
@@ -33,7 +33,7 @@
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 @df.pyflow
 class Foo():
@@ -62,7 +62,7 @@ class Foo():
     @df.method(choice_output=lambda e: e is not None)
     def func5(self, a) -> Tuple[int, int]:
         return None, a  # 根据lambda函数将非空值才送到相应输出
-```
+```python
 
 ## 约束说明
 

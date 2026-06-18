@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 set_init_param(attr_name, attr_value)
-```
+```python
 
 ## 参数说明
 
@@ -32,11 +32,11 @@ set_init_param(attr_name, attr_value)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 pp = df.FuncProcessPoint(...)
 pp0.set_init_param("out_type", df.DT_INT32) # 按UDF实际实现来设置
-```
+```python
 
 ## 约束说明
 

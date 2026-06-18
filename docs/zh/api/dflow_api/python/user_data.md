@@ -13,10 +13,10 @@
 
 ## 函数原型
 
-```
+```python
 @property
 def user_data(self)
-```
+```python
 
 ## 参数说明
 
@@ -28,7 +28,7 @@ def user_data(self)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 graph = df.FlowGraph(...)
 user_data_str = "UserData123"
@@ -37,7 +37,7 @@ flowinfo = result[1]
 fetch_user_data = flowinfo.user_data[0:len(user_data_str)]
 name = fetch_user_data.decode('utf-8')
 print(name)
-```
+```python
 
 ## 约束说明
 

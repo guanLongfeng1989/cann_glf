@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 get_attr_tensor_dtype_list(self, name: str) -> Tuple[int, List[numpy.dtype]]
-```
+```python
 
 ## 参数说明
 

@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 register(msg_type, clz, serialize_func, deserialize_func, size_func=None)
-```
+```python
 
 ## 参数说明
 
@@ -35,7 +35,7 @@ register(msg_type, clz, serialize_func, deserialize_func, size_func=None)
 
 ## 调用示例
 
-```
+```python
 import cloudpickle
 import dataflow as df
 
@@ -45,7 +45,7 @@ class TestClass():
         self.val = val
 
 df.msg_type_register.register(1026, TestClass, lambda obj: cloudpickle.dumps(obj), lambda buffer: cloudpickle.loads(buffer))
-```
+```python
 
 ## 约束说明
 

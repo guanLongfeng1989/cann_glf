@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 alloc_tensor(shape: Union[List[int], Tuple[int]], dtype, align:Optional[int] = 64) -> Tensor
-```
+```python
 
 ## 参数说明
 

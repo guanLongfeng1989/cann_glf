@@ -29,11 +29,11 @@
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 framework = df.Framework.TENSORFLOW
 pp1 = df.GraphProcessPoint(framework,...)
-```
+```python
 
 ## 约束说明
 

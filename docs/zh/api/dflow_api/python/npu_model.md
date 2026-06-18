@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 装饰器@npu_model
-```
+```python
 
 ## 参数说明
 
@@ -36,7 +36,7 @@
 
 ## 调用示例
 
-```
+```python
 @df.npu_model(optimize_level=1)
 class FakeModel1(nn.Module):
     def __init__(self):
@@ -71,7 +71,7 @@ def postprocess(input_image):
     std = 0.5
     img = input_image * std + mean
     return F.interpolate(img, size=(512, 512), mode='bilinear')
-```
+```python
 
 ## 约束说明
 

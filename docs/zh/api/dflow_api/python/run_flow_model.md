@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 run_flow_model(self, model_key:str, input_msgs: List[FlowMsg], timeout: int) -> Tuple[int, FlowMsg]
-```
+```python
 
 ## 参数说明
 

@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 registered(msg_type)
-```
+```python
 
 ## 参数说明
 
@@ -29,10 +29,10 @@ bool，True表示注册过，False表示没有注册
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 registered = df.msg_type_register.registered(1026)
-```
+```python
 
 ## 约束说明
 

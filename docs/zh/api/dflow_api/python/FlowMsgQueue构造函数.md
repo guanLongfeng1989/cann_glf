@@ -13,9 +13,9 @@ FlowMsgQueue构造函数和析构函数。
 
 ## 函数原型
 
-```
+```python
 __init__(self, flow_msg_queue: flowfunc_wrapper.FlowMsgQueue) -> None
-```
+```python
 
 ## 参数说明
 

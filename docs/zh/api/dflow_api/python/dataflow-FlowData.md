@@ -13,9 +13,9 @@ DataFlow Graph中的数据节点，每个FlowData对应一个输入。
 
 ## 函数原型
 
-```
+```python
 FlowData(data_cls=Tensor, schema:Optional[TensorDesc]=None, name=None)
-```
+```python
 
 ## 参数说明
 
@@ -33,7 +33,7 @@ FlowData(data_cls=Tensor, schema:Optional[TensorDesc]=None, name=None)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 # 创建不指定数据类型和名称的输入节点，如果用户不指定name，框架将为其分配唯一的节点名称：FlowData FlowData_1
 data = df.FlowData()
@@ -43,7 +43,7 @@ data = df.FlowData(schema=df.TensorDesc(df.DT_INT32, [1]))
 data = df.FlowData(name="data0")
 # 创建数据类型为int32，shape为[1], 名称为data0的输入节点
 data = df.FlowData(schema=df.TensorDesc(df.DT_INT32, [1]), name="data0")
-```
+```python
 
 ## 约束说明
 

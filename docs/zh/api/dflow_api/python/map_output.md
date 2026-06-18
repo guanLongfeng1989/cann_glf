@@ -15,9 +15,9 @@
 
 ## 函数原型
 
-```
+```python
 map_output(node_output_index, pp, pp_output_index)
-```
+```python
 
 ## 参数说明
 
@@ -35,7 +35,7 @@ map_output(node_output_index, pp, pp_output_index)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 pp = df.FuncProcessPoint(...)
 flow_node = df.FlowNode(input_num=2, output_num=2) 
@@ -46,7 +46,7 @@ flow_node.map_output(0, pp, 1)
 flow_node.map_output(1, pp, 0) 
 # 构建连边关系 
 flow_node_out = flow_node(data, data1)
-```
+```python
 
 ## 约束说明
 

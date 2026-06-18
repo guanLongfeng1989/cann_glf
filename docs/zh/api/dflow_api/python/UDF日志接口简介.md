@@ -11,24 +11,24 @@ UDF Python开放了日志记录接口，使用时导入flow\_func模块。使用
 
 日志使用样例：
 
-```
+```python
 import dataflow.flow_func as ff
 ff.logger.info("This is a test info log :%s %d %f.", "test_str", 100, 0.1)
-```
+```python
 
 日志级别修改请参考《环境变量参考》中ASCEND\_GLOBAL\_LOG\_LEVEL及ASCEND\_MODULE\_LOG\_LEVEL的使用，用户UDF日志对应的模块为APP，可以根据模块单独控制APP日志级别。
 
 例如：用户想开启自定义UDF的Info级别日志，可以使用下面命令单独打开APP模块的info级别日志
 
-```
+```python
 export ASCEND_MODULE_LOG_LEVEL=APP=1
-```
+```python
 
 也可以使用下方命令打开所有模块的info级别日志
 
-```
+```python
 export ASCEND_GLOBAL_LOG_LEVEL=1
-```
+```python
 
 UDF执行过程中，会对APP模块日志进行流控，以防止过多太多影响框架日志以及执行性能，限制规则如下：
 

@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 get_msg_type(self)
-```
+```python
 
 ## 参数说明
 
@@ -25,13 +25,13 @@ get_msg_type(self)
 
 返回FlowMsg的消息类型。
 
-```
+```python
 import dataflow.flow_func.flow_func as ff
 # 消息返回如下两种value：
 ff.MSG_TYPE_TENSOR_DATA
 ff.MSG_TYPE_RAW_MSG
 # 大于等于1024为用户自定义类型
-```
+```python
 
 ## 异常处理
 

@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 get_log_header(self) -> str
-```
+```python
 
 ## 参数说明
 

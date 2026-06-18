@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 alloc_tensor_msg(self, shape: Union[List[int], Tuple[int]], dtype, align:Optional[int] = 64) -> FlowMsg
-```
+```python
 
 ## 参数说明
 

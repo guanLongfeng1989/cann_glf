@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 get_start_time(self) -> int
-```
+```python
 
 ## 参数说明
 

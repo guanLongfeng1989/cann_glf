@@ -13,9 +13,9 @@ Tensor的描述函数。
 
 ## 函数原型
 
-```
+```python
 TensorDesc(dtype: DType, shape: Union[List[int], Tuple[int]])
-```
+```python
 
 ## 参数说明
 
@@ -32,9 +32,9 @@ TensorDesc(dtype: DType, shape: Union[List[int], Tuple[int]])
 
 ## 调用示例
 
-```
+```python
 tensor_desc = TensorDesc(DT_FLOAT, [1,2])
-```
+```python
 
 ## 约束说明
 

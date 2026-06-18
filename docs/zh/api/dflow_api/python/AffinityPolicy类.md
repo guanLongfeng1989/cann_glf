@@ -13,13 +13,13 @@
 
 ## 函数原型
 
-```
+```python
 NO_AFFINITY = (fw.AffinityPolicy.NO_AFFINITY)         # 不需要亲和
 ROW_AFFINITY = (fw.AffinityPolicy.ROW_AFFINITY)   # 按行亲和，即将行相同的数据路由到相同节点。
 COL_AFFINITY = (fw.AffinityPolicy.COL_AFFINITY)      # 按列亲和，即将列相同的数据路由到相同节点。
 def __init__(self, inner_type):
     self.inner_type = inner_type
-```
+```python
 
 >[!NOTE]说明
 >按行和按列亲和的策略只用于设置[BalanceConfig](BalanceConfig构造函数.md)均衡分发。

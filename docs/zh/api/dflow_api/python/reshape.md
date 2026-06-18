@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 def reshape(self, shape: Union[List[int], Tuple[int]])
-```
+```python
 
 ## 参数说明
 

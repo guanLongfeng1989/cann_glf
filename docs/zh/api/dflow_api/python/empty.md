@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 empty(self) -> bool
-```
+```python
 
 ## 参数说明
 

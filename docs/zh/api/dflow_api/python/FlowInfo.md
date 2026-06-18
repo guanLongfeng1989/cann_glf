@@ -13,9 +13,9 @@ DataFlow的flow信息。
 
 ## 函数原型
 
-```
+```python
 FlowInfo(start_time=0, end_time=0, flow_flags=0, transaction_id=0)
-```
+```python
 
 ## 参数说明
 
@@ -34,12 +34,12 @@ FlowInfo(start_time=0, end_time=0, flow_flags=0, transaction_id=0)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 graph = df.FlowGraph(...)
 flow_info = FlowInfo(...)
 graph.feed_data(...,flow_info)
-```
+```python
 
 ## 约束说明
 

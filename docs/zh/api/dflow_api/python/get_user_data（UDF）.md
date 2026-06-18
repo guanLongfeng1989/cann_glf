@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 get_user_data(self, size: int , offset: int = 0) -> bytearray
-```
+```python
 
 ## 参数说明
 

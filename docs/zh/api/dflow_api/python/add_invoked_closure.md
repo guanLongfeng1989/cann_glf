@@ -13,10 +13,10 @@
 
 ## 函数原型
 
-```
+```python
 add_invoked_closure(graph_key, graph_pp)
 add_invoked_closure(graph_key, flow_graph_pp)
-```
+```python
 
 ## 参数说明
 
@@ -34,12 +34,12 @@ add_invoked_closure(graph_key, flow_graph_pp)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 pp = df.FuncProcessPoint(...)
 pp1 = df.GraphProcessPoint(...)
 pp.add_invoked_closure(graph_key, pp1)
-```
+```python
 
 ## 约束说明
 

@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 get_data_type(self) -> np.type
-```
+```python
 
 ## 参数说明
 

@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 get_size_func(msg_type)
-```
+```python
 
 ## 参数说明
 
@@ -29,10 +29,10 @@ get_size_func(msg_type)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 size_func = df.msg_type_register.get_size_func(1026)
-```
+```python
 
 ## 约束说明
 

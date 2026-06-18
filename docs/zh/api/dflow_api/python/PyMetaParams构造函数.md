@@ -13,9 +13,9 @@ PyMetaParams构造函数。
 
 ## 函数原型
 
-```
+```python
 __init__(self, meta_params: fw.MetaParams) -> None
-```
+```python
 
 ## 参数说明
 

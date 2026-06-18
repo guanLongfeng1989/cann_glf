@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 get_data_size(self) -> int
-```
+```python
 
 ## 参数说明
 

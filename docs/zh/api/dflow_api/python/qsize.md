@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 qsize(self) -> int
-```
+```python
 
 ## 参数说明
 

@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 is_log_enable(self, log_type: fw.FlowFuncLogType, log_level: fw.FlowFuncLogLevel) -> bool
-```
+```python
 
 ## 参数说明
 

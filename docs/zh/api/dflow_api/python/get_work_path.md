@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 get_work_path(self) -> str
-```
+```python
 
 ## 参数说明
 

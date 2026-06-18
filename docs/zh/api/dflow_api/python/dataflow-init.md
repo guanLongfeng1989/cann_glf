@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 init(flow_options)
-```
+```python
 
 ## 参数说明
 
@@ -31,10 +31,10 @@ init(flow_options)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 df.init(...)
-```
+```python
 
 ## 约束说明
 

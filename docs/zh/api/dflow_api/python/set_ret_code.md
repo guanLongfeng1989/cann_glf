@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 set_ret_code(ret_code :  int) -> None
-```
+```python
 
 ## 参数说明
 

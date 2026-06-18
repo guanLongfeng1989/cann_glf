@@ -15,9 +15,9 @@
 
 ## 函数原型
 
-```
+```python
 set_route_label(self, route_label) -> None
-```
+```python
 
 ## 参数说明
 

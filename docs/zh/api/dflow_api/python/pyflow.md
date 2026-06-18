@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 装饰器@pyflow
-```
+```python
 
 ## 参数说明
 
@@ -36,7 +36,7 @@
 
 ## 调用示例
 
-```
+```python
 # current is udf.py
 import dataflow as df
 @df.pyflow(num_returns=2, resources={"memory": 100, "num_cpus": 1})
@@ -71,7 +71,7 @@ func_out = func2.fnode()(data0, data1)
 
 # 构建FlowGraph
 dag = df.FlowGraph([func_out])
-```
+```python
 
 ## 约束说明
 

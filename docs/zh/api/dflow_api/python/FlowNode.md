@@ -13,9 +13,9 @@ DataFlow Graph中的计算节点。
 
 ## 函数原型
 
-```
+```python
 FlowNode(input_num, output_num, name=None)
-```
+```python
 
 ## 参数说明
 
@@ -33,10 +33,10 @@ FlowNode(input_num, output_num, name=None)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 flow_node = df.FlowNode(input_num=2, output_num=1)
-```
+```python
 
 ## 约束说明
 

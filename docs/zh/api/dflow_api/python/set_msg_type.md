@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 set_msg_type(self, msg_type) -> None
-```
+```python
 
 ## 参数说明
 

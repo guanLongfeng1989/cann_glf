@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 set_start_time(self, start_time : int) -> None
-```
+```python
 
 ## 参数说明
 

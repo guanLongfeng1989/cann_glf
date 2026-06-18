@@ -13,12 +13,12 @@
 
 ## 函数原型
 
-```
+```python
 @property
 def start_time(self)
 @start_time.setter
 def start_time(self, new_value)
-```
+```python
 
 ## 参数说明
 
@@ -32,13 +32,13 @@ start\_time属性。
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 graph = df.FlowGraph(...)
 flowinfo = FlowInfo(...)
 flowinfo.start_time = 100
 print(flowinfo.start_time)
-```
+```python
 
 ## 约束说明
 

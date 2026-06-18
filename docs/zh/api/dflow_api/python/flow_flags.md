@@ -13,12 +13,12 @@
 
 ## 函数原型
 
-```
+```python
 @property
 def flow_flags(self)
 @flow_flags.setter
 def flow_flags(self, new_value)
-```
+```python
 
 ## 参数说明
 
@@ -32,13 +32,13 @@ flow\_flags属性。
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 graph = df.FlowGraph(...)
 flowinfo = FlowInfo(...)
 flowinfo.flow_flags = df.FlowFlag.DATA_FLOW_FLAG_EOS | df.FlowFlag.DATA_FLOW_FLAG_SEG
 print(flowinfo.flow_flags)
-```
+```python
 
 ## 约束说明
 

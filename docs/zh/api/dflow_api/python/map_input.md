@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 map_input(node_input_index, pp, pp_input_index, input_attrs=[])
-```
+```python
 
 ## 参数说明
 
@@ -34,7 +34,7 @@ map_input(node_input_index, pp, pp_input_index, input_attrs=[])
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 pp = df.FuncProcessPoint(...)
 flow_node = df.FlowNode(input_num=2, output_num=1)
@@ -42,7 +42,7 @@ flow_node.add_process_point(pp)
 flow_node.map_input(0, pp, 1)
 flow_node.map_input(1, pp, 0)
 flow_node_out = flow_node(data0, data1)
-```
+```python
 
 ## 约束说明
 

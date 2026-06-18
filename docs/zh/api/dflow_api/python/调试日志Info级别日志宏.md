@@ -13,9 +13,9 @@
 
 ## 函数原型
 
-```
+```python
 info(self, message: str, *args: tuple) -> None
-```
+```python
 
 ## 参数说明
 

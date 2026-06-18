@@ -14,10 +14,10 @@
 
 ## 函数原型
 
-```
+```python
 @property
 def data_size(self)
-```
+```python
 
 ## 参数说明
 
@@ -29,7 +29,7 @@ def data_size(self)
 
 ## 调用示例
 
-```
+```python
 import dataflow as df
 graph = df.FlowGraph(...)
 user_data_str = "UserData123"
@@ -37,9 +37,8 @@ result = graph.fetch_data() # 异步取结果
 flowinfo = result[1]
 user_data_size = flowinfo.data_size
 print(user_data_size)
-```
+```python
 
 ## 约束说明
 
 无
-
