@@ -10,6 +10,7 @@
 
 #include "cmo_task_code_builder.h"
 
+#include "common/om2/codegen/task_code_builder/task_code_builder_util.h"
 #include "common/om2/codegen/task_code_builder_factory.h"
 #include "common/om2/codegen/om2_model_utils.h"
 #include "common/ge_common/debug/ge_log.h"
@@ -46,39 +47,10 @@ Status CmoTaskCodeBuilder::Contribute(TaskSemanticContributeContext &context) {
       cmo_task_info_.pmg, cmo_task_info_.numInner, cmo_task_info_.numOuter, cmo_task_info_.lengthInner,
       source_addr_.mem_offset, cmo_task_info_.striderOuter, cmo_task_info_.striderInner, header_.stream_id);
 
+  GE_ASSERT_SUCCESS(AssembleBuildData());
   return SUCCESS;
 }
 
-Status CmoTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
-  items.push_back(
-      ast_.Comment("============================= " + header_.op_name + " (CMO) ==============================="));
-
-  Arg source_addr_expr = ast_.ULong(0U);
-  if (source_addr_.kind == AddrValueKind::kInputInstance || source_addr_.kind == AddrValueKind::kOutputInstance) {
-    source_addr_expr = ast_.Call("PtrToValue", {GetAddr(total_dev_mem_ptr_, source_addr_.mem_offset)});
-  } else if (source_addr_.kind == AddrValueKind::kConstTensor) {
-    source_addr_expr = ast_.Call("PtrToValue", {ast_.Var("auto", source_addr_.symbol_hint)});
-  } else {
-    GELOGE(FAILED, "[OM2] CMO source addr unsupported kind %d.", static_cast<int32_t>(source_addr_.kind));
-    return FAILED;
-  }
-
-  auto cmo_info_var = ast_.Var("rtCmoTaskInfo_t", "cmo_info");
-  items.push_back(ast_.VarDecl(
-      cmo_info_var,
-      ast_.InitList({ast_.StaticCast("uint16_t", cmo_task_info_.cmoType), ast_.UInt(static_cast<uint64_t>(cmo_task_info_.logicId)),
-                     ast_.StaticCast("uint8_t", cmo_task_info_.qos), ast_.StaticCast("uint8_t", cmo_task_info_.partId),
-                     ast_.StaticCast("uint8_t", cmo_task_info_.pmg), ast_.StaticCast("uint16_t", cmo_task_info_.opCode),
-                     ast_.StaticCast("uint16_t", cmo_task_info_.numInner),
-                     ast_.StaticCast("uint16_t", cmo_task_info_.numOuter), ast_.UInt(static_cast<uint64_t>(cmo_task_info_.lengthInner)),
-                     source_addr_expr, ast_.UInt(static_cast<uint64_t>(cmo_task_info_.striderOuter)),
-                     ast_.UInt(static_cast<uint64_t>(cmo_task_info_.striderInner))})));
-
-  items.push_back(ChkStatus(ast_.Call(
-      "KernelCmoTaskDistribute", {cmo_info_var, stream_list_[static_cast<int32_t>(header_.stream_id)], ast_.UInt(0)})));
-
-  return SUCCESS;
-}
 
 Status CmoTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
   auto cmo_info = ast_.Var("const rtCmoTaskInfo_t &", "cmo_info");
@@ -95,7 +67,73 @@ Status CmoTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
                            "RT_GNL_CTRL_TYPE_CMO_TSK")),
        ast_.Return("ACL_SUCCESS")}));
 
+  // dispatch function
+  std::vector<BodyItem> body;
+  auto op = ast_.Var("const OpDef *", "op");
+  auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+  auto d = op.Arrow("task_data").Attr("cmo");
+  body.push_back(ast_.VarDecl(ast_.Var("rtCmoTaskInfo_t", "cmo_info"),
+      ast_.InitList({
+          ast_.StaticCast("uint16_t", d.Attr("cmo_type")),
+          d.Attr("logic_id"),
+          ast_.StaticCast("uint8_t", d.Attr("qos")),
+          ast_.StaticCast("uint8_t", d.Attr("part_id")),
+          ast_.StaticCast("uint8_t", d.Attr("pmg")),
+          ast_.StaticCast("uint16_t", d.Attr("op_code")),
+          ast_.StaticCast("uint16_t", d.Attr("num_inner")),
+          ast_.StaticCast("uint16_t", d.Attr("num_outer")),
+          d.Attr("length_inner"),
+          ast_.ReinterpretCast("uint64_t",
+              ast_.Call("ResolveOpAddr", {
+                  d.Attr("argsInfo")[ast_.UInt(0)].Attr("addr").Attr("mem_src"),
+                  d.Attr("argsInfo")[ast_.UInt(0)].Attr("addr").Attr("offset"),
+                  ctx.Attr("total_dev_mem_ptr"),
+                  ctx.Attr("session_scope_mem_ptr"),
+                  ctx.Attr("constants")})),
+          d.Attr("strider_outer"),
+          d.Attr("strider_inner"),
+      })));
+  body.push_back(ChkStatus(ast_.Call("KernelCmoTaskDistribute", {
+      ast_.Var("", "cmo_info"),
+      ctx.Attr("stream_list")[d.Attr("stream_id")],
+      ast_.UInt(0),
+  })));
+  GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::RenderDispatchFunc(ast_, kDispatchFuncName, body, items));
   return SUCCESS;
+}
+
+Status CmoTaskCodeBuilder::AssembleBuildData() {
+  build_data_ = CmoBuildData{};
+  build_data_.ordered_args.push_back(TaskCodeBuilderUtil::ConvertAddrDesc(source_addr_));
+  build_data_.qos = cmo_task_info_.qos;
+  build_data_.part_id = cmo_task_info_.partId;
+  build_data_.pmg = cmo_task_info_.pmg;
+  build_data_.cmo_type = static_cast<uint32_t>(cmo_task_info_.cmoType);
+  build_data_.op_code = static_cast<uint32_t>(cmo_task_info_.opCode);
+  build_data_.num_inner = static_cast<uint32_t>(cmo_task_info_.numInner);
+  build_data_.num_outer = static_cast<uint32_t>(cmo_task_info_.numOuter);
+  build_data_.logic_id = cmo_task_info_.logicId;
+  build_data_.length_inner = cmo_task_info_.lengthInner;
+  build_data_.strider_outer = cmo_task_info_.striderOuter;
+  build_data_.strider_inner = cmo_task_info_.striderInner;
+  build_data_.stream_id = header_.stream_id;
+  return SUCCESS;
+}
+
+Status CmoTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) {
+  // build_data_ 已在 Contribute 中通过 AssembleBuildData 填充
+  fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
+  fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
+  fields.emplace_back("task_data", ast_.DesignatedInit(
+      {{"cmo", ast_.InitList({TaskCodeBuilderUtil::RenderOpArgDesc(ast_, build_data_.ordered_args), build_data_.qos, build_data_.part_id, build_data_.pmg, build_data_.cmo_type, build_data_.op_code,
+                               build_data_.num_inner, build_data_.num_outer, build_data_.logic_id, build_data_.length_inner,
+                               static_cast<int64_t>(build_data_.source_addr),
+                               build_data_.strider_outer, build_data_.strider_inner, build_data_.stream_id})}}));
+  return SUCCESS;
+}
+
+std::string CmoTaskCodeBuilder::GetFuncName() const {
+  return kDispatchFuncName;
 }
 
 REGISTER_TASK_CODE_BUILDER(MODEL_TASK_CMO, CmoTaskCodeBuilder);
