@@ -18,7 +18,8 @@
 #include "graph/custom_op.h"
 #include "add_custom.h"
 
-#define LOG_ERROR(msg) std::cerr << __FILE__ << ":" << __LINE__ << " " << msg << std::endl
+#define LOG_ERROR(msg) std::cerr << "[ERROR] " << __FILE__ << ":" << __LINE__ << " " << msg << std::endl
+#define LOG_WARNING(msg) std::cerr << "[WARNING] " << __FILE__ << ":" << __LINE__ << " " << msg << std::endl
 
 namespace {
 constexpr size_t kInputX = 0U;
@@ -71,7 +72,7 @@ std::string GetRtcCompileOption() {
   int64_t npu_arch = 0;
   aclError ret = aclrtGetDeviceInfo(device_id, ACL_DEV_ATTR_NPU_ARCH, &npu_arch);
   if (ret != ACL_ERROR_NONE) {
-    LOG_ERROR("Failed to get NPU arch, error: " << ret << ", using default dav-2201");
+    LOG_WARNING("Failed to get NPU arch, error: " << ret << ", using default dav-2201");
     return "--npu-arch=dav-2201";
   }
 
