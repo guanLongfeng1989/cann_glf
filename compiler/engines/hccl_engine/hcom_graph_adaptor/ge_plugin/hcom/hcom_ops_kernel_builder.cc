@@ -447,19 +447,7 @@ HcclResult HcomOpsKernelBuilder::CalcOpRunningResources(const ge::Node &node, st
     
     // 算法是否为aiv
     bool ifAiv = false;
-    int64_t hcomComm = 0;
-    std::string sGroupAiv;
-    u32 rankSize = 0;
-    u64 count = 0;
-    HcclDataType dataType = HCCL_DATA_TYPE_RESERVED;
-    HcclCMDType opType = HcclCMDType::HCCL_CMD_INVALID;
-    HcclReduceOp reduction = HcclReduceOp::HCCL_REDUCE_SUM;
-    u32 aivCoreLimit = 0;
-    char algName[ALG_NAME_MAX_LEN];
-    
-    // 用于判断是否�?Aiv 的参数准�?
-    CHK_RET(JudgeIsAivMode(const_cast<ge::Node &>(node), sCollectiveType, ifAiv, hcomComm, sGroupAiv, rankSize,
-            count, dataType, opType, reduction, aivCoreLimit, algName));
+    CHK_RET(JudgeIsAivMode(const_cast<ge::Node &>(node), sCollectiveType, ifAiv));
 
     if (ifAiv) {
       HCCL_INFO("[HcomOpsKernelBuilder][HcomCalcOpRunningParam] Aiv mode no need for substream.");
