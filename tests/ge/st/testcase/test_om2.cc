@@ -111,6 +111,14 @@ class ScopedUnsetEnvVar {
   bool has_old_value_ = false;
 };
 
+void RemoveTestDir(const std::string &path) {
+  if (path.empty()) {
+    return;
+  }
+  std::error_code ec;
+  (void)std::filesystem::remove_all(path, ec);
+}
+
 class ScopedTempDir {
  public:
   explicit ScopedTempDir(const std::string &root) {
@@ -128,9 +136,7 @@ class ScopedTempDir {
   }
 
   ~ScopedTempDir() {
-    if (!path_.empty()) {
-      (void)PathUtils::RemoveDirectories(path_);
-    }
+    RemoveTestDir(path_);
   }
 
   std::string Path(const std::string &relative) const {
@@ -966,7 +972,7 @@ void CreateFakeOm2File(const std::string &work_dir, const std::string &output_fi
   const std::string constant_path = PathUtils::Join({work_dir, "constant_0"});
   const std::string constants_config_path = PathUtils::Join({work_dir, "model_0_constants_config.json"});
 
-  (void)PathUtils::RemoveDirectories(runtime_dir);
+  RemoveTestDir(runtime_dir);
   ASSERT_EQ(CreateDir(runtime_dir), 0);
   WriteTextFile(PathUtils::Join({runtime_dir, "g1_interface.h"}), MakeFakeOm2InterfaceHeader());
   WriteTextFile(PathUtils::Join({runtime_dir, "g1_resources.cpp"}), MakeFakeOm2EmptyCpp());
@@ -1260,7 +1266,7 @@ class Om2St : public testing::Test {
     setenv("ASCEND_HOME_PATH", ascend_install_path.c_str(), 1);
   }
   void TearDown() override {
-    EnvPath().RemoveRfCaseTmpPath(test_case_name);
+    RemoveTestDir(test_work_dir);
     unsetenv("ASCEND_WORK_PATH");
     unsetenv("ASCEND_HOME_PATH");
   }
