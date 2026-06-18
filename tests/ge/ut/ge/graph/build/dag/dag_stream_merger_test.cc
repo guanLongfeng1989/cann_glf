@@ -12,8 +12,8 @@
 #include <memory>
 #include <vector>
 
-#include "graph/build/dag/dag_graph.h"
-#include "graph/build/dag/dag_stream_merger.h"
+#include "common/minidag/dag_graph.h"
+#include "common/minidag/dag_stream_merger.h"
 
 namespace minidag {
 namespace test {

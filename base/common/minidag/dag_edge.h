@@ -15,7 +15,7 @@
 #include <memory>
 #include <string>
 
-#include "graph/build/dag/dag_types.h"
+#include "common/minidag/dag_types.h"
 
 namespace minidag {
 

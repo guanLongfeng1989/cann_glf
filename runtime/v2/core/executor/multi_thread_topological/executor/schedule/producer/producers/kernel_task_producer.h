@@ -11,10 +11,13 @@
 #define AIR_CXX_RUNTIME_V2_KERNEL_TASK_PRODUCER_H
 
 #include <queue>
+#include <memory>
+#include <unordered_map>
 #include "tagged_task_producer.h"
 #include "core/executor/multi_thread_topological/executor/schedule/task/task_package.h"
 #include "core/executor/multi_thread_topological/executor/schedule/task/exec_task.h"
 #include "core/priority_queue.h"
+#include "common/minidag/dag_graph.h"
 
 namespace gert {
 class KernelTaskProducer : public TaggedTaskProducer {
@@ -33,6 +36,13 @@ class KernelTaskProducer : public TaggedTaskProducer {
   void Dump() const override;
 
  private:
+  struct KernelTaskDagContext {
+    minidag::DAGGraph dag;
+    std::unordered_map<size_t, std::shared_ptr<minidag::DAGNode>> dag_nodes;
+
+    KernelTaskDagContext();
+  };
+
   struct ExecTaskCompare{
     bool operator() (const ExecTask *task1, const ExecTask *task2) const {
       if (task1->GetPriority() == task2->GetPriority()) {
@@ -50,6 +60,10 @@ class KernelTaskProducer : public TaggedTaskProducer {
       const Node *node, std::map<size_t, int64_t> &node_id_to_recovery_indegree,
       std::priority_queue<ExecTask *, std::vector<ExecTask *>, ExecTaskCompare> &priority_start_task_queue);
   void RecoverNodeInDegrees(const ExecutionData *execution_data);
+  ge::Status BuildKernelTaskDag(const ExecutionData *execution_data, KernelTaskDagContext &context) const;
+  ge::Status RunMinidagStreamAllocation(KernelTaskDagContext &context) const;
+  ge::Status RefreshLogicalThreadIdsByDag(const ExecutionData *execution_data, const KernelTaskDagContext &context);
+  ge::Status AssignLogicalThreadIdsByMinidag(const ExecutionData *execution_data);
   ge::Status ReInit();
   void RecoveryPriorityQueue();
 

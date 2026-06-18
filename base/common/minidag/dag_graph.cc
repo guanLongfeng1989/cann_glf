@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "graph/build/dag/dag_graph.h"
-#include "graph/build/dag/dag_log.h"
+#include "common/minidag/dag_graph.h"
+#include "common/minidag/dag_log.h"
 
 namespace minidag {
 DAGGraph::DAGGraph(const std::string &name) : name_(name) {}

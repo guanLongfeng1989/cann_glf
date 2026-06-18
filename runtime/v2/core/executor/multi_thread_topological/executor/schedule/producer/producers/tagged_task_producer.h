@@ -47,8 +47,49 @@ class TaggedTaskProducer : public TaskProducer {
   virtual ge::Status DoRecycleTask(ExecTask &) = 0;
 
  protected:
+  void ResetLogicalThreadAssignment(size_t thread_num) {
+    thread_num_ = thread_num;
+    next_normal_thread_id_ = GetNormalLogicalThreadStart();
+  }
+
+  size_t AssignLogicalThreadIdByType(ExecTask &task) {
+    const auto logical_thread_id = GetLogicalThreadIdByType(task.GetType());
+    task.SetLogicalThreadId(logical_thread_id);
+    return logical_thread_id;
+  }
+
+ private:
+  size_t GetNormalLogicalThreadStart() const {
+    return thread_num_ > 3U ? 3U : (thread_num_ > 2U ? 2U : 1U);
+  }
+
+  size_t GetLogicalThreadIdByType(ExecTaskType type) {
+    if (type == ExecTaskType::MEMORY) {
+      return 0U;
+    }
+    if ((type == ExecTaskType::LAUNCH) && (thread_num_ > 2U)) {
+      return 1U;
+    }
+    if ((type == ExecTaskType::FREE) && (thread_num_ > 3U)) {
+      return 2U;
+    }
+    const auto normal_thread_start = GetNormalLogicalThreadStart();
+    if (thread_num_ <= normal_thread_start) {
+      return normal_thread_start - 1U;
+    }
+    const auto logical_thread_id = next_normal_thread_id_;
+    next_normal_thread_id_++;
+    if (next_normal_thread_id_ >= thread_num_) {
+      next_normal_thread_id_ = normal_thread_start;
+    }
+    return logical_thread_id;
+  }
+
+ protected:
   TaskPackage tasks_;
   KernelTags tags_;
+  size_t thread_num_{0U};
+  size_t next_normal_thread_id_{1U};
 };
 }  // namespace gert
 #endif // AIR_CXX_RUNTIME_V2_TAGGED_TASK_PRODUCER_H

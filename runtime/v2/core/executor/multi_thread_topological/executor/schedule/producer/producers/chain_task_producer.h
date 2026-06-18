@@ -18,7 +18,7 @@
 namespace gert {
 class ChainTaskProducer : public TaggedTaskProducer {
  public:
-  explicit ChainTaskProducer(size_t task_capacity);
+  explicit ChainTaskProducer(size_t task_capacity, size_t thread_num);
 
  private:
   ge::Status Prepare(const void *execution_data) override;
@@ -35,6 +35,7 @@ class ChainTaskProducer : public TaggedTaskProducer {
  private:
   TaskAllocator task_allocator_;
   const void *execution_data_{nullptr};
+  size_t thread_num_{0U};
 };
 }  // namespace gert
 

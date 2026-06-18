@@ -24,8 +24,8 @@
 #include "register/custom_pass_context_impl.h"
 #include "graph/build/stream/dag_adapter.h"
 #include "graph/build/stream/dag_stream_allocator_pass.h"
-#include "graph/build/dag/dag_stream_allocator.h"
-#include "graph/build/dag/dag_log.h"
+#include "common/minidag/dag_stream_allocator.h"
+#include "common/minidag/dag_log.h"
 
 namespace ge {
 

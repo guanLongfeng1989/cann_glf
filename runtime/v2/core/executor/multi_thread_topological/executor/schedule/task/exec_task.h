@@ -23,6 +23,8 @@
 #include "framework/common/debug/ge_log.h"
 
 namespace gert {
+constexpr size_t kInvalidLogicalThreadId = std::numeric_limits<size_t>::max();
+
 class ExecTask : public LinkNode<ExecTask> {
  public:
   ExecTask() = default;
@@ -57,6 +59,15 @@ class ExecTask : public LinkNode<ExecTask> {
   }
   ExecTaskType GetType() const {
     return type_;
+  }
+  bool HasLogicalThreadId() const {
+    return logical_thread_id_ != kInvalidLogicalThreadId;
+  }
+  size_t GetLogicalThreadId() const {
+    return logical_thread_id_;
+  }
+  void SetLogicalThreadId(size_t logical_thread_id) {
+    logical_thread_id_ = logical_thread_id;
   }
   long long GetPriority() const {
     return priority_;
@@ -129,6 +140,7 @@ class ExecTask : public LinkNode<ExecTask> {
  private:
   size_t task_id_{0U};
   ExecTaskType type_{ExecTaskType::NORMAL};
+  size_t logical_thread_id_{kInvalidLogicalThreadId};
   ge::graphStatus kernel_ret_{ge::GRAPH_FAILED};
   std::vector<Node *> task_node_list_;
   std::vector<ExecTask *> watcher_tasks_;

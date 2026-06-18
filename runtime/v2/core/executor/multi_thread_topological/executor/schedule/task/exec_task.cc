@@ -48,16 +48,7 @@ void ExecTask::SetIsGenWatcherBackup(bool flag) {
 }
 
 void ExecTask::SubIndegree() {
-  while (true) {
-    int64_t current = indegree_.load(std::memory_order_relaxed);
-    if (current <= 0) {
-      break;
-    }
-    if (indegree_.compare_exchange_weak(current, current - 1, std::memory_order_relaxed)) {
-      GELOGD("task %zu %s indegree %lld has -1", task_id_, reinterpret_cast<const ExtendedKernelContext *>(&task_node_list_[0]->context)->GetKernelName(), current);
-      break;
-    }
-  }
+  (void)indegree_.fetch_sub(1, std::memory_order_relaxed);
 }
 
 bool ExecTask::IsReady() {
@@ -78,15 +69,18 @@ ge::Status ExecTask::Execute() {
       }
     }
     kernel_ret_ = node->func(&node->context);
-    for (auto watcher_task: watcher_tasks_) {
-      watcher_task->SubIndegree();
-    }
     indegree_.store(indegree_backup_);
     if ((kernel_ret_ != kStatusSuccess) && (kernel_ret_ != ge::END_OF_SEQUENCE)) {
+      if (force_quit_ != nullptr) {
+        *force_quit_ = true;
+      }
       GELOGE(ge::FAILED, "kernel exec failed, kernel name: %s, kernel type: %s",
              reinterpret_cast<const ExtendedKernelContext *>(&node->context)->GetKernelName(),
              reinterpret_cast<const ExtendedKernelContext *>(&node->context)->GetKernelType());
       return ge::FAILED;
+    }
+    for (auto watcher_task: watcher_tasks_) {
+      watcher_task->SubIndegree();
     }
   }
   return ge::SUCCESS;
@@ -107,15 +101,18 @@ ge::Status ExecTask::Execute(int sub_graph_type, ExecutorSubscriber *es) {
     es->callback(sub_graph_type, es->arg, kExecuteStart, node, kStatusSuccess);
     kernel_ret_ = node->func(&node->context);
     es->callback(sub_graph_type, es->arg, kExecuteEnd, node, kernel_ret_);
-    for (auto watcher_task: watcher_tasks_) {
-      watcher_task->SubIndegree();
-    }
     indegree_.store(indegree_backup_);
     if ((kernel_ret_ != kStatusSuccess) && (kernel_ret_ != ge::END_OF_SEQUENCE)) {
+      if (force_quit_ != nullptr) {
+        *force_quit_ = true;
+      }
       GELOGE(ge::FAILED, "kernel exec failed, kernel name: %s, kernel type: %s",
              reinterpret_cast<const ExtendedKernelContext *>(&node->context)->GetKernelName(),
              reinterpret_cast<const ExtendedKernelContext *>(&node->context)->GetKernelType());
       return ge::FAILED;
+    }
+    for (auto watcher_task: watcher_tasks_) {
+      watcher_task->SubIndegree();
     }
   }
   return ge::SUCCESS;
@@ -134,6 +131,10 @@ const char *ExecTaskType_ToString(ExecTaskType type) {
       return "normal";
     case ExecTaskType::MEMORY:
       return "memory";
+    case ExecTaskType::LAUNCH:
+      return "launch";
+    case ExecTaskType::FREE:
+      return "free";
     default:
       break;
   }

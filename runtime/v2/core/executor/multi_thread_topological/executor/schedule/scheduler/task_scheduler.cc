@@ -82,17 +82,32 @@ ge::Status TaskScheduler::SleepWorkers() {
   return ge::SUCCESS;
 }
 
-bool TaskScheduler::ExecuteTasks(TaskWorkerId *curr_worker_group_ids) {
+bool TaskScheduler::ExecuteTasks() {
   TaskPackage unprocessed_tasks = task_producer_->Produce();
   if (unprocessed_tasks.size() > 0) {
     while (auto task = unprocessed_tasks.pop_front()) {
+      if (!task->HasLogicalThreadId()) {
+        GELOGE(ge::FAILED, "Task %zu has no logical thread id.", task->GetTaskId());
+        unprocessed_tasks.push_front(*task);
+        GE_ASSERT_SUCCESS(task_producer_->FreeAllTask(unprocessed_tasks));
+        schedule_failed_ = true;
+        return false;
+      }
       task->SetForceQuit(&force_quit_);
-      auto exec_worker_group_id = static_cast<size_t>(worker_group_index_[static_cast<size_t>(task->GetType())]);
+      auto exec_worker_group_id = static_cast<size_t>(ExecTaskType::NORMAL);
       TaskWorkerGroup &worker_group = worker_groups_[exec_worker_group_id];
 
       TaskWorkerId worker_id_max = worker_group.GetWorkerNum();
       if (worker_id_max != 0) {
-        size_t execWorkerId = curr_worker_group_ids[exec_worker_group_id]++ % worker_id_max;
+        const auto execWorkerId = task->GetLogicalThreadId();
+        if (execWorkerId >= worker_id_max) {
+          GELOGE(ge::FAILED, "Task %zu logical thread id %zu is out of range %zu.", task->GetTaskId(), execWorkerId,
+                 worker_id_max);
+          unprocessed_tasks.push_front(*task);
+          GE_ASSERT_SUCCESS(task_producer_->FreeAllTask(unprocessed_tasks));
+          schedule_failed_ = true;
+          return false;
+        }
         if (worker_group.ExecuteTask(*task, execWorkerId)) {
           total_submitted_count_++;
         } else {
@@ -184,6 +199,9 @@ void TaskScheduler::RecycleTaskWhenExecuteFailed() {
         worker_group.FetchResult(completed_tasks);
       }
       total_completed_count_ += completed_tasks.size();
+      if (completed_tasks.size() > 0U) {
+        (void)task_producer_->Recycle(completed_tasks);
+      }
     }
   }
 }
@@ -192,13 +210,16 @@ KernelStatus TaskScheduler::Schedule() {
   GE_ASSERT_SUCCESS(StartUp());
   SetExecuteStreamForWorkers();
 
-  TaskWorkerId exec_worker_group_ids[static_cast<size_t>(ExecTaskType::MAX)] = {0};
+  schedule_failed_ = false;
 
   WakeupWorkers();
   while (true) {
-    if (!ExecuteTasks(exec_worker_group_ids)) {
+    if (!ExecuteTasks()) {
       GE_ASSERT_SUCCESS(EndUp());
       SleepWorkers();
+      if (schedule_failed_) {
+        return ge::FAILED;
+      }
       return kStatusSuccess;
     }
     auto ret = RecycleTasks();
@@ -218,7 +239,7 @@ KernelStatus TaskScheduler::Schedule(int sub_graph_type, ExecutorSubscriber *es)
     workerGroup.SetSubscriber(sub_graph_type, es);
   }
 
-  TaskWorkerId exec_worker_group_ids[static_cast<size_t>(ExecTaskType::MAX)] = {0};
+  schedule_failed_ = false;
 
   es->callback(sub_graph_type, es->arg, kModelStart, nullptr, kStatusSuccess);
 
@@ -234,9 +255,13 @@ KernelStatus TaskScheduler::Schedule(int sub_graph_type, ExecutorSubscriber *es)
     }
   }
   while (true) {
-    if (!ExecuteTasks(exec_worker_group_ids)) {
+    if (!ExecuteTasks()) {
       GE_ASSERT_SUCCESS(EndUp());
       SleepWorkers();
+      if (schedule_failed_) {
+        es->callback(sub_graph_type, es->arg, kModelEnd, nullptr, ge::FAILED);
+        return ge::FAILED;
+      }
       es->callback(sub_graph_type, es->arg, kModelEnd, nullptr, kStatusSuccess);
       if (gert::GlobalProfilingWrapper::GetInstance()->IsEnabled(gert::ProfilingType::kTaskTime)) {
         for (auto thread_id : all_thread_id_) {

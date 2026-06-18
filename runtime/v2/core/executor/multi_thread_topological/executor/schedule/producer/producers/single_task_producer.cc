@@ -12,13 +12,14 @@
 #include "core/execution_data.h"
 
 namespace gert {
-SingleTaskProducer::SingleTaskProducer() {}
+SingleTaskProducer::SingleTaskProducer(size_t thread_num) : thread_num_(thread_num) {}
 
 ge::Status SingleTaskProducer::StartUp() {
   auto execution_data = reinterpret_cast<const ExecutionData *>(execution_data_);
   for (size_t i = 0U; i < execution_data->start_num; ++i) {
     TravelNodes(execution_data->start_nodes[i]);
   }
+  AssignLogicalThreadIdByType(execTask_);
   tasks_.push_back(execTask_);
   return ge::SUCCESS;
 }
@@ -26,6 +27,7 @@ ge::Status SingleTaskProducer::StartUp() {
 ge::Status SingleTaskProducer::Prepare(const void *execution_data) {
   GE_ASSERT_TRUE(execution_data != nullptr);
   execution_data_ = execution_data;
+  ResetLogicalThreadAssignment(thread_num_);
   return ge::SUCCESS;
 }
 

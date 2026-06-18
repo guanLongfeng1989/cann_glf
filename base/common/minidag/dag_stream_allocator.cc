@@ -8,11 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "graph/build/dag/dag_stream_allocator.h"
-#include "graph/build/dag/dag_checker.h"
-#include "graph/build/dag/dag_log.h"
-#include "graph/build/dag/dag_stream_divide.h"
-#include "graph/build/dag/dag_stream_merger.h"
+#include "common/minidag/dag_stream_allocator.h"
+#include "common/minidag/dag_checker.h"
+#include "common/minidag/dag_log.h"
+#include "common/minidag/dag_stream_divide.h"
+#include "common/minidag/dag_stream_merger.h"
 #include <algorithm>
 #include <map>
 #include <memory>
