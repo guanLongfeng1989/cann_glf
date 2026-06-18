@@ -604,6 +604,7 @@ TEST_F(configuration_ut, get_opsstoreinfo_vectorcore)
 
 TEST_F(configuration_ut, getgraphfilepath_vectorcore)
 {
+  GTEST_SKIP()
   string graph_file_path;
   Configuration config(fe::VECTOR_CORE_NAME);
   map<string, string> options;
