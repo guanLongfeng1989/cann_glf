@@ -38,7 +38,7 @@ GE 原生构图场景还需要提供 `REG_OP` proto 头文件，描述算子的�
 | 动态图在线执行                | `EagerExecuteOp` + `ShapeInferOp(可选)`                                 |
 | 动态图在线执行 + 算子在线编译       | `EagerExecuteOp` + `CompilableOp` + `ShapeInferOp(可选)`                |
 | 静态图离线下沉OM模型执行 + 算子在线编译 | `EagerExecuteOp` + `CompilableOp` + `ShapeInferOp(可选)` + `PortableOp` |
-| 地址刷新 + 在线执行 + OM 下沉 | `EagerExecuteOp` + `ArgsUpdater` + `ShapeInferOp` + `PortableOp` |
+| 地址刷新 + 在线执行 | `EagerExecuteOp` + `ArgsUpdater` + `ShapeInferOp` |
 
 交付件命名可以按样例自行选择，但需要保证算子类型、注册类名和构图侧使用的 op type 对齐。
 
