@@ -10,7 +10,7 @@
 
 本样例展示 `ArgsUpdater` 地址刷新机制的完整链路：以 Ascend C Add 算子为例，输入 shape 为 `[4096, 4096]` float32（16M 元素，64MB），定义两个功能相同的算子——`AddRefreshOp`（实现 `ArgsUpdater` 接口）和 `AddNoRefreshOp`（不实现），通过 `Session::ExecuteGraphWithStreamAsync` 在线执行对比两者的性能差异。
 
-`ArgsUpdater` 的核心思想：首次执行时通过 `MallocReadOnlyDevArgs` 在 device 侧分配一块只读的 kernel args 内存，后续重复执行时由 `UpdateHostArgs` 回调仅刷新 args 中的地址字段（输入/输出 tensor 指针），而无需重新分配 device 内存。这消除了每轮执行时 device 内存分配和 H2D 拷贝的开销，在高频执行场景下可带来约 1.17x 的性能提升。
+`ArgsUpdater` 的核心思想：首次执行时通过 `MallocReadOnlyDevArgs` 在 device 侧分配一块只读的 kernel args 内存，后续重复执行时由 `UpdateHostArgs` 回调仅刷新 args 中的地址字段（输入/输出 tensor 指针）。这消除了 GE 框架为同步 kernel args 而执行的额外 D2D 拷贝（MEMCPY_ASYNC），在高频执行场景下可带来约 1.17x 的性能提升。
 
 ## 适用场景
 
@@ -153,7 +153,7 @@ args_refresh_add_custom
     └─ aclrtLaunchKernelV2(dev_args)                  → 复用已有 device args，无需重新分配
 ```
 
-`MallocReadOnlyDevArgs` 在首次执行时将 args 结构体拷贝到 device 侧并缓存；后续执行时 `UpdateHostArgs` 仅更新 host 侧 args 中的地址字段，GE 框架负责将变更同步到 device 侧，避免了每轮执行的 device 内存分配和完整 H2D 拷贝开销。
+`MallocReadOnlyDevArgs` 在首次执行时将 args 结构体拷贝到 device 侧并缓存；后续执行时 `UpdateHostArgs` 仅更新 host 侧 args 中的地址字段，GE 框架负责将变更同步到 device 侧，避免了 GE 框架为同步 kernel args 而执行的额外 D2D 拷贝（MEMCPY_ASYNC）。
 
 ### RTC 运行时编译
 
@@ -203,7 +203,7 @@ RTC 编译在首次执行时完成，后续执行直接复用已编译的 kernel
 - RTC 编译选项通过 `aclrtGetDeviceInfo` 动态获取 NPU 架构，自动适配不同芯片型号。
 - 性能对比结果受 NPU 型号、系统负载等因素影响，加速比仅供参考。
 - `session_run` 中 `ge.graphRunMode` 设置为 `1`（即 `PRIORITY_GRAPH` 模式），确保走在线执行链路。
-- `AddRefreshOp` 和 `AddNoRefreshOp` 的 kernel 逻辑完全相同，性能差异仅来自 args 分配策略。
+- `AddRefreshOp` 和 `AddNoRefreshOp` 的 kernel 逻辑完全相同，性能差异来自 GE 框架为同步 kernel args 而执行的 D2D 拷贝（MEMCPY_ASYNC）。
 - 性能测试使用两组内存交替执行，触发 `UpdateHostArgs` 地址变化，更真实地体现优化效果。
 
 ## 附录
