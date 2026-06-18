@@ -11,14 +11,11 @@
 #ifndef INC_COMMON_OPSKERNEL_OPS_KERNEL_INFO_TYPES_H_
 #define INC_COMMON_OPSKERNEL_OPS_KERNEL_INFO_TYPES_H_
 
-#include <cstdint>
 #include <string>
-#include <vector>
 #include "graph/buffer.h"
 #include "runtime/rt_model.h"
 
 namespace ge {
-/*lint -e148*/
 struct RunContext {
   uint64_t sessionId;
   uint64_t dataMemSize;
@@ -30,7 +27,6 @@ struct RunContext {
   ge::Buffer weightsBuffer;
 };
 
-/*lint +e148*/
 struct Task {
   uint32_t id;
   uint16_t type;
@@ -39,13 +35,17 @@ struct Task {
 };
 
 struct OpInfo {
+  /// 所属引擎名
   std::string engine;  // which engine
-  /*lint -e148*/
+  /// 所属 OpsKernelInfoStore 名
   std::string opKernelLib;  // which opsKernelStore
+  /// 引擎选择优先级
   int32_t computeCost;     // compute cost
+  /// 算子特性标志
   bool flagPartial;    // whether to support is related to shape
   bool flagAsync;      // Whether to support asynchronous
   bool isAtomic;       // whether to support atomic addr clean
+
   std::string opFileName;   // op file name
   std::string opFuncName;   // op function name
 };

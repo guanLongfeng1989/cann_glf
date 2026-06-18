@@ -260,11 +260,7 @@ static Status GEInitializeImpl(const std::map<std::string, std::string> &options
   const bool is_proto_init = manager->Initialize(option_tmp);
   GE_TIMESTAMP_EVENT_END(GEInitialize, "GEInitialize::ManagerInitialize");
   if (!is_proto_init) {
-    GELOGE(GE_CLI_INIT_FAILED, "[Init][OpsProtoPath]Loading OpsProto lib plugin failed, OpsProtoPath:%s invalid.",
-           opsproto_path.c_str());
-    REPORT_PREDEFINED_ERR_MSG("E13026", std::vector<const char *>({"pathname", "reason"}),
-                              std::vector<const char *>({opsproto_path.c_str(),
-                                                         "failed to load the OpsProto lib plugin"}));
+    GELOGE(GE_CLI_INIT_FAILED, "[Init][OpsProtoPath]Loading OpsProto lib plugin failed, OpsProtoPath:%s invalid.",opsproto_path.c_str());
     return FAILED;
   }
   GE_ASSERT_SUCCESS(fusion::LoadPassPlugins());
@@ -282,12 +278,12 @@ static Status GEInitializeImpl(const std::map<std::string, std::string> &options
 
   // 6. init tbe PluginManager
   GE_TIMESTAMP_START(InitPreparation);
-  TBEPluginManager::Instance().InitPreparation(options);
+  TBEPluginManager::InitPreparation(options);
   GE_TIMESTAMP_EVENT_END(InitPreparation, "GEInitialize::InitPreparation");
 
   // 7. gelib Initialize
   GE_TIMESTAMP_START(GELibInitialize);
-  ret = ge::GELib::Initialize(options);
+  ret = ge::GELib::Initialize(options);  /// gesession scene
   GE_TIMESTAMP_EVENT_END(GELibInitialize, "GEInitialize::GELibInitialize");
   if (ret != SUCCESS) {
     GELOGE(GE_CLI_INIT_FAILED, "[Init][GELib]Failed, error code = %u", ret);
@@ -300,7 +296,6 @@ static Status GEInitializeImpl(const std::map<std::string, std::string> &options
   GE_TIMESTAMP_EVENT_END(GeSessionManagerInitialize, "InnerInitialize::GeSessionManagerInitialize");
   if (ret != SUCCESS) {
     GELOGE(ret, "[Init][GeSessionManager] GE session manager initial failed.");
-    REPORT_INNER_ERR_MSG("E19999", "GeSessionManager initialize failed.");
     return ret;
   }
 
@@ -310,7 +305,6 @@ static Status GEInitializeImpl(const std::map<std::string, std::string> &options
   ret = GeExecutor::Initialize(options);
   if (ret != SUCCESS) {
     GELOGE(ret, "[Init][GeExecutor] GeExecutor initialize failed.");
-    REPORT_INNER_ERR_MSG("E19999", "GeExecutor initialize failed.");
     return ret;
   }
   GE_TIMESTAMP_EVENT_END(GeExecutorInitialize, "GeExecutor::Initialize");
@@ -331,9 +325,6 @@ Status GEInitializeV2(const std::map<AscendString, AscendString> &options) {
   for (const auto &option_item : options) {
     if (option_item.first.GetLength() == 0) {
       GELOGE(FAILED, "[Check][Param] GEInitializeV2 failed, option key is empty.");
-      (void)REPORT_PREDEFINED_ERR_MSG(
-          "E10059", std::vector<const char *>({"stage", "reason"}),
-          std::vector<const char *>({"GEInitializeV2", "an option key is empty"}));
       return FAILED;
     }
     const std::string &key = std::string(option_item.first.GetString(), option_item.first.GetLength());
@@ -348,7 +339,6 @@ Status GEInitializeV2(const std::map<AscendString, AscendString> &options) {
   const auto ret = GEInitializeImpl(str_options);
   if (ret != SUCCESS) {
     GELOGE(ret, "[GEInit] GEInitializeV2 failed, error code:%u.", ret);
-    REPORT_INNER_ERR_MSG("E19999", "GEInitializeV2 failed.");
   }
   return ret;
 }
@@ -400,7 +390,7 @@ Status GEFinalizeV2() {
     RtContextUtil::GetInstance().DestroyAllRtContexts();
     g_ge_initialized = false;
     {
-      std::lock_guard<std::mutex> lock(g_init_options_mutex);
+      std::lock_guard<std::mutex> lock_inner(g_init_options_mutex);
       g_last_init_options.clear();
     }
   }
@@ -417,7 +407,11 @@ Status GEFinalizeV2() {
 }
 
 ge::AscendString GEGetErrorMsgV3() {
-  return ge::AscendString(error_message::GetErrMgrErrorMessage().get());
+  /// 分析两种方式：
+  /// 方式1、auto ret = GEGetErrorMsgV3();  一次有参构造 + 移动拷贝构造
+  /// 方式2、auto ret = GEGetErrorMsgV3();  一次有参构造
+  // 方式1：return ge::AscendString(error_message::GetErrMgrErrorMessage().get());
+  return error_message::GetErrMgrErrorMessage().get(); // 方式2
 }
 
 ge::AscendString GEGetWarningMsgV3() {

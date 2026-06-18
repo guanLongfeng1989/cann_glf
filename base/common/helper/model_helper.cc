@@ -286,11 +286,8 @@ Status ModelHelper::SaveModelTbeKernel(std::shared_ptr<OmFileSaveHelper> &om_fil
   const auto &tbe_kernel_store = ge_model->GetTBEKernelStore();
   GELOGD("TBE_KERNELS size is %zu", tbe_kernel_store.DataSize());
   if (tbe_kernel_store.DataSize() > 0U) {
-    GE_CHK_STATUS_RET(
-        SaveModelPartition(om_file_save_helper, ModelPartitionType::TBE_KERNELS,
-                           tbe_kernel_store.Data(), tbe_kernel_store.DataSize(),
-                           model_index),
-        "Add tbe kernel partition failed");
+    GE_CHK_STATUS_RET(SaveModelPartition(om_file_save_helper, ModelPartitionType::TBE_KERNELS, tbe_kernel_store.Data(),
+                                         tbe_kernel_store.DataSize(), model_index), "Add tbe kernel partition failed");
   }
   return SUCCESS;
 }

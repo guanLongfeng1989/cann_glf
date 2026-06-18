@@ -11,15 +11,11 @@
 #ifndef GE_COMMON_GE_TBE_PLUGIN_MANAGER_H_
 #define GE_COMMON_GE_TBE_PLUGIN_MANAGER_H_
 
-#include <functional>
-#include <iostream>
 #include <map>
-#include <memory>
 #include <string>
 #include <vector>
 
 #include "ge/ge_api_error_codes.h"
-#include "graph_metadef/register/graph_register.h"
 
 namespace ge {
 using SoHandlesVec = std::vector<void *>;

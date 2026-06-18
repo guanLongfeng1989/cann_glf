@@ -48,39 +48,33 @@ Status EnginePlacer::SelectEngine(const NodePtr &node, const std::set<std::strin
   std::string engine_name;
   std::string kernel_name;
   // Check if this node has assigned engine
-  bool has_engine_attr =
-      AttrUtils::GetStr(op_desc, ATTR_NAME_ENGINE_NAME_FOR_LX, engine_name) && !engine_name.empty();
-  bool has_kernel_attr =
-      AttrUtils::GetStr(op_desc, ATTR_NAME_KKERNEL_LIB_NAME_FOR_LX, kernel_name) && !kernel_name.empty();
+  bool has_engine_attr = AttrUtils::GetStr(op_desc, ATTR_NAME_ENGINE_NAME_FOR_LX, engine_name) && !engine_name.empty();
+  bool has_kernel_attr = AttrUtils::GetStr(op_desc, ATTR_NAME_KKERNEL_LIB_NAME_FOR_LX, kernel_name) && !kernel_name.empty();
 
   if (op_desc->GetOpEngineName().empty()) {
     if (has_kernel_attr && has_engine_attr) {
       UpdateOpdescWithAttr(op_desc, engine_name, kernel_name, matched_op_info);
-    } else {
+    }
+    else {
       // Call placer cost model to get the "best" engine for this node
-      std::string selected_engine_name =
-          DNNEngineManager::GetInstance().GetDNNEngineName(node, exclude_engines, matched_op_info);
-      // If can't get op's engine name, keep check support finish and return failed
+      const std::string selected_engine_name = DNNEngineManager::GetInstance().GetDNNEngineName(node, exclude_engines, matched_op_info);
+      // If you can't get op's engine name, keep check support finish and return failed
       if (selected_engine_name.empty()) {
         is_check_support_success = false;
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ3003", std::vector<const char *>({"opname", "optype"}),
-            std::vector<const char *>({op_desc->GetName().c_str(), op_desc->GetType().c_str()}));
-        GELOGE(GE_GRAPH_ASSIGN_ENGINE_FAILED, "[Check][Param] Cannot find engine of op name %s type %s",
-               op_desc->GetName().c_str(), op_desc->GetType().c_str());
+       GELOGE(GE_GRAPH_ASSIGN_ENGINE_FAILED, "[Check][Param] Cannot find engine of op name %s type %s",op_desc->GetName().c_str(), op_desc->GetType().c_str());
         return FAILED;
       }
     }
-  } else {
+  }
+  else {
     GetOpInfoByOpDesc(op_desc, engine_name, kernel_name, matched_op_info);
     matched_op_info.flagAsync = false;
   }
 
   // Record the node assigned atomic_engine name
-  GELOGD("Assigning DNNEngine %s to node %s, op type %s", op_desc->GetOpEngineName().c_str(), node->GetName().c_str(),
-         node->GetType().c_str());
+  GELOGD("Assigning DNNEngine %s to node %s, op type %s", op_desc->GetOpEngineName().c_str(), node->GetName().c_str(),node->GetType().c_str());
   std::lock_guard<std::mutex> lock(mutex_);
-  node_atomic_engine_map_.emplace(node, op_desc->GetOpEngineName());
+  node_atomic_engine_map_.emplace(node, op_desc->GetOpEngineName()); /// 记录 node 对应的 engine name
   return SUCCESS;
 }
 
@@ -88,21 +82,14 @@ void EnginePlacer::GetOpInfoByOpDesc(const OpDescPtr &op_desc, const std::string
                                      const std::string &attr_kernel_name, OpInfo &matched_op_info) {
   if (attr_engine_name.empty()) {
     matched_op_info.engine = op_desc->GetOpEngineName();
-  } else {
-    if (attr_engine_name != op_desc->GetOpEngineName()) {
-      GELOGW("[%s] of attr[%s] in op[%s] is not equal to engine[%s]", attr_engine_name.c_str(),
-             ATTR_NAME_ENGINE_NAME_FOR_LX.c_str(), op_desc->GetName().c_str(), op_desc->GetOpEngineName().c_str());
-    }
+  } else if (attr_engine_name != op_desc->GetOpEngineName()) {
+      GELOGW("[%s] of attr[%s] in op[%s] is not equal to engine[%s]", attr_engine_name.c_str(),ATTR_NAME_ENGINE_NAME_FOR_LX.c_str(), op_desc->GetName().c_str(), op_desc->GetOpEngineName().c_str());
   }
 
   if (attr_kernel_name.empty()) {
     matched_op_info.opKernelLib = op_desc->GetOpKernelLibName();
-  } else {
-    if (attr_kernel_name != op_desc->GetOpKernelLibName()) {
-      GELOGW("[%s] of attr[%s] in op[%s] is not equal to [%s]", attr_kernel_name.c_str(),
-             ATTR_NAME_KKERNEL_LIB_NAME_FOR_LX.c_str(), op_desc->GetName().c_str(),
-             op_desc->GetOpKernelLibName().c_str());
-    }
+  } else if (attr_kernel_name != op_desc->GetOpKernelLibName()) {
+      GELOGW("[%s] of attr[%s] in op[%s] is not equal to [%s]", attr_kernel_name.c_str(),ATTR_NAME_KKERNEL_LIB_NAME_FOR_LX.c_str(), op_desc->GetName().c_str(),op_desc->GetOpKernelLibName().c_str());
   }
 }
 
@@ -111,11 +98,8 @@ void EnginePlacer::UpdateOpdescWithAttr(const OpDescPtr &op_desc, const std::str
   op_desc->SetOpEngineName(attr_engine_name);
   if (op_desc->GetOpKernelLibName().empty()) {
     matched_op_info.opKernelLib = attr_kernel_name;
-  } else {
-    if (op_desc->GetOpKernelLibName() != attr_kernel_name) {
-      GELOGW("kernel[%s] in op[%s] is not equal to [%s] of attr[%s]", op_desc->GetOpKernelLibName().c_str(),
-             op_desc->GetName().c_str(), attr_kernel_name.c_str(), ATTR_NAME_KKERNEL_LIB_NAME_FOR_LX.c_str());
-    }
+  } else if (op_desc->GetOpKernelLibName() != attr_kernel_name) {
+      GELOGW("kernel[%s] in op[%s] is not equal to [%s] of attr[%s]", op_desc->GetOpKernelLibName().c_str(),op_desc->GetName().c_str(), attr_kernel_name.c_str(), ATTR_NAME_KKERNEL_LIB_NAME_FOR_LX.c_str());
   }
 }
 
@@ -148,8 +132,7 @@ Status EnginePlacer::Run(bool direct_node_flag) {
           bool is_check_support_success = true;
           GetThreadLocalContext() = context;
           OpInfo op_info;
-          GE_ASSERT_SUCCESS(SelectEngine(node_ptr, exclude_engines, is_check_support_success, op_info),
-                            "Failed to select engine for [%s][%s].", node_ptr->GetNamePtr(), node_ptr->GetTypePtr());
+          GE_ASSERT_SUCCESS(SelectEngine(node_ptr, exclude_engines, is_check_support_success, op_info),"Failed to select engine for [%s][%s].", node_ptr->GetNamePtr(), node_ptr->GetTypePtr());
           if ((!op_info.engine.empty()) || (!op_info.opKernelLib.empty())) {
             std::lock_guard<std::mutex> inner_lock(mutex_);
             nodes_op_infos.emplace(node_ptr, op_info);
@@ -198,8 +181,7 @@ Status EnginePlacer::AssignCompositeEngine() {
   for (const auto &subgraph : subgraphs) {
     for (const auto &node : subgraph->GetDirectNode()) {
       std::string composite_engine_name = DNNEngineManager::GetInstance().GetCompositeEngineName(node, 1);
-      GELOGD("Assign composite engine %s to node %s, op type %s", composite_engine_name.c_str(),
-             node->GetName().c_str(), node->GetType().c_str());
+      GELOGD("Assign composite engine %s to node %s, op type %s", composite_engine_name.c_str(),node->GetName().c_str(), node->GetType().c_str());
       node_composite_engine_map_.insert(std::make_pair(node, composite_engine_name));
     }
   }

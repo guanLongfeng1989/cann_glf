@@ -178,8 +178,7 @@ Status TBEKernelHandle::RegisterStaticHandle(const OpDescPtr &op_desc, const std
                                              const TBEKernelStore &tbe_kernel_store, const bool is_atomic_kernel) {
   GE_CHECK_NOTNULL(op_desc);
   const auto tbe_kernel = GetKernelBin(*op_desc, tbe_kernel_store, prefix);
-  GE_ASSERT_NOTNULL(tbe_kernel, "Cannot find op kernel for node [%s] with prefix [%s].", op_desc->GetNamePtr(),
-                    prefix.c_str());
+  GE_ASSERT_NOTNULL(tbe_kernel, "Cannot find op kernel for node [%s] with prefix [%s].", op_desc->GetNamePtr(), prefix.c_str());
   const std::string bin_handle_key = GetBinHandleKey(*op_desc, prefix, is_atomic_kernel);
   return FunctionRegister(op_desc, bin_handle_key, tbe_kernel, prefix);
 }
@@ -242,16 +241,14 @@ Status TBEKernelHandle::FunctionRegister(const OpDescPtr &op_desc, const std::st
   if (!bin_handle_store.FindTBEHandle(bin_handle_key, bin_handle)) {
     GELOGI("TBE: Register kernel for op[%s], key[%s].", op_desc->GetName().c_str(), bin_handle_key.c_str());
     rtDevBinary_t binary;
-    GE_CHK_STATUS_RET(InitBinaryMagic(op_desc, thread_index, binary, prefix), "Init binary magic of %s failed.",
-                      op_desc->GetName().c_str());
+    GE_CHK_STATUS_RET(InitBinaryMagic(op_desc, thread_index, binary, prefix), "Init binary magic of %s failed.",op_desc->GetName().c_str());
     binary.version = 0U;
     binary.data = tbe_kernel->GetBinData();
     binary.length = tbe_kernel->GetBinDataSize();
     GELOGD("TBE: binary.length: %" PRIu64, binary.length);
     GE_CHK_RT_RET(rtDevBinaryRegister(&binary, &bin_handle));
 
-    GE_CHK_STATUS_RET(InitMetaData(op_desc, thread_index, bin_handle, prefix), "Init tvm meta data of %s failed.",
-                      op_desc->GetName().c_str());
+    GE_CHK_STATUS_RET(InitMetaData(op_desc, thread_index, bin_handle, prefix), "Init tvm meta data of %s failed.",op_desc->GetName().c_str());
     GE_ASSERT_SUCCESS(bin_handle_store.StoreTBEHandle(bin_handle_key, bin_handle, tbe_kernel));
 
     // 地址刷新算子，原流程为模型加载时注册，模型析构时去注册，在模型反复加载执行卸载场景中出现bin文件的二进制数据
@@ -269,14 +266,12 @@ Status TBEKernelHandle::FunctionRegister(const OpDescPtr &op_desc, const std::st
 
   // func reg
   std::string kernel_name;
-  GE_CHK_STATUS_RET(InitKernelName(op_desc, thread_index, kernel_name, prefix), "Init kernel name of %s failed.",
-                    op_desc->GetName().c_str());
+  GE_CHK_STATUS_RET(InitKernelName(op_desc, thread_index, kernel_name, prefix), "Init kernel name of %s failed.",op_desc->GetName().c_str());
 
   bool inserted = false;
   const void *const kernel_unique_ids_addr = bin_handle_store.GetUniqueIdPtr(bin_handle, kernel_name, inserted);
   if (inserted) {
-    GE_CHK_RT_RET(
-        rtFunctionRegister(bin_handle, kernel_unique_ids_addr, bin_handle_key.c_str(), kernel_name.c_str(), 0U));
+    GE_CHK_RT_RET(rtFunctionRegister(bin_handle, kernel_unique_ids_addr, bin_handle_key.c_str(), kernel_name.c_str(), 0U));
   }
 
   uint64_t tiling_key = 0U;
@@ -285,22 +280,15 @@ Status TBEKernelHandle::FunctionRegister(const OpDescPtr &op_desc, const std::st
     tiling_key = (*tiling_info)->GetTilingKey();
   }
   rtKernelDetailInfo_t kernel_info = {};
-  GE_CHK_RT_RET(rtKernelGetAddrAndPrefCntV2(bin_handle, tiling_key, kernel_unique_ids_addr, RT_STATIC_SHAPE_KERNEL,
-                                            &kernel_info));
-  if (static_cast<size_t>(kernel_info.functionInfoNum) >
-      (sizeof(kernel_info.functionInfo) / sizeof(kernel_info.functionInfo[0]))) {
-    GELOGE(INTERNAL_ERROR, "[Check][Param]function info num[%zu] is larger than the size of functionInfo[%zu]",
-           static_cast<size_t>(kernel_info.functionInfoNum),
-           (sizeof(kernel_info.functionInfo) / sizeof(kernel_info.functionInfo[0])));
+  GE_CHK_RT_RET(rtKernelGetAddrAndPrefCntV2(bin_handle, tiling_key, kernel_unique_ids_addr, RT_STATIC_SHAPE_KERNEL,&kernel_info));
+  if (static_cast<size_t>(kernel_info.functionInfoNum) > (sizeof(kernel_info.functionInfo) / sizeof(kernel_info.functionInfo[0]))) {
+    GELOGE(INTERNAL_ERROR, "[Check][Param]function info num[%zu] is larger than the size of functionInfo[%zu]",static_cast<size_t>(kernel_info.functionInfoNum),(sizeof(kernel_info.functionInfo) / sizeof(kernel_info.functionInfo[0])));
     return INTERNAL_ERROR;
   }
   addr_and_pref_cnt_[kernel_name].clear();
   for (uint8_t i = 0U; i < kernel_info.functionInfoNum; ++i) {
-    addr_and_pref_cnt_[kernel_name].emplace_back(kernel_info.functionInfo[i].pcAddr,
-                                                 kernel_info.functionInfo[i].prefetchCnt);
-    GELOGI("Get [%u] addr 0x%" PRIx64 ", pref_cnt %u for kernel_name %s.",
-           i, PtrToValue(kernel_info.functionInfo[i].pcAddr),
-           kernel_info.functionInfo[i].prefetchCnt, kernel_name.c_str());
+    addr_and_pref_cnt_[kernel_name].emplace_back(kernel_info.functionInfo[i].pcAddr,kernel_info.functionInfo[i].prefetchCnt);
+    GELOGI("Get [%u] addr 0x%" PRIx64 ", pref_cnt %u for kernel_name %s.",i, PtrToValue(kernel_info.functionInfo[i].pcAddr),kernel_info.functionInfo[i].prefetchCnt, kernel_name.c_str());
   }
 
   return SUCCESS;

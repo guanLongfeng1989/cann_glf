@@ -137,10 +137,11 @@ bool KernelStore::Load(const uint8_t *const data, const size_t len) {
   if ((data == nullptr) || (len == 0U)) {
     return false;
   }
+  /// 同向双指针
   size_t buffer_len = len;
   while (buffer_len > sizeof(KernelStoreItemHead)) {
     const uint8_t *next_buffer =
-        PtrToPtr<void, uint8_t>(ValueToPtr(PtrToValue(data) + static_cast<uint64_t>(len - buffer_len)));
+        PtrToPtr<void, uint8_t>(ValueToPtr(PtrToValue(data) + (len - buffer_len)));
 
     const auto *const kernel_head = PtrToPtr<const uint8_t, const KernelStoreItemHead>(next_buffer);
     if (buffer_len < (static_cast<size_t>(kernel_head->name_len) + static_cast<size_t>(kernel_head->bin_len) +
@@ -151,14 +152,14 @@ bool KernelStore::Load(const uint8_t *const data, const size_t len) {
     }
 
     next_buffer = PtrToPtr<void, uint8_t>(ValueToPtr(PtrToValue(next_buffer) + sizeof(KernelStoreItemHead)));
-    std::string name(PtrToPtr<const uint8_t, const char_t>(next_buffer), static_cast<size_t>(kernel_head->name_len));
+    std::string name(PtrToPtr<const uint8_t, const char_t>(next_buffer), kernel_head->name_len);
 
-    next_buffer =
-        PtrToPtr<void, uint8_t>(ValueToPtr(PtrToValue(next_buffer) + static_cast<size_t>(kernel_head->name_len)));
+    next_buffer = PtrToPtr<void, uint8_t>(ValueToPtr(PtrToValue(next_buffer) + static_cast<size_t>(kernel_head->name_len)));
     GELOGD("Load kernel from om:%s,%u,%u", name.c_str(), kernel_head->name_len, kernel_head->bin_len);
     std::vector<char> kernel_bin(
         next_buffer,
         PtrToPtr<void, const uint8_t>(ValueToPtr(PtrToValue(next_buffer) + static_cast<size_t>(kernel_head->bin_len))));
+    /// 构造 KernelBin
     KernelBinPtr teb_kernel_ptr = ge::MakeShared<KernelBin>(name, std::move(kernel_bin));
     if (teb_kernel_ptr != nullptr) {
       (void)kernels_.emplace(name, teb_kernel_ptr);

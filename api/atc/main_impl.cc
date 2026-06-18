@@ -1620,7 +1620,7 @@ Status GenerateModel(std::map<std::string, std::string> &options, const std::str
   Status ret = SUCCESS;
   std::shared_ptr<GELib> instance_ptr = GELib::GetInstance();
   if (instance_ptr == nullptr || !instance_ptr->InitFlag()) {
-    ret = GELib::Initialize(options);
+    ret = GELib::Initialize(options);   /// ATC model scene
     if (ret != SUCCESS) {
       DOMI_LOGE("GE initialize failed!");
       return FAILED;
@@ -1725,7 +1725,7 @@ Status GenerateSingleOp(const std::string& json_file_path) {
   // print single op option map
   PrintOptionMap(options, "single op option");
 
-  auto ret = GELib::Initialize(options);
+  auto ret = GELib::Initialize(options);   /// ATC singleop scene
   if (ret != SUCCESS) {
     DOMI_LOGE("GE initialize failed!");
     return FAILED;

@@ -975,10 +975,8 @@ Status GraphManager::MergeSubGraph(ComputeGraphPtr &compute_graph, const ge::Com
   std::shared_ptr<GELib> instance_ptr = ge::GELib::GetInstance();
   EnginePartitioner &partitioner = GetCompilerStages(root_graph_id).partitioner;
   if (instance_ptr != nullptr && instance_ptr->InitFlag()) {
-    GE_ASSERT_SUCCESS(partitioner.MergeAfterSubGraphOptimization(compute_graph, original_compute_graph, mode),
-                      "[Merge][SubGraph] merge end and placeholder after subGraph optimization failed.");
-    GE_ASSERT_SUCCESS(compute_graph->TopologicalSorting(), "Failed to call TopologicalSorting, graph:%s",
-                      compute_graph->GetName().c_str());
+    GE_ASSERT_SUCCESS(partitioner.MergeAfterSubGraphOptimization(compute_graph, original_compute_graph, mode), "[Merge][SubGraph] merge end and placeholder after subGraph optimization failed.");
+    GE_ASSERT_SUCCESS(compute_graph->TopologicalSorting(), "Failed to call TopologicalSorting, graph:%s", compute_graph->GetName().c_str());
   } else {
     auto subgraph_list = partitioner.GetSubGraphMap();
     if (subgraph_list.find(original_compute_graph) != subgraph_list.end() &&
@@ -1042,7 +1040,6 @@ Status GraphManager::OptimizeSubGraphWithMultiThreads(ComputeGraphPtr compute_gr
   for (size_t i = 0; i < vector_future.size(); ++i) {
     Status ret_status = vector_future[i].get();
     if (ret_status != SUCCESS) {
-      REPORT_INNER_ERR_MSG("E19999", "subgraph %zu optimize failed", i);
       GELOGE(ret_status, "[Check][Param] subgraph %zu optimize failed", i);
       return ret_status;
     }
@@ -1083,15 +1080,12 @@ Status GraphManager::PreRunOptimizeOriginalGraph(const GraphNodePtr &graph_node,
   GE_CHECK_NOTNULL(graph_node);
   GE_CHECK_NOTNULL(compute_graph);
 
-  GE_ASSERT_SUCCESS(RunCustomPass(graph_node->GetGraph()),
-                    "[Run][CustomPass] in BeforeInferShape stage failed.");
+  GE_ASSERT_SUCCESS(RunCustomPass(graph_node->GetGraph()), "[Run][CustomPass] in BeforeInferShape stage failed.");
   CompilerStages &stages = GetCompilerStages(graph_node->GetGraphId());
-  GM_RUN_AND_DUMP_PERF("InitPreparation", stages.preparer.PrepareInit, graph_node,
-                       session_id, graph_rebuild_state_ctrl_.get(), &resource_context_mgr_);
+  GM_RUN_AND_DUMP_PERF("InitPreparation", stages.preparer.PrepareInit, graph_node, session_id, graph_rebuild_state_ctrl_.get(), &resource_context_mgr_);
   // summary 处理放到normalize里
   GM_RUN_AND_DUMP_PERF("HandleSummaryOp", stages.optimizer.HandleSummaryOp, compute_graph);
-  GM_RUN_AND_DUMP_PERF("NormalizeGraph", stages.preparer.NormalizeGraph, compute_graph, graph_node->GetOptions(),
-                       inputs);
+  GM_RUN_AND_DUMP_PERF("NormalizeGraph", stages.preparer.NormalizeGraph, compute_graph, graph_node->GetOptions(), inputs);
   GM_RUN_AND_DUMP_PERF("OptimizeGraphInit", stages.optimizer.OptimizeGraphInit, compute_graph);
   GM_RUN_AND_DUMP_PERF("OptimizeGraphPrepare", stages.optimizer.OptimizeOriginalGraphForQuantize, compute_graph);
 
@@ -1106,22 +1100,19 @@ Status GraphManager::PreRunOptimizeOriginalGraph(const GraphNodePtr &graph_node,
   GM_RUN_AND_DUMP_PERF("OptimizeOriginalGraph", stages.optimizer.OptimizeOriginalGraph, compute_graph);
 
   GM_RUN_AND_DUMP_PERF("PrepareRunningFormatRefiner", stages.preparer.PrepareRunningFormatRefiner);
-  GM_RUN_AND_DUMP_PERF("RefineRunningPrecision",
-      stages.optimizer.OptimizeOriginalGraphJudgePrecisionInsert, compute_graph);
+  GM_RUN_AND_DUMP_PERF("RefineRunningPrecision", stages.optimizer.OptimizeOriginalGraphJudgePrecisionInsert, compute_graph);
   GM_RUN_AND_DUMP_PERF("AfterPrecisionRefine", AfterPrecisionRefine, compute_graph, inputs); 
-  GM_RUN_AND_DUMP_PERF("RefineRunningFormat",
-      stages.optimizer.OptimizeOriginalGraphJudgeFormatInsert, compute_graph);
+  GM_RUN_AND_DUMP_PERF("RefineRunningFormat", stages.optimizer.OptimizeOriginalGraphJudgeFormatInsert, compute_graph);
   GM_RUN_AND_DUMP_PERF("SubexpressionMigration", SubexpressionMigration, compute_graph);
   GE_RUN(GraphManager, stages.preparer.RecordAIPPInfo, compute_graph);
   if (IsTailingOptimization()) {
     GM_RUN_AND_DUMP_PERF("OptimizeSwitchOp", stages.preparer.SwitchOpOptimize, compute_graph);
   }
-  GE_CHK_STATUS_RET(stages.optimizer.IdentifyReference(compute_graph),
-                    "[Identify][Reference] failed, graph:%s.", compute_graph->GetName().c_str());
+  GE_CHK_STATUS_RET(stages.optimizer.IdentifyReference(compute_graph), "[Identify][Reference] failed, graph:%s.", compute_graph->GetName().c_str());
   GM_RUN_AND_DUMP_PERF("Optimize1", OptimizeStage1, compute_graph);
   GM_RUN_AND_DUMP_PERF("OptimizeAfterStage1", stages.optimizer.OptimizeAfterStage1, compute_graph);
-  GE_ASSERT_SUCCESS(RunCustomPassAfterOriginGraphOptimize(graph_node->GetGraph()),
-                  "[Run][CustomPass] in AfterOriginGraphOptimize stage failed.");
+  /// todo
+  GE_ASSERT_SUCCESS(RunCustomPassAfterOriginGraphOptimize(graph_node->GetGraph()), "[Run][CustomPass] in AfterOriginGraphOptimize stage failed.");
   GM_RUN_AND_DUMP_PERF("InferShape2", GraphUtilsEx::InferShapeInNeed, compute_graph);
 
   PassManager graph_pass;
@@ -1210,20 +1201,18 @@ Status GraphManager::PreRunAfterOptimizeSubGraph(const GraphNodePtr &graph_node,
   GE_CHECK_NOTNULL(graph_node);
   GE_CHECK_NOTNULL(compute_graph);
 
+
   const auto build_step = GetBuildStep(graph_node);
   GELOGD("PreRunAfterOptimizeSubGraph build step: [%s].", build_step.c_str());
   if (build_step != BUILD_STEP_AFTER_BUILD) {
     CompilerStages &stages = GetCompilerStages(graph_node->GetGraphId());
     GM_RUN_AND_DUMP_PERF("OptimizeWholeGraph", stages.optimizer.OptimizeWholeGraph, compute_graph);
     GM_RUN_AND_DUMP_PERF("Optimize2", OptimizeStage2, compute_graph);
-    GM_RUN_AND_DUMP_PERF("OptimizeGraphBeforeBuild",
-                        GetCompilerStages(graph_node->GetGraphId()).optimizer.OptimizeGraphBeforeBuild,
-                        compute_graph);
+    GM_RUN_AND_DUMP_PERF("OptimizeGraphBeforeBuild", GetCompilerStages(graph_node->GetGraphId()).optimizer.OptimizeGraphBeforeBuild,compute_graph);
     GM_RUN_AND_DUMP_PERF("OptimizeTensorMove", OptimizeTensorMove, compute_graph);
     GM_RUN_AND_DUMP_PERF("MemConflictProc", MemConflictProc, compute_graph);
     Status ret = compute_graph->TopologicalSorting();
     if (ret != SUCCESS) {
-      REPORT_INNER_ERR_MSG("E19999", "TopologicalSorting fail, graph_id:%u", compute_graph->GetGraphID());
       GELOGE(ret, "[Call][TopologicalSorting] fail, graph_id:%u", compute_graph->GetGraphID());
       return ret;
     }
@@ -1244,8 +1233,7 @@ Status GraphManager::PreRunAfterOptimizeSubGraph(const GraphNodePtr &graph_node,
   (void)GetContext().GetOption(RECOMPUTE, recompute_mode);
   if ((build_mode.empty() || (build_mode == BUILD_MODE_BASELINE)) && recompute_mode.empty() && !tuning_path.empty()) {
     GraphUtils::DumpGEGraph(compute_graph, "", true, tuning_path);
-    GELOGD("Success to dump after build graph:%s to tuning path:%s.", compute_graph->GetName().c_str(),
-           tuning_path.c_str());
+    GELOGD("Success to dump after build graph:%s to tuning path:%s.", compute_graph->GetName().c_str(), tuning_path.c_str());
   }
   return SUCCESS;
 }

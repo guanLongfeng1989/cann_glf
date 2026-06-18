@@ -50,7 +50,7 @@ Status PassManager::Run(const ComputeGraphPtr &graph, const std::vector<std::pai
     GE_CHECK_NOTNULL(pass);
     TraceOwnerGuard guard("GE", pass_name, graph->GetName());
     GE_TRACE_START(PassRun);
-    Status status = pass->Run(graph);
+    Status status = pass->Run(graph);  /// 执行 Pass
 
     if ((status != SUCCESS) && (status != NOT_CHANGED)) {
       GELOGE(status, "[Pass][Run] failed on graph %s", graph->GetName().c_str());
@@ -79,6 +79,7 @@ Status PassManager::Run(const ComputeGraphPtr &graph, const std::vector<std::pai
 }
 
 PassManager::~PassManager() {
+  /// 创建 Pass 实例时都是通过 
   for (auto &pass_pair : names_to_graph_passes_) {
     auto &pass = pass_pair.second;
     GE_DELETE_NEW_SINGLE(pass);

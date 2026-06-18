@@ -74,10 +74,9 @@ bool TBEHandleStore::FindTBEHandle(const std::string &name, void *&handle) {
   const auto it = bin_key_to_handle_.find(name);
   if (it == bin_key_to_handle_.end()) {
     return false;
-  } else {
-    handle = it->second->handle();
-    return true;
   }
+  handle = it->second->handle();
+  return true;
 }
 
 ///
@@ -187,10 +186,9 @@ const char_t *KernelBinRegistry::GetUnique(const std::string &stub_func) {
   auto it = unique_stubs_.find(stub_func);
   if (it != unique_stubs_.end()) {
     return it->c_str();
-  } else {
-    it = unique_stubs_.insert(unique_stubs_.cend(), stub_func);
-    return it->c_str();
   }
+  it = unique_stubs_.insert(unique_stubs_.cend(), stub_func);
+  return it->c_str();
 }
 
 const char_t *KernelBinRegistry::GetStubFunc(const std::string &stub_name) {

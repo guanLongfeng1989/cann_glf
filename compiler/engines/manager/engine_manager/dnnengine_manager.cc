@@ -64,6 +64,7 @@ bool ExecOnHostCpu(const OpDescPtr &op_desc) {
     return false;
   }
   const std::string type = op_desc->GetType();
+  /// 这些都不是 cpu op
   bool is_not_cpu_op = OpTypeUtils::IsDataNode(type) || (type == ge::CONSTANT) || (type == ge::CONSTANTOP) ||
                        OpTypeUtils::IsVarLikeNode(type) || (type == ge::FILECONSTANT) || (type == ge::NETOUTPUT) ||
                        (type == ge::PARTITIONEDCALL);
@@ -324,11 +325,11 @@ std::string DNNEngineManager::GetDNNEngineName(const ge::NodePtr &node_ptr) {
 std::string DNNEngineManager::GetDNNEngineName(const ge::NodePtr &node_ptr,
                                                const std::set<std::string> &exclude_engines,
                                                OpInfo &matched_op_info) {
-  GE_IF_BOOL_EXEC(node_ptr == nullptr, GELOGE(GE_CLI_GE_NOT_INITIALIZED, "DNNEngineManager: node_ptr is nullptr");
-                  return "");
+  GE_IF_BOOL_EXEC(node_ptr == nullptr, GELOGE(GE_CLI_GE_NOT_INITIALIZED, "DNNEngineManager: node_ptr is nullptr"); return "");
+
   auto op_desc = node_ptr->GetOpDesc();
-  GE_IF_BOOL_EXEC(op_desc == nullptr, GELOGE(GE_CLI_GE_NOT_INITIALIZED, "DNNEngineManager: op_desc is nullptr");
-                  return "");
+  GE_IF_BOOL_EXEC(op_desc == nullptr, GELOGE(GE_CLI_GE_NOT_INITIALIZED, "DNNEngineManager: op_desc is nullptr"); return "");
+
   // Use the OpsKernelManager to get the opInfos for this opCode
   std::vector<OpInfo> op_infos;
   bool is_op_specified_engine = false;
@@ -337,7 +338,9 @@ std::string DNNEngineManager::GetDNNEngineName(const ge::NodePtr &node_ptr,
     GELOGI("DNNEngineManager: Can not get op info by op type %s", op_desc->GetType().c_str());
     return "";
   }
+
   GE_IF_BOOL_EXEC(ExecOnHostCpu(op_desc), return GetHostCpuEngineName(op_infos, op_desc, matched_op_info));
+
   std::map<std::string, std::string> unsupported_reasons;
   for (const auto &it : op_infos) {
     if ((exclude_engines.find(it.engine) != exclude_engines.end()) && (!is_op_specified_engine)) {
@@ -346,8 +349,7 @@ std::string DNNEngineManager::GetDNNEngineName(const ge::NodePtr &node_ptr,
     const auto &kernel_name = it.opKernelLib;
     auto kernel_info_store = OpsKernelManager::GetInstance().GetOpsKernelInfoStore(kernel_name);
     if (kernel_info_store == nullptr) {
-      GELOGW("DNNEngineManager:Can not find any supported ops kernel info store by kernel_name %s, op type is %s, "
-             "op name is %s", kernel_name.c_str(), op_desc->GetType().c_str(), op_desc->GetName().c_str());
+      GELOGW("DNNEngineManager:Can not find any supported ops kernel info store by kernel_name %s, op type is %s, op name is %s", kernel_name.c_str(), op_desc->GetType().c_str(), op_desc->GetName().c_str());
       return "";
     }
     std::string unsupported_reason;
@@ -360,8 +362,7 @@ std::string DNNEngineManager::GetDNNEngineName(const ge::NodePtr &node_ptr,
       check_support_res = kernel_info_store->CheckSupported(node_ptr, unsupported_reason, flag);
     } catch (std::runtime_error &e) {
       std::ostringstream oss;
-      oss << "got an exception, op type[" << op_desc->GetType() << "],ops kernel[" << kernel_name << "], reason["
-          << e.what() << "]";
+      oss << "got an exception, op type[" << op_desc->GetType() << "],ops kernel[" << kernel_name << "], reason[" << e.what() << "]";
       GELOGE(GE_GRAPH_ASSIGN_ENGINE_FAILED, "%s", oss.str().c_str());
       unsupported_reasons.emplace(kernel_name, oss.str());
       break;
@@ -373,16 +374,11 @@ std::string DNNEngineManager::GetDNNEngineName(const ge::NodePtr &node_ptr,
       }
       op_desc->SetOpEngineName(it.engine);
       matched_op_info = it;
-      GELOGD("DNNEngineManager:Set kernel_lib %s, atomic engine %s, to node %s", kernel_name.c_str(), it.engine.c_str(),
-             op_desc->GetName().c_str());
+      GELOGD("DNNEngineManager:Set kernel_lib %s, atomic engine %s, to node %s", kernel_name.c_str(), it.engine.c_str(), op_desc->GetName().c_str());
       return it.engine;
     } else {
       if (flag == CheckSupportFlag::kNotSupportDynamicShape) {
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ3002", std::vector<const char *>({"optype", "opskernel", "reason"}),
-            std::vector<const char *>({op_desc->GetType().c_str(), kernel_name.c_str(), kNoSupportReason}));
-        GELOGE(GE_GRAPH_ASSIGN_ENGINE_FAILED, "[Check][OpSupported]Op type %s of kernel %s is unsupported, reason: %s",
-               op_desc->GetType().c_str(), kernel_name.c_str(), kNoSupportReason);
+        GELOGE(GE_GRAPH_ASSIGN_ENGINE_FAILED, "[Check][OpSupported]Op type %s of kernel %s is unsupported, reason: %s",op_desc->GetType().c_str(), kernel_name.c_str(), kNoSupportReason);
         return "";
       }
       {
@@ -390,11 +386,9 @@ std::string DNNEngineManager::GetDNNEngineName(const ge::NodePtr &node_ptr,
         checksupport_cost_[kernel_name] += GetCurrentTimestamp() - start_time;
       }
       unsupported_reasons.emplace(kernel_name, unsupported_reason);
-      GELOGI("DNNEngineManager: op does not support, kernel_name is %s, op type is %s, op name is %s",
-             kernel_name.c_str(), op_desc->GetType().c_str(), op_desc->GetName().c_str());
+      GELOGI("DNNEngineManager: op does not support, kernel_name is %s, op type is %s, op name is %s",kernel_name.c_str(), op_desc->GetType().c_str(), op_desc->GetName().c_str());
       if (!op_desc->HasAttr("_is_ge_op")) {
-        REPORT_PREDEFINED_ERR_MSG("W11001", std::vector<const char *>({"opname"}),
-                                  std::vector<const char *>({op_desc->GetName().c_str()}));
+        REPORT_PREDEFINED_ERR_MSG("W11001", std::vector<const char *>({"opname"}), std::vector<const char *>({op_desc->GetName().c_str()}));
       }
     }
   }
@@ -403,29 +397,17 @@ std::string DNNEngineManager::GetDNNEngineName(const ge::NodePtr &node_ptr,
   std::string reason;
   for (const auto &it : unsupported_reasons) {
     reason += it.first + ":" + it.second + ";";
-    REPORT_PREDEFINED_ERR_MSG(
-        "EZ3002", std::vector<const char *>({"optype", "opskernel", "reason"}),
-        std::vector<const char *>({op_desc->GetType().c_str(), it.first.c_str(), it.second.c_str()}));
-    GELOGE(GE_GRAPH_ASSIGN_ENGINE_FAILED,
-           "[Check][OpSupported]Op type %s of ops kernel %s "
-           "is unsupported, reason : %s",
-           op_desc->GetType().c_str(), it.first.c_str(), it.second.c_str());
+    GELOGE(GE_GRAPH_ASSIGN_ENGINE_FAILED,"[Check][OpSupported]Op type %s of ops kernel %s ""is unsupported, reason : %s",op_desc->GetType().c_str(), it.first.c_str(), it.second.c_str());
   }
 
   auto root_graph = ge::GraphUtils::FindRootGraph(node_ptr->GetOwnerComputeGraph());
   if (root_graph != nullptr) {
-    analyzer::DataInfo analyze_info{root_graph->GetSessionID(), root_graph->GetGraphID(),
-                                    analyzer::CHECKSUPPORT, node_ptr, reason};
+    analyzer::DataInfo analyze_info{root_graph->GetSessionID(), root_graph->GetGraphID(), analyzer::CHECKSUPPORT, node_ptr, reason};
     // do not change original process
     (void)Analyzer::GetInstance()->DoAnalyze(analyze_info);
   }
 
-  REPORT_PREDEFINED_ERR_MSG(
-      "EZ3003", std::vector<const char *>({"opname", "optype"}),
-      std::vector<const char *>({op_desc->GetName().c_str(), op_desc->GetType().c_str()}));
-  GELOGE(GE_GRAPH_ASSIGN_ENGINE_FAILED, "[Get][DNNEngineName]Can't find any supported ops kernel "
-         "and engine of %s, type is %s",
-         op_desc->GetName().c_str(), op_desc->GetType().c_str());
+  GELOGE(GE_GRAPH_ASSIGN_ENGINE_FAILED, "[Get][DNNEngineName]Can't find any supported ops kernel ""and engine of %s, type is %s",op_desc->GetName().c_str(), op_desc->GetType().c_str());
   return "";
 }
 

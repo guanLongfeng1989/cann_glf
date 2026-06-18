@@ -458,7 +458,7 @@ static graphStatus aclgrphBuildInitializeImpl(std::map<std::string, std::string>
   std::shared_ptr<ge::GELib> instance_ptr = ge::GELib::GetInstance();
   if (instance_ptr == nullptr || !instance_ptr->InitFlag()) {
     GELOGI("aclgrphInitialize start!");
-    auto ret = ge::GELib::Initialize(global_options);
+    auto ret = ge::GELib::Initialize(global_options);  /// aclgrph scene
     if (ret != ge::SUCCESS) {
       GELOGE(ret, "[Init][GELib] failed!");
       return GRAPH_FAILED;

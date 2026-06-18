@@ -29,24 +29,25 @@ void TBEKernelStore::LoadTBEKernelBinToOpDesc(const std::shared_ptr<ge::OpDesc> 
         if (kernel != nullptr) {
           const std::string ext_kernel_name = prefix + std::string(OP_EXTATTR_NAME_TBE_KERNEL);
           (void)op_desc->SetExtAttr(ext_kernel_name, kernel);
-          GELOGI("LoadTBEKernelBinToOpDesc: Set attr %s for tbe kernel: [%s, %zu] successfully",
-                 ext_kernel_name.c_str(), kernel->GetName().c_str(), kernel->GetBinDataSize());
+          GELOGI("LoadTBEKernelBinToOpDesc: Set attr %s for tbe kernel: [%s, %zu] successfully",ext_kernel_name.c_str(), kernel->GetName().c_str(), kernel->GetBinDataSize());
         }
       };
+
       for (const auto &prefix : names_prefix) {
         LoadMixTbeKernel(prefix);
       }
-    } else {
+    }
+    else {
       std::string kernel_name;
       const bool status = AttrUtils::GetStr(op_desc, ATTR_NAME_TBE_KERNEL_NAME_FOR_LOAD, "_kernelname", kernel_name);
       kernel_name = status ? kernel_name : op_desc->GetName();
       const auto &kernel_bin = FindKernel(kernel_name);
       if (kernel_bin != nullptr) {
-        GE_IF_BOOL_EXEC(!op_desc->SetExtAttr(ge::OP_EXTATTR_NAME_TBE_KERNEL, kernel_bin),
-                        GELOGW("LoadKernelTBEBinToOpDesc: SetExtAttr for kernel_bin failed");)
+        GE_IF_BOOL_EXEC(!op_desc->SetExtAttr(ge::OP_EXTATTR_NAME_TBE_KERNEL, kernel_bin), GELOGW("LoadKernelTBEBinToOpDesc: SetExtAttr for kernel_bin failed");)
         GELOGI("Load tbe kernel:%s, %zu", kernel_bin->GetName().c_str(), kernel_bin->GetBinDataSize());
       }
     }
+
     std::string atomic_kernel_name;
     (void)AttrUtils::GetStr(op_desc, ATOMIC_ATTR_TBE_KERNEL_NAME, atomic_kernel_name);
     if (!atomic_kernel_name.empty()) {

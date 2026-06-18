@@ -95,19 +95,18 @@ Status GELib::Initialize(const std::map<std::string, std::string> &options) {
   instancePtr_ = MakeShared<GELib>();
   if (instancePtr_ == nullptr) {
     GELOGE(GE_CLI_INIT_FAILED, "[Create][GELib]GeLib initialize failed, malloc shared_ptr failed.");
-    REPORT_INNER_ERR_MSG("E19999", "GELib Init failed for new GeLib failed.");
     return GE_CLI_INIT_FAILED;
   }
 
   std::map<std::string, std::string> new_options;
   new_options.insert(options.cbegin(), options.cend());
+
   if ((options.find("ge.exec.rankId") != options.end()) && (options.find("ge.exec.rankTableFile") != options.end())) {
     new_options[ge::OPTION_EXEC_DEPLOY_MODE] = "0";
   }
   Status ret = instancePtr_->SetRTSocVersion(new_options);
   if (ret != SUCCESS) {
     GELOGE(ret, "[Set][RTSocVersion]GeLib initial: SetRTSocVersion failed.");
-    REPORT_INNER_ERR_MSG("E19999", "SetRTSocVersion failed.");
     return ret;
   }
   SetJitCompileDefaultValue(new_options);
@@ -115,11 +114,10 @@ Status GELib::Initialize(const std::map<std::string, std::string> &options) {
   SetOptionNameMap(new_options);
   const auto &wait_iter = options.find(OP_WAIT_TIMEOUT);
   if (wait_iter != options.end()) {
-    std::string op_wait_timeout = wait_iter->second;
-    if (op_wait_timeout != "") {
+    const std::string op_wait_timeout = wait_iter->second;
+    if (!op_wait_timeout.empty()) {
       int32_t wait_timeout;
-      GE_ASSERT_SUCCESS(ge::ConvertToInt32(wait_iter->second.c_str(), wait_timeout), "convert [%s] to int failed.",
-                        wait_iter->second.c_str());
+      GE_ASSERT_SUCCESS(ge::ConvertToInt32(wait_iter->second, wait_timeout), "convert [%s] to int failed.", wait_iter->second.c_str());
       if (wait_timeout >= 0) {
         GE_CHK_RT_RET(aclrtSetOpWaitTimeout(static_cast<uint32_t>(wait_timeout)));
         GELOGI("Succeeded in setting aclrtSetOpWaitTimeout[%s] to runtime.", wait_iter->second.c_str());
@@ -129,10 +127,9 @@ Status GELib::Initialize(const std::map<std::string, std::string> &options) {
   const auto &exe_iter = options.find(OP_EXECUTE_TIMEOUT);
   if (exe_iter != options.end()) {
     std::string op_execute_timeout = exe_iter->second;
-    if (op_execute_timeout != "") {
+    if (!op_execute_timeout.empty()) {
       int32_t execute_timeout;
-      GE_ASSERT_SUCCESS(ge::ConvertToInt32(op_execute_timeout.c_str(), execute_timeout), "convert [%s] to int failed.",
-                        op_execute_timeout.c_str());
+      GE_ASSERT_SUCCESS(ge::ConvertToInt32(op_execute_timeout, execute_timeout), "convert [%s] to int failed.", op_execute_timeout.c_str());
       if (execute_timeout >= 0) {
         GE_CHK_RT_RET(rtSetOpExecuteTimeOut(static_cast<uint32_t>(execute_timeout)));
         GELOGI("Succeeded in setting rtSetOpExecuteTimeOut[%s] to runtime.", exe_iter->second.c_str());
@@ -158,7 +155,6 @@ Status GELib::Initialize(const std::map<std::string, std::string> &options) {
   ret = instancePtr_->InnerInitialize(new_options);
   if (ret != SUCCESS) {
     GELOGE(ret, "[Init][GeLib]GeLib initial failed.");
-    REPORT_INNER_ERR_MSG("E19999", "GELib::InnerInitialize failed.");
     instancePtr_ = nullptr;
     return ret;
   }
@@ -242,7 +238,6 @@ Status GELib::InnerInitialize(std::map<std::string, std::string> &options) {
   GE_INIT_TRACE_TIMESTAMP_END(HostCpuEngineInitialize, "InnerInitialize::HostCpuEngineInitialize");
   if (initHostCpuEngineStatus != SUCCESS) {
     GELOGE(initHostCpuEngineStatus, "[Init][HostCpuEngine]Failed to initialize HostCpuEngine.");
-    REPORT_INNER_ERR_MSG("E19999", "HostCpuEngine initialize failed.");
     RollbackInit();
     return initHostCpuEngineStatus;
   }
@@ -418,24 +413,25 @@ void GELib::RollbackInit() {
   ExternalWeightManagerPool::Instance().Destroy();
 }
 
-Status GEInit::Initialize(const std::map<std::string, std::string> &options) {
-  Status ret = SUCCESS;
-  std::shared_ptr<GELib> instance_ptr = ge::GELib::GetInstance();
-  if (instance_ptr == nullptr || !instance_ptr->InitFlag()) {
-    ret = GELib::Initialize(options);
-  }
-  return ret;
-}
-
-Status GEInit::Finalize() {
-  std::shared_ptr<GELib> instance_ptr = ge::GELib::GetInstance();
-  if (instance_ptr != nullptr) {
-    return instance_ptr->Finalize();
-  }
-  return SUCCESS;
-}
-
-std::string GEInit::GetPath() {
-  return GELib::GetPath();
-}
+/// 这个没看到有调用的地方
+// Status GEInit::Initialize(const std::map<std::string, std::string> &options) {
+//   Status ret = SUCCESS;
+//   std::shared_ptr<GELib> instance_ptr = ge::GELib::GetInstance();
+//   if (instance_ptr == nullptr || !instance_ptr->InitFlag()) {
+//     ret = GELib::Initialize(options);
+//   }
+//   return ret;
+// }
+//
+// Status GEInit::Finalize() {
+//   std::shared_ptr<GELib> instance_ptr = ge::GELib::GetInstance();
+//   if (instance_ptr != nullptr) {
+//     return instance_ptr->Finalize();
+//   }
+//   return SUCCESS;
+// }
+//
+// std::string GEInit::GetPath() {
+//   return GELib::GetPath();
+// }
 }  // namespace ge
