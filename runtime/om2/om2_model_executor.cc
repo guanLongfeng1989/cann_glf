@@ -115,7 +115,7 @@ class Om2LoadPerfScope {
       return;
     }
     const uint64_t cost_us = ge::GetCurrentTimestamp() - start_;
-    GEEVENT("[GEPERFTRACE][OM2][Load] stage=%s model_id=%u device_id=%d session_id=%" PRIu64
+    GELOGE(ge::FAILED, "[GEPERFTRACE][OM2][Load] stage=%s model_id=%u device_id=%d session_id=%" PRIu64
             " cost_us=%" PRIu64,
             stage_, ctx_.model_id, ctx_.device_id, ctx_.session_id, cost_us);
   }
@@ -152,7 +152,7 @@ class ArchiveExtractPerfScope {
     stat_.cost_us += cost_us;
     stat_.bytes += size_;
     ++stat_.count;
-    GEEVENT("[GEPERFTRACE][OM2][Load] stage=ParseArchiveFiles.Extract category=%s file=%s size=%zu "
+    GELOGE(ge::FAILED, "[GEPERFTRACE][OM2][Load] stage=ParseArchiveFiles.Extract category=%s file=%s size=%zu "
             "model_id=%u device_id=%d session_id=%" PRIu64 " cost_us=%" PRIu64,
             category_, file_name_.c_str(), size_, ctx_.model_id, ctx_.device_id, ctx_.session_id, cost_us);
   }
@@ -175,7 +175,7 @@ void ReportArchiveExtractTotal(const char *category, const ArchiveExtractStat &s
   if (!IsOm2ModelLoadProfilingEnabled() || (stat.count == 0U)) {
     return;
   }
-  GEEVENT("[GEPERFTRACE][OM2][Load] stage=ParseArchiveFiles.Total category=%s count=%zu bytes=%zu "
+  GELOGE(ge::FAILED, "[GEPERFTRACE][OM2][Load] stage=ParseArchiveFiles.Total category=%s count=%zu bytes=%zu "
           "model_id=%u device_id=%d session_id=%" PRIu64 " cost_us=%" PRIu64,
           category, stat.count, stat.bytes, ctx.model_id, ctx.device_id, ctx.session_id, stat.cost_us);
 }
