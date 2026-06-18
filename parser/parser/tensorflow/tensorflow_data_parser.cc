@@ -13,6 +13,7 @@
 #include "common/util.h"
 #include "base/err_msg.h"
 #include "framework/common/debug/ge_log.h"
+#include "graph/debug/ge_attr_define.h"
 #include "framework/omg/parser/parser_inner_ctx.h"
 #include "parser/common/op_parser_factory.h"
 #include "framework/omg/parser/parser_types.h"
@@ -44,6 +45,12 @@ Status TensorFlowDataParser::ParseParams(const Message *op_src, ge::OpDescPtr &o
 
   // Parse data dimension values and add them to op_def
   GE_RETURN_WITH_LOG_IF_ERROR(ParseShape(user_input_dims_v, op_def), "TensorFlowDataParser::ParseShape failed");
+  // 在线 TF 输入位于 host 侧，标记为 HostcpuEngineUpdatePass 的传播起点。
+  if (GetParserContext().run_mode == RunMode::ONLY_PRE_CHECK) {
+    (void)AttrUtils::SetBool(op_def, ATTR_NAME_HOST_TENSOR, true);
+    GELOGD("Set attr %s to tensorflow online data node %s.", ATTR_NAME_HOST_TENSOR.c_str(),
+           op_def->GetName().c_str());
+  }
 
   return SUCCESS;
 }

@@ -39,6 +39,7 @@ namespace gert {
 using namespace bg;
 constexpr const char *kDataNodeCounter = "DataNodeCounter";
 namespace {
+constexpr const char *kHostTensorAsModelInput = "_host_tensor_as_model_input";
 template <typename T>
 std::string Shape2String(const T& shape) {
   std::ostringstream oss;
@@ -244,7 +245,12 @@ LowerResult LoweringDataNode(const ge::NodePtr &node, const LowerInput &lower_in
   CONVERTER_CHECK_HOLDERS_ALL_OK(split_outputs, static_cast<size_t>(kernel::SplitTensorOutputs::kNum));
   auto address = split_outputs[static_cast<size_t>(kernel::SplitTensorOutputs::kTensorData)];
   // unknown placement when lowering data node
-  if (IsInputPlacementOnDeviceHbm()) {
+  bool host_model_input = false;
+  (void)ge::AttrUtils::GetBool(op_desc, kHostTensorAsModelInput, host_model_input);
+  if (host_model_input) {
+    // 与 V1 输入保持一致，避免 HostCPU consumer 对 Data 触发 D2H。
+    address->SetPlacement(kOnHost);
+  } else if (IsInputPlacementOnDeviceHbm()) {
     address->SetPlacement(kOnDeviceHbm);
   } else {
     address->SetPlacement(kTensorPlacementEnd);

@@ -39,6 +39,7 @@ const std::string kEngineNameAiCore = "AIcoreEngine";
 const std::string kSmallShapeHostcpu = "SmallShapeHostcpu";
 const std::string kHostcpuEngineUpdatePass = "hostcpu_engine_update_pass";
 const std::string kCutOffWaterFlowPassName = "HostShapeOptimizationPass";
+const std::string kHostTensorAsModelInput = "_host_tensor_as_model_input";
 const std::set<std::string> kHostExecOp = {SHAPE, SHAPEN, RANK, SIZE, GATHERSHAPES};
 const std::set<std::string> kControlV2Types = {IF, STATELESSIF, CASE, STATELESSCASE, WHILE, STATELESSWHILE};
 const std::set<std::string> kBlackList = {"RandomUniform"};
@@ -347,6 +348,24 @@ Status HostcpuEngineUpdatePass::FindAndMarkHostCpuNode(std::deque<NodePtr> &q, N
   return SUCCESS;
 }
 
+Status HostcpuEngineUpdatePass::MarkHostTensorAsModelInput(const ComputeGraphPtr &graph) {
+  // Data 作为 host 执行链路输入时，执行期需保持 host placement，避免先 H2D 再 D2H。
+  for (const auto &node : graph->GetDirectNode()) {
+    GE_ASSERT_NOTNULL(node);
+    auto op_desc = node->GetOpDesc();
+    GE_ASSERT_NOTNULL(op_desc);
+    if (strcmp(op_desc->GetTypePtr(), DATA) != 0) {
+      continue;
+    }
+    if (host_exe_ops_.count(node) == 0U) {
+      continue;
+    }
+    (void)AttrUtils::SetBool(op_desc, kHostTensorAsModelInput, true);
+    GELOGI("[HostcpuEngineUpdatePass]: Mark data node %s as host model input.", op_desc->GetNamePtr());
+  }
+  return SUCCESS;
+}
+
 Status HostcpuEngineUpdatePass::UpdateHostcpuEngine(const ComputeGraphPtr &graph, NodeEngineMap &node_atomic_engine_map,
                                                     NodeEngineMap &node_composite_engine_map, bool is_partition_call) {
   if (ge::GraphUtils::IsSingleOpScene(graph)) {
@@ -377,6 +396,7 @@ Status HostcpuEngineUpdatePass::UpdateHostcpuEngine(const ComputeGraphPtr &graph
     }
   }
   GE_ASSERT_SUCCESS(FindAndMarkHostCpuNode(q, node_atomic_engine_map, node_composite_engine_map));
+  GE_ASSERT_SUCCESS(MarkHostTensorAsModelInput(graph));
   return SUCCESS;
 }
 

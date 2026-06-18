@@ -21,6 +21,7 @@
 #include "common/memory/tensor_trans_utils.h"
 #include "common/checker.h"
 #include "graph/ge_context.h"
+#include "graph/def_types.h"
 #include "graph/manager/mem_manager.h"
 #include "graph/manager/host_mem_allocator.h"
 #include "graph/manager/host_mem_manager.h"
@@ -51,6 +52,7 @@ constexpr uint64_t kMaxStringSize = 1024U;
 const std::string kGuardCheckSoName = "libguard_check.so";
 constexpr char_t const *kGuardCheckSoDataResult = "_guard_check_so_data";
 const std::string kVectorcoreNum = "ge.vectorcoreNum";
+const std::string kHostTensorAsModelInput = "_host_tensor_as_model_input";
 
 struct VarMgrNodes {
   std::vector<ge::NodePtr> variables;
@@ -710,6 +712,9 @@ Status HybridModelRtV2Executor::CheckInputIsOnDevice() {
   // 如果输入Data是kOnDeviceHbm，后续rt2 lowering时就会减少构图，避免执行时判断是否需要H2D
   if (!run_ctx_.host_exec_flag_ && IsInputPlacementOnDeviceHbm()) {
     for (size_t i = 0U; i < num_inputs_; i++) {
+      if (host_model_input_indices_.count(i) > 0U) {
+        continue;
+      }
       GE_ASSERT_TRUE(rt_inputs_[i]->GetPlacement() == gert::kOnDeviceHbm);
     }
   }
@@ -789,6 +794,28 @@ Status HybridModelRtV2Executor::Init(CallbackManager *const callback_manager) {
   executor_ =
       gert::RtV2ExecutorFactory::Create(ge_root_model, run_ctx_.dev_resource_allocator_, &run_ctx_.session_);
   GE_ASSERT_NOTNULL(executor_, "Failed create rt2 executor for model %s", name_.c_str());
+  // 从 flatten graph 收集 HostcpuEngineUpdatePass 标记的模型输入，后续 Execute 跳过统一 H2D。
+  auto flatten_graph = ge_root_model->GetFlattenGraph();
+  GE_ASSERT_NOTNULL(flatten_graph);
+  for (const auto &node : flatten_graph->GetDirectNode()) {
+    GE_ASSERT_NOTNULL(node);
+    if (strcmp(node->GetTypePtr(), DATA) != 0) {
+      continue;
+    }
+    auto op_desc = node->GetOpDesc();
+    GE_ASSERT_NOTNULL(op_desc);
+    bool host_model_input = false;
+    (void)AttrUtils::GetBool(op_desc, kHostTensorAsModelInput, host_model_input);
+    if (!host_model_input) {
+      continue;
+    }
+    int64_t index = -1;
+    if (AttrUtils::GetInt(op_desc, ATTR_NAME_INDEX, index) && (index >= 0)) {
+      host_model_input_indices_.insert(static_cast<size_t>(index));
+      GELOGI("Input index %lld of data node %s is marked as host model input.",
+             static_cast<long long>(index), node->GetNamePtr());
+    }
+  }
   profiler_collector_ =
       std::unique_ptr<ProfilerCollector>(new (std::nothrow) ProfilerCollector(model_id_, run_ctx_.graph_id_));
   GE_ASSERT_NOTNULL(profiler_collector_);
@@ -1000,13 +1027,16 @@ Status HybridModelRtV2Executor::PostProcResult(std::vector<GeTensor> &outputs) c
   return ge::SUCCESS;
 }
 
-static Status InputTensorValidate(const std::vector<gert::Tensor> &inputs, size_t inputs_num,
-                                  bool host_exec_flag, uint8_t logLevel) {
+static Status InputTensorValidate(const std::vector<gert::Tensor> &inputs, size_t inputs_num, bool host_exec_flag,
+                                  const std::unordered_set<size_t> &host_model_input_indices, uint8_t logLevel) {
   GE_ASSERT_EQ(inputs.size(), inputs_num);
   for (size_t i = 0U; i < inputs_num; ++i) {
     size_t size = inputs[i].GetSize();
     auto address = reinterpret_cast<const void*>(inputs[i].GetAddr());
     if (host_exec_flag) {
+      GE_ASSERT_EQ(inputs[i].GetPlacement(), gert::kOnHost);
+    } else if (host_model_input_indices.count(i) > 0U) {
+      // 该路径直接引用用户输入，不做拷贝；标记输入必须由调用方以 host tensor 传入。
       GE_ASSERT_EQ(inputs[i].GetPlacement(), gert::kOnHost);
     } else if (gert::TensorPlacementUtils::IsOnDevice(inputs[i].GetPlacement())) {
       if (logLevel <= DLOG_DEBUG) {
@@ -1067,7 +1097,8 @@ Status HybridModelRtV2Executor::ExecuteWithStreamAsync(const std::vector<gert::T
   auto *allocator =
       allocators->GetAllocator(gert::kOnDeviceHbm, static_cast<size_t>(gert::AllocatorUsage::kAllocNodeOutput));
   GE_ASSERT_NOTNULL(allocator, "Failed get scalable allocator");
-  GE_ASSERT_SUCCESS(InputTensorValidate(inputs, num_inputs_, run_ctx_.host_exec_flag_, logLevel_));
+  GE_ASSERT_SUCCESS(InputTensorValidate(inputs, num_inputs_, run_ctx_.host_exec_flag_, host_model_input_indices_,
+                                        logLevel_));
 
   model_args.external_allocator = allocators;
   ProfilerCollector *profiler_collector = nullptr;
@@ -1138,7 +1169,9 @@ Status HybridModelRtV2Executor::ExecuteWithStreamAsync(const std::vector<GeTenso
     SmallVecDimsAsRtShape(inputs[i].GetTensorDesc().GetShape().GetMutableDims(), rt_input->MutableStorageShape());
     // 对于同一个输入而言，当前不允许用户两次RungraphWithStreamAsync时，传递不同的placement
     // 由于从TensorDesc上获取Placement的代价较高，因此只在第一次时做placement转换处理，并且不做校验,只打印INFO日志
-    if (rt_input->GetPlacement() == gert::kTensorPlacementEnd) {
+    if (host_model_input_indices_.count(i) > 0U) {
+      rt_input->SetPlacement(gert::kOnHost);
+    } else if (rt_input->GetPlacement() == gert::kTensorPlacementEnd) {
       ge::Placement placement = inputs[i].GetTensorDesc().GetPlacement();
       gert::TensorPlacement rt_placement =
           placement == ge::kPlacementHost ? gert::TensorPlacement::kOnHost : gert::TensorPlacement::kOnDeviceHbm;
@@ -1154,6 +1187,8 @@ Status HybridModelRtV2Executor::ExecuteWithStreamAsync(const std::vector<GeTenso
     auto address = reinterpret_cast<const void*>(inputs[i].GetData().data());
 
     if (run_ctx_.host_exec_flag_) {
+      rt_input->MutableTensorData().SetPlacement(gert::kOnHost);
+    } else if (host_model_input_indices_.count(i) > 0U) {
       rt_input->MutableTensorData().SetPlacement(gert::kOnHost);
     } else if (gert::TensorPlacementUtils::IsOnDevice(rt_input->GetPlacement())) {
       GELOGD(
@@ -1272,6 +1307,9 @@ Status HybridModelRtV2Executor::Execute(const InputData &input_data, ExecuteArgs
     DimsAsShape(input_data.shapes[i], input->MutableStorageShape());
 
     if (run_ctx_.host_exec_flag_) {
+      input->SetData(gert::TensorData(input_data.blobs[i].data, nullptr, input_data.blobs[i].length, gert::kOnHost));
+    } else if (host_model_input_indices_.count(i) > 0U) {
+      // host model input 由 RT2 copy 表按 consumer placement 决定是否 H2D。
       input->SetData(gert::TensorData(input_data.blobs[i].data, nullptr, input_data.blobs[i].length, gert::kOnHost));
     } else if (input_data.blobs[i].placement == static_cast<uint32_t>(Placement::kPlacementDevice)) {
       GELOGD("Construct RT2 input index[%u], placement: %u, no need to execute aclrtMemcpy.", i,
@@ -1424,6 +1462,12 @@ Status HybridModelRtV2Executor::Execute(const std::vector<gert::Tensor> &inputs,
     if (run_ctx_.host_exec_flag_) {
       GE_ASSERT_TRUE(arg_input.GetPlacement() == gert::TensorPlacement::kOnHost,
                      "host exec, but ref_input[%zu] is on device", i);
+      ref_input->SetData(gert::TensorData(const_cast<void *>(arg_input.GetAddr()), nullptr,
+        arg_input.GetSize(), gert::kOnHost));
+    } else if (host_model_input_indices_.count(i) > 0U) {
+      GE_ASSERT_TRUE(arg_input.GetPlacement() == gert::TensorPlacement::kOnHost,
+                     "host model input[%zu] is on device", i);
+      // 保持输入为 host，HostCPU consumer 零拷贝，device consumer 运行时按需 H2D。
       ref_input->SetData(gert::TensorData(const_cast<void *>(arg_input.GetAddr()), nullptr,
         arg_input.GetSize(), gert::kOnHost));
     } else if (arg_input.GetPlacement() == gert::TensorPlacement::kOnDeviceHbm) {

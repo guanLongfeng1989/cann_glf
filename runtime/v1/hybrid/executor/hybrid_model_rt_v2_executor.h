@@ -11,6 +11,7 @@
 #ifndef GE_HYBRID_EXECUTOR_HYBRID_MODEL_RT2_EXECUTOR_H_
 #define GE_HYBRID_EXECUTOR_HYBRID_MODEL_RT2_EXECUTOR_H_
 
+#include <unordered_set>
 #include "common/blocking_queue.h"
 #include "common/file_constant_utils/file_constant_utils.h"
 #include "common/thread_pool/thread_pool.h"
@@ -205,6 +206,8 @@ class HybridModelRtV2Executor : public HybridModelExecutor {
 
   std::vector<gert::Tensor *> rt_inputs_;
   std::vector<gert::Tensor *> rt_outputs_;
+  // Data 节点携带 _host_tensor_as_model_input 时，对应输入 index 需在执行期保持 host placement。
+  std::unordered_set<size_t> host_model_input_indices_;
   std::unique_ptr<ProfilerCollector> profiler_collector_;
   GraphExecutionContext context_;
   GEThreadLocalContext ge_context_;
