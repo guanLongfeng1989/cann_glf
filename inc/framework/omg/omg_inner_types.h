@@ -32,7 +32,7 @@ namespace ge {
  * @ingroup domi_omg
  * @brief run model
  */
-enum class RunMode {
+enum RunMode {
   GEN_OM_MODEL = 0,          // generate offline model file
   MODEL_TO_JSON = 1,         // convert to JSON file
   ONLY_PRE_CHECK = 3,        // only for pre-check

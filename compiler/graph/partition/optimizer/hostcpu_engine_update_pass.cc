@@ -373,8 +373,7 @@ Status HostcpuEngineUpdatePass::UpdateHostcpuEngine(const ComputeGraphPtr &graph
       GE_ASSERT_SUCCESS(UpdateHostcpuEngine(sub_graph, node_atomic_engine_map, node_composite_engine_map, true));
     }
     if (IsAnchorOp(op_desc)) {
-      GELOGD("[HostcpuEngineUpdatePass]: graph[%s] get anchor op %s", graph->GetName().c_str(),
-             op_desc->GetName().c_str());
+      GELOGD("[HostcpuEngineUpdatePass]: graph[%s] get anchor op %s", graph->GetName().c_str(),op_desc->GetName().c_str());
       q.emplace_back(node);  /// todo 搜集 anchor op node
       host_exe_ops_.insert(node); /// 这个是备份的吗？
     }

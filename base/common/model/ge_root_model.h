@@ -208,7 +208,7 @@ struct FixedFeatureMemory {
   // loaded model info
   int64_t total_weight_size_ = 0;
   // Compile results of dynamic compiled graph
-  std::unordered_map<ge::NodePtr, std::vector<domi::TaskDef>> nodes_to_task_defs_;
+  std::unordered_map<ge::NodePtr, std::vector<domi::TaskDef>> nodes_to_task_defs_;  /// tips 动态shape编译结果
   // Compile results of static compiled graph
   std::unordered_map<std::string, ge::GeModelPtr> graph_to_static_models_;
   // flattend graph after load model

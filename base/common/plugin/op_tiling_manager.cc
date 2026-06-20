@@ -50,6 +50,7 @@ void OpTilingManager::LoadSo() {
 
   std::vector<std::string> path_vec;
   PluginManager::SplitPath(op_tiling_path, path_vec);
+
   for (const auto &path : path_vec) {
     std::string root_path = path + "op_master/";
     std::string so_name = "libopmaster.so";
@@ -60,23 +61,21 @@ void OpTilingManager::LoadSo() {
       root_path = path + "op_tiling/";
       so_name = "liboptiling.so";
     }
+
     std::string so_path = root_path + "lib/" + os_type + "/" + cpu_type + "/" + so_name;
-    void *handle = mmDlopen(so_path.c_str(),
-                            static_cast<int32_t>(static_cast<uint32_t>(MMPA_RTLD_NOW) |
-                            static_cast<uint32_t>(MMPA_RTLD_GLOBAL)));
+    void *handle = mmDlopen(so_path.c_str(), static_cast<int32_t>(static_cast<uint32_t>(MMPA_RTLD_NOW) | static_cast<uint32_t>(MMPA_RTLD_GLOBAL)));
     if (handle == nullptr) {
       GELOGW("Failed to dlopen %s! errmsg:%s", so_path.c_str(), mmDlerror());
       so_path = root_path + so_name;
-      handle = mmDlopen(so_path.c_str(),
-                        static_cast<int32_t>(static_cast<uint32_t>(MMPA_RTLD_NOW) |
-                        static_cast<uint32_t>(MMPA_RTLD_GLOBAL)));
+      handle = mmDlopen(so_path.c_str(),static_cast<int32_t>(static_cast<uint32_t>(MMPA_RTLD_NOW) |static_cast<uint32_t>(MMPA_RTLD_GLOBAL)));
       if (handle == nullptr) {
         GELOGW("Failed to dlopen %s! errmsg:%s", so_path.c_str(), mmDlerror());
       } else {
         GELOGI("dlopen file %s successfully!", so_path.c_str());
         handles_[so_path] = handle;
       }
-    } else {
+    }
+    else {
       GELOGI("dlopen file %s successfully!", so_path.c_str());
       handles_[so_path] = handle;
     }

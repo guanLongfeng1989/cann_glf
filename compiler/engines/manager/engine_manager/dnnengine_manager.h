@@ -34,8 +34,11 @@ using nlohmann::json;
 struct EngineConf {
   std::string id;                       // engine ID
   std::string name;                     // engine name
+  /// tips 是否需要独立流
   bool independent{false};         // independent stream
+  /// tips 是否附着父流执行
   bool attach{false};              // attach stream
+  /// tips 是否跳过流分配
   bool skip_assign_stream{false};  // not assign stream
   std::string scheduler_id;             // scheduler ID
 };
@@ -64,8 +67,7 @@ class DNNEngineManager {
   static void UpdateOpDescsWithOpInfos(const std::map<NodePtr, OpInfo> &nodes_op_infos);
   static void UpdateOpDescWithOpInfo(const OpDescPtr &op_desc, const OpInfo &op_info);
   std::string GetDNNEngineName(const ge::NodePtr &node_ptr);
-  std::string GetDNNEngineName(const ge::NodePtr &node_ptr, const std::set<std::string> &exclude_engines,
-                               OpInfo &matched_op_info);
+  std::string GetDNNEngineName(const ge::NodePtr &node_ptr, const std::set<std::string> &exclude_engines, OpInfo &matched_op_info);
   std::string GetCompositeEngineName(const ge::NodePtr &node_ptr, uint32_t recursive_depth = 1);
   std::string GetCompositeEngineName(const std::string &atomic_engine_name);
   std::string GetCompositeEngineKernelLibName(const std::string &composite_engine_name) const;
@@ -83,13 +85,10 @@ class DNNEngineManager {
   Status Finalize();
   Status ReadJsonFile(const std::string &file_path, JsonHandle handle);
   Status ParserJsonFile();
-  Status ParserEngineMessage(const json engines_json, const std::string &scheduler_mark,
-                             std::map<std::string, EngineConfPtr> &engines) const;
+  Status ParserEngineMessage(const json engines_json, const std::string &scheduler_mark, std::map<std::string, EngineConfPtr> &engines) const;
   Status CheckJsonFile() const;
-  std::string GetHostCpuEngineName(const std::vector<OpInfo> &op_infos, const OpDescPtr &op_desc,
-                                   OpInfo &matched_op_info) const;
-  void GetOpInfos(std::vector<OpInfo> &op_infos, const OpDescPtr &op_desc,
-		  bool &is_op_specified_engine) const;
+  std::string GetHostCpuEngineName(const std::vector<OpInfo> &op_infos, const OpDescPtr &op_desc, OpInfo &matched_op_info) const;
+  void GetOpInfos(std::vector<OpInfo> &op_infos, const OpDescPtr &op_desc, bool &is_op_specified_engine) const;
   void InitAtomicCompositeMapping();
   std::string GetCompositeEngine(const NodePtr &node);
   std::string GetCompositeEngine(const NodePtr &func_node, uint32_t recursive_depth);

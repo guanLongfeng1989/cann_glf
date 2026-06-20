@@ -1187,21 +1187,15 @@ Status GraphBuilder::AddOutputMemTypeForNode(const NodePtr &node) const {
     while (true) {
       const auto &src_desc = src_node->GetOpDesc();
       GE_IF_BOOL_EXEC(src_desc == nullptr, continue);
-      GELOGD("[%s:%u] set attr output_memory_type %d", src_desc->GetName().c_str(), src_out_anchor->GetIdx(),
-             mem_type);
-      const bool ret =
-          AttrUtils::SetInt(src_desc->MutableOutputDesc(src_out_anchor->GetIdx()), ATTR_OUTPUT_MEMORY_TYPE, mem_type);
-      GE_ASSERT_TRUE(ret, "Set Attr:%s for node:%s(%s) out_index:%d failed",
-                     ATTR_OUTPUT_MEMORY_TYPE.c_str(), src_desc->GetName().c_str(), src_desc->GetType().c_str(),
-                     src_out_anchor->GetIdx());
+      GELOGD("[%s:%u] set attr output_memory_type %d", src_desc->GetName().c_str(), src_out_anchor->GetIdx(),mem_type);
+      const bool ret = AttrUtils::SetInt(src_desc->MutableOutputDesc(src_out_anchor->GetIdx()), ATTR_OUTPUT_MEMORY_TYPE, mem_type);
+      GE_ASSERT_TRUE(ret, "Set Attr:%s for node:%s(%s) out_index:%d failed",ATTR_OUTPUT_MEMORY_TYPE.c_str(), src_desc->GetName().c_str(), src_desc->GetType().c_str(),src_out_anchor->GetIdx());
       switch (TransferNodeType(src_node)) {
         case NodeType::kSubgraphNode:
-          GE_CHK_STATUS_RET(HandleSubgraphNode(src_node, src_out_anchor),
-                            "[Handle][Node] %s in subgraph failed", src_node->GetName().c_str());
+          GE_CHK_STATUS_RET(HandleSubgraphNode(src_node, src_out_anchor),"[Handle][Node] %s in subgraph failed", src_node->GetName().c_str());
           break;
         case NodeType::kSubgraphData:
-          GE_CHK_STATUS_RET(HandleSubgraphDataNode(src_node, src_out_anchor),
-                            "[Handle][DataNode] %s in subgraph failed", src_node->GetName().c_str());
+          GE_CHK_STATUS_RET(HandleSubgraphDataNode(src_node, src_out_anchor),"[Handle][DataNode] %s in subgraph failed", src_node->GetName().c_str());
           break;
         case NodeType::kOthers:
         default:

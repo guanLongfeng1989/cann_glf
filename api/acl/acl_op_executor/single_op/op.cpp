@@ -451,6 +451,7 @@ static bool GetOpsProtoPath(std::string &opsProtoPath)
         }
         ACL_LOG_INFO("Get opsproto path from: %s", path.c_str());
         const std::string pathBuiltIn = filePath + "/built-in";
+        /// tips built-in 是内置算子文件存放目录。存在就是内置的，不存在就是自定义的
         if (mmIsDir(pathBuiltIn.c_str()) != EN_OK) {
             opsProtoPath = (filePath + "/op_proto/custom/" + ":") + (filePath + "/op_proto/built-in/");
         } else {
@@ -479,8 +480,7 @@ static aclError LoadOpsProto()
     ACL_LOG_INFO("LoadOpsProtoLib begin");
     std::string opsprotoPath;
     if (!GetOpsProtoPath(opsprotoPath)) {
-        ACL_LOG_INNER_ERROR("[Check][ProtoPath]The environment variable(ASCEND_OPP_PATH) is not set or path is "
-                            "invalid.");
+        ACL_LOG_INNER_ERROR("[Check][ProtoPath]The environment variable(ASCEND_OPP_PATH) is not set or path is ""invalid.");
         return ACL_ERROR_INVALID_OPP_PATH;
     }
     ge::OpsProtoManager* const protoManager = ge::OpsProtoManager::Instance();
@@ -488,8 +488,7 @@ static aclError LoadOpsProto()
     (void)optionTmp.emplace(std::pair<std::string, std::string>(std::string("ge.opsProtoLibPath"), opsprotoPath));
     const bool isProtoInit = protoManager->Initialize(optionTmp);
     if (!isProtoInit) {
-        ACL_LOG_INNER_ERROR("[Init][Manager]Load ops_proto lib failed, ops proto path[%s] is invalid.",
-            opsprotoPath.c_str());
+        ACL_LOG_INNER_ERROR("[Init][Manager]Load ops_proto lib failed, ops proto path[%s] is invalid.",opsprotoPath.c_str());
         return ACL_ERROR_FAILURE;
     }
     ACL_LOG_INFO("LoadOpsProtoLib success");

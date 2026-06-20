@@ -438,14 +438,8 @@ static graphStatus aclgrphBuildInitializeImpl(std::map<std::string, std::string>
 
   auto iter = global_options.find("ge.autoTuneMode");
   if (iter != global_options.end() && !iter->second.empty()) {
-    const std::string reason =
-        "The configured value is not supported. The Auto Tune function has been deprecated. "
-        "Please use the AOE tool for tuning";
-    REPORT_PREDEFINED_ERR_MSG("E10055", std::vector<const char_t *>({"reason"}),
-                              std::vector<const char_t *>({reason.c_str()}));
-    GELOGE(GRAPH_FAILED,
-           "[Check][Param]Options unsupport, The Auto Tune function has been discarded. Please use the AOE tool for "
-           "tuning.");
+    const std::string reason = "The configured value is not supported. The Auto Tune function has been deprecated. Please use the AOE tool for tuning";
+    GELOGE(GRAPH_FAILED,"[Check][Param]Options unsupport, The Auto Tune function has been discarded. Please use the AOE tool for tuning.");
     return GRAPH_FAILED;
   }
   GE_ASSERT_GRAPH_SUCCESS(CheckInputHintShape(global_options));
@@ -1099,7 +1093,7 @@ graphStatus Impl::BuildModel(const Graph &graph, const std::map<std::string, std
     return ret;
   }
   if (session_id_ != UINT64_MAX) {
-    generator_.SetCurrentSessionId(session_id_);
+    (void)generator_.SetCurrentSessionId(session_id_);
   }
   if (rebuild_state_ctrl_ != nullptr) {
     generator_.SetExternalGraphRebuildStateCtrl(rebuild_state_ctrl_.get());

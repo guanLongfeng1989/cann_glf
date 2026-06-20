@@ -126,12 +126,10 @@ static void GetOpsProtoSoFileList(const std::string &path, std::vector<std::stri
 
 void OpsProtoManager::LoadOpsProtoPluginSo(const std::string &path) {
   if (path.empty()) {
-    REPORT_INNER_ERR_MSG("E18888", "filePath is empty. please check your text file.");
     GELOGE(GRAPH_FAILED, "[Check][Param] filePath is empty. please check your text file.");
     return;
   }
-  GELOGW("[LoadSo][Check] Shared library will not be checked. Please make sure that the source of shared library is "
-         "trusted.");
+  GELOGW("[LoadSo][Check] Shared library will not be checked. Please make sure that the source of shared library is ""trusted.");
   void *const handle = mmDlopen(path.c_str(), static_cast<int32_t>(static_cast<uint32_t>(MMPA_RTLD_NOW) |
       static_cast<uint32_t>(MMPA_RTLD_GLOBAL) | static_cast<uint32_t>(MMPA_RTLD_NODELETE)));
   if (handle == nullptr) {
@@ -161,8 +159,7 @@ void OpsProtoManager::LoadBuiltinOpsPluginSo(const std::string &path_list) {
     return;
   }
   // Warning message
-  GELOGW("[LoadSo][Check] Shared library will not be checked. Please make sure that the source of shared library is "
-         "trusted.");
+  GELOGW("[LoadSo][Check] Shared library will not be checked. Please make sure that the source of shared library is ""trusted.");
 
   // Load .so file
   for (const auto &elem : file_list) {

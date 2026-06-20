@@ -98,6 +98,8 @@ else()
     endif()
 endif()
 
+add_subdirectory(ge_el)
+
 if (ENABLE_ACL_UT)
     include(cmake/ge_intf_pub_linux.cmake)
     add_cann_third_party(gtest_shared)

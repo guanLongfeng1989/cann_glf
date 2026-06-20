@@ -392,6 +392,7 @@ set(COMPILER_SRC_LIST
     "engines/custom_engine/custom_ops_kernel_info_store.cc"
     "engines/custom_engine/custom_ops_kernel_builder.cc"
     "graph/build/model_data_info.cc"
+        ../ge_el/ge_el.cc
 )
 
 if (NOT ENABLE_D AND NOT ENABLE_ACL AND NOT ENABLE_MS_TESTCASES)

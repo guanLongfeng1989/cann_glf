@@ -38,7 +38,7 @@ class GE_FUNC_VISIBILITY EngineManager {
  public:
   static Status RegisterEngine(const std::string &engine_name, DNNEnginePtr engine_ptr);
   static DNNEnginePtr GetEngine(const std::string &engine_name);
-  static std::unique_ptr<std::map<std::string, DNNEnginePtr>> engine_map_;
+  static std::unique_ptr<std::map<std::string, DNNEnginePtr>> engine_map_;  /// 类内部静态变量，也是可共享的
 };
 void RegisterAiCoreEngine();
 void RegisterVectorEngine();

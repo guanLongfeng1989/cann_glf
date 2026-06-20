@@ -90,11 +90,8 @@ Status SubOpsStore::InitializeSubStore() {
   }
 
   FE_LOGD("Initialize %s SubOpsStore begin.", sub_store_info_.fe_ops_store_name.c_str());
-
-  FE_MAKE_SHARED(format_dtype_querier_ptr_ = std::make_shared<FormatDtypeQuerier>(engine_name_),
-      return FAILED);
+  FE_MAKE_SHARED(format_dtype_querier_ptr_ = std::make_shared<FormatDtypeQuerier>(engine_name_),return FAILED);
   FE_CHECK_NOTNULL(format_dtype_querier_ptr_);
-
   FE_LOGI("Initialize %s SubOpsStore finished.", sub_store_info_.fe_ops_store_name.c_str());
 
   init_flag_ = true;

@@ -96,14 +96,13 @@ Status OpsKernelManager::Initialize(const std::map<std::string, std::string> &in
   GE_CHK_BOOL_RET_STATUS(ret == SUCCESS, ret, "OpsKernelManager::Initialize failed for not find any valid so file.");
   GE_INIT_TRACE_TIMESTAMP_END(LoadPluginManagerSo, "OpsKernelManager::LoadPluginManagerSo");
   initialize_ = options;
-  GE_CHK_BOOL_RET_STATUS((plugin_manager_.InvokeAll<std::map<std::string, std::string> &, Status>(kInitialize,
-      initialize_) == SUCCESS), GE_OPS_GET_NO_VALID_SO, "PluginManager InvokeAll failed.");
-  if (plugin_manager_.InvokeAll<std::map<std::string, OpsKernelInfoStorePtr> &>(kGetOpsKernelInfoStores,
-                                                                                ops_kernel_store_) != SUCCESS) {
+  GE_CHK_BOOL_RET_STATUS(
+    (plugin_manager_.InvokeAll<std::map<std::string, std::string> &, Status>(kInitialize,initialize_) == SUCCESS), GE_OPS_GET_NO_VALID_SO, "PluginManager InvokeAll failed.");
+  if (plugin_manager_.InvokeAll<std::map<std::string, OpsKernelInfoStorePtr> &>(
+    kGetOpsKernelInfoStores, ops_kernel_store_) != SUCCESS) {
     GELOGW("Initialize OpsKernelInfo failed.");
   }
-  if (plugin_manager_.InvokeAll<std::map<std::string, GraphOptimizerPtr> &>(kGetGraphOptimizerObjs,
-                                                                            graph_optimizers_) != SUCCESS) {
+  if (plugin_manager_.InvokeAll<std::map<std::string, GraphOptimizerPtr> &>(kGetGraphOptimizerObjs,graph_optimizers_) != SUCCESS) {
     GELOGW("Initialize GraphOptimizerObjs failed.");
   }
   GE_ASSERT_SUCCESS(InsertCustomOpsKernelInfoStores(ops_kernel_store_));
@@ -123,7 +122,7 @@ Status OpsKernelManager::Initialize(const std::map<std::string, std::string> &in
 }
 
 void OpsKernelManager::GetExternalEnginePath(std::string &extern_engine_path,
-    const std::map<std::string, std::string>& options) const {
+                                             const std::map<std::string, std::string>& options) const {
   GELOGI("Enter get external engine so path schedule");
   const char_t *path_env = nullptr;
   MM_SYS_GET_ENV(MM_ENV_ASCEND_ENGINE_PATH, path_env);
@@ -169,14 +168,11 @@ Status OpsKernelManager::InitOpKernelInfoStores(const std::map<std::string, std:
   for (const auto &it : ops_kernel_store_) {
     GELOGI("OpKernelInfoStore name: %s.", (it.first).c_str());
     const uint64_t start = ge::GetCurrentTimestamp();
-    Status ret = it.second->Initialize(options);
+    const Status ret = it.second->Initialize(options);
     const uint64_t end = ge::GetCurrentTimestamp();
-    GEEVENT("[GEPERFTRACE] The time cost of InitOpKernelInfoStores::Initialize[%s] is [%lu] micro seconds.",
-            (it.first.c_str()), (end - start));
+    GEEVENT("[GEPERFTRACE] The time cost of InitOpKernelInfoStores::Initialize[%s] is [%lu] micro seconds.",(it.first.c_str()), (end - start));
     if (ret != SUCCESS) {
-      GELOGE(GE_OPS_KERNEL_STORE_INIT_FAILED,
-             "[Init][OpKernelLib]OpKernelInfoStore: %s initialize failed.", (it.first).c_str());
-      REPORT_INNER_ERR_MSG("E19999", "OpKernelInfoStore: %s initialize failed.", (it.first).c_str());
+      GELOGE(GE_OPS_KERNEL_STORE_INIT_FAILED,"[Init][OpKernelLib]OpKernelInfoStore: %s initialize failed.", (it.first).c_str());
       return GE_OPS_KERNEL_STORE_INIT_FAILED;
     }
   }
@@ -250,8 +246,8 @@ Status OpsKernelManager::InitGraphOptimizers(const std::map<std::string, std::st
     }
     GELOGI("Init graph optimizers option %s: %s", option.first.c_str(), option.second.c_str());
   }
-  GELOGI("The number of GraphOptimizerObjs are %zu.", graph_optimizers_.size());
 
+  GELOGI("The number of GraphOptimizerObjs are %zu.", graph_optimizers_.size());
   for (const auto &it : graph_optimizers_) {
     GELOGI("GraphOptimizer name: %s.", (it.first).c_str());
     GraphOptimizerAttribute attrs;
@@ -262,14 +258,11 @@ Status OpsKernelManager::InitGraphOptimizers(const std::map<std::string, std::st
     }
     const uint64_t start = ge::GetCurrentTimestamp();
     if (it.second->Initialize(options, &graph_optimize_utility_) != SUCCESS) {
-      GELOGE(GE_OPS_GRAPH_OPTIMIZER_INIT_FAILED,
-             "[Init][GraphOptimizer] GraphOptimizer: %s initialize failed.", (it.first).c_str());
-      REPORT_INNER_ERR_MSG("E19999", "InitGraphOptimizers failed. %s initialize failed.", (it.first).c_str());
+      GELOGE(GE_OPS_GRAPH_OPTIMIZER_INIT_FAILED,"[Init][GraphOptimizer] GraphOptimizer: %s initialize failed.", (it.first).c_str());
       return GE_OPS_GRAPH_OPTIMIZER_INIT_FAILED;
     }
     const uint64_t end = ge::GetCurrentTimestamp();
-    GEEVENT("[GEPERFTRACE] The time cost of InitGraphOptimizers::Initialize[%s] is [%lu] micro seconds.",
-            (it.first.c_str()), (end - start));
+    GEEVENT("[GEPERFTRACE] The time cost of InitGraphOptimizers::Initialize[%s] is [%lu] micro seconds.",(it.first.c_str()), (end - start));
   }
   return SUCCESS;
 }

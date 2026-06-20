@@ -142,20 +142,17 @@ Status FEOpsKernelInfoStore::Initialize(const map<string, string> &options) {
     return FAILED;
   }
 
+  /// 这个应该就是从 SO 中加载的内容
   const std::vector<FEOpsStoreInfo> &ops_store_info_vec = Configuration::Instance(engine_name_).GetOpsStoreInfo();
   for (const FEOpsStoreInfo &ops_sub_store_info : ops_store_info_vec) {
     FE_LOGD("Init sub ops store %s.", ops_sub_store_info.fe_ops_store_name.c_str());
     SubOpsStorePtr sub_ops_kernel_info_store_ptr = nullptr;
-    FE_MAKE_SHARED(sub_ops_kernel_info_store_ptr = std::make_shared<SubOpsStore>(engine_name_),
-                   return OP_STORE_MAKE_SHARED_FAILED);
-    FE_CHECK(sub_ops_kernel_info_store_ptr == nullptr,
-             REPORT_FE_ERROR("[GraphOpt][SetCheck][Init] subOpsKernelInfoStorePtr is nullptr."),
-             return PARAM_INVALID);
+    FE_MAKE_SHARED(sub_ops_kernel_info_store_ptr = std::make_shared<SubOpsStore>(engine_name_),return OP_STORE_MAKE_SHARED_FAILED);
+    FE_CHECK(sub_ops_kernel_info_store_ptr == nullptr, REPORT_FE_ERROR("[GraphOpt][SetCheck][Init] subOpsKernelInfoStorePtr is nullptr."),return PARAM_INVALID);
     sub_ops_kernel_info_store_ptr->SetSubStoreInfo(ops_sub_store_info);
     Status result = sub_ops_kernel_info_store_ptr->InitializeSubStore();
     if (result == SUCCESS) {
-      map_all_sub_store_info_.emplace(
-          std::make_pair(ops_sub_store_info.fe_ops_store_name, sub_ops_kernel_info_store_ptr));
+      map_all_sub_store_info_.emplace(std::make_pair(ops_sub_store_info.fe_ops_store_name, sub_ops_kernel_info_store_ptr));
     }
   }
 

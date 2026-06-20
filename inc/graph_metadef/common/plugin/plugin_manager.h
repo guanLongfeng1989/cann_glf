@@ -176,7 +176,7 @@ class PluginManager {
   template <typename T>
   Status InvokeAll(const std::string &func_name, const T arg) {
     for (const auto &handle : handles_) {
-      // If the funcName is existed, signature of realFn can be casted to any type
+      // If the funcName is existed, signature of realFn can be cast to any type
       InvokeFuncPerfRecorder recorder(func_name, handle.first);
       const auto real_fn = reinterpret_cast<void (*)(T)>(mmDlsym(handle.second, func_name.c_str()));
       if (real_fn == nullptr) {
@@ -187,15 +187,14 @@ class PluginManager {
         GELOGW("Failed to invoke function %s in %s! errmsg:%s", func_name.c_str(), handle.first.c_str(), error);
         return GE_PLGMGR_INVOKE_FAILED;
       }
-      typename std::remove_reference<T>::type arg_temp;
+
+      std::remove_reference_t<T> arg_temp;
       real_fn(arg_temp);
 
-      if (std::is_same<typename std::remove_reference<T>::type,
-                       std::map<std::string, std::shared_ptr<DNNEngine>>>::value) {
+      if (std::is_same_v<std::remove_reference_t<T>, std::map<std::string, std::shared_ptr<DNNEngine>>>) {
         for (const auto &val : arg_temp) {
           if (arg.find(val.first) != arg.end()) {
-            GELOGW("FuncName %s in so %s find the same key: %s, will replace it", func_name.c_str(),
-                   handle.first.c_str(), val.first.c_str());
+            GELOGW("FuncName %s in so %s find the same key: %s, will replace it", func_name.c_str(), handle.first.c_str(), val.first.c_str());
             arg[val.first] = val.second;
           }
         }

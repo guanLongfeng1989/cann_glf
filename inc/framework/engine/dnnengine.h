@@ -15,7 +15,6 @@
 #include <string>
 #include <vector>
 
-#include "framework/common/ge_inner_error_codes.h"
 #include "framework/common/ge_types.h"
 #include "graph/types.h"
 
@@ -32,13 +31,19 @@ enum class PriorityEnum : uint32_t {
 };
 
 struct DNNEngineAttribute {
+  /// tips 引擎的唯一注册名
   std::string engine_name;
+  /// tips 引擎所需的内存类型列表
   std::vector<std::string> mem_type;
+  /// tips 引擎选择优先级 cost_0优先级最高
   PriorityEnum compute_cost;
+  /// tips 引擎执行的位置
   enum RuntimeType runtime_type;  // HOST, DEVICE
   // If engine input format must be specific, set this attribute, else set FORMAT_RESERVED
+  /// tips 声明引擎对输入/输出格式是否有强制要求。当前所有引擎均为 FORMAT_RESERVED
   Format engine_input_format;
   Format engine_output_format;
+  /// tips 是否为 原子引擎。GE 的引擎分两级：原子引擎、组合引擎（仅ffts_plus，不过ffts好像准备废弃了）
   bool atomic_engine_flag;
 };
 
@@ -49,7 +54,7 @@ class GE_FUNC_VISIBILITY DNNEngine {
     engine_attribute_ = attrs;
   }
   virtual ~DNNEngine() = default;
-  Status Initialize(const std::map<std::string, std::string> &options) const {
+  Status Initialize(const std::map<std::string, std::string> &options) {
    (void)options;
     return SUCCESS;
   }

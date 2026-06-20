@@ -293,6 +293,7 @@ static Status GEInitializeImpl(const std::map<std::string, std::string> &options
   // 8. init session manager
   GELOGI("GeSessionManager initial.");
   GE_TIMESTAMP_START(GeSessionManagerInitialize);
+
   GE_TIMESTAMP_EVENT_END(GeSessionManagerInitialize, "InnerInitialize::GeSessionManagerInitialize");
   if (ret != SUCCESS) {
     GELOGE(ret, "[Init][GeSessionManager] GE session manager initial failed.");
@@ -302,7 +303,7 @@ static Status GEInitializeImpl(const std::map<std::string, std::string> &options
   // 9. init GeExecutor
   GELOGI("GeExecutor initial.");
   GE_TIMESTAMP_START(GeExecutorInitialize);
-  ret = GeExecutor::Initialize(options);
+  ret = GeExecutor::Initialize(options);   /// gesession scene
   if (ret != SUCCESS) {
     GELOGE(ret, "[Init][GeExecutor] GeExecutor initialize failed.");
     return ret;

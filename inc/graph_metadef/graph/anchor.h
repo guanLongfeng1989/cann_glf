@@ -21,9 +21,13 @@
 
 namespace ge {
 enum AnchorStatus {
-  ANCHOR_SUSPEND = 0,  // dat null
+  /// tips 输入悬空，无数据
+  ANCHOR_SUSPEND = 0,  // data null
+  /// tips 输入来自常亮节点
   ANCHOR_CONST = 1,
+  /// tips 输入来自动态数据
   ANCHOR_DATA = 2,  // Effective
+
   ANCHOR_RESERVED = 3
 };
 using ConstAnchor = const Anchor;

@@ -370,7 +370,7 @@ Status GeExecutor::Initialize() {
     return FAILED;
   }
 
-  return GeExecutor::Initialize(options);
+  return Initialize(options);
 }
 
 Status GeExecutor::Finalize() {

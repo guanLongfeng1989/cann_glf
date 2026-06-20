@@ -22,7 +22,6 @@ class OpBinaryCache {
  private:
   OpBinaryCache();
 
- private:
   NodeCompileCacheModule nccm_;
 };
 } // namespace ge

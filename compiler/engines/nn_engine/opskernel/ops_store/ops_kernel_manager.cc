@@ -51,8 +51,7 @@ Status OpsKernelManager::Initialize() {
   const std::vector<FEOpsStoreInfo> &ops_store_info_vec = Configuration::Instance(engine_name_).GetOpsStoreInfo();
   for (const FEOpsStoreInfo &ops_sub_store_info : ops_store_info_vec) {
     SubOpInfoStorePtr sub_ops_kernel_ptr = nullptr;
-    FE_MAKE_SHARED(sub_ops_kernel_ptr = std::make_shared<SubOpInfoStore>(ops_sub_store_info),
-                   return OP_STORE_MAKE_SHARED_FAILED);
+    FE_MAKE_SHARED(sub_ops_kernel_ptr = std::make_shared<SubOpInfoStore>(ops_sub_store_info), return OP_STORE_MAKE_SHARED_FAILED);
     FE_CHECK_NOTNULL(sub_ops_kernel_ptr);
     /* If InitializeSubStore fails, it is not necessary to finalize its
         memory because all memory allocated dynamically is used shared pointer
@@ -65,8 +64,7 @@ Status OpsKernelManager::Initialize() {
   }
 
   if (sub_ops_kernel_map_.empty()) {
-    std::string init_fail_log = "FEOpsKernelInfoStore: Initialize custom and builtin sub-information library failed, "
-                                "please check the related warning or error log above for detailed information!";
+    std::string init_fail_log = "FEOpsKernelInfoStore: Initialize custom and builtin sub-information library failed, please check the related warning or error log above for detailed information!";
     REPORT_FE_ERROR("[GraphOpt][Init] %s", init_fail_log.c_str());
     return FAILED;
   }

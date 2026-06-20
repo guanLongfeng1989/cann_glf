@@ -26,6 +26,7 @@
 #include "base/err_msg.h"
 
 namespace {
+/// tips JSON文件的键值
 const char *const kSchedulerUnits = "schedule_units";
 const char *const kId = "id";
 const char *const kName = "name";
@@ -94,7 +95,7 @@ Status DNNEngineManager::Initialize(const std::map<std::string, std::string> &op
   }
 
   // Load engine so
-  std::string so_path = "plugin/nnengine/";
+  std::string so_path = "plugin/nnengine/";   /// ~/Ascend/cann/x86_64-linux/lib64/plugin/nnengine/libengine.so
   std::string path = GetModelPath();
   path.append(so_path);
   std::string so_api_func = kGetDNNEngineObjs;
@@ -102,7 +103,6 @@ Status DNNEngineManager::Initialize(const std::map<std::string, std::string> &op
   Status status = plugin_mgr_.Load(path, so_func);
   if (status != SUCCESS) {
     GELOGE(status, "[Load][EngineSo]Failed, lib path %s", path.c_str());
-    REPORT_INNER_ERR_MSG("E19999", "Load engine so failed, lib path %s", path.c_str());
     return status;
   }
 
@@ -127,25 +127,18 @@ Status DNNEngineManager::Initialize(const std::map<std::string, std::string> &op
     const uint64_t start = ge::GetCurrentTimestamp();
     status = iter->second->Initialize(options);
     const uint64_t end = ge::GetCurrentTimestamp();
-    GEEVENT("[GEPERFTRACE] The time cost of DNNEngineManager::Initialize[%s] is [%lu] micro seconds.",
-            (iter->first).c_str(), (end - start));
+    GEEVENT("[GEPERFTRACE] The time cost of DNNEngineManager::Initialize[%s] is [%lu] micro seconds.", iter->first.c_str(), (end - start));
     if (status != SUCCESS) {
       GELOGE(status, "[Init][Engine]Failed, engine %s", (iter->first).c_str());
-      REPORT_INNER_ERR_MSG("E19999", "Initialize engine %s failed", (iter->first).c_str());
       return status;
     }
-
 
     // Check engines' attribute
     DNNEngineAttribute attrs;
     iter->second->GetAttributes(attrs);
     if (attrs.runtime_type == RuntimeType::DEVICE) {
-      if ((attrs.mem_type.size()) != 1 ||
-          ((attrs.mem_type.size() > 1) && (attrs.mem_type[0] != GE_ENGINE_ATTR_MEM_TYPE_HBM))) {
-        GELOGE(GE_ENG_MEMTYPE_ERROR, "[Check][Param]Engine %s in aicore, but the memory type is "
-               "not HBM, mem_type_size %zu", (iter->first).c_str(), attrs.mem_type.size());
-        REPORT_INNER_ERR_MSG("E19999", "Engine %s in aicore, but the memory type is not HBM, mem_type_size %zu",
-                           (iter->first).c_str(), attrs.mem_type.size());
+      if ((attrs.mem_type.size()) != 1 || ((attrs.mem_type.size() > 1) && (attrs.mem_type[0] != GE_ENGINE_ATTR_MEM_TYPE_HBM))) {
+        GELOGE(GE_ENG_MEMTYPE_ERROR, "[Check][Param]Engine %s in aicore, but the memory type is ""not HBM, mem_type_size %zu", (iter->first).c_str(), attrs.mem_type.size());
         return GE_ENG_MEMTYPE_ERROR;
       }
     }
@@ -629,39 +622,33 @@ Status DNNEngineManager::ParserJsonFile() {
     nlohmann::json scheduler_utils_json = scheduler_json_file[kSchedulerUnits];
     if (scheduler_utils_json.is_null()) {
       GELOGE(FAILED, "[Check[Param]Find scheduler units failed, the message is null, file %s", path.c_str());
-      REPORT_INNER_ERR_MSG("E19999", "Find scheduler units failed, the message is null, file %s", path.c_str());
       return FAILED;
     }
     if (!scheduler_utils_json.is_array()) {
-      GELOGE(FAILED, "[Check][Param]The message of kSchedulerUnits is not array and "
-             "the file path is %s", path.c_str());
-      REPORT_INNER_ERR_MSG("E19999", "The message of kSchedulerUnits is not array and "
-                        "the file path is %s", path.c_str());
+      GELOGE(FAILED, "[Check][Param]The message of kSchedulerUnits is not array and ""the file path is %s", path.c_str());
       return FAILED;
     }
-    auto size = scheduler_json_file[kSchedulerUnits].size();
+
+    auto size = scheduler_json_file[kSchedulerUnits].size();  /// tips 当前 size == 1
     for (size_t i = 0; i < size; i++) {
       SchedulerConf scheduler_conf;
       std::map<std::string, EngineConfPtr> engine_conf_map;
       nlohmann::json engines_json_map = scheduler_utils_json[i][kCalEngines];
       if (engines_json_map.is_null()) {
         GELOGE(FAILED, "[Check][Param]The message of cal_engines is null, file %s", path.c_str());
-        REPORT_INNER_ERR_MSG("E19999", "The message of cal_engines is null, file %s", path.c_str());
         return FAILED;
       }
+
       std::string scheduler_id_temp = scheduler_utils_json[i][kId];
       if (!scheduler_id_temp.empty()) {
         scheduler_conf.id = scheduler_id_temp;
       } else {
         GELOGE(FAILED, "[Check][Param]Scheduler ID is null, file %s", path.c_str());
-        REPORT_INNER_ERR_MSG("E19999", "Scheduler ID is null, file %s", path.c_str());
         return FAILED;
       }
       status = ParserEngineMessage(engines_json_map, scheduler_id_temp, engine_conf_map);
       if (status != SUCCESS) {
         GELOGE(FAILED, "[Parse][EngineMessage]Failed, scheduler_id_temp %s", scheduler_id_temp.c_str());
-        REPORT_INNER_ERR_MSG("E19999", "Parse engine message failed, scheduler_id_temp %s",
-                          scheduler_id_temp.c_str());
         return FAILED;
       }
       scheduler_conf.name = scheduler_utils_json[i][kName];
@@ -669,16 +656,14 @@ Status DNNEngineManager::ParserJsonFile() {
       scheduler_conf.cal_engines = engine_conf_map;
       std::map<std::string, SchedulerConf>::const_iterator it = schedulers_.find(scheduler_id_temp);
       if (it != schedulers_.cend()) {
-        GELOGW("[Check][Param]There are the same scheduler ts %s in the json file",
-               scheduler_id_temp.c_str());
+        GELOGW("[Check][Param]There are the same scheduler ts %s in the json file",scheduler_id_temp.c_str());
         continue;
       }
       schedulers_.emplace(scheduler_id_temp, scheduler_conf);
     }
-  } catch (const nlohmann::detail::type_error &e) {
+  }
+  catch (const nlohmann::detail::type_error &e) {
     GELOGE(FAILED, "[Parse][JsonFile]Failed, file %s, reason %s", path.c_str(), e.what());
-    REPORT_PREDEFINED_ERR_MSG("E10032", std::vector<const char *>({"file_name", "reason"}),
-                              std::vector<const char *>({path.c_str(), e.what()}));
     return FAILED;
   }
 
@@ -686,12 +671,12 @@ Status DNNEngineManager::ParserJsonFile() {
   return SUCCESS;
 }
 
-Status DNNEngineManager::ParserEngineMessage(const json engines_json, const std::string &scheduler_mark,
+Status DNNEngineManager::ParserEngineMessage(const json engines_json,
+                                             const std::string &scheduler_mark,
                                              std::map<std::string, EngineConfPtr> &engines) const {
   GELOGI("Begin to parser engine massage");
   if (engines_json.is_null()) {
     GELOGE(FAILED, "[Check][Param]The message of cal_engines is null");
-    REPORT_INNER_ERR_MSG("E19999", "The message of cal_engines is null");
     return FAILED;
   }
   try {
@@ -702,12 +687,11 @@ Status DNNEngineManager::ParserEngineMessage(const json engines_json, const std:
         if (engine_conf_ptr == nullptr) {
           return FAILED;
         }
-        std::string engine_id = engines_elems[kId];
+        std::string engine_id = engines_elems[kId]; /// tips 这里是熟知的引擎名
         if (!engine_id.empty()) {
           engine_conf_ptr->id = engine_id;
         } else {
           GELOGE(FAILED, "[Check][Param]Engine ID is null");
-          REPORT_INNER_ERR_MSG("E19999", "Engine ID is null");
           return FAILED;
         }
         if (engines_elems.find(kName) != engines_elems.end()) {
@@ -715,6 +699,9 @@ Status DNNEngineManager::ParserEngineMessage(const json engines_json, const std:
         } else {
           GELOGW("The engine %s name is null", engine_id.c_str());
         }
+
+        /// tips 下面都会检查是否存在，看来域段是可选的
+
         if (engines_elems.find(kIndependent) != engines_elems.end()) {
           engine_conf_ptr->independent = engines_elems[kIndependent];
         }
@@ -729,23 +716,19 @@ Status DNNEngineManager::ParserEngineMessage(const json engines_json, const std:
         engine_conf_ptr->scheduler_id = scheduler_mark;
         std::map<std::string, EngineConfPtr>::const_iterator it = engines.find(engine_id);
         if (it != engines.cend()) {
-          GELOGE(FAILED, "[Check][Param]There are the same engine %s message in the json file",
-                 engine_id.c_str());
-          REPORT_INNER_ERR_MSG("E19999", "There are the same engine %s message in the json file",
-                             engine_id.c_str());
+          GELOGE(FAILED, "[Check][Param]There are the same engine %s message in the json file", engine_id.c_str());
           return FAILED;
         }
         engines.emplace(engine_id, engine_conf_ptr);
       }
-    } else {
+    }
+    else {
       GELOGE(FAILED, "[Check][Param]The message of cal_engines is not array in the json file");
-      REPORT_INNER_ERR_MSG("E19999", "The message of cal_engines is not array in the json file");
       return FAILED;
     }
-  } catch (const json::exception &e) {
+  }
+  catch (const json::exception &e) {
     GELOGE(FAILED, "[Construct][JsonContent]Failed, reason %s", e.what());
-    REPORT_PREDEFINED_ERR_MSG("E10059", std::vector<const char *>({"stage", "reason"}),
-                              std::vector<const char *>({"Parse engine config JSON", e.what()}));
     return FAILED;
   }
   GELOGI("Parser engine massage success");
@@ -756,35 +739,27 @@ Status DNNEngineManager::ReadJsonFile(const std::string &file_path, JsonHandle h
   GELOGD("Begin to read json file");
   if (file_path.empty()) {
     GELOGE(FAILED, "[Check][Param]Json path is empty");
-    REPORT_PREDEFINED_ERR_MSG("E13000", std::vector<const char *>({"path", "errmsg"}),
-                              std::vector<const char *>({file_path.c_str(), "the json file path is not configured"}));
     return FAILED;
   }
   nlohmann::json *json_file = reinterpret_cast<nlohmann::json *>(handle);
   if (json_file == nullptr) {
     GELOGE(FAILED, "[Check][Param]Json file is nullptr");
-    REPORT_INNER_ERR_MSG("E19999", "Json file is nullptr");
     return FAILED;
   }
+
   const char *file = file_path.data();
   if ((mmAccess2(file, M_F_OK)) != EN_OK) {
     if (engines_map_.size() != 0) {
-      GELOGE(FAILED, "[Check][Param]The json file %s does not exist, err %s",
-             file_path.c_str(), strerror(errno));
-      REPORT_PREDEFINED_ERR_MSG("E10410", std::vector<const char *>({"cfgpath"}),
-                                std::vector<const char *>({file_path.c_str()}));
+      GELOGE(FAILED, "[Check][Param]The json file %s does not exist, err %s",file_path.c_str(), strerror(errno));
       return FAILED;
-    } else {
-      GELOGW("The json file %s is not needed.", file_path.c_str());
-      return SUCCESS;
     }
+    GELOGW("The json file %s is not needed.", file_path.c_str());
+    return SUCCESS;
   }
 
   std::ifstream ifs(file_path);
   if (!ifs.is_open()) {
     GELOGE(FAILED, "[Open][JsonFile]Failed, file %s", file_path.c_str());
-    REPORT_PREDEFINED_ERR_MSG("E13001", std::vector<const char *>({"file", "errmsg"}),
-                              std::vector<const char *>({file_path.c_str(), "failed to open the file"}));
     return FAILED;
   }
 
@@ -792,8 +767,6 @@ Status DNNEngineManager::ReadJsonFile(const std::string &file_path, JsonHandle h
     ifs >> *json_file;
   } catch (const json::exception &e) {
     GELOGE(FAILED, "[Read][JsonFile]Failed, reason %s", e.what());
-    REPORT_PREDEFINED_ERR_MSG("E10032", std::vector<const char *>({"file_name", "reason"}),
-                              std::vector<const char *>({file_path.c_str(), e.what()}));
     ifs.close();
     return FAILED;
   }
@@ -814,18 +787,13 @@ Status DNNEngineManager::CheckJsonFile() const {
         count++;
       }
     }
-    if (count == 0) {
-      GELOGE(FAILED, "[Check][JsonFile]The engine message %s is not found in the json file",
-             engine_name.c_str());
-      REPORT_INNER_ERR_MSG("E19999", "The engine message %s is not found in the json file",
-                         engine_name.c_str());
+
+    if (count == 0) {  /// tips JSON文件中缺少引擎
+      GELOGE(FAILED, "[Check][JsonFile]The engine message %s is not found in the json file",engine_name.c_str());
       return FAILED;
     }
-    if (count > 1) {
-      GELOGE(FAILED, "[Check][JsonFile]The same engine message %s exists in the json file",
-             engine_name.c_str());
-      REPORT_INNER_ERR_MSG("E19999", "The same engine message %s exists in the json file",
-                         engine_name.c_str());
+    if (count > 1) {  /// tips 同一个schedule_units里不可能出现多个引擎的，那就是不同schedule_units里存在相同引擎了
+      GELOGE(FAILED, "[Check][JsonFile]The same engine message %s exists in the json file", engine_name.c_str());
       return FAILED;
     }
   }

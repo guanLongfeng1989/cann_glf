@@ -1615,13 +1615,13 @@ Status ModelUtils::GetSpaceRegistries(const ge::GeRootModelPtr &root_model,
       }
       space_registries->at(static_cast<size_t>(version_2_so_list.first)) = space_registry;
     }
-  } else {
+  }
+  else {
     GELOGI("No space registries in root model, use default so!");
     // for 1911 minirc and helper, space_registry is null
     GE_ASSERT_TRUE(space_registries->size() == static_cast<size_t>(gert::OppImplVersionTag::kVersionEnd));
     for (size_t i = 0U; i < static_cast<size_t>(gert::OppImplVersionTag::kVersionEnd); i++) {
-      auto space_registry =
-          gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry(static_cast<gert::OppImplVersionTag>(i));
+      auto space_registry = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry(static_cast<gert::OppImplVersionTag>(i));
       if (space_registry == nullptr) {
         continue;
       }

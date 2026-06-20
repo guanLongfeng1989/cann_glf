@@ -1543,37 +1543,31 @@ void SetAtcParams(std::map<std::string, std::string> &atc_params, const std::str
 
 Status GenerateModelBySingleGraph(GeGenerator &ge_generator, const std::string &output,
                                   std::map<std::string, std::string> &options) {
+  /// 通过Parse模块得到的GE Graph
   Graph graph;
   std::vector<GeTensor> inputs;
   Status ret = SUCCESS;
   if (FLAGS_framework == domi::MINDSPORE) {
-    // load model from file
-    Model load_model = Model("loadmodel", "version2");
-    auto ret1 = load_model.LoadFromFile(FLAGS_model);
-    if (ret1 != GRAPH_SUCCESS) {
-      REPORT_PREDEFINED_ERR_MSG("E10041", std::vector<const char_t *>({"parameter"}),
-                                std::vector<const char_t *>({FLAGS_model.c_str()}));
-      DOMI_LOGE(
-          "Load model from %s failed, please check model file or "
-          "input parameter[--framework] is correct",
-          FLAGS_model.c_str());
-      return FAILED;
-    }
-
-    graph = GraphUtilsEx::CreateGraphFromComputeGraph(load_model.GetGraph());
-
-    GE_CHK_STATUS_EXEC(InitDomiOmgContext(FLAGS_input_shape, FLAGS_input_format, "", is_dynamic_input),
-                       return FAILED, "[Init][DomiOmgContext]ATC Generate call InitDomiOmgContext ret fail");
-    GE_ASSERT_SUCCESS(CheckParamForAirInput(graph));
-    ret = CreateInputsForInference(graph, inputs);
-    if (ret != SUCCESS) {
-      GELOGE(FAILED, "[Create][InputsForInference] failed.");
-      const std::string reason = "Failed to create inputs for inference from --graph and --inputs.";
-      REPORT_PREDEFINED_ERR_MSG("E10003", std::vector<const char *>({"value", "parameter", "reason"}),
-                                std::vector<const char *>({"N/A", "graph", reason.c_str()}));
-      return FAILED;
-    }
-  } else {
+    // // load model from file
+    // Model load_model = Model("loadmodel", "version2");
+    // auto ret1 = load_model.LoadFromFile(FLAGS_model);
+    // if (ret1 != GRAPH_SUCCESS) {
+    //   DOMI_LOGE("Load model from %s failed, please check model file or input parameter[--framework] is correct", FLAGS_model.c_str());
+    //   return FAILED;
+    // }
+    //
+    // graph = GraphUtilsEx::CreateGraphFromComputeGraph(load_model.GetGraph());
+    //
+    // GE_CHK_STATUS_EXEC(InitDomiOmgContext(FLAGS_input_shape, FLAGS_input_format, "", is_dynamic_input), return FAILED, "[Init][DomiOmgContext]ATC Generate call InitDomiOmgContext ret fail");
+    // GE_ASSERT_SUCCESS(CheckParamForAirInput(graph));
+    // ret = CreateInputsForInference(graph, inputs);
+    // if (ret != SUCCESS) {
+    //   GELOGE(FAILED, "[Create][InputsForInference] failed.");
+    //   const std::string reason = "Failed to create inputs for inference from --graph and --inputs.";
+    //   return FAILED;
+    // }
+  }
+  else {
     std::map<std::string, std::string> atc_params;
     SetAtcParams(atc_params, output);
     ret = ParseGraph(graph, atc_params, FLAGS_model.c_str(), FLAGS_weight.c_str(),
@@ -1604,8 +1598,7 @@ Status GenerateModelBySingleGraph(GeGenerator &ge_generator, const std::string &
     return FAILED;
   }
 
-  GE_CHK_STATUS_EXEC(CallAmctInterface(graph, options),
-                     return FAILED, "[Call][AmctInterface]ATC Generate call AmctInterface ret fail");
+  GE_CHK_STATUS_EXEC(CallAmctInterface(graph, options), return FAILED, "[Call][AmctInterface]ATC Generate call AmctInterface ret fail");
   ret = GenerateOfflineModel(ge_generator, graph, output, inputs);
   if (ret != SUCCESS) {
     REPORT_INNER_ERR_MSG("E19999", "GE GenerateOfflineModel execute failed.");
@@ -2263,13 +2256,14 @@ int32_t main_impl(int32_t argc, char* argv[]) {
   if ((flag != flgs::GF_SUCCESS) || (init() != 0)) {
     return static_cast<int32_t>(CheckRet(-1));
   }
+  /// 拿到所有 options
   std::map<std::string, std::string> raw_options;
   if (LoadRawOptionsForAtc(raw_options) != SUCCESS) {
     return static_cast<int32_t>(CheckRet(-1));
   }
   ret = (CheckGlobalOptionsBeforeRun() == SUCCESS && RunAtcByMode(raw_options) == SUCCESS) ? SUCCESS : FAILED;
 
-  // Tbe may print ... whitout Enter when some op compile slow, here atc add "...\n" to display better at last
+  // Tbe may print ... without Enter when some op compile slow, here atc add "...\n" to display better at last
   std::cout << "..." << std::endl;
   return static_cast<int32_t>(CheckRet(ret));
 } /*lint +e530*/

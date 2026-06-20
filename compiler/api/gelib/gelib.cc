@@ -178,7 +178,7 @@ Status GELib::InnerInitialize(std::map<std::string, std::string> &options) {
   const std::string path_base = GetModelPath();
   GELOGI("GE System initial.");
   GE_TRACE_START(SystemInitialize);
-  Status initSystemStatus = SystemInitialize(options);
+  const Status initSystemStatus = SystemInitialize(options);
   GE_INIT_TRACE_TIMESTAMP_END(SystemInitialize, "InnerInitialize::SystemInitialize");
   if (initSystemStatus != SUCCESS) {
     GELOGE(initSystemStatus, "[Init][GESystem]GE system initial failed.");

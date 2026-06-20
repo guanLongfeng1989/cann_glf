@@ -747,8 +747,7 @@ void PluginManager::SplitPath(const std::string &mutil_path, std::vector<std::st
 }
 
 Status PluginManager::LoadSo(const std::string &path, const std::vector<std::string> &func_check_list) {
-  constexpr int32_t flags = static_cast<int32_t>(static_cast<uint32_t>(MMPA_RTLD_NOW) |
-      static_cast<uint32_t>(MMPA_RTLD_GLOBAL));
+  constexpr int32_t flags = static_cast<uint32_t>(MMPA_RTLD_NOW) | static_cast<uint32_t>(MMPA_RTLD_GLOBAL);
   return LoadSoWithFlags(path, flags, func_check_list);
 }
 
@@ -757,18 +756,15 @@ Status PluginManager::LoadSoWithFlags(const std::string &path, const int32_t fla
   uint32_t num_of_loaded_so = 0U;
   int64_t size_of_loaded_so = 0;
   so_list_.clear();
-  ClearHandles_();
+  ClearHandles_();                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            
 
   std::vector<std::string> path_vec;
   SplitPath(path, path_vec);
   for (const auto &single_path : path_vec) {
-    GE_IF_BOOL_EXEC(single_path.length() >= static_cast<ULONG>(MMPA_MAX_PATH), GELOGE(PARAM_INVALID,
-                    "The shared library file path is too long!");
-                    continue);
+    GE_IF_BOOL_EXEC(single_path.length() >= static_cast<ULONG>(MMPA_MAX_PATH), GELOGE(PARAM_INVALID,"The shared library file path is too long!");continue);
     // load break when number of loaded so reach maximum
     if (num_of_loaded_so >= static_cast<uint32_t>(kMaxNumOfSo)) {
-      GELOGW("The number of dynamic libraries loaded exceeds the kMaxNumOfSo,"
-             " and only the first %d shared libraries will be loaded.", kMaxNumOfSo);
+      GELOGW("The number of dynamic libraries loaded exceeds the kMaxNumOfSo, and only the first %d shared libraries will be loaded.", kMaxNumOfSo);
       break;
     }
 
@@ -791,14 +787,11 @@ Status PluginManager::LoadSoWithFlags(const std::string &path, const int32_t fla
     const auto start = std::chrono::high_resolution_clock::now();
     const auto handle = mmDlopen(file_path_dlopen.c_str(), flags);
     const auto end = std::chrono::high_resolution_clock::now();
-    GELOGI("[GEPERFTRACE] The time cost of PluginManager::Dlopen[%s] is [%lu] micro seconds.",
-           (file_path_dlopen.c_str()), std::chrono::duration_cast<std::chrono::microseconds>(end - start).count());
+    GELOGI("[GEPERFTRACE] The time cost of PluginManager::Dlopen[%s] is [%lu] micro seconds.", (file_path_dlopen.c_str()), std::chrono::duration_cast<std::chrono::microseconds>(end - start).count());
     if (handle == nullptr) {
       const char_t *error = mmDlerror();
       GE_IF_BOOL_EXEC(error == nullptr, error = "");
-      GELOGW(
-          "[DLOpen][SharedLibraryPath]Failed, path[%s]. Message[%s]!",
-          file_path_dlopen.c_str(), error);
+      GELOGW("[DLOpen][SharedLibraryPath]Failed, path[%s]. Message[%s]!",file_path_dlopen.c_str(), error);
       continue;
     }
 
@@ -809,11 +802,7 @@ Status PluginManager::LoadSoWithFlags(const std::string &path, const int32_t fla
       if (real_fn == nullptr) {
         const char_t *error = mmDlerror();
         GE_IF_BOOL_EXEC(error == nullptr, error = "");
-        REPORT_INNER_ERR_MSG("E19999", "[Check][So]%s is skipped since function %s does not exist! errmsg:%s",
-                             func_name.c_str(), func_name.c_str(), error);
-        GELOGE(PARAM_INVALID,
-               "[Check][So]%s is skipped since function %s does not exist! errmsg:%s",
-               func_name.c_str(), func_name.c_str(), error);
+        GELOGE(PARAM_INVALID,"[Check][So]%s is skipped since function %s does not exist! errmsg:%s",func_name.c_str(), func_name.c_str(), error);
         is_valid = false;
         break;
       }
@@ -932,8 +921,7 @@ Status PluginManager::LoadWithFlags(const std::string &path, const int32_t flags
 
     // load break when number of loaded so reach maximum
     if (num_of_loaded_so >= static_cast<uint32_t>(kMaxNumOfSo)) {
-      GELOGW("The number of dynamic libraries loaded exceeds the kMaxNumOfSo,"
-             " and only the first %d shared libraries will be loaded.", kMaxNumOfSo);
+      GELOGW("The number of dynamic libraries loaded exceeds the kMaxNumOfSo,"" and only the first %d shared libraries will be loaded.", kMaxNumOfSo);
       break;
     }
     const std::string canonical_path_str = (std::string(canonical_path) + "/" + file_name);
@@ -949,8 +937,7 @@ Status PluginManager::LoadWithFlags(const std::string &path, const int32_t flags
       continue;
     }
 
-    GELOGI("Dlopen path: %s. flags is %d, ensure that the source of the shared library is trusted",
-           file_path_dlopen.c_str(), flags);
+    GELOGI("Dlopen path: %s. flags is %d, ensure that the source of the shared library is trusted", file_path_dlopen.c_str(), flags);
 
     // load continue when dlopen is failed
     const auto handle = mmDlopen(file_path_dlopen.c_str(), flags);
@@ -968,8 +955,7 @@ Status PluginManager::LoadWithFlags(const std::string &path, const int32_t flags
       if (real_fn == nullptr) {
         const char_t *error = mmDlerror();
         GE_IF_BOOL_EXEC(error == nullptr, error = "");
-        GELOGW("The %s is skipped since function %s does not exist! errmsg:%s",
-               file_name.c_str(), func_name.c_str(), error);
+        GELOGW("The %s is skipped since function %s does not exist! errmsg:%s", file_name.c_str(), func_name.c_str(), error);
         is_valid = false;
         break;
       }
