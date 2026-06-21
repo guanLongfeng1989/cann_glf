@@ -98,6 +98,7 @@ Status GELib::Initialize(const std::map<std::string, std::string> &options) {
     return GE_CLI_INIT_FAILED;
   }
 
+  /// tips 内部处理过的 options
   std::map<std::string, std::string> new_options;
   new_options.insert(options.cbegin(), options.cend());
 

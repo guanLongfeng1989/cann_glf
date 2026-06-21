@@ -2256,7 +2256,7 @@ int32_t main_impl(int32_t argc, char* argv[]) {
   if ((flag != flgs::GF_SUCCESS) || (init() != 0)) {
     return static_cast<int32_t>(CheckRet(-1));
   }
-  /// 拿到所有 options
+  /// tips 拿到所有 options
   std::map<std::string, std::string> raw_options;
   if (LoadRawOptionsForAtc(raw_options) != SUCCESS) {
     return static_cast<int32_t>(CheckRet(-1));

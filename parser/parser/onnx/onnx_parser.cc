@@ -473,8 +473,6 @@ Status OnnxModelParser::AdapterOpType(const ge::onnx::NodeProto *node_proto, std
   }
 
   if (!domi::OpRegistry::Instance()->GetOmTypeByOriOpType(ori_type, op_type)) {
-    REPORT_PREDEFINED_ERR_MSG("E16002", std::vector<const char *>({"optype"}),
-                              std::vector<const char *>({ori_type.c_str()}));
     GELOGE(PARAM_INVALID, "[Get][OmType] according ori_type : %s failed.", ori_type.c_str());
     return PARAM_INVALID;
   }

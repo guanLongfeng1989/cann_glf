@@ -503,6 +503,7 @@ void GraphManager::UpdateDynamicParams(std::string &input_shape, std::string &dy
   ParseOption(graph_options, INPUT_SHAPE, input_shape);
   ParseOption(graph_options, kDynamicDims, dynamic_dims);
   ParseOption(graph_options, DYNAMIC_NODE_TYPE, dynamic_node_type);
+  /// tips options_ 来从哪来的？
   input_shape = input_shape.empty() ? options_.input_shape : input_shape;
   dynamic_dims = dynamic_dims.empty() ? options_.dynamic_dims : dynamic_dims;
   dynamic_node_type = dynamic_node_type == -1 ? options_.dynamic_node_type : dynamic_node_type;
@@ -582,20 +583,16 @@ Status GraphManager::InitDynamicParams(const ComputeGraphPtr &compute_graph,
   for (const auto &node : compute_graph->GetAllNodes()) {
     GE_CHECK_NOTNULL(node);
     auto op_desc = node->GetOpDesc();
-    if (op_desc == nullptr) {
-      continue;
-    }
+    if (op_desc == nullptr) continue;
     GetLocalOmgContext().need_multi_batch = false;
     std::string op_type;
     auto ret = GetOriginalType(node, op_type);
     if (ret != SUCCESS) {
-      REPORT_INNER_ERR_MSG("E19999", "GetOriginalType from op:%s fail", node->GetName().c_str());
       GELOGE(FAILED, "[Get][OriginalType] from op:%s failed.", node->GetName().c_str());
       return FAILED;
     }
     if (OpTypeUtils::IsDataNode(op_desc->GetType()) || (op_type == kGetNextName)) {
-      GELOGI("Maybe need to process multi batch for compute graph %s, op_type:%s.",
-             compute_graph->GetName().c_str(), op_desc->GetType().c_str());
+      GELOGI("Maybe need to process multi batch for compute graph %s, op_type:%s.",compute_graph->GetName().c_str(), op_desc->GetType().c_str());
       GetLocalOmgContext().need_multi_batch = true;
       break;
     }
@@ -604,9 +601,9 @@ Status GraphManager::InitDynamicParams(const ComputeGraphPtr &compute_graph,
   std::string dynamic_dims;
   int32_t dynamic_node_type = -1;
   UpdateDynamicParams(input_shape, dynamic_dims, dynamic_node_type, graph_options);
+
   if (!input_shape.empty() && !dynamic_dims.empty()) {
-    if (!ge::ParseInputShape(input_shape, GetLocalOmgContext().input_dims,
-                             GetLocalOmgContext().user_input_dims, true)) {
+    if (!ge::ParseInputShape(input_shape, GetLocalOmgContext().input_dims, GetLocalOmgContext().user_input_dims, true)) {
       GELOGE(GRAPH_PARAM_INVALID, "[Parse][InputShape] %s failed.", input_shape.c_str());
       return GRAPH_PARAM_INVALID;
     }
@@ -681,7 +678,7 @@ void GraphManager::SetSessionGraphId(ComputeGraphPtr compute_graph, uint32_t gra
     if (!AttrUtils::SetStr(*compute_graph, ATTR_NAME_SESSION_GRAPH_ID, session_graph_id)) {
       GELOGW("Set attribute of compute graph failed.");
     }
-    for (auto &subgraph : compute_graph->GetAllSubgraphs()) {
+    for (auto &subgraph : compute_graph->GetAllSubgraphs()) {  /// tips 所有子图上都打上 session graph id
       GE_CHECK_NOTNULL_EXEC(subgraph, return);
       (void)AttrUtils::SetStr(*subgraph, ATTR_NAME_SESSION_GRAPH_ID, session_graph_id);
     }
@@ -703,18 +700,15 @@ Status GraphManager::NotifyWaittingGraph(uint32_t graph_id) {
   return SUCCESS;
 }
 
-Status GraphManager::CreateGraphNode(uint32_t graph_id, const Graph &graph,
+Status GraphManager::CreateGraphNode(uint32_t graph_id,
+                                     const Graph &graph,
                                      const std::map<std::string, std::string> &options) {
   GraphNodePtr graph_node = MakeShared<ge::GraphNode>(graph_id);
-  GE_IF_BOOL_EXEC(graph_node == nullptr,
-                  REPORT_INNER_ERR_MSG("E19999", "New GraphNode fail, graph_id:%u", graph_id);
-                  GELOGE(FAILED, "[New][GraphNode] fail, graph_id:%u", graph_id);
-                  return FAILED);
-  std::shared_ptr<Graph> graph_ptr = MakeShared<ge::Graph>(graph);
-  GE_IF_BOOL_EXEC(graph_ptr == nullptr,
-                  REPORT_INNER_ERR_MSG("E19999", "New Graph fail, graph_id:%u", graph_id);
-                  GELOGE(FAILED, "[New][Graph] fail, graph_id:%u", graph_id);
-                  return FAILED);
+  GE_IF_BOOL_EXEC(graph_node == nullptr,GELOGE(FAILED, "[New][GraphNode] fail, graph_id:%u", graph_id); return FAILED);
+
+  GraphPtr graph_ptr = MakeShared<ge::Graph>(graph);
+
+  GE_IF_BOOL_EXEC(graph_ptr == nullptr,GELOGE(FAILED, "[New][Graph] fail, graph_id:%u", graph_id); return FAILED);
   // update option about tuning graph
   ParseOption(options, ir_option::INPUT_FORMAT, options_.input_format);
   ParseOption(options, BUILD_MODE, options_.build_mode);
@@ -816,8 +810,7 @@ Status GraphManager::CheckGraphExisted(const GraphId &graph_id, bool &is_added) 
   if (GetAddGraphCondition(graph_id) == kDoneAdded) {
     GraphNodePtr graph_node;
     if (GetGraphNode(graph_id, graph_node) != SUCCESS) {
-      GELOGE(GE_GRAPH_GRAPH_NOT_EXIST, "[Get][GraphNode] failed, Graph does not exist while done adding previously, "
-             "graph_id = %u.", graph_id);
+      GELOGE(GE_GRAPH_GRAPH_NOT_EXIST, "[Get][GraphNode] failed, Graph does not exist while done adding previously, ""graph_id = %u.", graph_id);
       return GE_GRAPH_GRAPH_NOT_EXIST;
     }
     is_added = true;
@@ -840,6 +833,7 @@ Status GraphManager::AddGraph(const GraphId &graph_id, const Graph &graph,
                               const std::map<std::string, std::string> &options,
                               const OmgContext &omg_context) {
   GetThreadLocalContext().SetGraphOption(options);
+  /// tips 这里开始就是 ComputeGraph 了
   auto compute_graph = GraphUtilsEx::GetComputeGraph(graph);
   GE_CHECK_NOTNULL(compute_graph);
   GE_ASSERT_SUCCESS(CheckOptionsValid(compute_graph, options));
@@ -859,7 +853,7 @@ Status GraphManager::AddGraph(const GraphId &graph_id, const Graph &graph,
   SetSessionGraphId(compute_graph, graph_id);
 
   AddLocalOmgContext(graph_id, omg_context);
-  // Parse the configuration for the session->addgraph.
+  // Parse the configuration for the session->add graph.
   ParseOption(options, OUTPUT_DATATYPE, options_.output_datatype);
   if (!options_.output_datatype.empty()) {
     GetLocalOmgContext().output_type = options_.output_datatype;
@@ -884,7 +878,7 @@ Status GraphManager::AddGraphForBuild(const GraphId &graph_id,
                                       const ComputeGraphPtr &compute_graph,
                                       const std::map<std::string, std::string> &options,
                                       bool graph_normalized) {
-  const auto &graph = GraphUtilsEx::CreateGraphFromComputeGraph(compute_graph);
+  const auto &graph = GraphUtilsEx::CreateGraphFromComputeGraph(compute_graph);  /// 又从 ComputeGraph -> Graph
   if (CreateGraphNode(graph_id, {graph}, options) != SUCCESS) {
     GELOGE(FAILED, "[Create][GraphNode] failed, graph id:%u.", graph_id);
     return FAILED;
@@ -1101,7 +1095,7 @@ Status GraphManager::PreRunOptimizeOriginalGraph(const GraphNodePtr &graph_node,
 
   GM_RUN_AND_DUMP_PERF("PrepareRunningFormatRefiner", stages.preparer.PrepareRunningFormatRefiner);
   GM_RUN_AND_DUMP_PERF("RefineRunningPrecision", stages.optimizer.OptimizeOriginalGraphJudgePrecisionInsert, compute_graph);
-  GM_RUN_AND_DUMP_PERF("AfterPrecisionRefine", AfterPrecisionRefine, compute_graph, inputs); 
+  GM_RUN_AND_DUMP_PERF("AfterPrecisionRefine", AfterPrecisionRefine, compute_graph, inputs);
   GM_RUN_AND_DUMP_PERF("RefineRunningFormat", stages.optimizer.OptimizeOriginalGraphJudgeFormatInsert, compute_graph);
   GM_RUN_AND_DUMP_PERF("SubexpressionMigration", SubexpressionMigration, compute_graph);
   GE_RUN(GraphManager, stages.preparer.RecordAIPPInfo, compute_graph);
@@ -1437,8 +1431,7 @@ Status GraphManager::DoBuildModel(ComputeGraphPtr &compute_graph,
     GELOGD("graph_stage:%d.", static_cast<int32_t>(graph_stage));
     return SUCCESS;
   }
-  GE_CHK_STATUS_RET(BuildGraph(compute_graph, ge_root_model), "[Build][Graph] failed, graph = %s",
-                    compute_graph->GetName().c_str());
+  GE_CHK_STATUS_RET(BuildGraph(compute_graph, ge_root_model), "[Build][Graph] failed, graph = %s",compute_graph->GetName().c_str());
   RtContextUtil::GetInstance().DestroyRtContexts(compute_graph->GetSessionID(), compute_graph->GetGraphID());
   GELOGI("[Build][Graph] successfully, graph = %s", compute_graph->GetName().c_str());
   return SUCCESS;
@@ -2203,7 +2196,7 @@ Status GraphManager::BuildGraph(const GraphId &graph_id, const std::vector<GeTen
 
   std::string refreshable = "0";  // default is not refreshable
   (void)GetContext().GetOption(OPTION_FEATURE_BASE_REFRESHABLE, refreshable);
-  graph_node->SetFeatureBaseRefreshable(refreshable.compare("1") == 0);
+  graph_node->SetFeatureBaseRefreshable(refreshable == "1");
 
   ret = StartForRunGraph(graph_node, inputs, ge_root_model, session_id);
   if (ret != SUCCESS) {
@@ -2211,8 +2204,7 @@ Status GraphManager::BuildGraph(const GraphId &graph_id, const std::vector<GeTen
     return ret;
   }
 
-  GELOGI("[BuildGraph] build graph success, graph_id=%u, is feature refreshable:%d.",
-         graph_id, graph_node->IsFeatureBaseRefreshable());
+  GELOGI("[BuildGraph] build graph success, graph_id=%u, is feature refreshable:%d.",graph_id, graph_node->IsFeatureBaseRefreshable());
   return ret;
 }
 
@@ -2235,14 +2227,8 @@ Status GraphManager::BuildGraphWithoutLoad(const GraphId &graph_id, const std::v
     return SUCCESS;
   }
   if (graph_node->GetBuildFlag()) {
-    const std::string reason = "the graph " + std::to_string(graph_node->GetGraphId()) +
-        " has not been built before, can't run directly; remove it from GE first, then AddGraph again and rebuild it";
-    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
-        std::vector<const char *>({"call BuildGraphWithoutLoad", reason.c_str()}));
-    GELOGE(PARAM_INVALID,
-           "[Get][BuildFlag] The graph %u need to re-build, you should remove it from GE "
-           "first, then AddGraph again and rebuild it.",
-           graph_node->GetGraphId());
+    const std::string reason = "the graph " + std::to_string(graph_node->GetGraphId()) + " has not been built before, can't run directly; remove it from GE first, then AddGraph again and rebuild it";
+    GELOGE(PARAM_INVALID,"[Get][BuildFlag] The graph %u need to re-build, you should remove it from GE ""first, then AddGraph again and rebuild it.",graph_node->GetGraphId());
     return PARAM_INVALID;
   }
 
@@ -2272,8 +2258,7 @@ Status GraphManager::BuildGraphWithoutLoad(const GraphId &graph_id, const std::v
     return SUCCESS;
   }
 
-  GELOGI("[BuildGraphWithoutLoad] build graph success, graph_id=%u, is feature refreshable:%d.",
-         graph_id, graph_node->IsFeatureBaseRefreshable());
+  GELOGI("[BuildGraphWithoutLoad] build graph success, graph_id=%u, is feature refreshable:%d.",graph_id, graph_node->IsFeatureBaseRefreshable());
   return ret;
 }
 
@@ -2400,33 +2385,27 @@ Status GraphManager::ParseOptions(const std::map<std::string, std::string> &opti
   // parse streams max parallel num
   ret = ParseOption(options, STREAM_MAX_PARALLEL_NUM, options_.stream_max_parallel_num);
   if (ret != SUCCESS) {
-    GELOGE(GE_GRAPH_OPTIONS_INVALID,
-           "[Parse][Option] %s value failed, it must be same format as DNN_V100:2,DNN_HCCL:3",
-           STREAM_MAX_PARALLEL_NUM.c_str());
+    GELOGE(GE_GRAPH_OPTIONS_INVALID,"[Parse][Option] %s value failed, it must be same format as DNN_V100:2,DNN_HCCL:3",STREAM_MAX_PARALLEL_NUM.c_str());
     return GE_GRAPH_OPTIONS_INVALID;
   }
 
   // get stream num
   ret = ParseOption(options, STREAM_NUM, options_.stream_num);
   if ((ret != SUCCESS) || (options_.stream_num == 0)) {
-    GELOGE(GE_GRAPH_OPTIONS_INVALID, "[Parse][Option] Key:ge.stream_num, its value %d is invalid, "
-           "must be not equal zero.", options_.stream_num);
+    GELOGE(GE_GRAPH_OPTIONS_INVALID, "[Parse][Option] Key:ge.stream_num, its value %d is invalid, ""must be not equal zero.", options_.stream_num);
     return GE_GRAPH_OPTIONS_INVALID;
   }
 
   // get perf level, its value please see enum PerfLevel
   ret = ParseOption(options, PERF_LEVEL, options_.perf_level);
   if ((ret != SUCCESS) || IsPerfLevelInvalid(options_.perf_level)) {
-    GELOGE(GE_GRAPH_OPTIONS_INVALID, "[Parse][Option] Key:ge.perfLevel, its value %d is invalid, "
-           "must be enum PerfLevel type.", options_.perf_level);
+    GELOGE(GE_GRAPH_OPTIONS_INVALID, "[Parse][Option] Key:ge.perfLevel, its value %d is invalid, ""must be enum PerfLevel type.", options_.perf_level);
     return GE_GRAPH_OPTIONS_INVALID;
   }
 
   // get encrypt mode
   ret = ParseOption(options, ENCRYPT_MODE, options_.encrypt_mode);
-  GE_IF_BOOL_EXEC(ret != SUCCESS,
-                  GELOGE(GE_GRAPH_OPTIONS_INVALID, "[Parse][Option] Key:ge.encryptMode value invalid.");
-                  return GE_GRAPH_OPTIONS_INVALID);
+  GE_IF_BOOL_EXEC(ret != SUCCESS,GELOGE(GE_GRAPH_OPTIONS_INVALID, "[Parse][Option] Key:ge.encryptMode value invalid.");return GE_GRAPH_OPTIONS_INVALID);
 
   // get ek file
   ParseOption(options, EK_FILE, options_.ek_file);
@@ -2470,10 +2449,7 @@ Status GraphManager::ParseOptions(const std::map<std::string, std::string> &opti
 
   // get weight compress flag
   ret = ParseOption(options, COMPRESS_FLAG, options_.compress_flag);
-  GE_IF_BOOL_EXEC(ret != SUCCESS,
-                  GELOGE(GE_GRAPH_OPTIONS_INVALID, "[Parse][Option] Key:ge.compressFlag value is invalid, "
-                         "must be 0 or 1.");
-                  return GE_GRAPH_OPTIONS_INVALID);
+  GE_IF_BOOL_EXEC(ret != SUCCESS,GELOGE(GE_GRAPH_OPTIONS_INVALID, "[Parse][Option] Key:ge.compressFlag value is invalid, ""must be 0 or 1."); return GE_GRAPH_OPTIONS_INVALID);
   // Set Build model and step
   ParseOption(options, BUILD_MODE, options_.build_mode);
   ParseOption(options, BUILD_STEP, options_.build_step);
@@ -2532,8 +2508,7 @@ Status GraphManager::ParseOptions(const std::map<std::string, std::string> &opti
   ParseOption(options, kDynamicDims, options_.dynamic_dims);
   ParseOption(options, DYNAMIC_NODE_TYPE, options_.dynamic_node_type);
   ParseOption(options, EVENT, options_.event);
-  GELOGD("Dynamic dims params: input shape is %s, dynamic dims is %s, dynamic node type is %d",
-         options_.input_shape.c_str(), options_.dynamic_dims.c_str(), options_.dynamic_node_type);
+  GELOGD("Dynamic dims params: input shape is %s, dynamic dims is %s, dynamic node type is %d", options_.input_shape.c_str(), options_.dynamic_dims.c_str(), options_.dynamic_node_type);
 
   return SUCCESS;
 }
@@ -3752,8 +3727,7 @@ void GraphManager::PreRunThreadV2() {
     // more than one graph owns same graph_id
     uint32_t count = 0;
     if (GetGraphCount(graph_id, count) != SUCCESS) {
-      ReturnError(args->callback, INTERNAL_ERROR,
-                  "[Get][GraphCount] failed, graph_id=" + std::to_string(graph_id));
+      ReturnError(args->callback, INTERNAL_ERROR,"[Get][GraphCount] failed, graph_id=" + std::to_string(graph_id));
       GELOGE(INTERNAL_ERROR, "[Get][GraphCount] failed, graph id:%u.", graph_id);
       return;
     }
@@ -3774,30 +3748,25 @@ void GraphManager::PreRunThreadV2() {
     graph_node->Lock();
 
     if (graph_node->GetRunFlag()) {
-      ReturnError(args->callback, GE_GRAPH_ALREADY_RUNNING,
-                  "[Check][Param] graph already running, graph id=" + std::to_string(graph_id));
+      ReturnError(args->callback, GE_GRAPH_ALREADY_RUNNING,"[Check][Param] graph already running, graph id=" + std::to_string(graph_id));
       graph_node->Unlock();
       return;
     }
 
     if (graph_node->GetCompiledFlag()) {
-      ReturnError(args->callback, GE_GRAPH_UNSUPPORTED,
-                  "[Check][Compiled] Incompatible with API CompileGraph, graph_id=" +
-                  std::to_string(graph_id));
+      ReturnError(args->callback, GE_GRAPH_UNSUPPORTED,"[Check][Compiled] Incompatible with API CompileGraph, graph_id=" +std::to_string(graph_id));
       graph_node->Unlock();
       return;
     }
 
     if (graph_node->GetGraph() == nullptr) {
-      ReturnError(args->callback, GE_GRAPH_GRAPH_NODE_NULL,
-                  "[Get][Graph] from graph_node is nullptr");
+      ReturnError(args->callback, GE_GRAPH_GRAPH_NODE_NULL,"[Get][Graph] from graph_node is nullptr");
       graph_node->Unlock();
       return;
     }
     auto ret = TranFrameOp(graph_node);
     if (ret != SUCCESS) {
-      ReturnError(args->callback, GE_GRAPH_GRAPH_NODE_NULL,
-                  "TranFrameOp failed.");
+      ReturnError(args->callback, GE_GRAPH_GRAPH_NODE_NULL,"TranFrameOp failed.");
       graph_node->Unlock();
       return;
     }
@@ -5078,7 +5047,7 @@ Status GraphManager::CompileGraph(uint32_t graph_id, uint64_t session_id, const 
   GE_ASSERT_SUCCESS(NormalizeGeTensorOnComputeGraph(compute_graph), "Normalize ge_tensor_desc on graph failed.");
 
   GeRootModelPtr ge_root_model = nullptr;
-  const auto ret = PreRun(graph_node, ge_tensor_inputs, ge_root_model, session_id);
+  const auto ret = PreRun(graph_node, ge_tensor_inputs, ge_root_model, session_id);  /// GeSession
   GE_ASSERT_SUCCESS(ret, "[Call][PreRun] Failed, graph_id:%u, session_id:%" PRIu64 ".", graph_node->GetGraphId(), session_id);
 
   graph_node->SetBuildFlag(true);

@@ -154,6 +154,8 @@ class GraphManager {
   /// @return Status result of function
   Status GetVariable(const std::string &name, Tensor &val) const;
 
+  // Status NotifyWaittingGraph(uint32_t graph_id) {
+
   /// @ingroup ge_graph
   /// @brief run graph async on session with specific session id
   /// @param [in] graph_id graph id
@@ -469,8 +471,10 @@ class GraphManager {
   Status InnerRemoveGraph(const GraphId &graph_id);
 
   std::atomic_bool thread_run_flag_{false};
+
   BlockingQueue<std::shared_ptr<RunArgs>> prerun_args_v2_q_{};
   std::thread prerun_thread_v2_;
+
   std::map<GraphId, GraphNodePtr> graph_map_;
   std::vector<GraphId> graph_ids_;
   std::unordered_map<GraphId, std::unordered_set<GraphId>> graph_ids_to_forked_ids_;

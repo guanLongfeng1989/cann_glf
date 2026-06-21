@@ -818,11 +818,7 @@ NodeToOutAnchor NodeUtils::GetParentInputAndAnchor(const NodePtr &node) {
   if (peer_out_anchor == nullptr) {
     return {nullptr, nullptr};
   }
-
-  return std::make_pair(peer_out_anchor->GetOwnerNode(), peer_out_anchor);
-}
-
-NodeToOutAnchor NodeUtils::GetParentInputAndAnchorCrossSubgraph(const NodePtr &node) {
+  GetParentInputAndAnchorCrossSubgraph(const NodePtr &node) {
   NodeToOutAnchor node_to_out_anchor = {nullptr, nullptr};
   std::stack<NodePtr> s;
   s.push(node);

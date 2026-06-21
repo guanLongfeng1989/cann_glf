@@ -109,6 +109,11 @@ void GEL_ComputeGraph() {
 
   NodeUtils::GetParentInput(*node);                       // Data 节点跨子图找实际输入
   NodeUtils::GetParentInputAndAnchorCrossSubgraph(node);  // 多层子图穿越
+
+  Graph graph;
+  auto compute_graph2 = GraphUtilsEx::GetComputeGraph(graph);
+
+  auto graph1 = GraphUtilsEx::CreateGraphFromComputeGraph(compute_graph2);
 }
 
 }  // namespace ge

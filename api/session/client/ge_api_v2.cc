@@ -424,24 +424,19 @@ GeSession::GeSession(const std::map<AscendString, AscendString> &options) {
   for (auto &option_item : options) {
     if (option_item.first.GetLength() == 0) {
       GELOGE(FAILED, "Construct session failed, option key is empty.");
-      (void)REPORT_PREDEFINED_ERR_MSG(
-          "E10059", std::vector<const char *>({"stage", "reason"}),
-          std::vector<const char *>({"GeSession", "an option key is empty"}));
       return;
     }
     const std::string &key = option_item.first.GetString();
     const std::string &val = option_item.second.GetString();
     str_options[key] = val;
   }
-  ge::SessionId session_id;
+
   impl_ = std::make_shared<GeSession::Impl>(str_options);
   if (impl_ == nullptr) {
     GELOGE(FAILED, "GeSession failed, impl_ is null.");
-    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
-                              std::vector<const char *>({"construct the session", "the session implementation is null"}));
     return;
   }
-  session_id = impl_->GetSessionId();
+  ge::SessionId session_id = impl_->GetSessionId();
   ConstructSession(str_options, session_id);
 }
 
@@ -779,45 +774,33 @@ Status GeSession::RunGraphAsync(uint32_t graph_id, const std::vector<gert::Tenso
                                 RunAsyncCallbackV2 callback) {
   if (!g_ge_initialized) {
     GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Construct][GeSession]Failed because GEInitializeV2 was not called before.");
-    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
-                              std::vector<const char *>({"call RunGraphAsync", "GE is not correctly initialized. Ensure that the GEInitializeV2 API has been correctly executed before executing the graph asynchronously."}));
     return FAILED;
   }
 
   GE_CHK_BOOL_RET_STATUS(impl_ != nullptr, FAILED, "GeSession construction incomplete (null impl pointer)");
   RunGraphMode cur_mode = RunGraphMode::kRunGraphModeEnd;
   const auto get_mode_ret = impl_->GetRunGraphMode(graph_id, cur_mode);
-  GE_CHK_BOOL_RET_STATUS(get_mode_ret == SUCCESS, FAILED, "Run graph async failed, get run graph mode failed. "
-                                                          "graph_id: %u", graph_id);
+  GE_CHK_BOOL_RET_STATUS(get_mode_ret == SUCCESS, FAILED, "Run graph async failed, get run graph mode failed. ""graph_id: %u", graph_id);
   auto ret = CheckRunGraphMode(cur_mode, graph_id, RunGraphMode::kRunGraphAsync);
   if (ret != SUCCESS) {
     if (callback != nullptr) {
       std::vector<gert::Tensor> outputs;
       callback(ret, outputs);
     }
-    const std::string reason = "API " + std::string(GetRunGraphModeStr(cur_mode)) +
-        " was already called for graph " + std::to_string(graph_id) +
-        ". Different Run APIs are mutually exclusive and cannot be used together.";
-    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
-                              std::vector<const char *>({"call RunGraphAsync", reason.c_str()}));
+    const std::string reason = "API " + std::string(GetRunGraphModeStr(cur_mode)) + " was already called for graph " + std::to_string(graph_id) + ". Different Run APIs are mutually exclusive and cannot be used together.";
     GELOGE(ret, "Run graph async failed, check run graph mode failed, graph_id:%u", graph_id);
     return ret;
   }
   GRAPH_PROFILING_REG(gert::GeProfInfoType::kRunGraphAsync);
-  GELOGI("start to run graph async, session_id: %lu, graph_id: %u, input size %zu", GetSessionId(), graph_id,
-         inputs.size());
+  GELOGI("start to run graph async, session_id: %lu, graph_id: %u, input size %zu", GetSessionId(), graph_id,inputs.size());
 
-  GELOGI(
-      "The callback function will not be checked. Please ensure that the implementation of the function is trusted,"
-      " graph_id: %u", graph_id);
+  GELOGI("The callback function will not be checked. Please ensure that the implementation of the function is trusted,"" graph_id: %u", graph_id);
 
   auto inputs_share = TensorTransUtils::ShareFromGertTenosrs(inputs);
   ret = impl_->RunGraphAsync(graph_id, std::move(inputs_share), callback);
   const auto set_result = impl_->SetRunGraphMode(graph_id, RunGraphMode::kRunGraphAsync);
-  GE_CHK_BOOL_RET_STATUS(set_result == SUCCESS, set_result, "Run graph async failed,"
-    " set run graph mode failed, session_id:%lu, graph_id:%u.", GetSessionId(), graph_id);
-  GE_CHK_BOOL_RET_STATUS(ret == SUCCESS, FAILED, "Run graph async failed, error code:%u, session_id:%lu, graph_id:%u.",
-                         ret, GetSessionId(), graph_id);
+  GE_CHK_BOOL_RET_STATUS(set_result == SUCCESS, set_result, "Run graph async failed,"" set run graph mode failed, session_id:%lu, graph_id:%u.", GetSessionId(), graph_id);
+  GE_CHK_BOOL_RET_STATUS(ret == SUCCESS, FAILED, "Run graph async failed, error code:%u, session_id:%lu, graph_id:%u.",ret, GetSessionId(), graph_id);
   GELOGD("RunGraphAsync finished in GeSession, graph_id: %u,", graph_id);
   return SUCCESS;
 }

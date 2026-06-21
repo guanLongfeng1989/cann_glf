@@ -658,7 +658,7 @@ Status GeGenerator::SetModelNameForDump(const GeRootModelPtr &ge_root_model) {
 
 Status GeGenerator::GenerateModel(const Graph &graph, const std::string &file_name_prefix,
                                   const std::vector<GeTensor> &inputs,
-                                  ModelBufferData &model, bool is_offline,
+                                  ModelBufferData &model_buffer, bool is_offline,
                                   OfflineModelFormat om_format) {
   GeRootModelPtr ge_root_model = nullptr;
   GE_CHECK_NOTNULL_EXEC(impl_, return PARAM_INVALID);
@@ -701,7 +701,7 @@ Status GeGenerator::GenerateModel(const Graph &graph, const std::string &file_na
     return ret;
   }
 
-  ret = impl_->SaveRootModel(file_name_prefix, ge_root_model, model, om_format);
+  ret = impl_->SaveRootModel(file_name_prefix, ge_root_model, model_buffer, om_format);
   if (ret != SUCCESS) {
     GELOGE(ret, "[Save][RootModel] failed, ret:%u, file:%s", ret, file_name_prefix.c_str());
     if (impl_->graph_manager_.Finalize() != SUCCESS) {
@@ -713,104 +713,104 @@ Status GeGenerator::GenerateModel(const Graph &graph, const std::string &file_na
 }
 
 namespace {
-  bool IsNeedConnectInputOpForSingleOp(GeTensorDesc &tensor_desc) {
-    bool is_need = true;
-    // format and dtype is all reserved, stand for Optional input. When singleop scene
-    if (tensor_desc.GetFormat() == FORMAT_RESERVED && tensor_desc.GetDataType() == DT_UNDEFINED) {
-      is_need = false;
-    }
-    return is_need;
+bool IsNeedConnectInputOpForSingleOp(GeTensorDesc &tensor_desc) {
+  bool is_need = true;
+  // format and dtype is all reserved, stand for Optional input. When singleop scene
+  if (tensor_desc.GetFormat() == FORMAT_RESERVED && tensor_desc.GetDataType() == DT_UNDEFINED) {
+    is_need = false;
   }
+  return is_need;
+}
 
-  Status CheckDynamicSupport(GeModelPtr &ge_model, const ComputeGraphPtr &graph) {
-    bool support_dynamic = true;
-    bool is_dynamic = false;
-    for (const auto &node : graph->GetDirectNode()) {
-      GE_CHECK_NOTNULL(node);
-      auto op_desc = node->GetOpDesc();
-      GE_CHECK_NOTNULL(op_desc);
-      if (op_desc->GetOpEngineName() != kAIcoreEngine) {
-        continue;
-      }
-      if (AttrUtils::HasAttr(op_desc, kAttrSupportDynamicShape)) {
-        is_dynamic = true;
-        (void) AttrUtils::GetBool(op_desc, kAttrSupportDynamicShape, support_dynamic);
-        if (!support_dynamic) {
-          GELOGW("Node[%s] doesn't support dynamic shape.", node->GetName().c_str());
-          break;
-        }
-      }
-    }
-    if (is_dynamic) {
-      (void) AttrUtils::SetBool(ge_model, kAttrSupportDynamicShape, support_dynamic);
-    }
-    return SUCCESS;
-  }
-
-  bool CheckIfConstInput(const GeTensorDescPtr &input_tensor_desc) {
-    bool is_const = false;
-    (void)AttrUtils::GetBool(input_tensor_desc, CONST_ATTR_NAME_INPUT, is_const);
-    return is_const;
-  }
-
-  Status ResetInputTensorShape(OpDescPtr &op_desc, const GeShape &dynamic_shape) {
+Status CheckDynamicSupport(GeModelPtr &ge_model, const ComputeGraphPtr &graph) {
+  bool support_dynamic = true;
+  bool is_dynamic = false;
+  for (const auto &node : graph->GetDirectNode()) {
+    GE_CHECK_NOTNULL(node);
+    auto op_desc = node->GetOpDesc();
     GE_CHECK_NOTNULL(op_desc);
-    for (size_t i = 0; i < op_desc->GetAllInputsSize(); i++) {
-      auto input_desc = op_desc->MutableInputDesc(static_cast<uint32_t>(i));
-      GE_CHECK_NOTNULL(input_desc);
-      // pass const input
-      if (CheckIfConstInput(input_desc)) {
-        continue;
-      }
-      input_desc->SetShape(dynamic_shape);
-      input_desc->SetOriginShapeRange({});
+    if (op_desc->GetOpEngineName() != kAIcoreEngine) {
+      continue;
     }
-    return SUCCESS;
-  }
-
-  Status ResetOutputTensorShape(OpDescPtr &op_desc, const GeShape &dynamic_shape) {
-    GE_CHECK_NOTNULL(op_desc);
-    for (size_t i = 0; i < op_desc->GetAllOutputsDescSize(); i++) {
-      auto output_desc = op_desc->MutableOutputDesc(static_cast<uint32_t>(i));
-      GE_CHECK_NOTNULL(output_desc);
-      output_desc->SetShape(dynamic_shape);
-      output_desc->SetOriginShapeRange({});
-    }
-    return SUCCESS;
-  }
-
-  Status ResetOpShape(OpDescPtr &op_desc) {
-    GE_CHECK_NOTNULL(op_desc);
-    GeShape dynamic_shape(UNKNOWN_RANK);
-    (void)ResetInputTensorShape(op_desc, dynamic_shape);
-    (void)ResetOutputTensorShape(op_desc, dynamic_shape);
-    return SUCCESS;
-  }
-
-  bool IsAllAicpuNodes(const ComputeGraphPtr &graph) {
-    for (const auto &node : graph->GetDirectNode()) {
-      GE_CHECK_NOTNULL(node->GetOpDesc());
-      // pass input and output node
-      if (OpTypeUtils::IsDataNode(node->GetType()) || (node->GetType() == CONSTANT) ||
-          (node->GetType() == CONSTANTOP) || (node->GetType() == NETOUTPUT)) {
-        continue;
-      }
-
-      // find if there are aicpu nodes.
-      auto op_desc = node->GetOpDesc();
-      string engine_name = op_desc->GetOpEngineName();
-      if (engine_name.empty()) {
-        GELOGE(GRAPH_FAILED, "Get engine failed of node[%s].", node->GetName().c_str());
-        return GRAPH_FAILED;
-      }
-      if ((engine_name != kEngineNameOfAiCpu) && (engine_name != kEngineNameOfAiCpuTf)) {
-        GELOGD("node name %s, node type %s, engine name of current node is %s, it is not belong to aicpu",
-               node->GetName().c_str(), node->GetType().c_str(), engine_name.c_str());
-        return false;
+    if (AttrUtils::HasAttr(op_desc, kAttrSupportDynamicShape)) {
+      is_dynamic = true;
+      (void) AttrUtils::GetBool(op_desc, kAttrSupportDynamicShape, support_dynamic);
+      if (!support_dynamic) {
+        GELOGW("Node[%s] doesn't support dynamic shape.", node->GetName().c_str());
+        break;
       }
     }
-    return true;
   }
+  if (is_dynamic) {
+    (void) AttrUtils::SetBool(ge_model, kAttrSupportDynamicShape, support_dynamic);
+  }
+  return SUCCESS;
+}
+
+bool CheckIfConstInput(const GeTensorDescPtr &input_tensor_desc) {
+  bool is_const = false;
+  (void)AttrUtils::GetBool(input_tensor_desc, CONST_ATTR_NAME_INPUT, is_const);
+  return is_const;
+}
+
+Status ResetInputTensorShape(OpDescPtr &op_desc, const GeShape &dynamic_shape) {
+  GE_CHECK_NOTNULL(op_desc);
+  for (size_t i = 0; i < op_desc->GetAllInputsSize(); i++) {
+    auto input_desc = op_desc->MutableInputDesc(static_cast<uint32_t>(i));
+    GE_CHECK_NOTNULL(input_desc);
+    // pass const input
+    if (CheckIfConstInput(input_desc)) {
+      continue;
+    }
+    input_desc->SetShape(dynamic_shape);
+    input_desc->SetOriginShapeRange({});
+  }
+  return SUCCESS;
+}
+
+Status ResetOutputTensorShape(OpDescPtr &op_desc, const GeShape &dynamic_shape) {
+  GE_CHECK_NOTNULL(op_desc);
+  for (size_t i = 0; i < op_desc->GetAllOutputsDescSize(); i++) {
+    auto output_desc = op_desc->MutableOutputDesc(static_cast<uint32_t>(i));
+    GE_CHECK_NOTNULL(output_desc);
+    output_desc->SetShape(dynamic_shape);
+    output_desc->SetOriginShapeRange({});
+  }
+  return SUCCESS;
+}
+
+Status ResetOpShape(OpDescPtr &op_desc) {
+  GE_CHECK_NOTNULL(op_desc);
+  GeShape dynamic_shape(UNKNOWN_RANK);
+  (void)ResetInputTensorShape(op_desc, dynamic_shape);
+  (void)ResetOutputTensorShape(op_desc, dynamic_shape);
+  return SUCCESS;
+}
+
+bool IsAllAicpuNodes(const ComputeGraphPtr &graph) {
+  for (const auto &node : graph->GetDirectNode()) {
+    GE_CHECK_NOTNULL(node->GetOpDesc());
+    // pass input and output node
+    if (OpTypeUtils::IsDataNode(node->GetType()) || (node->GetType() == CONSTANT) ||
+        (node->GetType() == CONSTANTOP) || (node->GetType() == NETOUTPUT)) {
+      continue;
+    }
+
+    // find if there are aicpu nodes.
+    auto op_desc = node->GetOpDesc();
+    string engine_name = op_desc->GetOpEngineName();
+    if (engine_name.empty()) {
+      GELOGE(GRAPH_FAILED, "Get engine failed of node[%s].", node->GetName().c_str());
+      return GRAPH_FAILED;
+    }
+    if ((engine_name != kEngineNameOfAiCpu) && (engine_name != kEngineNameOfAiCpuTf)) {
+      GELOGD("node name %s, node type %s, engine name of current node is %s, it is not belong to aicpu",
+             node->GetName().c_str(), node->GetType().c_str(), engine_name.c_str());
+      return false;
+    }
+  }
+  return true;
+}
 }
 
 Status GeGenerator::ResetAiCpuToDynamicShape(const ComputeGraphPtr &graph) {
@@ -849,21 +849,11 @@ Status GeGenerator::CheckForSingleOp(const OpDescPtr &op_desc, const std::vector
                                      const std::vector<GeTensor> &outputs) {
   GE_CHECK_NOTNULL_EXEC(op_desc, return PARAM_INVALID);
   if (!inputs.empty() && (inputs.size() != op_desc->GetAllInputsSize())) {
-    REPORT_PREDEFINED_ERR_MSG("E14001", std::vector<const char *>({"opname", "optype", "value", "reason"}),
-        std::vector<const char *>({op_desc->GetName().c_str(), op_desc->GetType().c_str(),
-        ("inputs size" + FmtToStr(op_desc->GetAllInputsSize())).c_str(),
-        ("Input size is not equal to tensor size " + FmtToStr(inputs.size())).c_str()}));
-    GELOGE(PARAM_INVALID, "[Check][Param] Tensor size: %zu, op:%s(%s) Inputs size: %zu, not equal",
-           inputs.size(), op_desc->GetName().c_str(), op_desc->GetType().c_str(), op_desc->GetAllInputsSize());
+    GELOGE(PARAM_INVALID, "[Check][Param] Tensor size: %zu, op:%s(%s) Inputs size: %zu, not equal",inputs.size(), op_desc->GetName().c_str(), op_desc->GetType().c_str(), op_desc->GetAllInputsSize());
     return PARAM_INVALID;
   }
   if (!outputs.empty() && (outputs.size() != op_desc->GetOutputsSize())) {
-    REPORT_PREDEFINED_ERR_MSG("E14001", std::vector<const char *>({"opname", "optype", "value", "reason"}),
-        std::vector<const char *>({op_desc->GetName().c_str(), op_desc->GetType().c_str(),
-        ("outputs size" + FmtToStr(op_desc->GetOutputsSize())).c_str(),
-        ("Input size is not equal to tensor size " + FmtToStr(outputs.size())).c_str()}));
-    GELOGE(PARAM_INVALID, "[Check][Param] Tensor size: %zu, op:%s(%s) Outputs size: %zu, not equal",
-           outputs.size(), op_desc->GetName().c_str(), op_desc->GetType().c_str(), op_desc->GetOutputsSize());
+    GELOGE(PARAM_INVALID, "[Check][Param] Tensor size: %zu, op:%s(%s) Outputs size: %zu, not equal",outputs.size(), op_desc->GetName().c_str(), op_desc->GetType().c_str(), op_desc->GetOutputsSize());
     return PARAM_INVALID;
   }
   return SUCCESS;
@@ -879,8 +869,6 @@ Status GeGenerator::InferFormatForSingleOp(const OpDescPtr &op_desc, const Graph
       GELOGD("get op from OperatorFactory success. op type: %s", op_desc->GetType().c_str());
       auto temp_op_desc = ge::OpDescUtils::GetOpDescFromOperator(node_op);
       if (temp_op_desc == nullptr) {
-        REPORT_INNER_ERR_MSG("E19999", "GetOpDescFromOperator failed, as return nullptr, type:%s",
-                           op_desc->GetType().c_str());
         GELOGE(FAILED, "[Get][OpDesc] temp op desc is null, type:%s", op_desc->GetType().c_str());
         return FAILED;
       }
@@ -900,8 +888,6 @@ Status GeGenerator::InferFormatForSingleOp(const OpDescPtr &op_desc, const Graph
   auto op = OpDescUtils::CreateOperatorFromNode(node);
   auto ret = OpDescUtilsEx::CallInferFormatFunc(op_desc, op);
   if (ret != GRAPH_SUCCESS) {
-    REPORT_INNER_ERR_MSG("E19999", "call InferFormatFunc for single op:%s fail",
-                       op_desc->GetName().c_str());
     GELOGE(FAILED, "[Call][InferFormatFunc] for single op:%s fail.", op_desc->GetName().c_str());
     return FAILED;
   }
@@ -957,8 +943,7 @@ Status GeGenerator::BuildOriginalGraphInfo(OpDescPtr &op_desc, const std::vector
   impl_->is_offline_ = is_offline;
 
   if (CheckForSingleOp(op_desc, inputs, outputs) != SUCCESS) {
-    GELOGE(PARAM_INVALID, "[Check][Param] input param is invalid when build single op:%s!",
-           op_desc->GetName().c_str());
+    GELOGE(PARAM_INVALID, "[Check][Param] input param is invalid when build single op:%s!",op_desc->GetName().c_str());
     return PARAM_INVALID;
   }
   OmgContext &omg_context = impl_->omg_context_;
@@ -971,8 +956,7 @@ Status GeGenerator::BuildOriginalGraphInfo(OpDescPtr &op_desc, const std::vector
   ConvertOpInfosToOptions(op_desc);
   InOutTensorRef inputs_outputs = {inputs, outputs};
 
-  GE_CHK_STATUS(BuildSingleOpGraph(op_desc, inputs_outputs, model_file_name, graph, inputs_name_type),
-                "[Build][Graph] for single op:%s fail.", op_desc->GetName().c_str());
+  GE_CHK_STATUS(BuildSingleOpGraph(op_desc, inputs_outputs, model_file_name, graph, inputs_name_type),"[Build][Graph] for single op:%s fail.", op_desc->GetName().c_str());
   GE_CHK_STATUS_RET_NOLOG(InferFormatForSingleOp(op_desc, graph));
   if (model_file_name == kFileNameSuffix) {
     compute_graph = GraphUtilsEx::GetComputeGraph(graph);
@@ -1607,6 +1591,7 @@ Status GeGenerator::Impl::BuildModelWithGraphId(const GraphId &graph_id, const s
   if (ret != SUCCESS) {
     GELOGW("Failed init var instance, session_id %lu", session_id);
   }
+
   ret = manager->SetAllMemoryMaxValue(options);
   GELOGI("Start init var instance, session_id %lu", session_id);
   if (ret != SUCCESS) {
@@ -1619,7 +1604,6 @@ Status GeGenerator::Impl::BuildModelWithGraphId(const GraphId &graph_id, const s
   }
 
   if (ret != SUCCESS) {
-    REPORT_INNER_ERR_MSG("E19999", "build graph failed, graph id:%u, ret:%u", graph_id, ret);
     GELOGE(GE_GENERATOR_GRAPH_MANAGER_BUILD_GRAPH_FAILED, "[Build][Graph] fail, graph id: %u", graph_id);
   }
   if (session_id_ == UINT64_MAX) { // default session_id_ need to destroy session resource internal

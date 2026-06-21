@@ -97,8 +97,7 @@ target_link_libraries(ge_runner_v2
 )
 
 set(RUNNER_SRC_LIST
-    "client/ge_api.cc"
-    "session/inner_session.cc"
+        "session/inner_session.cc"
     "session/session_manager.cc"
     "session/user_hybrid_graph_manager.cc"
     "common/plugin/tbe_plugin_manager.cc"

@@ -416,16 +416,17 @@ FMK_FUNC_HOST_VISIBILITY FMK_FUNC_DEV_VISIBILITY Status AutoMappingByOpFnDynamic
 
 // Convert tensorflow property to ge property
 FMK_FUNC_HOST_VISIBILITY FMK_FUNC_DEV_VISIBILITY Status OperatorAutoMapping(const Message *op_src, ge::Operator &op) {
-  std::shared_ptr<ge::OpDesc> op_dst = ge::OpDescUtils::GetOpDescFromOperator(op);
-  // Analysis of tensorflow operator parameters based on key value
   GE_CHECK_NOTNULL(op_src);
+
+  ge::OpDescPtr op_dst = ge::OpDescUtils::GetOpDescFromOperator(op);
+  // Analysis of tensorflow operator parameters based on key value
   GE_CHECK_NOTNULL(op_dst);
 
   const auto subgraph_attr_names = GetSubgraphAttrNames(op);
-  const domi::tensorflow::NodeDef *const node_src = ge::PtrToPtr<const ascend_private::protobuf::Message,
-                                                                 const domi::tensorflow::NodeDef>(op_src);
+  const tensorflow::NodeDef *const node_src = ge::PtrToPtr<const Message, const tensorflow::NodeDef>(op_src);
   GE_CHECK_NOTNULL(node_src);
   op_dst->SetName(node_src->name());
+
   for (const auto &attr_pair : node_src->attr()) {
     if ((attr_pair.first == kTfInputDesc) || (attr_pair.first == kTfOutputDesc)) {
       continue;
@@ -435,7 +436,8 @@ FMK_FUNC_HOST_VISIBILITY FMK_FUNC_DEV_VISIBILITY Status OperatorAutoMapping(cons
       if (ret != SUCCESS) {
         return ret;
       }
-    } else {
+    }
+    else {
       ge::AutoMappingUtil::ConvertValue(attr_pair.first, attr_pair.second, op_dst);
     }
   }

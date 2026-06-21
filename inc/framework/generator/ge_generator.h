@@ -113,7 +113,7 @@ class GE_FUNC_VISIBILITY GeGenerator {
  private:
   Status GenerateModel(const Graph &graph, const std::string &file_name_prefix,
                        const std::vector<GeTensor> &inputs,
-                       ge::ModelBufferData &model, bool is_offline = true,
+                       ge::ModelBufferData &model_buffer, bool is_offline = true,
                        OfflineModelFormat om_format = OfflineModelFormat::OM_FORMAT_DEFAULT);
   Status BuildSingleOp(OpDescPtr &op_desc, const std::vector<GeTensor> &inputs, const std::vector<GeTensor> &outputs,
                        const std::string &model_file_name, OpEngineType engine_type, ModelBufferData &model_buff,
