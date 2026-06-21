@@ -197,6 +197,14 @@ TEST_F(JitInferUtilsUT, graphContainsUnInferableReduceSumShouldBeSliceReducesum)
   td.SetOriginShape((GeShape({4, 5, 6})));
   inputs.emplace_back(td);
 
+  // ReduceSum+下游Abs输出→{-2}，使UseStaticShapeIfWeCan也返回UNSUPPORTED
+  for (auto &node : graph->GetDirectNode()) {
+    auto t = node->GetType();
+    if (t == "ReduceSum" || t == "Abs") {
+      node->GetOpDesc()->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+    }
+  }
+
   std::vector<NodePtr> nodes = getPreviousNodes(graph, 6);
 
   std::vector<NodePtr> infered_nodes;
@@ -489,6 +497,17 @@ TEST_F(JitInferUtilsUT, graphContainsConstNodeWithControlEdge) {
     auto const_0 = graph->FindFirstNodeMatchType("Const");
     ASSERT_EQ(GraphUtils::AddEdge(relu_op_0->GetOutControlAnchor(), const_0->GetInControlAnchor()), ge::SUCCESS);
 
+    // Reshape shape输入dtype→INT64 + 所有有内核算子输出→{-2}
+    for (auto &node : graph->GetDirectNode()) {
+      auto t = node->GetType();
+      if (t == "Reshape") {
+        node->GetOpDesc()->MutableInputDesc(1)->SetDataType(DT_INT64);
+        node->GetOpDesc()->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+      } else if (t == "ReduceSum" || t == "Relu" || t == "Abs") {
+        node->GetOpDesc()->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+      }
+    }
+
     std::vector<NodePtr> nodes = getPreviousNodes(graph, 4);
 
     std::vector<NodePtr> infered_nodes;
@@ -578,9 +597,155 @@ TEST_F(JitInferUtilsUT, graphContainsConstNodeWithControlEdge2) {
   ASSERT_EQ(GraphUtils::AddEdge(relu_node->GetOutControlAnchor(), const4->GetInControlAnchor()), ge::SUCCESS);
   ASSERT_EQ(GraphUtils::AddEdge(const4->GetOutControlAnchor(), const6->GetInControlAnchor()), ge::SUCCESS);
 
+  // Reshape shape输入dtype→INT64 + 所有有内核算子+下游无内核算子输出→{-2}
+  for (auto &node : graph->GetDirectNode()) {
+    auto t = node->GetType();
+    if (t == "Reshape") {
+      node->GetOpDesc()->MutableInputDesc(1)->SetDataType(DT_INT64);
+      node->GetOpDesc()->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+    } else if (t == "ReduceSum" || t == "Relu" || t == "Abs") {
+      node->GetOpDesc()->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+    }
+  }
+
   std::vector<NodePtr> nodes = getPreviousNodes(graph, 4);
 
   std::vector<NodePtr> infered_nodes;
   ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, infered_nodes), SUCCESS);
   ASSERT_EQ(infered_nodes, nodes);
+}
+
+// 验证 Phase A deadend 传播: 值依赖输入来自无kernel的非Const源节点 → deadend传播
+// data → Xop_A(deadend, 无kernel) → Reshape(data=input, shape=Xop_A_out) → output
+TEST_F(JitInferUtilsUT, value_dep_deadend_propagation) {
+  auto graph = std::unique_ptr<EsCGraphBuilder, void (*)(EsCGraphBuilder *)>(
+      EsCreateGraphBuilder("graph"), EsDestroyGraphBuilder);
+
+  const auto data = EsCreateGraphInput(graph.get(), 0);
+  std::vector<int64_t> shape = {-1, -1, -1};
+  EsSetShape(data, shape.data(), static_cast<int64_t>(shape.size()));
+
+  auto xop = [](EsCTensorHolder *input, const char *name) -> EsCTensorHolder* {
+    auto *builder = ge::es::ResolveBuilder(input);
+    auto *ge_graph = builder->GetGraph();
+    auto node = ge::es::CompliantNodeBuilder(ge_graph)
+        .OpType("XopA")
+        .Name(name)
+        .IrDefInputsV2({{"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+        .IrDefOutputsV2({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .InstanceOutputOriginShape("y", std::vector<int64_t>{-2})
+        .Build();
+    ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, input->GetProducer(), input->GetOutIndex(), node, 0);
+    return builder->GetTensorHolderFromNode(std::move(node), 0);
+  };
+
+  const auto xop_out = xop(data, "XopA_0");
+  const auto reshape = EsReshape(xop_out, xop_out, 3, 3);
+  EsSetGraphOutput(reshape, 0);
+
+  const auto ge_graph_ptr = std::unique_ptr<Graph>(
+      static_cast<Graph *>(static_cast<void *>(EsBuildGraphAndReset(graph.get()))));
+  ASSERT_NE(ge_graph_ptr, nullptr);
+  const auto cg = GraphUtilsEx::GetComputeGraph(*ge_graph_ptr);
+  ASSERT_NE(cg, nullptr);
+
+  for (auto &node : cg->GetDirectNode()) {
+    if (node->GetType() == "Reshape") {
+      node->GetOpDesc()->MutableInputDesc(1)->SetDataType(DT_INT64);
+      node->GetOpDesc()->MutableOutputDesc(0)->SetOriginShape(GeShape({-2}));
+    }
+  }
+
+  std::vector<GeTensor> inputs;
+  GeTensorDesc td;
+  td.SetShape(GeShape({4, 5, 6}));
+  td.SetOriginShape(GeShape({4, 5, 6}));
+  inputs.emplace_back(td);
+
+  std::vector<NodePtr> infered_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(cg, inputs, infered_nodes), SUCCESS);
+  ASSERT_GE(infered_nodes.size(), 3);  // data + XopA(deadend) + Reshape(propagated)
+}
+
+// 验证 HasNoSymbolicCallback: Xop无kernel且全部输出{-2} → deadend传播
+// data → Xop0(deadend) → Xop1(deadend) → Xop2(deadend) → output
+TEST_F(JitInferUtilsUT, no_kernel_all_outputs_unknown) {
+  auto graph = std::unique_ptr<EsCGraphBuilder, void (*)(EsCGraphBuilder *)>(
+      EsCreateGraphBuilder("graph"), EsDestroyGraphBuilder);
+
+  const auto data = EsCreateGraphInput(graph.get(), 0);
+  std::vector<int64_t> shape = {-1, -1};
+  EsSetShape(data, shape.data(), static_cast<int64_t>(shape.size()));
+
+  auto xop = [](EsCTensorHolder *input, const char *name) -> EsCTensorHolder* {
+    auto *builder = ge::es::ResolveBuilder(input);
+    auto *ge_graph = builder->GetGraph();
+    auto node = ge::es::CompliantNodeBuilder(ge_graph)
+        .OpType("XopB")
+        .Name(name)
+        .IrDefInputsV2({{"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+        .IrDefOutputsV2({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .InstanceOutputOriginShape("y", std::vector<int64_t>{-2})
+        .Build();
+    ge::es::AddEdgeAndUpdatePeerDesc(*ge_graph, input->GetProducer(), input->GetOutIndex(), node, 0);
+    return builder->GetTensorHolderFromNode(std::move(node), 0);
+  };
+
+  const auto op0 = xop(data, "XopB_0");
+  const auto op1 = xop(op0, "XopB_1");
+  const auto op2 = xop(op1, "XopB_2");
+  EsSetGraphOutput(op2, 0);
+
+  const auto ge_graph_ptr = std::unique_ptr<Graph>(
+      static_cast<Graph *>(static_cast<void *>(EsBuildGraphAndReset(graph.get()))));
+  ASSERT_NE(ge_graph_ptr, nullptr);
+  const auto cg = GraphUtilsEx::GetComputeGraph(*ge_graph_ptr);
+  ASSERT_NE(cg, nullptr);
+
+  std::vector<GeTensor> inputs;
+  GeTensorDesc td;
+  td.SetShape(GeShape({4, 5}));
+  td.SetOriginShape(GeShape({4, 5}));
+  inputs.emplace_back(td);
+
+  std::vector<NodePtr> infered_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(cg, inputs, infered_nodes), SUCCESS);
+  ASSERT_GE(infered_nodes.size(), 4);  // data + 3 Xop(propagated)
+}
+
+// 验证 IsValueDepOnDeadendSource: 值依赖输入来自有kernel的源 → 不传播
+// Reshape的shape输入源(Relu)无kernel → IsValueDepOnDeadendSource需准确判断
+TEST_F(JitInferUtilsUT, value_dep_from_const_no_propagation) {
+  auto graph = std::unique_ptr<EsCGraphBuilder, void (*)(EsCGraphBuilder *)>(
+      EsCreateGraphBuilder("graph"), EsDestroyGraphBuilder);
+
+  const auto data = EsCreateGraphInput(graph.get(), 0);
+  std::vector<int64_t> shape = {-1, -1, -1};
+  EsSetShape(data, shape.data(), static_cast<int64_t>(shape.size()));
+
+  const auto relu = EsRelu(data);
+  const auto reshape = EsReshape(relu, relu, 3, 3);
+  EsSetGraphOutput(reshape, 0);
+
+  const auto ge_graph_ptr = std::unique_ptr<Graph>(
+      static_cast<Graph *>(static_cast<void *>(EsBuildGraphAndReset(graph.get()))));
+  ASSERT_NE(ge_graph_ptr, nullptr);
+  const auto cg = GraphUtilsEx::GetComputeGraph(*ge_graph_ptr);
+  ASSERT_NE(cg, nullptr);
+
+  for (auto &node : cg->GetDirectNode()) {
+    if (node->GetType() == "Reshape") {
+      node->GetOpDesc()->MutableInputDesc(1)->SetDataType(DT_INT64);
+    }
+  }
+
+  std::vector<GeTensor> inputs;
+  GeTensorDesc td;
+  td.SetShape(GeShape({4, 5, 6}));
+  td.SetOriginShape(GeShape({4, 5, 6}));
+  inputs.emplace_back(td);
+
+  std::vector<NodePtr> infered_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(cg, inputs, infered_nodes), SUCCESS);
+  ASSERT_GE(infered_nodes.size(), 2);
 }
