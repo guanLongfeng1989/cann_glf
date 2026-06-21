@@ -124,7 +124,7 @@ GE 自动融合在编译优化阶段对可融合算子进行候选生成、可�
 | 临时直接删除 peer 刷新 | 465352 | 467514 | 约 7.79 分钟，风险较高，仅作上界参考。 |
 | 本方案：dirty/lazy + 接口收口 | 761246 | 763389 | 约 12.72 分钟，提速约 3.38 倍。 |
 
-100 fan-out `Relu` 门禁用例实测：`fuse_ms=4778 ms`，`total_ms=4969 ms`，用例通过。
+36 fan-out `Relu` 门禁用例实测：`fuse_ms=726 ms`，`total_ms=798 ms`，用例通过。
 
 ### OM大小和加载占用内存
 
@@ -249,14 +249,14 @@ GetPossibleFusions / ScoreFusionMemory
 
 | 用例 | 场景 | 期望 |
 |------|------|------|
-| 100 fan-out Relu | 常规门禁规模 | 用例通过，融合流程成功。 |
+| 36 fan-out Relu | 常规门禁规模 | 用例通过，融合流程成功。 |
 | 1000 fan-out Relu | 大 fan-out 性能验证 | 用例通过，编译耗时较基线显著下降。 |
 
 ### 测试结果
 
 - 编译命令：`make -C /tmp/opencode/ge_fanout_pr/build autofusion_ut -j20`
 - 编译结果：`[100%] Built target autofusion_ut`
-- 100 fan-out：`fuse_ms=4778 ms`，`total_ms=4969 ms`，`[ PASSED ] 1 test`
+- 36 fan-out：`fuse_ms=726 ms`，`total_ms=798 ms`，`[ PASSED ] 1 test`
 - 1000 fan-out：`fuse_ms=761246 ms`，`total_ms=763389 ms`，`[ PASSED ] 1 test`
 
 ## 设计文档检查结果

@@ -27,31 +27,9 @@
 #include "post_process/post_process_util.h"
 #include "utils/not_fuse_reason_code.h"
 
-#include <vector>
-
 namespace {
 const ge::Expression kSymbolZero = ge::Symbol(0);
 const int64_t kInvalidId = -1;
-const size_t kMaxFullPairingGroupSize = 35U;
-
-bool IsSameFuseTypeGroup(const std::vector<ge::FusingNodePtr> &nodes) {
-  if (nodes.empty()) {
-    return false;
-  }
-
-  const auto first_attr = ge::BackendUtils::GetNodeAutoFuseAttr(nodes.front()->GetOrgNode());
-  if (first_attr == nullptr) {
-    return false;
-  }
-  const auto fuse_type = first_attr->GetFuseType();
-  for (const auto &node : nodes) {
-    const auto attr = ge::BackendUtils::GetNodeAutoFuseAttr(node->GetOrgNode());
-    if ((attr == nullptr) || (attr->GetFuseType() != fuse_type)) {
-      return false;
-    }
-  }
-  return true;
-}
 
 ge::Expression GetMemorySize(const ge::DataType data_type, const ge::Expression &symbol_shape_size) {
   uint32_t data_type_length = 1U;
@@ -583,21 +561,6 @@ NodePairList FusionStrategySolver::GetPossibleFusions(const uint32_t round, cons
     }
   };
 
-  auto check_adjacent_pairs =
-      [&graph, &possible_fusions, &repeat_check, &can_not_fuse_nodes, this](const std::vector<FusingNodePtr> &nodes) {
-    for (size_t index = 1U; index < nodes.size(); ++index) {
-      const auto &node1 = nodes[index - 1U];
-      const auto &node2 = nodes[index];
-      if (repeat_check.find({node1.get(), node2.get()}) != repeat_check.end()) {
-        continue;
-      }
-      repeat_check.insert({node1.get(), node2.get()});
-      if (CanFuse(graph, node1, node2, can_not_fuse_nodes)) {
-        possible_fusions.emplace_back(node1, node2);
-      }
-    }
-  };
-
   // 先按照读写相同内存把节点进行分组
   std::map<const MemoryBuffer*, std::vector < FusingNodePtr>, decltype(&CompareBuffer)> buffer_grouping(&CompareBuffer);
   for (const auto &node : nodes) {
@@ -610,11 +573,7 @@ NodePairList FusionStrategySolver::GetPossibleFusions(const uint32_t round, cons
 
   // 再把每个分组中的节点两两组对
   for (const auto &node_group : buffer_grouping) {
-    if ((node_group.second.size() > kMaxFullPairingGroupSize) && IsSameFuseTypeGroup(node_group.second)) {
-      check_adjacent_pairs(node_group.second);
-    } else {
-      check_all_pairs(node_group.second);
-    }
+    check_all_pairs(node_group.second);
   }
 
   // 先优先级排序，再按照融合打分把这个节点对进行排序，融合打分主要参考融合后节省的内存搬运大小和节点的邻近性

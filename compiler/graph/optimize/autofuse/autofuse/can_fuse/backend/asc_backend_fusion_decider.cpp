@@ -38,25 +38,6 @@ bool IsSameFuseType(const ge::NodePtr &node1, const ge::NodePtr &node2) {
   return (attr1 != nullptr) && (attr2 != nullptr) && (attr1->GetFuseType() == attr2->GetFuseType());
 }
 
-bool IsSameFuseTypeGroup(const std::vector<ge::NodePtr> &nodes) {
-  if (nodes.empty()) {
-    return false;
-  }
-
-  const auto first_attr = ge::BackendUtils::GetNodeAutoFuseAttr(nodes.front());
-  if (first_attr == nullptr) {
-    return false;
-  }
-  const auto fuse_type = first_attr->GetFuseType();
-  for (const auto &node : nodes) {
-    const auto attr = ge::BackendUtils::GetNodeAutoFuseAttr(node);
-    if ((attr == nullptr) || (attr->GetFuseType() != fuse_type)) {
-      return false;
-    }
-  }
-  return true;
-}
-
 void AddAdjacentPairsByTopoOrder(const std::vector<ge::NodePtr> &nodes,
                                  std::set<std::pair<ge::NodePtr, ge::NodePtr>> &pairs) {
   if (nodes.size() <= 1U) {
@@ -86,6 +67,9 @@ void PruneSameTypePossibleFusePairs(std::set<std::pair<ge::NodePtr, ge::NodePtr>
       continue;
     }
     const auto attr = ge::BackendUtils::GetNodeAutoFuseAttr(node_pair.first);
+    if (attr == nullptr) {
+      continue;
+    }
     if (grouped_nodes.insert(node_pair.first.get()).second) {
       nodes_by_fuse_type[attr->GetFuseType()].emplace_back(node_pair.first);
     }
@@ -107,7 +91,7 @@ void PruneSameTypePossibleFusePairs(std::set<std::pair<ge::NodePtr, ge::NodePtr>
   std::set<std::pair<ge::NodePtr, ge::NodePtr>> pruned_pairs;
   for (const auto &node_pair : pairs) {
     const auto attr = ge::BackendUtils::GetNodeAutoFuseAttr(node_pair.first);
-    if (!IsSameFuseType(node_pair.first, node_pair.second) ||
+    if ((attr == nullptr) || !IsSameFuseType(node_pair.first, node_pair.second) ||
         (large_fuse_types.find(attr->GetFuseType()) == large_fuse_types.end())) {
       pruned_pairs.insert(node_pair);
     }
@@ -874,40 +858,14 @@ Status AscBackendFusionDecider::GetAllFusePossibilityNodes(const ComputeGraphPtr
       GE_ASSERT_NOTNULL(data2_out_anchor);
       auto data2_out_size = data2_out_anchor->GetPeerInDataAnchors().size();
 
-      std::vector<NodePtr> output_nodes;
-      if ((data1_out_size > kMaxFullPairingGroupSize) && (data2_out_size > kMaxFullPairingGroupSize)) {
-        output_nodes.reserve(data1_out_size + data2_out_size);
-        for (const auto &data1_peer : data1_out_anchor->GetPeerInDataAnchors()) {
-          GE_ASSERT_NOTNULL(data1_peer);
-          output_nodes.emplace_back(data1_peer->GetOwnerNode());
-        }
-        for (const auto &data2_peer : data2_out_anchor->GetPeerInDataAnchors()) {
-          GE_ASSERT_NOTNULL(data2_peer);
-          output_nodes.emplace_back(data2_peer->GetOwnerNode());
-        }
-      }
-
-      if ((data1_out_size > kMaxFullPairingGroupSize) && (data2_out_size > kMaxFullPairingGroupSize) &&
-          IsSameFuseTypeGroup(output_nodes)) {
-        const auto min_out_size = std::min(data1_out_size, data2_out_size);
-        for (size_t i = 0U; i < min_out_size; ++i) {
-          auto data1_out_anchor_peer = data1_out_anchor->GetPeerInDataAnchors().at(i);
-          GE_ASSERT_NOTNULL(data1_out_anchor_peer);
-          auto data2_out_anchor_peer = data2_out_anchor->GetPeerInDataAnchors().at(i);
+      for (size_t i = 0U; i < data1_out_size; ++i) {
+        auto data1_out_anchor_peer = data1_out_anchor->GetPeerInDataAnchors().at(i);
+        GE_ASSERT_NOTNULL(data1_out_anchor_peer);
+        for (size_t j = 0U; j < data2_out_size; ++j) {
+          auto data2_out_anchor_peer = data2_out_anchor->GetPeerInDataAnchors().at(j);
           GE_ASSERT_NOTNULL(data2_out_anchor_peer);
           fuse_possibility_map.insert(
               std::make_pair(data1_out_anchor_peer->GetOwnerNode(), data2_out_anchor_peer->GetOwnerNode()));
-        }
-      } else {
-        for (size_t i = 0U; i < data1_out_size; ++i) {
-          auto data1_out_anchor_peer = data1_out_anchor->GetPeerInDataAnchors().at(i);
-          GE_ASSERT_NOTNULL(data1_out_anchor_peer);
-          for (size_t j = 0U; j < data2_out_size; ++j) {
-            auto data2_out_anchor_peer = data2_out_anchor->GetPeerInDataAnchors().at(j);
-            GE_ASSERT_NOTNULL(data2_out_anchor_peer);
-            fuse_possibility_map.insert(
-                std::make_pair(data1_out_anchor_peer->GetOwnerNode(), data2_out_anchor_peer->GetOwnerNode()));
-          }
         }
       }
     }
