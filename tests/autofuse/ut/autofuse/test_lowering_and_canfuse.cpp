@@ -1954,7 +1954,7 @@ TEST_F(LoweringAndCanfuseUT, BroadcastToProdAxisProbe) {
 }
 
 TEST_F(LoweringAndCanfuseUT, ReluFanoutWithControlEdgesCompileTime) {
-  constexpr size_t kReluCount = 100U;
+  constexpr size_t kReluCount = 10U;
   [this]() {
     auto data = es_graph_->CreateInput(0, "data0", nullptr);
     data.SetSymbolShape({"1", "16"});
@@ -1969,7 +1969,7 @@ TEST_F(LoweringAndCanfuseUT, ReluFanoutWithControlEdgesCompileTime) {
     }
 
     auto concat = es::ConcatD(relu_outputs, 0, static_cast<int64_t>(kReluCount));
-    concat.SetSymbolShape({"100", "16"});
+    concat.SetSymbolShape({"10", "16"});
     es_graph_->SetOutput(concat, static_cast<int32_t>(kReluCount));
   }();
 

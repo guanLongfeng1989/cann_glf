@@ -153,8 +153,12 @@ class FusingNode {
     return fusion_nodes_size_;
   }
 
-  const std::set<MemoryBuffer> &GetReadWrites() const {
-    return read_writes_;
+  Status EnsureReadWritesUpdated() const;
+
+  const std::set<MemoryBuffer> *GetUpdatedReadWrites() const;
+
+  void MarkReadWritesDirty() {
+    read_writes_dirty_ = true;
   }
 
   // 打印被融合的原始节点名
@@ -163,15 +167,20 @@ class FusingNode {
  private:
   void MergeNode(const FusingNodePtr &node);
 
+  const std::set<MemoryBuffer> &GetReadWrites() const {
+    return read_writes_;
+  }
+
  private:
   std::vector<FusingNodePtr> nodes_;
-  std::set<MemoryBuffer> read_writes_;
+  mutable std::set<MemoryBuffer> read_writes_;
   std::set<NodePtr> ancestors_;
   int64_t min_order_;
   int64_t max_order_;
   int64_t id_;
   const NodePtr node_;
   size_t fusion_nodes_size_;
+  mutable bool read_writes_dirty_ = true;
 };
 
 // 融合后根据节省的内存搬运大小进行打分
