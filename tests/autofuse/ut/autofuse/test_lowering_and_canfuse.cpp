@@ -385,6 +385,49 @@ class LoweringAndCanfuseUT : public testing::Test {
       }
     }
   }
+
+  void BuildReluFanoutConcatGraph(size_t relu_count, const char *concat_first_dim) {
+    auto data = es_graph_->CreateInput(0, "data0", nullptr);
+    data.SetSymbolShape({"1", "16"});
+
+    std::vector<es::Tensor> relu_outputs;
+    relu_outputs.reserve(relu_count);
+    for (size_t i = 0U; i < relu_count; ++i) {
+      auto relu = es::Relu(data);
+      relu.SetSymbolShape({"1", "16"});
+      es_graph_->SetOutput(relu, static_cast<int32_t>(i));
+      relu_outputs.emplace_back(relu);
+    }
+
+    auto concat = es::ConcatD(relu_outputs, 0, static_cast<int64_t>(relu_count));
+    concat.SetSymbolShape({concat_first_dim, "16"});
+    es_graph_->SetOutput(concat, static_cast<int32_t>(relu_count));
+  }
+
+  void AddReluFanoutControlEdges(const ComputeGraphPtr &cg, size_t relu_count) {
+    auto shape_desc = std::make_shared<OpDesc>("ShapeN_0", "ShapeN");
+    for (size_t i = 0U; i < relu_count; ++i) {
+      GeTensorDesc input_desc(GeShape({1, 16}), FORMAT_ND, DT_FLOAT);
+      GeTensorDesc output_desc(GeShape({2}), FORMAT_ND, DT_INT64);
+      shape_desc->AddInputDesc("x" + std::to_string(i), input_desc);
+      shape_desc->AddOutputDesc("y" + std::to_string(i), output_desc);
+    }
+    const auto shape_n = cg->AddNode(shape_desc);
+    ASSERT_NE(shape_n, nullptr);
+
+    for (size_t i = 0U; i < relu_count; ++i) {
+      const auto relu = cg->FindNode("Relu_" + std::to_string(i));
+      ASSERT_NE(relu, nullptr);
+      ASSERT_EQ(GraphUtils::AddEdge(relu->GetOutControlAnchor(), shape_n->GetInControlAnchor()), GRAPH_SUCCESS);
+    }
+    EXPECT_EQ(shape_n->GetInControlNodesSize(), relu_count);
+  }
+
+  void VerifyReluFanoutNetOutput(const ComputeGraphPtr &cg, size_t relu_count) {
+    const auto netoutput = cg->FindNode("NetOutput");
+    ASSERT_NE(netoutput, nullptr);
+    EXPECT_EQ(netoutput->GetAllInDataAnchorsSize(), relu_count + 1U);
+  }
 };
 
 TEST_F(LoweringAndCanfuseUT, EleAndEleLoweringCanfuse) {
@@ -1955,48 +1998,14 @@ TEST_F(LoweringAndCanfuseUT, BroadcastToProdAxisProbe) {
 
 TEST_F(LoweringAndCanfuseUT, ReluFanoutWithControlEdgesCompileTime) {
   constexpr size_t kReluCount = 36U;
-  [this]() {
-    auto data = es_graph_->CreateInput(0, "data0", nullptr);
-    data.SetSymbolShape({"1", "16"});
-
-    std::vector<es::Tensor> relu_outputs;
-    relu_outputs.reserve(kReluCount);
-    for (size_t i = 0U; i < kReluCount; ++i) {
-      auto relu = es::Relu(data);
-      relu.SetSymbolShape({"1", "16"});
-      es_graph_->SetOutput(relu, static_cast<int32_t>(i));
-      relu_outputs.emplace_back(relu);
-    }
-
-    auto concat = es::ConcatD(relu_outputs, 0, static_cast<int64_t>(kReluCount));
-    concat.SetSymbolShape({"36", "16"});
-    es_graph_->SetOutput(concat, static_cast<int32_t>(kReluCount));
-  }();
+  BuildReluFanoutConcatGraph(kReluCount, "36");
 
   auto graph = es_graph_->Build();
   auto cg = GraphUtilsEx::GetComputeGraph(*graph);
   ASSERT_NE(cg, nullptr);
 
-  auto shape_desc = std::make_shared<OpDesc>("ShapeN_0", "ShapeN");
-  for (size_t i = 0U; i < kReluCount; ++i) {
-    GeTensorDesc input_desc(GeShape({1, 16}), FORMAT_ND, DT_FLOAT);
-    GeTensorDesc output_desc(GeShape({2}), FORMAT_ND, DT_INT64);
-    shape_desc->AddInputDesc("x" + std::to_string(i), input_desc);
-    shape_desc->AddOutputDesc("y" + std::to_string(i), output_desc);
-  }
-  const auto shape_n = cg->AddNode(shape_desc);
-  ASSERT_NE(shape_n, nullptr);
-
-  for (size_t i = 0U; i < kReluCount; ++i) {
-    const auto relu = cg->FindNode("Relu_" + std::to_string(i));
-    ASSERT_NE(relu, nullptr);
-    ASSERT_EQ(GraphUtils::AddEdge(relu->GetOutControlAnchor(), shape_n->GetInControlAnchor()), GRAPH_SUCCESS);
-  }
-  EXPECT_EQ(shape_n->GetInControlNodesSize(), kReluCount);
-
-  const auto netoutput = cg->FindNode("NetOutput");
-  ASSERT_NE(netoutput, nullptr);
-  EXPECT_EQ(netoutput->GetAllInDataAnchorsSize(), kReluCount + 1U);
+  AddReluFanoutControlEdges(cg, kReluCount);
+  VerifyReluFanoutNetOutput(cg, kReluCount);
 
   const auto start_time = std::chrono::steady_clock::now();
   ge::PatternFusion patter_fusion;

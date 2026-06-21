@@ -53,13 +53,9 @@ void AddAdjacentPairsByTopoOrder(const std::vector<ge::NodePtr> &nodes,
   }
 }
 
-void PruneSameTypePossibleFusePairs(std::set<std::pair<ge::NodePtr, ge::NodePtr>> &pairs) {
-  if (pairs.size() <= kMaxFullPairingGroupSize) {
-    return;
-  }
-
-  std::map<ge::loop::FuseType, std::vector<ge::NodePtr>> nodes_by_fuse_type;
-  std::set<std::pair<ge::Node *, ge::Node *>> pair_keys;
+void CollectSameTypeNodesByFuseType(const std::set<std::pair<ge::NodePtr, ge::NodePtr>> &pairs,
+                                    std::map<ge::loop::FuseType, std::vector<ge::NodePtr>> &nodes_by_fuse_type,
+                                    std::set<std::pair<ge::Node *, ge::Node *>> &pair_keys) {
   std::set<ge::Node *> grouped_nodes;
   for (const auto &node_pair : pairs) {
     pair_keys.insert({node_pair.first.get(), node_pair.second.get()});
@@ -77,18 +73,22 @@ void PruneSameTypePossibleFusePairs(std::set<std::pair<ge::NodePtr, ge::NodePtr>
       nodes_by_fuse_type[attr->GetFuseType()].emplace_back(node_pair.second);
     }
   }
+}
 
+std::set<ge::loop::FuseType> GetLargeFuseTypes(
+    const std::map<ge::loop::FuseType, std::vector<ge::NodePtr>> &nodes_by_fuse_type) {
   std::set<ge::loop::FuseType> large_fuse_types;
   for (const auto &nodes : nodes_by_fuse_type) {
     if (nodes.second.size() > kMaxFullPairingGroupSize) {
       large_fuse_types.insert(nodes.first);
     }
   }
-  if (large_fuse_types.empty()) {
-    return;
-  }
+  return large_fuse_types;
+}
 
-  std::set<std::pair<ge::NodePtr, ge::NodePtr>> pruned_pairs;
+void RetainNonLargeFuseTypePairs(const std::set<std::pair<ge::NodePtr, ge::NodePtr>> &pairs,
+                                 const std::set<ge::loop::FuseType> &large_fuse_types,
+                                 std::set<std::pair<ge::NodePtr, ge::NodePtr>> &pruned_pairs) {
   for (const auto &node_pair : pairs) {
     const auto attr = ge::BackendUtils::GetNodeAutoFuseAttr(node_pair.first);
     if ((attr == nullptr) || !IsSameFuseType(node_pair.first, node_pair.second) ||
@@ -96,6 +96,13 @@ void PruneSameTypePossibleFusePairs(std::set<std::pair<ge::NodePtr, ge::NodePtr>
       pruned_pairs.insert(node_pair);
     }
   }
+}
+
+void RetainAdjacentPairsForLargeFuseTypes(
+    const std::map<ge::loop::FuseType, std::vector<ge::NodePtr>> &nodes_by_fuse_type,
+    const std::set<ge::loop::FuseType> &large_fuse_types,
+    const std::set<std::pair<ge::Node *, ge::Node *>> &pair_keys,
+    std::set<std::pair<ge::NodePtr, ge::NodePtr>> &pruned_pairs) {
   for (const auto &nodes : nodes_by_fuse_type) {
     if (large_fuse_types.find(nodes.first) == large_fuse_types.end()) {
       continue;
@@ -109,6 +116,25 @@ void PruneSameTypePossibleFusePairs(std::set<std::pair<ge::NodePtr, ge::NodePtr>
       }
     }
   }
+}
+
+void PruneSameTypePossibleFusePairs(std::set<std::pair<ge::NodePtr, ge::NodePtr>> &pairs) {
+  if (pairs.size() <= kMaxFullPairingGroupSize) {
+    return;
+  }
+
+  std::map<ge::loop::FuseType, std::vector<ge::NodePtr>> nodes_by_fuse_type;
+  std::set<std::pair<ge::Node *, ge::Node *>> pair_keys;
+  CollectSameTypeNodesByFuseType(pairs, nodes_by_fuse_type, pair_keys);
+
+  const auto large_fuse_types = GetLargeFuseTypes(nodes_by_fuse_type);
+  if (large_fuse_types.empty()) {
+    return;
+  }
+
+  std::set<std::pair<ge::NodePtr, ge::NodePtr>> pruned_pairs;
+  RetainNonLargeFuseTypePairs(pairs, large_fuse_types, pruned_pairs);
+  RetainAdjacentPairsForLargeFuseTypes(nodes_by_fuse_type, large_fuse_types, pair_keys, pruned_pairs);
   pairs.swap(pruned_pairs);
 }
 }
