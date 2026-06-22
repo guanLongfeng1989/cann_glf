@@ -12,12 +12,17 @@
 #include "graph/optimize/symbolic/infer_symbolic_shape/symbolic_shape_inference.h"
 #include "graph/optimize/symbolic/infer_symbolic_shape/symbolic_info_pre_processor.h"
 #include "graph/optimize/symbolic/infer_symbolic_shape/symbolic_infer_util.h"
+#include "graph/optimize/symbolic/symbolic_kernel_factory.h"
 #include "graph/utils/op_type_utils.h"
+#include "graph/utils/op_desc_utils.h"
+#include "graph/utils/constant_utils.h"
 #include "graph/debug/ge_attr_define.h"
 #include "attribute_group/attr_group_symbolic_desc.h"
+#include "base/registry/op_impl_space_registry_v2.h"
 #include "opt_info/ge_opt_info.h"
+#include "graph/optimize/autofuse/autofuse/lowering/lowering_query.h"
 
-#include <stdbool.h>
+#include <unordered_set>
 
 namespace ge {
 namespace {
@@ -31,42 +36,176 @@ namespace {
  * @param node
  * @return
  */
-bool IsUnInferedNode(const NodePtr &node) {
-  auto op_desc = node->GetOpDesc();
-  size_t empty_input_count = 0u;
-  for (size_t i = 0U; i < op_desc->GetAllInputsDescPtr().size(); ++i) {
-    auto attr = op_desc->GetInputDesc(i).GetAttrsGroup<SymbolicDescAttr>();
-    if (attr == nullptr) {
-      empty_input_count++;
+bool IsUnInferredNode(const NodePtr &node) {
+  const auto op_desc = node->GetOpDesc();
+  if (OpTypeUtils::IsGraphInputNode(op_desc->GetType())) {
+    return false;
+  }
+  // 算子的任何一个输出有符号，说明推导成功，需要切到ep中执行
+  const auto &outputs = op_desc->GetAllOutputsDescPtr();
+  const bool has_valid_output = std::any_of(outputs.begin(), outputs.end(),
+      [](const GeTensorDescPtr &desc) { return desc->GetAttrsGroup<SymbolicDescAttr>() != nullptr; });
+  if (has_valid_output) {
+    GELOGD("[%s][%s] is inferred successfully.", op_desc->GetNamePtr(), op_desc->GetTypePtr());
+    return false;
+  }
+  // 存在空输入，说明是受上游算子影响，切到下一张图
+  const auto &inputs = op_desc->GetAllInputsDescPtr();
+  const bool has_empty_input = std::any_of(inputs.begin(), inputs.end(),
+      [](const GeTensorDescPtr &desc) { return desc->GetAttrsGroup<SymbolicDescAttr>() == nullptr; });
+  if (has_empty_input) {
+    return true;
+  }
+  // 所有输入都有符号，但是所有输出都没有符号
+  // if/case节点，且条件输入不是data，切到下一张图
+  const auto cond_input = SymbolicInferUtil::GetCondInput(node);
+  if (cond_input != nullptr && !OpTypeUtils::IsDataNode(cond_input->GetType())) {
+    GELOGD("[%s][%s] is cond type without data input.", node->GetNamePtr(), node->GetTypePtr());
+    return true;
+  }
+  // 可能就是断点，需要放在ep中执行
+  GELOGI("[%s][%s] may be the breakpoint.", node->GetNamePtr(), node->GetTypePtr());
+  return false;
+}
+
+bool ParentNodeInferred(const NodePtr &node, std::vector<NodePtr> &inferred_nodes) {
+  // check parents data nodes
+  const auto in_inferred = [&inferred_nodes](const NodePtr &n) {
+    return std::find(inferred_nodes.begin(), inferred_nodes.end(), n) != inferred_nodes.end();
+  };
+  const auto &data_nodes = node->GetInDataNodes();
+  // check parents control nodes
+  const auto &ctrl_nodes = node->GetInControlNodes();
+  return std::all_of(data_nodes.begin(), data_nodes.end(), in_inferred) &&
+         std::all_of(ctrl_nodes.begin(), ctrl_nodes.end(), in_inferred);
+}
+
+void DeleteNodesWithoutParentNode(std::vector<NodePtr> &inferred_nodes) {
+  // delete nodes whose parents node not infered
+  for (auto it = inferred_nodes.begin(); it != inferred_nodes.end();) {
+    if (!ParentNodeInferred(*it, inferred_nodes)) {
+      GELOGD("Infer node:%s. Parent node uninfered", (*it)->GetName().c_str());
+      it = inferred_nodes.erase(it);
+    } else {
+      ++it;
     }
   }
-  size_t empty_output_count = 0;
-  for (size_t i = 0U; i < op_desc->GetAllOutputsDescPtr().size(); ++i) {
-    auto attr = op_desc->GetOutputDesc(i).GetAttrsGroup<SymbolicDescAttr>();
-    if (attr == nullptr) {
-      empty_output_count++;
+}
+
+bool HasUnsuppliableInput(const NodePtr &node, const OpDescPtr &op_desc,
+                          const gert::OpImplKernelRegistry::OpImplFunctionsV2 &func) {
+  size_t invalid_index_num = 0UL;
+  for (size_t i = 0UL; i < op_desc->GetAllInputsSize(); ++i) {
+    const auto in_anchor = node->GetInDataAnchor(static_cast<int32_t>(i));
+    if (in_anchor == nullptr || in_anchor->GetPeerOutAnchor() == nullptr) {
+      invalid_index_num++;
+      continue;
     }
+    size_t ir_index = 0;
+    const bool has_ir = (OpDescUtils::GetInputIrIndexByInstanceIndex(op_desc, i - invalid_index_num, ir_index) == SUCCESS);
+    if (!has_ir || !func.IsInputDataDependency(ir_index)) { continue; }
+    const auto source_node = in_anchor->GetPeerOutAnchor()->GetOwnerNode();
+    if (source_node == nullptr || ConstantUtils::IsConstant(source_node) ||
+        SymbolicKernelFactory::GetInstance().Create(source_node->GetType()) != nullptr) {
+      continue;
+    }
+    return true;
   }
-  // 算子的输出都没有符号
-  if (empty_output_count == op_desc->GetAllOutputsDescPtr().size()) {
-    // 算子的输入也没符号切到下一张图
-    if (empty_input_count != 0) {
-      return true;
-    }
-    // 算子的输入有符号，是if/case节点，且条件输入不是data，切到下一张图
-    auto cond_input = SymbolicInferUtil::GetCondInput(node);
-    if (cond_input != nullptr && !OpTypeUtils::IsDataNode(cond_input->GetType())) {
+  return false;
+}
+
+bool WillBeDeadendAfterSplit(const NodePtr &node) {
+  const auto op_desc = node->GetOpDesc();
+  if (op_desc == nullptr || OpTypeUtils::IsGraphOutputNode(op_desc->GetType())) {
+    return false;
+  }
+  const auto &outputs = op_desc->GetAllOutputsDescPtr();
+  const bool all_static = std::all_of(outputs.begin(), outputs.end(),
+      [](const GeTensorDescPtr &desc) {
+        return desc->IsOriginShapeInitialized() && !desc->GetOriginShape().IsUnknownShape();
+      });
+  if (all_static) {
+    return false;
+  }
+  const bool has_compute = (SymbolicKernelFactory::GetInstance().Create(op_desc->GetType()) != nullptr);
+  const auto infer_funcs = gert::OpImplInferSymbolShapeRegistry::GetInstance().GetOpImpl(op_desc->GetType().c_str());
+  const bool has_infer = (infer_funcs != nullptr && infer_funcs->infer_symbol_shape != nullptr);
+  if (!has_compute && !has_infer) {
+    return true;
+  }
+  const auto space_registry = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry();
+  if (space_registry != nullptr) {
+    const auto *func = space_registry->GetOpImpl(op_desc->GetType().c_str());
+    if (func != nullptr && HasUnsuppliableInput(node, op_desc, *func)) {
       return true;
     }
   }
   return false;
 }
+
+void ClassifyNodes(const ComputeGraphPtr &graph, std::vector<NodePtr> &inferred_nodes,
+                   std::vector<NodePtr> &uninferred_nodes, std::unordered_set<NodePtr> &pullable_set,
+                   std::vector<NodePtr> &net_output_nodes) {
+  for (const auto &node : graph->GetDirectNode()) {
+    if (OpTypeUtils::IsGraphOutputNode(node->GetType())) {
+      net_output_nodes.push_back(node);
+      continue;
+    }
+    if (IsUnInferredNode(node)) {
+      uninferred_nodes.push_back(node);
+      if (WillBeDeadendAfterSplit(node) || !HasLoweringRegistered(node->GetType())) {
+        pullable_set.insert(node);
+      }
+    } else {
+      inferred_nodes.push_back(node);
+    }
+  }
 }
 
+void ClearInferredNodesWithAllDataNodes(std::vector<NodePtr> &inferred_nodes) {
+  for (const auto &node : inferred_nodes) {
+    if (!OpTypeUtils::IsGraphInputNode(node->GetType())) {
+      return;
+    }
+  }
+  inferred_nodes.clear();
+}
+
+void AssignNetOutputNodes(std::vector<NodePtr> &net_output_nodes, std::vector<NodePtr> &inferred_nodes,
+                          std::vector<NodePtr> &uninferred_nodes) {
+  for (const auto &node : net_output_nodes) {
+    if (ParentNodeInferred(node, inferred_nodes)) {
+      GELOGD("NetOutput %s moved to inferred nodes.", node->GetName().c_str());
+      inferred_nodes.push_back(node);
+    } else {
+      uninferred_nodes.push_back(node);
+    }
+  }
+}
+
+void PropagatePullable(std::vector<NodePtr> &uninferred_nodes,
+                       std::vector<NodePtr> &inferred_nodes,
+                       const std::unordered_set<NodePtr> &pullable_set) {
+  while (true) {
+    bool changed = false;
+    for (auto it = uninferred_nodes.begin(); it != uninferred_nodes.end();) {
+      auto &node = *it;
+      if (!ParentNodeInferred(node, inferred_nodes)) { ++it; continue; }
+      if (pullable_set.count(node) == 0) { ++it; continue; }
+      GELOGI("[%s][%s] pulled into current EP.", node->GetNamePtr(), node->GetTypePtr());
+      inferred_nodes.push_back(node);
+      it = uninferred_nodes.erase(it);
+      changed = true;
+    }
+    if (!changed) { break; }
+  }
+}
+}  // namespace
+
 Status JitInferUtils::InferSymbolForGraph(const ComputeGraphPtr &graph, const std::vector<GeTensor> &inputs,
-                                          std::vector<NodePtr> &infered_nodes) {
-  PrepareBeforeInferSymbol(graph, inputs);
-  InferGraphAndGetInferredNodes(graph, inputs, infered_nodes);
+                                          std::vector<NodePtr> &inferred_nodes) {
+  GE_ASSERT_SUCCESS(PrepareBeforeInferSymbol(graph, inputs));
+  GE_ASSERT_SUCCESS(InferGraphAndGetInferredNodes(graph, inputs, inferred_nodes));
   return SUCCESS;
 }
 
@@ -89,55 +228,8 @@ Status JitInferUtils::PrepareBeforeInferSymbol(const ComputeGraphPtr &graph, con
   return SUCCESS;
 }
 
-static void ClearInferedNodesWithAllDataNodes(std::vector<NodePtr> &infered_nodes) {
-  size_t data_node_num = 0;
-  for (auto &node : infered_nodes) {
-    auto node_type = node->GetType();
-    if (OpTypeUtils::IsVariableNode(node_type) || OpTypeUtils::IsConstNode(node_type) ||
-         OpTypeUtils::IsDataNode(node_type)) {
-      data_node_num++;
-    }
-  }
-  // avoid all infer nodes are data node
-  if (data_node_num == infered_nodes.size()) {
-    infered_nodes.clear();
-  }
-}
-
-static bool ParentNodeInfered(const NodePtr &node, std::vector<NodePtr> &infered_nodes) {
-  if (!node->GetInDataNodes().empty()) {
-    for (auto &in_data_node : node->GetInDataNodes()) {
-      // check parents data nodes
-      if (std::find(infered_nodes.begin(), infered_nodes.end(),in_data_node) == infered_nodes.end()) {
-          return false;
-      }
-    }
-  }
-  if (!node->GetInControlNodes().empty()) {
-    for (auto &in_control_node : node->GetInControlNodes()) {
-      // check parents control nodes
-      if (std::find(infered_nodes.begin(), infered_nodes.end(),in_control_node) == infered_nodes.end()) {
-          return false;
-      }
-    }
-  }
-  return true;
-}
-
-static void DeleteNodesWithoutParentNode(std::vector<NodePtr> &infered_nodes) {
-  // delete nodes whose parents node not infered
-  for (auto it = infered_nodes.begin(); it != infered_nodes.end();) {
-    if (!ParentNodeInfered(*it, infered_nodes)) {
-      GELOGD("Infer node:%s. Parent node uninfered", (*it)->GetName().c_str());
-      it = infered_nodes.erase(it);
-    } else {
-      ++it;
-    }
-  }
-}
-
 Status JitInferUtils::InferGraphAndGetInferredNodes(const ComputeGraphPtr &graph, const std::vector<GeTensor> &inputs,
-                                                    std::vector<NodePtr> &infered_nodes) {
+                                                    std::vector<NodePtr> &inferred_nodes) {
   bool is_single_op_scene = false;
   ge::AttrUtils::GetBool(graph, ge::ATTR_SINGLE_OP_SCENE, is_single_op_scene);
   if (is_single_op_scene) {
@@ -148,25 +240,20 @@ Status JitInferUtils::InferGraphAndGetInferredNodes(const ComputeGraphPtr &graph
                           graph->GetName().c_str());
   SymbolicShapeInference symbolic_shape_inference;
   GE_ASSERT_SUCCESS(symbolic_shape_inference.Infer(graph));
-  std::vector<NodePtr> uninfered_nodes;
-  for (auto &node : graph->GetDirectNode()) {
-    if (IsUnInferedNode(node)) {
-      GELOGD("[%s][%s] add to uninfered_nodes.", node->GetNamePtr(), node->GetTypePtr());
-      uninfered_nodes.push_back(node);
-      continue;
-    }
-    infered_nodes.push_back(node);
-  }
-  if (uninfered_nodes.size() == 1 && uninfered_nodes[0]->GetType() == "NetOutput") {
-    infered_nodes.push_back(uninfered_nodes[0]);
-  }
-
-  // 如果全是data/variable/const节点，清除vector
-  ClearInferedNodesWithAllDataNodes(infered_nodes);
-
-  DeleteNodesWithoutParentNode(infered_nodes);
-
-  GELOGD("Infer node size: %d", infered_nodes.size());
+  std::vector<NodePtr> uninferred_nodes;
+  std::unordered_set<NodePtr> pullable_set;
+  std::vector<NodePtr> net_output_nodes;
+  // 1. 对节点进行分类
+  ClassifyNodes(graph, inferred_nodes, uninferred_nodes, pullable_set, net_output_nodes);
+  // 2. ep会拉入一些推导失败的节点，尽可能减少整张图产生的eo数量
+  PropagatePullable(uninferred_nodes, inferred_nodes, pullable_set);
+  // 3. netoutput节点单独处理
+  AssignNetOutputNodes(net_output_nodes, inferred_nodes, uninferred_nodes);
+  // 4. data节点单独处理
+  ClearInferredNodesWithAllDataNodes(inferred_nodes);
+  // 5. 去除悬空节点
+  DeleteNodesWithoutParentNode(inferred_nodes);
+  GELOGD("Infer node size: %zu", inferred_nodes.size());
   return SUCCESS;
 }
 }  // namespace ge
