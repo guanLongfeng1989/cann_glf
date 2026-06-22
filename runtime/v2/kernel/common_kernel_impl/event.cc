@@ -95,7 +95,7 @@ ge::graphStatus CallRtsSendEvent(KernelContext *context, GertEvent &event, aclrt
                event.compile_time_event_info.logic_src_stream);
   return ge::GRAPH_SUCCESS;
 }
-REGISTER_KERNEL(LastSendEvents).RunFunc(DoEvents<CallRtsSendEvent>).ConcurrentCriticalSectionKey(kKernelUseMemory);
+REGISTER_KERNEL(LastSendEvents).RunFunc(DoEvents<CallRtsSendEvent>).ConcurrentCriticalSectionKey(kKernelLaunch);
 
 ge::graphStatus SendEvent(KernelContext *context, GertEvent &event, aclrtEvent rt_event, aclrtStream stream,
                           memory::MultiStreamL2Allocator *allocator) {
