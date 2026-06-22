@@ -76,11 +76,11 @@ const ge::GeTensor *GetWeightFromResourceCenter(const ge::NodePtr &node, gert::L
 } // namespace
 
 void SetFeedDataPlacement(const ge::NodePtr &node, const bg::ValueHolderPtr &address, int32_t index) {
-  bool is_host_tensor = false;
-  (void)ge::AttrUtils::GetBool(node->GetOpDesc(), ge::ATTR_NAME_HOST_TENSOR, is_host_tensor);
-  if (is_host_tensor) {
+  bool is_host_model_input = false;
+  (void)ge::AttrUtils::GetBool(node->GetOpDesc(), ge::ATTR_NAME_HOST_TENSOR_AS_MODEL_INPUT, is_host_model_input);
+  if (is_host_model_input) {
     address->SetPlacement(kOnHost);
-    GELOGI("Data node [%s] index=%d, is host tensor, set placement onHost", node->GetNamePtr(), index);
+    GELOGI("Data node [%s] index=%d is a host model input, set placement onHost", node->GetNamePtr(), index);
   } else if (IsInputPlacementOnDeviceHbm()) {
     address->SetPlacement(kOnDeviceHbm);
   } else {

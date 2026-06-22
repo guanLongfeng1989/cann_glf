@@ -65,7 +65,7 @@ bool IsConstOp(const OpDescPtr &op_desc) {
 bool IsAnchorOp(const OpDescPtr &op_desc) {
   if ((strcmp(op_desc->GetTypePtr(), DATA) == 0)) {
     bool is_excute_host = false;
-    (void)AttrUtils::GetBool(op_desc, "_host_tensor", is_excute_host);
+    (void)AttrUtils::GetBool(op_desc, ATTR_NAME_HOST_TENSOR, is_excute_host);
     if (is_excute_host) {
       GELOGI("[HostcpuEngineUpdatePass]: [%s] has been successfully added as the anchor.", op_desc->GetName().c_str());
       return true;
@@ -374,6 +374,9 @@ Status HostcpuEngineUpdatePass::UpdateHostcpuEngine(const ComputeGraphPtr &graph
              op_desc->GetName().c_str());
       q.emplace_back(node);
       host_exe_ops_.insert(node);
+      if (strcmp(op_desc->GetTypePtr(), DATA) == 0) {
+        (void)AttrUtils::SetBool(op_desc, ATTR_NAME_HOST_TENSOR_AS_MODEL_INPUT, true);
+      }
     }
   }
   GE_ASSERT_SUCCESS(FindAndMarkHostCpuNode(q, node_atomic_engine_map, node_composite_engine_map));
@@ -414,18 +417,18 @@ Status HostcpuEngineUpdatePass::Run(const ComputeGraphPtr &graph,
       GELOGI("Hostcpu engine update close in current level.");
       return SUCCESS;
     }
-    int64_t enable_runtime2 = -1;
-    const char_t *runtime2_env = nullptr;
-    MM_SYS_GET_ENV(MM_ENV_ENABLE_RUNTIME_V2, runtime2_env);
-    if (runtime2_env != nullptr) {
-      enable_runtime2 = std::strtol(runtime2_env, nullptr, kIntBase);
-      GELOGI("[HostcpuEngineUpdatePass]: enable_runtime2 is %lld.", enable_runtime2);
-    }
+  }
 
-    // 0 means that runtime2 is closed, host_cpu is not enabled
-    if (enable_runtime2 == 0) {
-      return SUCCESS;
-    }
+  int64_t enable_runtime2 = -1;
+  const char_t *runtime2_env = nullptr;
+  MM_SYS_GET_ENV(MM_ENV_ENABLE_RUNTIME_V2, runtime2_env);
+  if (runtime2_env != nullptr) {
+    enable_runtime2 = std::strtol(runtime2_env, nullptr, kIntBase);
+    GELOGI("[HostcpuEngineUpdatePass]: enable_runtime2 is %lld.", enable_runtime2);
+  }
+  // 0 means that runtime2 is closed, host_cpu is not enabled
+  if (enable_runtime2 == 0) {
+    return SUCCESS;
   }
 
   GE_ASSERT_NOTNULL(graph);

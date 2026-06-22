@@ -1553,6 +1553,7 @@ const std::string ATTR_NAME_GRAPH_OPTIONS = "GraphOptions";
 
 // host tensor
 const std::string ATTR_NAME_HOST_TENSOR = "_host_tensor";
+const std::string ATTR_NAME_HOST_TENSOR_AS_MODEL_INPUT = "_host_tensor_as_model_input";
 // 是否支持分档属性
 const std::string ATTR_NAME_ENABLE_DYNAMIC_BATCH = "_enable_dynamic_batch";
 // 需要分档输入索引
