@@ -133,4 +133,14 @@ TEST_F(KernelTagsUT, LaunchH2DCopyTaggedAsLaunch) {
 
   EXPECT_EQ(tags.GetByNode(&node), ExecTaskType::LAUNCH);
 }
+
+TEST_F(KernelTagsUT, UpdateLaunchArgsAndCopyTaggedAsLaunch) {
+  KernelRunContextHolder context_holder;
+  auto node = BuildNode(1U, context_holder, "UpdateLaunchArgsAndCopy");
+
+  KernelTags tags;
+  tags.Reset(1U, 3U);
+
+  EXPECT_EQ(tags.GetByNode(&node), ExecTaskType::LAUNCH);
+}
 }  // namespace gert
