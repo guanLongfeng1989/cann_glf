@@ -696,14 +696,6 @@ Status GeGenerator::GenerateModel(const Graph &graph, const std::string &file_na
     }
     return ret;
   }
-  ret = impl_->CheckHostEnvOsAndCpuForUnknownShapeModel(ge_root_model);
-  if (ret != SUCCESS) {
-    GELOGE(ret, "[Check][HostEnvOsCpu] failed, ret:%u.", ret);
-    if (impl_->graph_manager_.Finalize() != SUCCESS) {
-      GELOGE(FAILED, "[Call][Finalize] graph_manager finalize fail.");
-    }
-    return ret;
-  }
 
   /// BUILD_MODE_TUNING with BUILD_STEP_BEFORE_UB_MATCH no need save model;
   /// BUILD_MODE_TUNING with BUILD_STEP_AFTER_BUILDER no need save model;
@@ -720,6 +712,14 @@ Status GeGenerator::GenerateModel(const Graph &graph, const std::string &file_na
   GE_CHECK_NOTNULL(ge_root_model);
   // Move weight files from "./tmp_weight" to "om_path + /weight" before generate om file
   if (is_offline) {
+    ret = impl_->CheckHostEnvOsAndCpuForUnknownShapeModel(ge_root_model);
+    if (ret != SUCCESS) {
+      GELOGE(ret, "[Check][HostEnvOsCpu] failed, ret:%u.", ret);
+      if (impl_->graph_manager_.Finalize() != SUCCESS) {
+        GELOGE(FAILED, "[Call][Finalize] graph_manager finalize fail.");
+      }
+      return ret;
+    }
     const auto &compute_graph = ge_root_model->GetRootGraph();
     GE_CHECK_NOTNULL(compute_graph);
     GE_CHK_STATUS_RET(FileConstantUtils::ChangeFilePath(compute_graph, file_name_prefix),
@@ -1138,11 +1138,13 @@ Status GeGenerator::BuildSingleOp(OpDescPtr &op_desc, const std::vector<GeTensor
       return SUCCESS;
     }
   }
-  GE_CHK_STATUS_RET_NOLOG(impl_->CheckHostEnvOsAndCpuForUnknownShapeModel(ge_root_model));
 
   std::map<std::string, GeAttrValue> op_attrs = op_desc_tmp->GetAllAttrs();
   GE_CHECK_NOTNULL(ge_root_model);
   GE_CHECK_NOTNULL(ge_root_model->GetRootGraph());
+  if (is_offline) {
+    GE_CHK_STATUS_RET_NOLOG(impl_->CheckHostEnvOsAndCpuForUnknownShapeModel(ge_root_model));
+  }
   std::map<std::string, GeModelPtr> name_to_ge_model = ge_root_model->GetSubgraphInstanceNameToModel();
   if (name_to_ge_model.empty()) {
     REPORT_INNER_ERR_MSG("E19999", "GetSubgraphInstanceNameToModel failed.");
