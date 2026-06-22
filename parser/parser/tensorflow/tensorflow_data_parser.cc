@@ -44,6 +44,13 @@ Status TensorFlowDataParser::ParseParams(const Message *op_src, ge::OpDescPtr &o
 
   // Parse data dimension values and add them to op_def
   GE_RETURN_WITH_LOG_IF_ERROR(ParseShape(user_input_dims_v, op_def), "TensorFlowDataParser::ParseShape failed");
+  // TensorFlow 在线路径的输入来自 Host，可作为 Host CPU shape 计算链的锚点。
+  GELOGD("debugfs run_mode = %d", GetParserContext().run_mode);
+  if (GetParserContext().run_mode == ONLY_PRE_CHECK) {
+    (void)AttrUtils::SetBool(op_def, ATTR_NAME_HOST_TENSOR, true);
+    GELOGD("Set attr %s to data node %s in tensorflow online parser.",
+           ATTR_NAME_HOST_TENSOR.c_str(), op_def->GetName().c_str());
+  }
 
   return SUCCESS;
 }
