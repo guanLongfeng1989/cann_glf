@@ -13,6 +13,8 @@
 #include "graph/debug/ge_attr_define.h"
 #include "common/util/log.h"
 #include "../../../inc/framework/common/runtime_model_ge.h"
+#include "common/constant/constant.h"
+#include "common/util.h"
 
 using namespace ge;
 namespace cce {
@@ -42,6 +44,24 @@ Status LabelGotoExOp::Init() {
 }
 
 Status LabelGotoExOp::Run(vector<TaskDef> &tasks) {
+  char_t version[SOC_VERSION_LEN] = {0};
+  const rtError_t ret = GetSocVersion(version, SOC_VERSION_LEN);
+  if (ret != SUCCESS) {
+    RTS_LOGE("GetSocVersion failed.");
+    return FAILED;
+  }
+  RTS_LOGI("Get soc version is %s.", version);
+  OpDescPtr opDesc = node_.GetOpDesc();
+  if (opDesc != nullptr) {
+    if ((strncmp(version, "Ascend910A", strlen("Ascend910A")) != 0) &&
+        (strncmp(version, "Ascend310P1", strlen("Ascend310P1")) != 0) &&
+        (strncmp(version, "Ascend310P3", strlen("Ascend310P3")) != 0)) {
+      (void)AttrUtils::SetInt(opDesc, ATTR_NAME_RTS_OP_IMPL_TYPE, RT_OP_IMPL_TSCPU);
+    } else {
+      (void)AttrUtils::SetInt(opDesc, ATTR_NAME_RTS_OP_IMPL_TYPE, RT_OP_IMPL_STARS);
+    }
+  }
+
   const uint32_t streamId = op_desc_->GetStreamId();
   TaskDef taskDef = {};
   taskDef.set_type(ACL_RT_MODEL_TASK_STREAM_LABEL_GOTO);
