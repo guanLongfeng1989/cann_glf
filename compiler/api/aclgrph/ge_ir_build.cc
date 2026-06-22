@@ -59,6 +59,7 @@
 #include "analyzer/analyzer.h"
 #include "graph/utils/type_utils.h"
 #include "graph/fusion/pass/pass_plugin_loader.h"
+#include "common/python_runtime/ge_python_runtime_manager.h"
 #include "graph/operator_factory_impl.h"
 #include "base/err_msg.h"
 #include "base/err_mgr.h"
@@ -496,9 +497,10 @@ void aclgrphBuildFinalize() {
   (void)fusion::ShutdownPassPluginsForProcess();
   if (ge::GELib::GetInstance() != nullptr && ge::GELib::GetInstance()->InitFlag()) {
     (void)ge::GELib::GetInstance()->Finalize();
-    return;
+  } else {
+    GELOGW("[Notice] gelib has not been initialized!do nothing!");
   }
-  GELOGW("[Notice] gelib has not been initialized!do nothing!");
+  (void)GePythonRuntimeManager::Instance().ShutdownProcess();
 }
 
 class Impl {

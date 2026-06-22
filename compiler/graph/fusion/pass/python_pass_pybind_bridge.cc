@@ -19,8 +19,8 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdlib>
-#include <map>
 #include <mutex>
+#include <map>
 #include <new>
 #include <sstream>
 #include <stdexcept>
@@ -31,6 +31,7 @@
 #include "pybind11/embed.h"
 #include "pybind11/stl.h"
 #include "common/ge_common/debug/ge_log.h"
+#include "common/python_runtime/ge_python_runtime_manager.h"
 #include "graph/ascend_string.h"
 #include "python_pass_adapter.h"
 
@@ -149,14 +150,11 @@ class PythonFusionPassPybindBridge {
 
   void Shutdown() {
     std::lock_guard<std::mutex> lock(mutex_);
-    GELOGI("Shutting down python pybind bridge, owns_interpreter[%d], py_initialized[%d].",
-           owns_interpreter_ ? 1 : 0,
-           Py_IsInitialized() != 0 ? 1 : 0);
+    GELOGI("Shutting down python pybind bridge, py_initialized[%d].", Py_IsInitialized() != 0 ? 1 : 0);
     if (Py_IsInitialized() != 0) {
       py::gil_scoped_acquire gil;
       ResetBridgeStateUnlocked();
     }
-    owns_interpreter_ = false;
   }
 
   void *CreateHolder(const PythonPassDescriptor &pass_desc) {
@@ -224,16 +222,12 @@ class PythonFusionPassPybindBridge {
 
  private:
   Status EnsureBridgeReady() {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (Py_IsInitialized() == 0) {
-      try {
-        py::initialize_interpreter();
-        owns_interpreter_ = true;
-      } catch (const std::exception &err) {
-        GELOGE(FAILED, "Python interpreter initialization failed: %s", err.what());
-        return FAILED;
-      }
+    const auto ensure_ret = GePythonRuntimeManager::Instance().EnsureReady();
+    if (ensure_ret != SUCCESS) {
+      GELOGE(ensure_ret, "Ensure python runtime for pass bridge failed.");
+      return ensure_ret;
     }
+    std::lock_guard<std::mutex> lock(mutex_);
     py::gil_scoped_acquire gil;
     try {
       SyncProcessEnvToPythonUnlocked();
@@ -661,7 +655,6 @@ class PythonFusionPassPybindBridge {
   py::object bridge_module_;
   std::string artifact_root_;
   std::string native_module_path_;
-  bool owns_interpreter_{false};
 };
 }  // namespace
 

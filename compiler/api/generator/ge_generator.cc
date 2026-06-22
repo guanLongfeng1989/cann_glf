@@ -52,6 +52,7 @@
 #include "common/checker.h"
 #include "graph/utils/op_type_utils.h"
 #include "graph/fusion/pass/pass_plugin_loader.h"
+#include "common/python_runtime/ge_python_runtime_manager.h"
 
 namespace {
 
@@ -513,6 +514,7 @@ Status GeGenerator::Finalize() {
     GELOGE(GE_GENERATOR_GRAPH_MANAGER_FINALIZE_FAILED, "[Call][Finalize] Graph manager finalize failed.");
     return GE_GENERATOR_GRAPH_MANAGER_FINALIZE_FAILED;
   }
+  (void)GePythonRuntimeManager::Instance().ShutdownProcess();
   return SUCCESS;
 }
 
