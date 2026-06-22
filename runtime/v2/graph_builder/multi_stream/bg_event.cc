@@ -284,10 +284,22 @@ void LoweringLastResourceCleanEvents(const std::vector<EventInfo> &last_sync_eve
   bg::FrameSelector::OnMainRootLastResourceClean(last_event_sync_builder);
 }
 
+SendEventHolders SplitSendEvents(int64_t logic_stream_id, const std::vector<int64_t> &logic_event_ids,
+                                 LoweringGlobalData &global_data) {
+  auto inputs = PrepareEventInputs(logic_stream_id, logic_event_ids, global_data);
+  auto prepare_holder = ValueHolder::CreateVoid<bg::ValueHolder>("PrepareSendEventMemoryState", inputs);
+  auto record_holder = ValueHolder::CreateVoid<bg::ValueHolder>("RecordEvent",
+                                                                {inputs[static_cast<size_t>(SendEventsInput::kStream)],
+                                                                 inputs[static_cast<size_t>(SendEventsInput::kLogicEventIds)],
+                                                                 inputs[static_cast<size_t>(SendEventsInput::kAllEvents)],
+                                                                 inputs[static_cast<size_t>(SendEventsInput::kAllRtEvents)]});
+  (void)ValueHolder::AddDependency(prepare_holder, record_holder);
+  return {prepare_holder, record_holder};
+}
+
 ValueHolderPtr SendEvents(int64_t logic_stream_id, const std::vector<int64_t> &logic_event_ids,
                           LoweringGlobalData &global_data) {
-  return ValueHolder::CreateVoid<bg::ValueHolder>("SendEvents",
-                                                  PrepareEventInputs(logic_stream_id, logic_event_ids, global_data));
+  return SplitSendEvents(logic_stream_id, logic_event_ids, global_data).record_holder;
 }
 
 ValueHolderPtr WaitEvents(int64_t logic_stream_id, const std::vector<int64_t> &logic_event_ids,
@@ -321,4 +333,3 @@ HyperStatus LoweringAccessMemCrossStream(const ge::NodePtr &curr_compute_node,
 }
 }  // namespace bg
 }  // namespace gert
-

@@ -113,7 +113,7 @@ inline bool IsDavinciModelExecuteNode(const char *const node_type) {
   return (strcmp(node_type, "DavinciModelExecute") == 0);
 }
 inline bool IsSendEventsNode(const char *const node_type) {
-  return (strcmp(node_type, "SendEvents") == 0);
+  return (strcmp(node_type, "SendEvents") == 0) || (strcmp(node_type, "PrepareSendEventMemoryState") == 0);
 }
 inline bool IsExecuteOpFuncNode(const char *const node_type) {
   return (strcmp(node_type, "ExecuteOpFunc") == 0);
