@@ -837,7 +837,7 @@ bool AutofuseUtils::IsCubeNodeType(const NodePtr &node) {
 graphStatus AutofuseUtils::GetListIntFromInput(const NodePtr &node, std::vector<int64_t> &value_vec,
                                                const std::string &input) {
   GE_ASSERT_NOTNULL(node);
-  GELOGI("Get list int from input %s of node %s, value_vec size before get is %zu.", input.c_str(),
+  GELOGE("Get list int from input %s of node %s, value_vec size before get is %zu.", input.c_str(),
          node->GetNamePtr(), value_vec.size());
   const auto op = ge::OpDescUtils::CreateOperatorFromNode(node);
   ge::Tensor val_tensor;
@@ -855,18 +855,18 @@ graphStatus AutofuseUtils::GetListIntFromInput(const NodePtr &node, std::vector<
     if (dtype == ge::DT_INT32) {
       int32_t tensor_val = *reinterpret_cast<const int32_t *>(val_tensor.GetData() + idx * sizeof(int32_t));
       value_vec.emplace_back(tensor_val);
-      GELOGI("Get list int from input %s of node %s, value_vec size after emplace is %zu.", input.c_str(),
+      GELOGE("Get list int from input %s of node %s, value_vec size after emplace is %zu.", input.c_str(),
              node->GetNamePtr(), value_vec.size());
     } else if (dtype == ge::DT_INT64) {
       int64_t tensor_val = *reinterpret_cast<const int64_t *>(val_tensor.GetData() + idx * sizeof(int64_t));
       value_vec.emplace_back(tensor_val);
-      GELOGI("Get list int from input %s of node %s, value_vec size after emplace is %zu.", input.c_str(),
+      GELOGE("Get list int from input %s of node %s, value_vec size after emplace is %zu.", input.c_str(),
              node->GetNamePtr(), value_vec.size());
     } else {
       GELOGW("Input tensor must be int32 or int64");
     }
   }
-  GELOGI("Get list int from input %s of node %s, value_vec size after get is %zu.", input.c_str(),
+  GELOGE("Get list int from input %s of node %s, value_vec size after get is %zu.", input.c_str(),
          node->GetNamePtr(), value_vec.size());
   return GRAPH_SUCCESS;
 }
@@ -875,20 +875,20 @@ graphStatus AutofuseUtils::GetListIntFromAttr(const NodePtr &node, std::vector<i
                                               const std::string &attr_name) {
   int64_t attr_val = 0;
   GE_ASSERT_NOTNULL(node);
-  GELOGI("Get list int from attr %s of node %s, value_vec size before get is %zu.", attr_name.c_str(),
+  GELOGE("Get list int from attr %s of node %s, value_vec size before get is %zu.", attr_name.c_str(),
          node->GetNamePtr(), value_vec.size());
   if (AttrUtils::GetInt(node->GetOpDesc(), attr_name, attr_val)) {
     value_vec.emplace_back(attr_val);
-    GELOGI("Get list int from attr %s of node %s, value_vec size after get int is %zu.", attr_name.c_str(),
+    GELOGE("Get list int from attr %s of node %s, value_vec size after get int is %zu.", attr_name.c_str(),
            node->GetNamePtr(), value_vec.size());
     return GRAPH_SUCCESS;
   }
   if (AttrUtils::GetListInt(node->GetOpDesc(), attr_name, value_vec)) {
-    GELOGI("Get list int from attr %s of node %s, value_vec size after get list int is %zu.", attr_name.c_str(),
+    GELOGE("Get list int from attr %s of node %s, value_vec size after get list int is %zu.", attr_name.c_str(),
            node->GetNamePtr(), value_vec.size());
     return GRAPH_SUCCESS;
   }
-  GELOGI("Get list int from attr %s of node %s failed, value_vec size is %zu.", attr_name.c_str(),
+  GELOGE("Get list int from attr %s of node %s failed, value_vec size is %zu.", attr_name.c_str(),
          node->GetNamePtr(), value_vec.size());
   return GRAPH_FAILED;
 }
@@ -896,7 +896,7 @@ graphStatus AutofuseUtils::GetListIntFromAttr(const NodePtr &node, std::vector<i
 graphStatus AutofuseUtils::GetListIntByInputOrAttr(const NodePtr &node, std::vector<int64_t> &value_vec,
                                                    const std::string &input, const std::string &attr) {
   GE_ASSERT_NOTNULL(node);
-  GELOGI("Get list int by input %s or attr %s of node %s, value_vec size before get is %zu.", input.c_str(),
+  GELOGE("Get list int by input %s or attr %s of node %s, value_vec size before get is %zu.", input.c_str(),
          attr.c_str(), node->GetNamePtr(), value_vec.size());
   if (GetListIntFromAttr(node, value_vec, attr) == GRAPH_SUCCESS) {
     GELOGI("Get list int by attr %s of node %s success, value_vec size after get is %zu.", attr.c_str(),
@@ -904,7 +904,7 @@ graphStatus AutofuseUtils::GetListIntByInputOrAttr(const NodePtr &node, std::vec
     return GRAPH_SUCCESS;
   }
   const auto ret = GetListIntFromInput(node, value_vec, input);
-  GELOGI("Get list int by input %s of node %s return %u, value_vec size after get is %zu.", input.c_str(),
+  GELOGE("Get list int by input %s of node %s return %u, value_vec size after get is %zu.", input.c_str(),
          node->GetNamePtr(), ret, value_vec.size());
   return ret;
 }
