@@ -62,30 +62,8 @@ std::string RtcKernelLoader::GetRtcCompileOption() {
   return "--npu-arch=dav-" + std::to_string(npu_arch);
 }
 
-ge::graphStatus RtcKernelLoader::Load(const char *kernel_name, const char *source_file) {
-  // 快速检查：已加载则直接返回（无锁）
-  if (func_handle_ != nullptr) {
-    return ge::GRAPH_SUCCESS;
-  }
-
-  // 加锁保护，防止多线程重复加载
-  std::lock_guard<std::mutex> lock(mutex_);
-
-  // 双重检查：加锁后再次检查是否已加载
-  if (func_handle_ != nullptr) {
-    return ge::GRAPH_SUCCESS;
-  }
-
-  // 加载 kernel 源码
-  const auto lib_dir = GetCurrentLibraryDir();
-  const auto source_path = lib_dir + "/" + source_file;
-  const auto source = LoadTextFromFile(source_path);
-  if (source.empty()) {
-    LOG_ERROR("Failed to load kernel source from: ", source_path);
-    return ge::GRAPH_FAILED;
-  }
-
-  // 创建 RTC 编译程序
+ge::graphStatus RtcKernelLoader::CompileKernel(const char *kernel_name, const std::string &source,
+                                               std::vector<char> &bin_data) {
   aclrtcProg prog = nullptr;
   aclError ret = aclrtcCreateProg(&prog, source.c_str(), kernel_name, 0, nullptr, nullptr);
   if (ret != ACL_ERROR_NONE) {
@@ -93,7 +71,6 @@ ge::graphStatus RtcKernelLoader::Load(const char *kernel_name, const char *sourc
     return ge::GRAPH_FAILED;
   }
 
-  // 编译 kernel
   const std::string compile_option = GetRtcCompileOption();
   const char *options[] = {compile_option.c_str()};
   ret = aclrtcCompileProg(prog, 1, options);
@@ -103,7 +80,6 @@ ge::graphStatus RtcKernelLoader::Load(const char *kernel_name, const char *sourc
     return ge::GRAPH_FAILED;
   }
 
-  // 获取编译后的 binary 大小
   size_t bin_size = 0;
   ret = aclrtcGetBinDataSize(prog, &bin_size);
   if (ret != ACL_ERROR_NONE) {
@@ -112,8 +88,7 @@ ge::graphStatus RtcKernelLoader::Load(const char *kernel_name, const char *sourc
     return ge::GRAPH_FAILED;
   }
 
-  // 获取 binary 数据
-  std::vector<char> bin_data(bin_size);
+  bin_data.resize(bin_size);
   ret = aclrtcGetBinData(prog, bin_data.data());
   if (ret != ACL_ERROR_NONE) {
     LOG_ERROR("aclrtcGetBinData failed, error: ", ret);
@@ -121,23 +96,23 @@ ge::graphStatus RtcKernelLoader::Load(const char *kernel_name, const char *sourc
     return ge::GRAPH_FAILED;
   }
   aclrtcDestroyProg(&prog);
+  return ge::GRAPH_SUCCESS;
+}
 
-  // 配置 binary 加载选项
+ge::graphStatus RtcKernelLoader::LoadBinary(const char *kernel_name, const std::vector<char> &bin_data) {
   aclrtBinaryLoadOption binary_load_option;
-  aclrtBinaryLoadOptions binary_load_options;
   binary_load_option.type = ACL_RT_BINARY_LOAD_OPT_MAGIC;
   binary_load_option.value.magic = ACL_RT_BINARY_MAGIC_ELF_VECTOR_CORE;
+  aclrtBinaryLoadOptions binary_load_options;
   binary_load_options.numOpt = 1;
   binary_load_options.options = &binary_load_option;
 
-  // 加载 binary
-  ret = aclrtBinaryLoadFromData(bin_data.data(), bin_size, &binary_load_options, &bin_handle_);
+  aclError ret = aclrtBinaryLoadFromData(bin_data.data(), bin_data.size(), &binary_load_options, &bin_handle_);
   if (ret != ACL_ERROR_NONE) {
     LOG_ERROR("aclrtBinaryLoadFromData failed, error: ", ret);
     return ge::GRAPH_FAILED;
   }
 
-  // 获取 kernel 函数句柄
   ret = aclrtBinaryGetFunction(bin_handle_, kernel_name, &func_handle_);
   if (ret != ACL_ERROR_NONE) {
     LOG_ERROR("aclrtBinaryGetFunction failed, error: ", ret);
@@ -145,8 +120,32 @@ ge::graphStatus RtcKernelLoader::Load(const char *kernel_name, const char *sourc
     bin_handle_ = nullptr;
     return ge::GRAPH_FAILED;
   }
-
   return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus RtcKernelLoader::Load(const char *kernel_name, const char *source_file) {
+  if (func_handle_ != nullptr) {
+    return ge::GRAPH_SUCCESS;
+  }
+
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (func_handle_ != nullptr) {
+    return ge::GRAPH_SUCCESS;
+  }
+
+  const auto source_path = GetCurrentLibraryDir() + "/" + source_file;
+  const auto source = LoadTextFromFile(source_path);
+  if (source.empty()) {
+    LOG_ERROR("Failed to load kernel source from: ", source_path);
+    return ge::GRAPH_FAILED;
+  }
+
+  std::vector<char> bin_data;
+  if (CompileKernel(kernel_name, source, bin_data) != ge::GRAPH_SUCCESS) {
+    return ge::GRAPH_FAILED;
+  }
+
+  return LoadBinary(kernel_name, bin_data);
 }
 
 void RtcKernelLoader::Unload() {

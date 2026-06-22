@@ -12,6 +12,7 @@
 #define RTC_KERNEL_LOADER_H
 
 #include <mutex>
+#include <vector>
 #include "acl/acl_rt.h"
 #include "graph/custom_op.h"
 
@@ -102,6 +103,10 @@ class RtcKernelLoader {
    * @return RTC 编译选项字符串
    */
   static std::string GetRtcCompileOption();
+
+  ge::graphStatus CompileKernel(const char *kernel_name, const std::string &source, std::vector<char> &bin_data);
+
+  ge::graphStatus LoadBinary(const char *kernel_name, const std::vector<char> &bin_data);
 
   mutable std::mutex mutex_;
   aclrtBinHandle bin_handle_ = nullptr;
