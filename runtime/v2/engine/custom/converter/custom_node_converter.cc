@@ -18,6 +18,7 @@
 #include "graph/custom_op_registry.h"
 #include "lowering/placement/placed_lowering_result.h"
 #include "exe_graph/lowering/lowering_definitions.h"
+#include "exe_graph/runtime/eager_op_execution_context.h"
 #include "common/ge_common/ge_types.h"
 #include "graph/utils/inference_rule.h"
 
@@ -109,7 +110,8 @@ LowerResult LoweringCustomNode(const ge::NodePtr &node, const LowerInput &lower_
   // 最后需要workspace地址和args_handler地址
   std::vector<bg::ValueHolderPtr> output_tensor_holders =
       bg::ValueHolder::CreateDataOutput(kernel_type.c_str(),
-      input_holders, node->GetAllOutDataAnchorsSize() + 2);
+      input_holders, node->GetAllOutDataAnchorsSize() +
+      static_cast<size_t>(gert::EagerOpExecutionContext::AdditionalOutputIndex::kNum));
   std::vector<bg::ValueHolderPtr> output_shapes;
   std::vector<bg::DevMemValueHolderPtr> output_addrs;
   for (size_t i = 0UL; i < node->GetAllOutDataAnchorsSize(); i++) {

@@ -113,10 +113,10 @@ void *EagerOpExecutionContext::MallocWorkSpace(size_t size) {
                                                        static_cast<int64_t>(AdditionalInputIndex::kDeviceAllocator));
   GE_ASSERT_NOTNULL(gert_allocator);
 
-  auto additional_output_start = GetAdditionalOutputStartIndex();
-  GE_ASSERT_TRUE(additional_output_start >= 0);
+  auto additional_output_index = GetAdditionalOutputStartIndex();
+  GE_ASSERT_TRUE(additional_output_index >= 0);
   auto memory_vec = GetOutputPointer<std::vector<GertMemBlock *>>(
-      static_cast<size_t>(additional_output_start) + static_cast<size_t>(AdditionalOutputIndex::kWorkSpace));
+      static_cast<size_t>(additional_output_index) + static_cast<size_t>(AdditionalOutputIndex::kWorkSpace));
   GE_ASSERT_NOTNULL(memory_vec);
 
   size_t aligned_size = size;
@@ -128,10 +128,10 @@ void *EagerOpExecutionContext::MallocWorkSpace(size_t size) {
 }
 
 const KernelArgs* EagerOpExecutionContext::MallocReadOnlyDevArgs(void *host_args, size_t args_size) const {
-  auto output_start = GetAdditionalOutputStartIndex();
-  GE_ASSERT_TRUE(output_start >= 0);
+  auto additional_output_index = GetAdditionalOutputStartIndex();
+  GE_ASSERT_TRUE(additional_output_index >= 0);
 
-  auto *chain = GetOutput(static_cast<size_t>(output_start) + static_cast<size_t>(AdditionalOutputIndex::kArgsHandler));
+  auto *chain = GetOutput(static_cast<size_t>(additional_output_index) + static_cast<size_t>(AdditionalOutputIndex::kArgsHandler));
   GE_ASSERT_NOTNULL(chain);
   auto *handler = chain->GetValue<ArgsHandler *>();
   GE_ASSERT_NOTNULL(handler);
