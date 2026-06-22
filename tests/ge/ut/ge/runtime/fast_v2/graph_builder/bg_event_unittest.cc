@@ -595,5 +595,53 @@ TEST_F(BgEventUT, LoweringLastEventSync_ok) {
                     {"WaitEvent", 1}, {"ApplyWaitEventMemoryState", 1}, {"InnerNetOutput", 1}}),
             "success");
 }
+
+TEST_F(BgEventUT, LoweringLastResourceCleanEvents_ok) {
+  InitTestFrames();
+  LoweringGlobalData global_data;
+
+  int64_t stream_num = 3;
+  auto init_out = FrameSelector::OnInitRoot([&stream_num, &global_data]()-> std::vector<ValueHolderPtr> {
+    auto stream_num_holder = ValueHolder::CreateConst(&stream_num, sizeof(stream_num));
+    global_data.SetUniqueValueHolder(kGlobalDataModelStreamNum, stream_num_holder);
+    return {};
+  });
+  global_data.LoweringAndSplitRtStreams(stream_num);
+
+  auto rt_events_holder = ValueHolder::CreateFeed(1);
+  global_data.SetUniqueValueHolder(bg::kGlobalDataRtEvents, rt_events_holder);
+  auto gert_events_holder = ValueHolder::CreateFeed(2);
+  global_data.SetUniqueValueHolder(bg::kGlobalDataGertEvents, gert_events_holder);
+
+  std::vector<EventInfo> clean_events = {{1, kDefaultMainStreamId}, {2, kDefaultMainStreamId}};
+  bg::LoweringLastResourceCleanEvents(clean_events, 4, global_data);
+
+  auto main_frame = ValueHolder::PopGraphFrame();
+  auto main_exe_graph = main_frame->GetExecuteGraph().get();
+  auto stage_ids_to_last_pcall = main_frame->GetExecuteGraph()->GetExtAttr<std::vector<bg::ValueHolderPtr>>(
+      kStageIdsToLastPartitionedCall);
+  EXPECT_EQ(stage_ids_to_last_pcall->size(), static_cast<size_t>(OnMainRootLastExecStage::kStageSize));
+  auto last_clean_pcall = stage_ids_to_last_pcall->at(static_cast<size_t>(OnMainRootLastExecStage::kLastResourceClean));
+  EXPECT_NE(last_clean_pcall, nullptr);
+
+  EXPECT_EQ(ExeGraphSummaryChecker(main_exe_graph)
+                .StrictDirectNodeTypes(std::map<std::string, size_t>{{"Const", 4},
+                                                                     {"Data", 3},
+                                                                     {"InnerData", 2},
+                                                                     {"SplitRtStreams", 1},
+                                                                     {"SelectL2Allocator", 3},
+                                                                     {"PartitionedCall", 1}}),
+            "success");
+
+  auto pcall_subgraph = ge::FastNodeUtils::GetSubgraphFromNode(last_clean_pcall->GetFastNode(), 0);
+  EXPECT_EQ(ExeGraphSummaryChecker(pcall_subgraph)
+                .StrictDirectNodeTypes(std::map<std::string, size_t>{{"Const", 3},
+                                                                     {"InnerData", 8},
+                                                                     {"LastSendEvents", 2},
+                                                                     {"LastWaitEvent", 1},
+                                                                     {"FinalizeEventMemoryState", 1},
+                                                                     {"InnerNetOutput", 1}}),
+            "success");
+}
 }  // namespace bg
 }  // namespace gert

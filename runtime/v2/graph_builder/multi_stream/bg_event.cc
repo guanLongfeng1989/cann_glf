@@ -266,9 +266,14 @@ void LoweringLastResourceCleanEvents(const std::vector<EventInfo> &last_sync_eve
   auto last_event_sync_builder = [&]() -> std::vector<bg::ValueHolderPtr> {
     auto inputs = PrepareEventInputs(kDefaultMainStreamId, logic_event_ids, global_data);
     // last wait events requiered all l2 allocators
-    inputs[static_cast<size_t>(SendEventsInput::kAllocator)] = global_data.GetOrCreateAllL2Allocators();
+    auto all_l2_allocators = global_data.GetOrCreateAllL2Allocators();
     auto wait_holder = ValueHolder::CreateVoid<bg::ValueHolder>(
-        "LastWaitEvents", inputs);
+        "LastWaitEvent", {inputs[static_cast<size_t>(SendEventsInput::kStream)],
+                          inputs[static_cast<size_t>(SendEventsInput::kLogicEventIds)],
+                          inputs[static_cast<size_t>(SendEventsInput::kAllEvents)],
+                          inputs[static_cast<size_t>(SendEventsInput::kAllRtEvents)]});
+    auto finalize_holder = ValueHolder::CreateVoid<bg::ValueHolder>("FinalizeEventMemoryState", {all_l2_allocators});
+    (void)ValueHolder::AddDependency(wait_holder, finalize_holder);
 
     std::vector<bg::ValueHolderPtr> send_holders;
     for (size_t i = 0U; i < last_sync_events.size(); ++i) {
@@ -279,7 +284,7 @@ void LoweringLastResourceCleanEvents(const std::vector<EventInfo> &last_sync_eve
       bg::ValueHolder::AddDependency(send_holder, wait_holder);
       send_holders.emplace_back(send_holder);
     }
-    return {wait_holder};
+    return {finalize_holder};
   };
   bg::FrameSelector::OnMainRootLastResourceClean(last_event_sync_builder);
 }

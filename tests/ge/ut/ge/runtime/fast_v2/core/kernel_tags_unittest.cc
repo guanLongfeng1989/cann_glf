@@ -110,4 +110,17 @@ TEST_F(KernelTagsUT, SplitWaitEventKernelsTaggedBySideEffect) {
   EXPECT_EQ(tags.GetByNode(&wait_node), ExecTaskType::LAUNCH);
   EXPECT_EQ(tags.GetByNode(&apply_node), ExecTaskType::MEMORY);
 }
+
+TEST_F(KernelTagsUT, SplitLastWaitEventKernelsTaggedBySideEffect) {
+  KernelRunContextHolder wait_context_holder;
+  auto wait_node = BuildNode(1U, wait_context_holder, "LastWaitEvent");
+  KernelRunContextHolder finalize_context_holder;
+  auto finalize_node = BuildNode(2U, finalize_context_holder, "FinalizeEventMemoryState");
+
+  KernelTags tags;
+  tags.Reset(2U, 3U);
+
+  EXPECT_EQ(tags.GetByNode(&wait_node), ExecTaskType::LAUNCH);
+  EXPECT_EQ(tags.GetByNode(&finalize_node), ExecTaskType::MEMORY);
+}
 }  // namespace gert

@@ -238,16 +238,12 @@ REGISTER_KERNEL(ApplyWaitEventMemoryState)
     .ConcurrentCriticalSectionKey(kKernelUseMemory);
 REGISTER_KERNEL(WaitEvents).RunFunc(DoEvents<WaitEvent>).ConcurrentCriticalSectionKey(kKernelUseMemory);
 
-ge::graphStatus LastWaitEvents(KernelContext *context) {
-  // 在 DoEvents 中获取最后一个参数 allocators 时，会取错类型，但是只会判空，并不会真正使用，所以没关系
-  GE_ASSERT_GRAPH_SUCCESS(DoEvents<CallRtsWaitEvent>(context));
+ge::graphStatus FinalizeEventMemoryState(TypedContinuousVector<memory::MultiStreamL2Allocator *> *allocators) {
+  GE_ASSERT_NOTNULL(allocators);
 
   /*
    * 理想情况下，本kernel会把所有二级内存池中的内存做birth回收，并还给一级内存池，如果发现二级内存池中仍然无法
    */
-  auto allocators = context->MutableInputPointer<TypedContinuousVector<memory::MultiStreamL2Allocator *>>(
-      static_cast<size_t>(SendEventsInput::kAllocator));
-
   // 我们认为在LastWaitEvents后，辅流就不再有内存的申请动作了，因此所有birth在辅流上的内存都可以立刻同步local、borrow
   // recycle状态，并作回收 而birth在主流的内存由于收到了所有辅流的event，也可以同步所有的local、borrow recycle状态
   auto stream_num = static_cast<int64_t>(allocators->GetSize());
@@ -275,6 +271,25 @@ ge::graphStatus LastWaitEvents(KernelContext *context) {
 
   return ge::GRAPH_SUCCESS;
 }
+
+ge::graphStatus LastWaitEvents(KernelContext *context) {
+  // 在 DoEvents 中获取最后一个参数 allocators 时，会取错类型，但是只会判空，并不会真正使用，所以没关系
+  GE_ASSERT_GRAPH_SUCCESS(DoEvents<CallRtsWaitEvent>(context));
+  auto allocators = context->MutableInputPointer<TypedContinuousVector<memory::MultiStreamL2Allocator *>>(
+      static_cast<size_t>(SendEventsInput::kAllocator));
+  return FinalizeEventMemoryState(allocators);
+}
+
+ge::graphStatus LastWaitEvent(KernelContext *context) {
+  return DoRtsEvents<CallRtsWaitEvent>(context);
+}
+
+ge::graphStatus FinalizeEventMemoryState(KernelContext *context) {
+  auto allocators = context->MutableInputPointer<TypedContinuousVector<memory::MultiStreamL2Allocator *>>(0U);
+  return FinalizeEventMemoryState(allocators);
+}
+REGISTER_KERNEL(LastWaitEvent).RunFunc(LastWaitEvent).ConcurrentCriticalSectionKey(kKernelLaunch);
+REGISTER_KERNEL(FinalizeEventMemoryState).RunFunc(FinalizeEventMemoryState).ConcurrentCriticalSectionKey(kKernelUseMemory);
 REGISTER_KERNEL(LastWaitEvents).RunFunc(LastWaitEvents).ConcurrentCriticalSectionKey(kKernelUseMemory);
 }  // namespace kernel
 }  // namespace gert
