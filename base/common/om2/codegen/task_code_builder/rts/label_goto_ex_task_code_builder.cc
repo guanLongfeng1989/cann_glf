@@ -63,7 +63,7 @@ Status LabelGotoExTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &ite
   body.push_back(ast_.VarDecl(ast_.Var("uint64_t", "branch_index"), Arg(0)));
   body.push_back(ChkStatus(ast_.Call("MallocDeviceMemory", {
       ast_.Var("", "index_value"), ast_.Sizeof("uint64_t"),
-      op.Arrow("task_data").Attr("label_goto").Attr("memory_type"),
+      op.Arrow("dispatch_info").Attr("label_goto").Attr("memory_type"),
       ctx.Attr("dev_dynamic_mem_ptrs"),
   })));
   body.push_back(ChkStatus(AclrtMemcpy(
@@ -72,8 +72,8 @@ Status LabelGotoExTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &ite
       "ACL_MEMCPY_HOST_TO_DEVICE")));
   body.push_back(ChkStatus(ast_.Call("KernelLabelGotoExDistribute", {
       ast_.Var("", "index_value"), ast_.UInt(1),
-      ctx.Attr("label_goto_ex_label_list")[op.Arrow("task_data").Attr("label_goto").Attr("op_idx")],
-      ctx.Attr("stream_list")[op.Arrow("task_data").Attr("label_goto").Attr("stream_id")],
+      ctx.Attr("label_goto_ex_label_list")[op.Arrow("dispatch_info").Attr("label_goto").Attr("op_idx")],
+      ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("label_goto").Attr("stream_id")],
   })));
   GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::RenderDispatchFunc(ast_, kDispatchFuncName, body, items));
   return SUCCESS;
@@ -98,8 +98,8 @@ Status LabelGotoExTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<
   // build_data_ 已在 Contribute 中通过 AssembleBuildData 填充
   fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
   fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
-  fields.push_back({"task_data", ast_.DesignatedInit(
-      {{"label_goto", ast_.InitList({static_cast<int64_t>(header_.op_index), build_data_.label_index, build_data_.stream_id, build_data_.memory_type})}})});
+  fields.push_back({"dispatch_info", ast_.DesignatedInit(
+      {{"label_goto", ast_.InitList({static_cast<int64_t>(header_.op_index), build_data_.stream_id, build_data_.memory_type})}})});
   return SUCCESS;
 }
 

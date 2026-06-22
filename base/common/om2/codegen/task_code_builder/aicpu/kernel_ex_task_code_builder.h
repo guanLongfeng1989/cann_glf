@@ -20,7 +20,7 @@ constexpr uint32_t kDispatchType = 20;
 struct KernelExBuildData {
   std::vector<OpArgDesc> ordered_args;
   uint32_t block_dim{0U}, stream_id{0U}, func_idx{0U}, tf_session_func_idx{0U};
-  uint32_t args_table_idx{0U}, num_io_addrs{0U};
+  uint32_t args_table_idx{0U}, args_info_num{0U};
   uint32_t deploy_type{0U}, mem_type{0U}, memcpy_kind{0U};
   uint8_t schedule_mode{0U};
   uint32_t block_dim_offset{0U};

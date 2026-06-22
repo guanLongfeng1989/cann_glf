@@ -227,7 +227,7 @@ Status DSATaskCodeBuilder::RenderDispatchFunc(std::vector<DeclNode *> &items) {
   std::vector<BodyItem> body;
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
-  auto dsa_data = op.Arrow("task_data").Attr("dsa");
+  auto dsa_data = op.Arrow("dispatch_info").Attr("dsa");
   auto addrs = ast_.Var("std::vector<uint64_t>", "addrs");
   auto sqe = ast_.Var("rtStarsDsaSqe_t", "sqe");
 
@@ -254,8 +254,8 @@ Status DSATaskCodeBuilder::RenderDispatchFuncSetup(std::vector<BodyItem> &body,
       {ast_.Call("", {addrs.Attr("push_back")(
           ast_.ReinterpretCast("uint64_t",
               ast_.Call("ResolveOpAddr",
-                  {dsa_data.Attr("argsInfo")[ast_.Var("", "_i")].Attr("addr").Attr("mem_src"),
-                   dsa_data.Attr("argsInfo")[ast_.Var("", "_i")].Attr("addr").Attr("offset"),
+                  {dsa_data.Attr("args_info")[ast_.Var("", "_i")].Attr("addr").Attr("mem_src"),
+                   dsa_data.Attr("args_info")[ast_.Var("", "_i")].Attr("addr").Attr("offset"),
                    ctx.Attr("total_dev_mem_ptr"), ctx.Attr("session_scope_mem_ptr"),
                    ctx.Attr("constants")})))})}));
   return SUCCESS;
@@ -406,32 +406,32 @@ Status DSATaskCodeBuilder::RenderDispatchFuncReportIo(std::vector<BodyItem> &bod
       ast_.Var("", "_i") < dsa_data.Attr("num_args"),
       ast_.PostInc(ast_.Var("", "_i")), {
           ast_.If(
-              (dsa_data.Attr("argsInfo")[ast_.Var("", "_i")].Attr("type") == ast_.Var("", "OP_ARG_INPUT")) ||
-              (dsa_data.Attr("argsInfo")[ast_.Var("", "_i")].Attr("type") == ast_.Var("", "OP_ARG_OUTPUT")) ||
-              (dsa_data.Attr("argsInfo")[ast_.Var("", "_i")].Attr("type") == ast_.Var("", "OP_ARG_CONST_TENSOR")),
+              (dsa_data.Attr("args_info")[ast_.Var("", "_i")].Attr("type") == ast_.Var("", "OP_ARG_INPUT")) ||
+              (dsa_data.Attr("args_info")[ast_.Var("", "_i")].Attr("type") == ast_.Var("", "OP_ARG_OUTPUT")) ||
+              (dsa_data.Attr("args_info")[ast_.Var("", "_i")].Attr("type") == ast_.Var("", "OP_ARG_CONST_TENSOR")),
               {
                   dsa_io_tensors.PushBack(ast_.Call("BuildOm2Tensor", {
                       ast_.ReinterpretCast("void *", addrs[ast_.Var("", "_i")]),
-                      dsa_data.Attr("argsInfo")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("size"),
-                      dsa_data.Attr("argsInfo")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("data_type"),
-                      dsa_data.Attr("argsInfo")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("format"),
-                      dsa_data.Attr("argsInfo")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("shape"),
-                      dsa_data.Attr("argsInfo")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("num_shape_dims")})),
+                      dsa_data.Attr("args_info")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("size"),
+                      dsa_data.Attr("args_info")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("data_type"),
+                      dsa_data.Attr("args_info")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("format"),
+                      dsa_data.Attr("args_info")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("shape"),
+                      dsa_data.Attr("args_info")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("shape_dims")})),
                   ast_.VarDecl(ast_.Var("Om2TaskIoEntry", "_entry"), ast_.InitList({
                       dsa_io_tensors.Attr("back")().Addr(),
-                      dsa_data.Attr("argsInfo")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("args_offset")})),
+                      dsa_data.Attr("args_info")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("args_offset")})),
                   ast_.If(
-                      (dsa_data.Attr("argsInfo")[ast_.Var("", "_i")].Attr("type") == ast_.Var("", "OP_ARG_INPUT")) ||
-                      (dsa_data.Attr("argsInfo")[ast_.Var("", "_i")].Attr("type") == ast_.Var("", "OP_ARG_CONST_TENSOR")),
+                      (dsa_data.Attr("args_info")[ast_.Var("", "_i")].Attr("type") == ast_.Var("", "OP_ARG_INPUT")) ||
+                      (dsa_data.Attr("args_info")[ast_.Var("", "_i")].Attr("type") == ast_.Var("", "OP_ARG_CONST_TENSOR")),
                       {dsa_report_inputs.PushBack(ast_.Var("", "_entry"))},
                       {dsa_report_outputs.PushBack(ast_.Var("", "_entry"))})
               },
               {ast_.If(
-                  dsa_data.Attr("argsInfo")[ast_.Var("", "_i")].Attr("type") == ast_.Var("", "OP_ARG_WORKSPACE"),
+                  dsa_data.Attr("args_info")[ast_.Var("", "_i")].Attr("type") == ast_.Var("", "OP_ARG_WORKSPACE"),
                   {
                       dsa_report_ws_addrs.PushBack(addrs[ast_.Var("", "_i")]),
                       dsa_report_ws_sizes.PushBack(
-                          dsa_data.Attr("argsInfo")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("size")),
+                          dsa_data.Attr("args_info")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("size")),
                   })}
           ),
       }));
@@ -474,20 +474,19 @@ Status DSATaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::str
   fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
   fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
   const auto &data = build_data_;
-  fields.push_back({"task_data", ast_.DesignatedInit(
-      {{"dsa", ast_.InitList({TaskCodeBuilderUtil::RenderOpArgDesc(ast_, build_data_.ordered_args), Arg::StringLiteral(header_.op_type), static_cast<int64_t>(build_data_.ordered_args.size()), data.op_desc_id, data.sqe_type, data.sqe_size, data.stream_id, data.dump_flag,
+  fields.push_back({"dispatch_info", ast_.DesignatedInit(
+      {{"dsa", ast_.InitList({TaskCodeBuilderUtil::RenderOpArgDesc(ast_, build_data_.ordered_args), Arg::StringLiteral(header_.op_type), static_cast<int64_t>(build_data_.ordered_args.size()), data.op_desc_id, data.sqe_type, data.stream_id,
                                data.start, data.distribution_type, data.data_type, data.alg_type,
                                data.param_vld_bitmap, data.param_addr_val_bitmap,
                                static_cast<int64_t>(data.seed_value), static_cast<int64_t>(data.seed_is_addr),
                                static_cast<int64_t>(data.random_count_value), static_cast<int64_t>(data.random_count_is_addr),
                                static_cast<int64_t>(data.input1_value), static_cast<int64_t>(data.input1_is_addr),
-                               static_cast<int64_t>(data.input2_value), static_cast<int64_t>(data.input2_is_addr),
+                               static_cast<int64_t>(data.input2_value),
                                data.hbm_table_index, data.hbm_args_size,
                                data.idx_output, data.state_addr_idx,
                                data.idx_seed, data.idx_count,
                                data.idx_input1, data.idx_input2,
                                data.num_iov_entries,
-                               static_cast<int64_t>(data.state_from_workspace),
                                static_cast<int64_t>(data.has_input2),
                                static_cast<int64_t>(data.task_type)})}})});
   return SUCCESS;

@@ -305,29 +305,18 @@ FunctionDef *LoadAndRunFileCodeGenerator::BuildAssembleLaunchConfig() const {
 Status LoadAndRunFileCodeGenerator::BuildDispatchOp(
     std::vector<DeclNode *> &items,
     const std::map<uint32_t, std::string> &type_to_func_name) const {
-  // Phase 1: Generate DispatchFunc typedef
-  items.push_back(
-      ast_.TypeAlias("aclError (*DispatchFunc)(const OpDef *, const DispatchOpContext &)", ""));
-
-  // Phase 2: Generate dispatch function map (dispatch_type → func)
-  std::vector<Arg> map_entries;
-  for (const auto &[dispatch_type, func_name] : type_to_func_name) {
-    map_entries.push_back(ast_.InitList({dispatch_type, Arg(func_name)}));
-  }
-  items.push_back(ast_.Field("const std::map<uint32_t, DispatchFunc>", "kDispatchFuncMap",
-                              ast_.InitList(map_entries)));
-
-  // Phase 3: Generate DispatchOp with map lookup
+  // Generate DispatchOp with switch-case dispatch
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
-  auto it_var = ast_.Var("auto", "it");
+  std::vector<BodyItem> switch_items;
+  for (const auto &[dispatch_type, func_name] : type_to_func_name) {
+    switch_items.push_back(ast_.Case(dispatch_type));
+    switch_items.push_back(ast_.Return(ast_.Call(func_name, {op, ctx})));
+  }
+  switch_items.push_back(ast_.Case(nullptr));
+  switch_items.push_back(ast_.Return("ACL_ERROR_FAILURE"));
   items.push_back(ast_.DefineFunction("DispatchOp", {op, ctx}, "aclError", {
-      ast_.VarDecl(it_var, ast_.Var("", "kDispatchFuncMap").Attr("find")(
-                                {ast_.StaticCast("uint32_t", op.Arrow("dispatch_type"))})),
-      ast_.If((it_var == ast_.Var("", "kDispatchFuncMap").Attr("end")()), {
-          ast_.Return("ACL_ERROR_FAILURE"),
-      }),
-      ast_.Return(it_var.Arrow("second")({op, ctx})),
+      ast_.Switch(op.Arrow("dispatch_type"), switch_items),
   }));
 
   return SUCCESS;
