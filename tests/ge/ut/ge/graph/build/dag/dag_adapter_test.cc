@@ -35,8 +35,6 @@
 
 #include "depends/ascendcl/src/ascendcl_stub.h"
 
-#include "depends/ascendcl/src/ascendcl_stub.h"
-
 namespace ge {
 
 // 测试辅助函数 - 模拟 dag_adapter.cc 中的私有函数
@@ -128,7 +126,7 @@ void CreateMockProfilingStructure(const std::string &base_path, const std::strin
   
   std::string csv_path = output_path + "/" + csv_filename;
   std::ofstream file(csv_path);
-  file << "Op Name,Task Type,Task Duration (us),Block Num,Mix Block Num\n"
+  file << "Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
        << "add1,AI_CORE,100.0,8,0\n";
   file.close();
 }
@@ -1216,6 +1214,29 @@ TEST_F(DAGAdapterPathUtilsTest, BuildOpSummaryPath_NoProfilerOutput) {
   rmdir(test_base_path_.c_str());
 }
 
+/**
+ * 场景 10-11: BuildOpSummaryPath 无 op_summary 文件返回空
+ */
+TEST_F(DAGAdapterPathUtilsTest, BuildOpSummaryPath_NoOpSummaryFile) {
+  mkdir(test_base_path_.c_str(), 0755);
+  std::string prof_path = test_base_path_ + "/PROF_000001_20260101";
+  std::string output_path = prof_path + "/mindstudio_profiler_output";
+  mkdir(prof_path.c_str(), 0755);
+  mkdir(output_path.c_str(), 0755);
+
+  std::ofstream other_file(output_path + "/other_file.txt");
+  other_file << "test\n";
+  other_file.close();
+
+  std::string result = BuildOpSummaryPath(test_base_path_);
+  EXPECT_TRUE(result.empty());
+
+  std::remove((output_path + "/other_file.txt").c_str());
+  rmdir(output_path.c_str());
+  rmdir(prof_path.c_str());
+  rmdir(test_base_path_.c_str());
+}
+
 // --------------------
 // 场景 11：ProfilingOptions JSON 解析测试
 // --------------------
@@ -1412,8 +1433,9 @@ TEST_F(DAGAdapterProfilingPriorityTest, GEOptionsModeNotOne) {
   auto add_node = dag->FindNode("add1");
   ASSERT_NE(add_node, nullptr);
   const auto& cost = add_node->GetCost();
-  // profilingMode != "1"，不使用 profiling 数据，使用默认值
-  EXPECT_EQ(cost.execution_time, 0.0f);
+  // profilingMode != "1" 时不会使用 profiling 数据；当前图中 add1 的 GE 原始 stream_id 非 INVALID，
+  // 因此 execution_time 保持默认值 -1.0。
+  EXPECT_EQ(cost.execution_time, -1.0f);
   EXPECT_EQ(cost.cube_block_num, 0U);
   
   RemoveProfilingDir(option_path);
@@ -1443,8 +1465,9 @@ TEST_F(DAGAdapterProfilingPriorityTest, GEOptionsEmptyProfilingOptions) {
   auto add_node = dag->FindNode("add1");
   ASSERT_NE(add_node, nullptr);
   const auto& cost = add_node->GetCost();
-  // profilingOptions 为空，不使用 profiling 数据
-  EXPECT_EQ(cost.execution_time, 0.0f);
+  // profilingOptions 为空时不会使用 profiling 数据；当前图中 add1 的 GE 原始 stream_id 非 INVALID，
+  // 因此 execution_time 保持默认值 -1.0。
+  EXPECT_EQ(cost.execution_time, -1.0f);
   EXPECT_EQ(cost.cube_block_num, 0U);
   
   RemoveProfilingDir(option_path);
@@ -1506,8 +1529,9 @@ TEST_F(DAGAdapterProfilingPriorityTest, GEEnvModeNotTrue) {
   auto add_node = dag->FindNode("add1");
   ASSERT_NE(add_node, nullptr);
   const auto& cost = add_node->GetCost();
-  // GE_PROFILING_MODE != "true"，不使用 profiling 数据
-  EXPECT_EQ(cost.execution_time, 0.0f);
+  // GE_PROFILING_MODE != "true" 时不会使用 profiling 数据；当前图中 add1 的 GE 原始 stream_id 非 INVALID，
+  // 因此 execution_time 保持默认值 -1.0。
+  EXPECT_EQ(cost.execution_time, -1.0f);
   EXPECT_EQ(cost.cube_block_num, 0U);
   
   RemoveProfilingDir(env_path);
@@ -1644,6 +1668,130 @@ TEST_F(DAGAdapterProfilingPriorityTest, FullPriorityChain) {
   RemoveProfilingDir(option_path);
   RemoveProfilingDir(env_path);
   std::remove(minidag_path.c_str());
+}
+
+TEST_F(DAGAdapterProfilingPriorityTest, GEOptionsInvalidJsonUsesDefaultCost) {
+  std::map<std::string, std::string> options;
+  options[OPTION_EXEC_PROFILING_MODE] = "1";
+  options[OPTION_EXEC_PROFILING_OPTIONS] = "invalid_json";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  auto ge_graph = BuildGraphWithNodes();
+  ASSERT_NE(ge_graph, nullptr);
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+  auto add_node = dag->FindNode("add1");
+  ASSERT_NE(add_node, nullptr);
+  EXPECT_EQ(add_node->GetCost().execution_time, -1.0f);
+  EXPECT_EQ(add_node->GetCost().cube_block_num, 0U);
+}
+
+TEST_F(DAGAdapterProfilingPriorityTest, GEEnvInvalidJsonUsesDefaultCost) {
+  ge::GetThreadLocalContext().SetGraphOption({});
+  setenv("GE_PROFILING_MODE", "true", 1);
+  setenv("GE_PROFILING_OPTIONS", "invalid_json", 1);
+
+  auto ge_graph = BuildGraphWithNodes();
+  ASSERT_NE(ge_graph, nullptr);
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+  auto add_node = dag->FindNode("add1");
+  ASSERT_NE(add_node, nullptr);
+  EXPECT_EQ(add_node->GetCost().execution_time, -1.0f);
+  EXPECT_EQ(add_node->GetCost().cube_block_num, 0U);
+}
+
+TEST_F(DAGAdapterProfilingPriorityTest, MinidagDirectoryWithoutCsvUsesDefaultCost) {
+  std::string base_path = test_base_path_ + "_no_csv";
+  mkdir(base_path.c_str(), 0755);
+  std::string prof_path = base_path + "/PROF_000001_20260101";
+  std::string output_path = prof_path + "/mindstudio_profiler_output";
+  mkdir(prof_path.c_str(), 0755);
+  mkdir(output_path.c_str(), 0755);
+  std::ofstream other_file(output_path + "/other_file.txt");
+  other_file << "test\n";
+  other_file.close();
+
+  setenv("MINIDAG_PROFILING_PATH", base_path.c_str(), 1);
+
+  auto ge_graph = BuildGraphWithNodes();
+  ASSERT_NE(ge_graph, nullptr);
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+  auto add_node = dag->FindNode("add1");
+  ASSERT_NE(add_node, nullptr);
+  EXPECT_EQ(add_node->GetCost().execution_time, -1.0f);
+
+  std::remove((output_path + "/other_file.txt").c_str());
+  rmdir(output_path.c_str());
+  rmdir(prof_path.c_str());
+  rmdir(base_path.c_str());
+}
+
+TEST_F(DAGAdapterProfilingPriorityTest, InvalidProfilingCsvUsesDefaultCost) {
+  std::string invalid_csv_path = test_base_path_ + "_invalid.csv";
+  std::ofstream file(invalid_csv_path);
+  file << "Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
+       << "add1,AI_CORE,invalid,8,0\n";
+  file.close();
+  setenv("MINIDAG_PROFILING_PATH", invalid_csv_path.c_str(), 1);
+
+  auto ge_graph = BuildGraphWithNodes();
+  ASSERT_NE(ge_graph, nullptr);
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+  auto add_node = dag->FindNode("add1");
+  ASSERT_NE(add_node, nullptr);
+  EXPECT_EQ(add_node->GetCost().execution_time, -1.0f);
+  EXPECT_EQ(add_node->GetCost().cube_block_num, 0U);
+
+  std::remove(invalid_csv_path.c_str());
+}
+
+TEST_F(DAGAdapterProfilingPriorityTest, BlockDimFallbackForAicNode) {
+  auto ge_graph = BuildGraphWithNodes();
+  ASSERT_NE(ge_graph, nullptr);
+  auto add_gnode = ge_graph->FindNodeByName(AscendString("add1"));
+  ASSERT_NE(add_gnode, nullptr);
+  auto add_node = NodeAdapter::GNode2Node(*add_gnode);
+  ASSERT_NE(add_node, nullptr);
+  ASSERT_TRUE(AttrUtils::SetInt(add_node->GetOpDesc(), TVM_ATTR_NAME_BLOCKDIM, 32));
+  ASSERT_TRUE(AttrUtils::SetStr(add_node->GetOpDesc(), ATTR_NAME_CUBE_VECTOR_CORE_TYPE, "AIC"));
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+  auto dag_add_node = dag->FindNode("add1");
+  ASSERT_NE(dag_add_node, nullptr);
+  EXPECT_EQ(dag_add_node->GetCost().cube_block_num, 32U);
+  EXPECT_EQ(dag_add_node->GetCost().vec_block_num, 0U);
+}
+
+TEST_F(DAGAdapterProfilingPriorityTest, BlockDimFallbackForAivNode) {
+  auto ge_graph = BuildGraphWithNodes();
+  ASSERT_NE(ge_graph, nullptr);
+  auto add_gnode = ge_graph->FindNodeByName(AscendString("add1"));
+  ASSERT_NE(add_gnode, nullptr);
+  auto add_node = NodeAdapter::GNode2Node(*add_gnode);
+  ASSERT_NE(add_node, nullptr);
+  ASSERT_TRUE(AttrUtils::SetInt(add_node->GetOpDesc(), TVM_ATTR_NAME_BLOCKDIM, 16));
+  ASSERT_TRUE(AttrUtils::SetStr(add_node->GetOpDesc(), ATTR_NAME_CUBE_VECTOR_CORE_TYPE, "AIV"));
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+  auto dag_add_node = dag->FindNode("add1");
+  ASSERT_NE(dag_add_node, nullptr);
+  EXPECT_EQ(dag_add_node->GetCost().cube_block_num, 0U);
+  EXPECT_EQ(dag_add_node->GetCost().vec_block_num, 16U);
 }
 
 }  // namespace ge

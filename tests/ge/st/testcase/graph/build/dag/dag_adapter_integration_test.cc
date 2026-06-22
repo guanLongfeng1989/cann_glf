@@ -64,6 +64,20 @@ ge::ConstGraphPtr BuildStreamLabelControlGraph() {
 
 class DAGAdapterIntegrationTest : public testing::Test {
  protected:
+  void SetUp() override {
+    unsetenv("GE_PROFILING_MODE");
+    unsetenv("GE_PROFILING_OPTIONS");
+    unsetenv("MINIDAG_PROFILING_PATH");
+    ge::GetThreadLocalContext().SetGraphOption({{ge::SOC_VERSION, "Ascend910B1"}});
+  }
+
+  void TearDown() override {
+    unsetenv("GE_PROFILING_MODE");
+    unsetenv("GE_PROFILING_OPTIONS");
+    unsetenv("MINIDAG_PROFILING_PATH");
+    ge::GetThreadLocalContext().SetGraphOption({{ge::SOC_VERSION, "Ascend910B1"}});
+  }
+
   static void SetUpTestSuite() {
     std::map<std::string, std::string> options;
     options[ge::SOC_VERSION] = "Ascend910B1";
@@ -538,6 +552,7 @@ TEST_F(DAGAdapterIntegrationTest, FromGEGraph_WithProfilingOptions_AutoBuildPath
   
   std::map<std::string, std::string> options;
   options[ge::SOC_VERSION] = "Ascend910B1";
+  options[OPTION_EXEC_PROFILING_MODE] = "1";
   options[OPTION_EXEC_PROFILING_OPTIONS] = "{\"output\":\"" + base_path + "\"}";
   ge::GetThreadLocalContext().SetGraphOption(options);
 
@@ -594,14 +609,14 @@ TEST_F(DAGAdapterIntegrationTest, FromGEGraph_EnvOverridesProfilingOptions) {
   
   std::string csv_path1 = output_dir1 + "/op_summary_20260101.csv";
   std::ofstream file1(csv_path1);
-  file1 << "Op Name,Task Type,Task Duration (us),Block Num,Mix Block Num\n"
+  file1 << "Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
         << "add1,AI_CORE,100.0,8,0\n";  // 这个数据不会被使用
   file1.close();
   
   // 创建环境变量指向的文件（会被使用）
   const char* env_path = "/tmp/test_prof_env_override.csv";
   std::ofstream file2(env_path);
-  file2 << "Op Name,Task Type,Task Duration (us),Block Num,Mix Block Num\n"
+  file2 << "Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
         << "add1,AI_CORE,300.0,24,0\n";  // 这个数据会被使用
   file2.close();
 
@@ -668,7 +683,7 @@ TEST_F(DAGAdapterIntegrationTest, FromGEGraph_EnvAsDirectory_AutoBuildPath) {
   
   std::string csv_path = output_dir + "/op_summary_20260101.csv";
   std::ofstream file(csv_path);
-  file << "Op Name,Task Type,Task Duration (us),Block Num,Mix Block Num\n"
+  file << "Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
        << "add1,AI_CORE,150.0,12,0\n";
   file.close();
   
@@ -697,6 +712,89 @@ TEST_F(DAGAdapterIntegrationTest, FromGEGraph_EnvAsDirectory_AutoBuildPath) {
   rmdir(output_dir.c_str());
   rmdir((base_path + "/" + prof_dir).c_str());
   rmdir(base_path.c_str());
+}
+
+/**
+ * 用例描述：测试 MINIDAG_PROFILING_PATH 指向目录但没有 op_summary 文件时，DAGAdapter 回退到默认开销
+ * 预置条件：
+ *   1. Fake AIcoreEngine 及 Add 算子信息
+ *   2. 创建缺少 op_summary 文件的 profiling 目录结构
+ * 测试步骤：
+ *   1. 创建 PROF_* 目录和 mindstudio_profiler_output 目录，仅放置无关文件
+ *   2. 设置 MINIDAG_PROFILING_PATH 为目录路径
+ *   3. 将 GE 图转换为 MiniDAG 图
+ * 预期结果：
+ *   1. 转换成功
+ *   2. add1 节点保持默认开销，未使用 profiling 数据
+ */
+TEST_F(DAGAdapterIntegrationTest, FromGEGraph_EnvDirectoryWithoutOpSummary_UsesDefaultCost) {
+  std::string base_path = "/tmp/test_prof_env_no_csv_" + std::to_string(getpid());
+  std::string prof_dir = "PROF_000001_20260101";
+  std::string output_dir = base_path + "/" + prof_dir + "/mindstudio_profiler_output";
+
+  mkdir(base_path.c_str(), 0755);
+  mkdir((base_path + "/" + prof_dir).c_str(), 0755);
+  mkdir(output_dir.c_str(), 0755);
+  std::ofstream file(output_dir + "/other_file.txt");
+  file << "dummy\n";
+  file.close();
+
+  setenv("MINIDAG_PROFILING_PATH", base_path.c_str(), 1);
+
+  auto compute_graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
+  ASSERT_NE(compute_graph, nullptr);
+  auto ge_graph = ToConstGraphPtr(compute_graph);
+  ASSERT_NE(ge_graph, nullptr);
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+  ASSERT_NE(dag, nullptr);
+
+  auto add_node = dag->FindNode("add1");
+  ASSERT_NE(add_node, nullptr);
+  EXPECT_EQ(add_node->GetCost().execution_time, -1.0f);
+  EXPECT_EQ(add_node->GetCost().cube_block_num, 0U);
+
+  unsetenv("MINIDAG_PROFILING_PATH");
+  std::remove((output_dir + "/other_file.txt").c_str());
+  rmdir(output_dir.c_str());
+  rmdir((base_path + "/" + prof_dir).c_str());
+  rmdir(base_path.c_str());
+}
+
+/**
+ * 用例描述：测试 profilingOptions 为非法 JSON 时，DAGAdapter 回退到默认开销
+ * 预置条件：
+ *   1. Fake AIcoreEngine 及 Add 算子信息
+ * 测试步骤：
+ *   1. 设置 profilingMode=1 和非法 profilingOptions
+ *   2. 将 GE 图转换为 MiniDAG 图
+ * 预期结果：
+ *   1. 转换成功
+ *   2. add1 节点保持默认开销
+ */
+TEST_F(DAGAdapterIntegrationTest, FromGEGraph_InvalidProfilingOptions_UsesDefaultCost) {
+  std::map<std::string, std::string> options;
+  options[ge::SOC_VERSION] = "Ascend910B1";
+  options[OPTION_EXEC_PROFILING_MODE] = "1";
+  options[OPTION_EXEC_PROFILING_OPTIONS] = "invalid_json";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  auto compute_graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
+  ASSERT_NE(compute_graph, nullptr);
+  auto ge_graph = ToConstGraphPtr(compute_graph);
+  ASSERT_NE(ge_graph, nullptr);
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+  ASSERT_NE(dag, nullptr);
+
+  auto add_node = dag->FindNode("add1");
+  ASSERT_NE(add_node, nullptr);
+  EXPECT_EQ(add_node->GetCost().execution_time, -1.0f);
+  EXPECT_EQ(add_node->GetCost().cube_block_num, 0U);
 }
 
 // --------------------
@@ -810,8 +908,9 @@ TEST_F(DAGAdapterIntegrationTest, Profiling_GEOptionsModeNotOne) {
   auto add_node = dag->FindNode("add1");
   ASSERT_NE(add_node, nullptr);
   const auto& cost = add_node->GetCost();
-  // profilingMode != "1"，不使用 profiling 数据
-  EXPECT_EQ(cost.execution_time, 0.0f);
+  // profilingMode != "1" 时不会使用 profiling 数据；当前图中 add1 的 GE 原始 stream_id 非 INVALID，
+  // 因此 execution_time 保持默认值 -1.0。
+  EXPECT_EQ(cost.execution_time, -1.0f);
 
   // 清理
   std::remove(csv_path.c_str());
@@ -933,8 +1032,9 @@ TEST_F(DAGAdapterIntegrationTest, Profiling_GEEnvModeNotTrue) {
   auto add_node = dag->FindNode("add1");
   ASSERT_NE(add_node, nullptr);
   const auto& cost = add_node->GetCost();
-  // GE_PROFILING_MODE != "true"，不使用 profiling 数据
-  EXPECT_EQ(cost.execution_time, 0.0f);
+  // GE_PROFILING_MODE != "true" 时不会使用 profiling 数据；当前图中 add1 的 GE 原始 stream_id 非 INVALID，
+  // 因此 execution_time 保持默认值 -1.0。
+  EXPECT_EQ(cost.execution_time, -1.0f);
 
   // 清理
   unsetenv("GE_PROFILING_MODE");
@@ -1090,6 +1190,48 @@ TEST_F(DAGAdapterIntegrationTest, Profiling_MinidagOverridesGEEnv) {
   rmdir(output_dir1.c_str());
   rmdir((env_path + "/" + prof_dir1).c_str());
   rmdir(env_path.c_str());
+}
+
+/**
+ * 用例描述：测试 profiling CSV 中 MIX_AIV 任务类型在集成路径下被正确解析
+ * 预置条件：
+ *   1. Fake AIcoreEngine 及 Add 算子信息
+ * 测试步骤：
+ *   1. 创建一条 MIX_AIV profiling 记录
+ *   2. 设置 MINIDAG_PROFILING_PATH 指向该 CSV
+ *   3. 将 GE 图转换为 MiniDAG 图
+ * 预期结果：
+ *   1. 转换成功
+ *   2. add1 节点的 cube/vec block 数按 MIX_AIV 规则解析
+ */
+TEST_F(DAGAdapterIntegrationTest, FromGEGraph_WithMixAivProfiling_UsesParsedCoreCounts) {
+  const char *profiling_path = "/tmp/test_minidag_profiling_mix_aiv.csv";
+  std::ofstream file(profiling_path);
+  file << "Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
+       << "add1,MIX_AIV,180.0,10,6\n";
+  file.close();
+
+  setenv("MINIDAG_PROFILING_PATH", profiling_path, 1);
+
+  auto compute_graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
+  ASSERT_NE(compute_graph, nullptr);
+  auto ge_graph = ToConstGraphPtr(compute_graph);
+  ASSERT_NE(ge_graph, nullptr);
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+  ASSERT_NE(dag, nullptr);
+
+  auto add_node = dag->FindNode("add1");
+  ASSERT_NE(add_node, nullptr);
+  const auto &cost = add_node->GetCost();
+  EXPECT_EQ(cost.execution_time, 180.0f);
+  EXPECT_EQ(cost.cube_block_num, 6U);
+  EXPECT_EQ(cost.vec_block_num, 10U);
+
+  unsetenv("MINIDAG_PROFILING_PATH");
+  std::remove(profiling_path);
 }
 
 }  // namespace ge

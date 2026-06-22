@@ -25,11 +25,11 @@ class ProfilingParserTest : public testing::Test {
 };
 
 TEST_F(ProfilingParserTest, FindColumnIndex_ColumnExists_ReturnsCorrectIndex) {
-  std::vector<std::string> headers = {"Op Name", "Task Type", "Task Duration (us)", "Block Num", "Mix Block Num"};
+  std::vector<std::string> headers = {"Op Name", "Task Type", "Task Duration(us)", "Block Num", "Mix Block Num"};
 
   EXPECT_EQ(ProfilingParser::FindColumnIndex(headers, "Op Name"), 0);
   EXPECT_EQ(ProfilingParser::FindColumnIndex(headers, "Task Type"), 1);
-  EXPECT_EQ(ProfilingParser::FindColumnIndex(headers, "Task Duration (us)"), 2);
+  EXPECT_EQ(ProfilingParser::FindColumnIndex(headers, "Task Duration(us)"), 2);
   EXPECT_EQ(ProfilingParser::FindColumnIndex(headers, "Block Num"), 3);
   EXPECT_EQ(ProfilingParser::FindColumnIndex(headers, "Mix Block Num"), 4);
 }
@@ -47,10 +47,10 @@ TEST_F(ProfilingParserTest, FindColumnIndex_EmptyHeaders_ReturnsNegativeOne) {
 }
 
 TEST_F(ProfilingParserTest, FindColumnIndex_ColumnOrderChanged_ReturnsCorrectIndex) {
-  std::vector<std::string> headers = {"Task Type", "Op Name", "Block Num", "Task Duration (us)", "Mix Block Num"};
+  std::vector<std::string> headers = {"Task Type", "Op Name", "Block Num", "Task Duration(us)", "Mix Block Num"};
 
   EXPECT_EQ(ProfilingParser::FindColumnIndex(headers, "Op Name"), 1);
-  EXPECT_EQ(ProfilingParser::FindColumnIndex(headers, "Task Duration (us)"), 3);
+  EXPECT_EQ(ProfilingParser::FindColumnIndex(headers, "Task Duration(us)"), 3);
 }
 
 TEST_F(ProfilingParserTest, CalculateCoreCounts_AiCoreType) {
@@ -267,7 +267,7 @@ class ProfilingParserFileTest : public testing::Test {
 };
 
 TEST_F(ProfilingParserFileTest, Parse_NormalCsv_ReturnsProfiles) {
-  CreateTestCsv("Op Name,Task Type,Task Duration (us),Block Num,Mix Block Num\n"
+  CreateTestCsv("Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
                 "conv1,AI_CORE,100.5,8,0\n"
                 "vec_op,AI_VECTOR_CORE,50.0,4,0\n"
                 "mix_aic_op,MIX_AIC,200.0,10,5\n"
@@ -303,7 +303,7 @@ TEST_F(ProfilingParserFileTest, Parse_MissingRequiredColumn_ReturnsFailed) {
 }
 
 TEST_F(ProfilingParserFileTest, Parse_ColumnOrderChanged_ReturnsProfiles) {
-  CreateTestCsv("Task Type,Op Name,Block Num,Task Duration (us),Mix Block Num\n"
+  CreateTestCsv("Task Type,Op Name,Block Num,Task Duration(us),Mix Block Num\n"
                 "AI_CORE,conv1,8,100.5,0\n");
 
   std::unordered_map<std::string, ProfilingData> profiles;
@@ -319,6 +319,31 @@ TEST_F(ProfilingParserFileTest, Parse_FileNotExist_ReturnsFailed) {
   graphStatus ret = ProfilingParser::Parse("/tmp/nonexistent.csv", profiles);
 
   EXPECT_NE(ret, graphStatus::SUCCESS);
+}
+
+TEST_F(ProfilingParserFileTest, Parse_EmptyFile_ReturnsFailed) {
+  CreateTestCsv("");
+
+  std::unordered_map<std::string, ProfilingData> profiles;
+  graphStatus ret = ProfilingParser::Parse(test_csv_path_, profiles);
+
+  EXPECT_NE(ret, graphStatus::SUCCESS);
+  EXPECT_TRUE(profiles.empty());
+}
+
+TEST_F(ProfilingParserFileTest, Parse_EmptyLineAndInvalidRow_SkipsInvalidEntries) {
+  CreateTestCsv("Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
+                "\n"
+                "conv1,AI_CORE,100.5,8,0\n"
+                "bad_row,AI_CORE,invalid,8,0\n");
+
+  std::unordered_map<std::string, ProfilingData> profiles;
+  graphStatus ret = ProfilingParser::Parse(test_csv_path_, profiles);
+
+  EXPECT_EQ(ret, graphStatus::SUCCESS);
+  ASSERT_EQ(profiles.size(), 1U);
+  EXPECT_EQ(profiles["conv1"].execution_time, 100.5f);
+  EXPECT_EQ(profiles["conv1"].cube_block_num, 8U);
 }
 
 }  // namespace test
