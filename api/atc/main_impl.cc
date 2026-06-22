@@ -147,6 +147,7 @@ const std::unordered_set<std::string> kOm2UnsuppotedFlag = {
     "compress_weight_conf",
     "enable_compress_weight",
     "enable_attr_compression",
+    "input_h2d_overlap",
 };
 
 namespace ge {
@@ -359,6 +360,11 @@ Status ValidateRawGeOptionValue(const std::string &option_name, const std::strin
   if (option_name == OPTION_STATIC_MODEL_OPS_LOWER_LIMIT) {
     GE_ASSERT_SUCCESS(CheckValidValueRange(cli_name, option_value, -1L, std::numeric_limits<int64_t>::max()),
                       "[Check][RawGeOptions]static_model_ops_lower_limit failed.");
+  }
+  if (option_name == OPTION_INPUT_H2D_OVERLAP) {
+    GE_ASSERT_SUCCESS(CheckOptionValidValues({{ge::kInputH2DOverlapOptionName, option_value}},
+                                             ge::kInputH2DOverlapOptionName, ge::kInputH2DOverlapOptions),
+                      "[Check][RawGeOptions]input_h2d_overlap failed.");
   }
   GE_ASSERT_SUCCESS(CheckRawRegisteredOptimizationOptionValue(option_name, option_value),
                     "[Check][RawGeOptions][OptimizationOption]failed.");
@@ -635,6 +641,8 @@ class GFlagUtils {
         "E.g.: \"pass_name1:on;pass_name2:off\"\n"
         "  --static_model_ops_lower_limit    Set the lower limit of static subgraph op count in dynamic shape "
         "partition. The value must be an integer greater than or equal to -1.\n"
+        "  --input_h2d_overlap    Enable input H2D overlap for static shape models. "
+        "0(default): disable; 1/auto: enable with auto policy; force: enable expert policy.\n"
         "  --op_select_implmode    Set op select implmode. Support high_precision, high_performance, "
         "high_precision_for_all, high_performance_for_all. default: high_performance\n"
         "  --optypelist_for_implmode    Appoint which op to select implmode, cooperated with op_select_implmode.\n"
@@ -980,6 +988,11 @@ class GFlagUtils {
       GE_ASSERT_SUCCESS(CheckValidValueRange("--static_model_ops_lower_limit", FLAGS_static_model_ops_lower_limit, -1L,
                                              std::numeric_limits<int64_t>::max()),
                         "[Check][StaticModelOpsLowerLimit]failed!");
+    }
+    if (!FLAGS_input_h2d_overlap.empty()) {
+      GE_ASSERT_SUCCESS(CheckOptionValidValues({{ge::kInputH2DOverlapOptionName, FLAGS_input_h2d_overlap}},
+                                               ge::kInputH2DOverlapOptionName, ge::kInputH2DOverlapOptions),
+                        "[Check][InputH2DOverlap]failed!");
     }
     return SUCCESS;
   }
@@ -1968,6 +1981,9 @@ void SetAtcJitOptions(std::map<std::string, std::string> &options) {
   if (!FLAGS_static_model_ops_lower_limit.empty()) {
     options.insert(std::pair<std::string, std::string>(ge::OPTION_STATIC_MODEL_OPS_LOWER_LIMIT,
                                                        FLAGS_static_model_ops_lower_limit));
+  }
+  if (!FLAGS_input_h2d_overlap.empty()) {
+    options.insert(std::pair<std::string, std::string>(ge::OPTION_INPUT_H2D_OVERLAP, FLAGS_input_h2d_overlap));
   }
 }
 
