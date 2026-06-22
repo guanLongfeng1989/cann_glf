@@ -294,7 +294,7 @@ Lowering 是 RT2.0 的核心转换机制，定义在 `runtime/v2/lowering/` 目�
 6. **优先级计算**：`NodePriorityCalculator` 为节点计算优先级
 7. **图级数据追加**：将 Stream、Event、Notify 等图级资源追加到 ExecuteGraph
 
-离线优化阶段中，`RemoveLaunchFreeEdge` 仅允许移除纯 Launch 节点到设备 Free 节点的控制边。纯 Launch 节点包含 `ExecuteOpLaunch` 以及通过 `ConcurrentCriticalSectionKey(kKernelLaunch)` 注册到 Launch 线程的 Kernel；包含内存状态变更的混合 Kernel 不能直接按 Launch 节点处理。
+离线优化阶段中，`RemoveLaunchFreeEdge` 仅允许移除纯 Launch 节点到设备 Free 节点的控制边。纯 Launch 节点包含 `ExecuteOpLaunch` 以及通过 `ConcurrentCriticalSectionKey(kKernelLaunch)` 注册到 Launch 线程的 Kernel；包含内存状态变更的混合 Kernel 不能直接按 Launch 节点处理。`CopyFlowLaunchFuse` 对随路拷贝场景执行三段拆分：`CalcCopyFlowAllocSizes` 计算需要设备拷贝的 batch 大小，`AllocBatchHbm` 在 memory 线程分配，`UpdateLaunchArgsAndCopy` 在 launch 线程更新 launch args 并下发异步拷贝。
 
 #### 5.1.2 NodeConverter 注册机制
 
