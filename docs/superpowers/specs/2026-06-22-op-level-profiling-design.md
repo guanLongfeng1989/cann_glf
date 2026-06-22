@@ -6,10 +6,12 @@
 
 本设计文档描述 GE (Graph Engine) 算子级 profiling 功能的需求和设计方案。目标读者为 GE 开发人员、测试人员和代码审查人员。
 
+**关键定义**：根据 CANN 头文件 `aprof_pub.h`，算子级 profiling 开关 mask 定义为 `PROF_OP_MASK = 0x0000200000000ULL`。
+
 ### 范围
 
 本文档涵盖：
-- 算子级 profiling 开关机制（`PROF_SCALE_MASK` bit 位解析）
+- 算子级 profiling 开关机制（`PROF_OP_MASK` bit 位解析）
 - 算子级过滤机制（`MsprofCheckOpSwitch` 接口调用）
 - TaskInfo 上报层修改（V1 静态图 + V2 动态图）
 - Launch 下发层修改（**待确认**）
@@ -24,7 +26,7 @@
 
 ### 项目介绍
 
-本项目是对现有 GE profiling 功能的扩展，从**模型级 profiling 开关**扩展到**算子级 profiling 开关**。现有系统仅支持模型级开关（如 `PROF_TASK_TIME_MASK`、`PROF_OP_DETAIL_MASK`），本次需求新增算子级开关（`PROF_SCALE_MASK`），实现选择性上报和采集指定 opType 算子的 profiling 数据。
+本项目是对现有 GE profiling 功能的扩展，从**模型级 profiling 开关**扩展到**算子级 profiling 开关**。现有系统仅支持模型级开关（如 `PROF_TASK_TIME_MASK`、`PROF_OP_DETAIL_MASK`），本次需求新增算子级开关（`PROF_OP_MASK`），实现选择性上报和采集指定 opType 算子的 profiling 数据。
 
 ### 产品环境介绍
 
@@ -39,7 +41,7 @@ GE profiling 功能与以下组件交互：
 
 ### 功能概述
 
-1. **回调解析**：解析 `profSwitch` 中的 `PROF_SCALE_MASK` bit 位，存储到全局状态
+1. **回调解析**：解析 `profSwitch` 中的 `PROF_OP_MASK` bit 位，存储到全局状态
 2. **算子级过滤**：上报 TaskInfo 时，调用 `MsprofCheckOpSwitch` 判断算子是否使能，只上报使能算子
 3. **Launch 配置**：下发 kernel 时，配置 prof tag（待确认）
 
@@ -51,9 +53,9 @@ GE profiling 功能与以下组件交互：
 ├─────────────────────────────────────────────────────────────────┤
 │  msprof                                                           │
 │     │                                                             │
-│     │ MsprofCommandHandle (profSwitch 包含 PROF_SCALE_MASK)       │
+│     │ MsprofCommandHandle (profSwitch 包含 PROF_OP_MASK)       │
 │     ↓                                                             │
-│  HandleCtrlSwitch → 检测 PROF_SCALE_MASK bit                      │
+│  HandleCtrlSwitch → 检测 PROF_OP_MASK bit                      │
 │     ↓                                                             │
 │  SingleDiagnoseSwitch::SetEnableFlag(kScale)                     │
 └─────────────────────────────────────────────────────────────────┘
@@ -96,7 +98,7 @@ GE profiling 功能与以下组件交互：
 | 依赖项 | 状态 | 说明 |
 |--------|------|------|
 | `MsprofCheckOpSwitch` 接口 | 已确认 | 接口定义：`bool MsprofCheckOpSwitch(uint32_t type, const char *op, size_t len)`，type=0 表示按 opType 查询 |
-| `PROF_SCALE_MASK` 定义 | 已确认 | `constexpr uint64_t PROF_SCALE_MASK = 0x0000200000000ULL` |
+| `PROF_OP_MASK` 定义 | 已确认 | `constexpr uint64_t PROF_OP_MASK = 0x0000200000000ULL`（来源：CANN aprof_pub.h） |
 | Launch 阶段 prof tag 配置 | **待确认** | 需与 runtime/msprof 团队确认具体接口和机制 |
 | `rtSetTaskTag` 适用场景 | **待确认** | 该接口用于异常 dump，是否也适用于算子级 profiling 需确认 |
 
@@ -112,18 +114,18 @@ GE profiling 功能与以下组件交互：
 
 #### 介绍
 
-解析 msprof 回调中的 `PROF_SCALE_MASK` bit 位，存储到全局状态管理结构。
+解析 msprof 回调中的 `PROF_OP_MASK` bit 位，存储到全局状态管理结构。
 
 #### 输入
 
 | 输入项 | 来源 | 说明 |
 |--------|------|------|
 | `MsprofCommandHandle` | msprof 回调 | 包含 `profSwitch` 字段 |
-| `PROF_SCALE_MASK` | 常量定义 | `0x0000200000000ULL` |
+| `PROF_OP_MASK` | CANN aprof_pub.h | `0x0000200000000ULL` |
 
 #### 处理
 
-1. `HandleCtrlSwitch()` 检测 `profSwitch & PROF_SCALE_MASK`
+1. `HandleCtrlSwitch()` 检测 `profSwitch & PROF_OP_MASK`
 2. 若使能，调用 `diagnoseSwitch::EnableScaleProfiling()`
 3. `SingleDiagnoseSwitch::SetEnableFlag()` 存储状态并通知订阅者
 
@@ -137,9 +139,9 @@ GE profiling 功能与以下组件交互：
 
 | 文件 | 修改内容 |
 |------|----------|
-| `inc/framework/common/profiling_definitions.h` | 新增 `PROF_SCALE_MASK` 定义 |
+| `inc/framework/common/profiling_definitions.h` | 新增 `PROF_OP_MASK` 定义（来源：CANN aprof_pub.h） |
 | `inc/framework/runtime/subscriber/built_in_subscriber_definitions.h` | 新增 `kScale = 7` 枚举值 |
-| `runtime/v1/common/profiling/profiling_manager.cc` | `ProfStartProfiling()` 中检测 `PROF_SCALE_MASK` |
+| `runtime/v1/common/profiling/profiling_manager.cc` | `ProfStartProfiling()` 中检测 `PROF_OP_MASK` |
 | `base/common/global_variables/diagnose_switch.h` | 新增 `EnableScaleProfiling()` 声明 |
 | `base/common/global_variables/diagnose_switch.cc` | 新增 `EnableScaleProfiling()` 实现 |
 
@@ -305,7 +307,7 @@ GE 是 onetrack 部件，不区分芯片。需确认 `MsprofCheckOpSwitch` 接�
 
 | 接口 | 类型 | 说明 |
 |------|------|------|
-| `PROF_SCALE_MASK` | 常量 | `constexpr uint64_t PROF_SCALE_MASK = 0x0000200000000ULL` |
+| `PROF_OP_MASK` | 常量 | `constexpr uint64_t PROF_OP_MASK = 0x0000200000000ULL`（来源：CANN aprof_pub.h） |
 | `ProfilingType::kScale` | 枚举 | 算子级 profiling 类型，值为 7 |
 | `EnableScaleProfiling()` | 函数 | 使能算子级 profiling 开关 |
 
@@ -322,8 +324,8 @@ GE 是 onetrack 部件，不区分芯片。需确认 `MsprofCheckOpSwitch` 接�
 ### 关键数据结构
 
 ```cpp
-// 新增常量定义
-constexpr uint64_t PROF_SCALE_MASK = 0x0000200000000ULL;
+// 新增常量定义（来源：CANN aprof_pub.h）
+constexpr uint64_t PROF_OP_MASK = 0x0000200000000ULL;
 
 // 新增枚举值（在现有枚举中添加）
 enum class ProfilingType {
@@ -400,7 +402,7 @@ enum class ProfilingType {
 
 | 测试类别 | 关键测试项 | 测试方法 | 用例类型 |
 |----------|------------|----------|----------|
-| 功能 | `PROF_SCALE_MASK` 解析 | 设置回调，验证状态存储 | UT |
+| 功能 | `PROF_OP_MASK` 解析 | 设置回调，验证状态存储 | UT |
 | 功能 | 算子级过滤（V1） | 开启 kScale + 特定 opType，验证上报数据 | ST |
 | 功能 | 算子级过滤（V2） | 同上，V2 执行模式 | ST |
 | 性能 | `MsprofCheckOpSwitch` 调用耗时 | 测量单次调用时间 | ST |
