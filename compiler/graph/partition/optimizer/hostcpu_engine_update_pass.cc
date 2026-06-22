@@ -65,7 +65,7 @@ bool IsConstOp(const OpDescPtr &op_desc) {
 bool IsAnchorOp(const OpDescPtr &op_desc) {
   if ((strcmp(op_desc->GetTypePtr(), DATA) == 0)) {
     bool is_excute_host = false;
-    (void)AttrUtils::GetBool(op_desc, "_host_tensor", is_excute_host);
+    (void)AttrUtils::GetBool(op_desc, ATTR_NAME_HOST_TENSOR, is_excute_host);
     if (is_excute_host) {
       GELOGI("[HostcpuEngineUpdatePass]: [%s] has been successfully added as the anchor.", op_desc->GetName().c_str());
       return true;
@@ -347,6 +347,21 @@ Status HostcpuEngineUpdatePass::FindAndMarkHostCpuNode(std::deque<NodePtr> &q, N
   return SUCCESS;
 }
 
+Status HostcpuEngineUpdatePass::MarkHostTensorAsModelInput(const ComputeGraphPtr &graph) {
+  // 仅 Host CPU 调度传播命中的 Data 节点需要作为 Host 模型输入，其余模型输入仍沿用原有搬运流程。
+  for (const auto &node : graph->GetDirectNode()) {
+    GE_ASSERT_NOTNULL(node);
+    auto op_desc = node->GetOpDesc();
+    GE_ASSERT_NOTNULL(op_desc);
+    if ((strcmp(op_desc->GetTypePtr(), DATA) != 0) || (host_exe_ops_.count(node) == 0U)) {
+      continue;
+    }
+    (void)AttrUtils::SetBool(op_desc, ATTR_NAME_HOST_TENSOR_AS_MODEL_INPUT, true);
+    GELOGI("[HostcpuEngineUpdatePass]: Mark data node %s as host model input.", op_desc->GetNamePtr());
+  }
+  return SUCCESS;
+}
+
 Status HostcpuEngineUpdatePass::UpdateHostcpuEngine(const ComputeGraphPtr &graph, NodeEngineMap &node_atomic_engine_map,
                                                     NodeEngineMap &node_composite_engine_map, bool is_partition_call) {
   if (ge::GraphUtils::IsSingleOpScene(graph)) {
@@ -377,6 +392,8 @@ Status HostcpuEngineUpdatePass::UpdateHostcpuEngine(const ComputeGraphPtr &graph
     }
   }
   GE_ASSERT_SUCCESS(FindAndMarkHostCpuNode(q, node_atomic_engine_map, node_composite_engine_map));
+  // 将 Host CPU 调度传播结果固化到 Data 节点，供运行时决策输入 Placement。
+  GE_ASSERT_SUCCESS(MarkHostTensorAsModelInput(graph));
   return SUCCESS;
 }
 
@@ -414,18 +431,18 @@ Status HostcpuEngineUpdatePass::Run(const ComputeGraphPtr &graph,
       GELOGI("Hostcpu engine update close in current level.");
       return SUCCESS;
     }
-    int64_t enable_runtime2 = -1;
-    const char_t *runtime2_env = nullptr;
-    MM_SYS_GET_ENV(MM_ENV_ENABLE_RUNTIME_V2, runtime2_env);
-    if (runtime2_env != nullptr) {
-      enable_runtime2 = std::strtol(runtime2_env, nullptr, kIntBase);
-      GELOGI("[HostcpuEngineUpdatePass]: enable_runtime2 is %lld.", enable_runtime2);
-    }
+  }
+  int64_t enable_runtime2 = -1;
+  const char_t *runtime2_env = nullptr;
+  MM_SYS_GET_ENV(MM_ENV_ENABLE_RUNTIME_V2, runtime2_env);
+  if (runtime2_env != nullptr) {
+    enable_runtime2 = std::strtol(runtime2_env, nullptr, kIntBase);
+    GELOGI("[HostcpuEngineUpdatePass]: enable_runtime2 is %lld.", enable_runtime2);
+  }
 
-    // 0 means that runtime2 is closed, host_cpu is not enabled
-    if (enable_runtime2 == 0) {
-      return SUCCESS;
-    }
+  // runtime2 关闭时不使能 Host CPU 调度优化。
+  if (enable_runtime2 == 0) {
+    return SUCCESS;
   }
 
   GE_ASSERT_NOTNULL(graph);
