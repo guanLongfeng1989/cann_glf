@@ -285,7 +285,13 @@ TEST_F(MiniDAGStreamPassTest, EndToEnd_DAGNodeCostProperties) {
 
   for (const auto& node : dag->GetAllNodes()) {
     const auto& cost = node->GetCost();
-    EXPECT_EQ(cost.execution_time, -1.0);
+    // stream_id == INVALID_STREAM_ID 的节点是非 device 计算节点，execution_time = 0.0
+    // 其他节点（计算节点）在无 profiling 数据时，execution_time = -1.0（默认值）
+    if (node->GetStreamId() == minidag::INVALID_STREAM_ID) {
+      EXPECT_EQ(cost.execution_time, 0.0f);
+    } else {
+      EXPECT_EQ(cost.execution_time, -1.0);
+    }
     EXPECT_EQ(cost.memory_usage, 0);
   }
 
