@@ -154,8 +154,9 @@ static ge::graphStatus ExecuteCustomOpImpl(KernelContext *context) {
   const size_t node_input_num = eager_context->GetComputeNodeInputNum();
 
   // 获取 allocator 并初始化 EagerArgsHandler
-  auto additional_input_index = eager_context->GetAdditionalInputStartIndex();
-  GE_ASSERT_TRUE(additional_input_index >= 0);
+  auto compute_node_info = eager_context->GetComputeNodeInfo();
+  GE_ASSERT_NOTNULL(compute_node_info);
+  auto additional_input_index = compute_node_info->GetInputsNum();
   auto *allocator = context->GetInputValue<GertAllocator *>(
       additional_input_index + static_cast<int64_t>(EagerOpExecutionContext::AdditionalInputIndex::kDeviceAllocator));
   GE_ASSERT_NOTNULL(allocator);
