@@ -800,11 +800,7 @@ Status GeSession::RunGraphAsync(uint32_t graph_id, const std::vector<gert::Tenso
       std::vector<gert::Tensor> outputs;
       callback(ret, outputs);
     }
-    const std::string reason = "API " + std::string(GetRunGraphModeStr(cur_mode)) +
-        " was already called for graph " + std::to_string(graph_id) +
-        ". Different Run APIs are mutually exclusive and cannot be used together";
-    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
-                              std::vector<const char *>({"call RunGraphAsync", reason.c_str()}));
+    // CheckRunGraphMode already reported E10062 with the accurate RunGraphAsync context; no duplicate report (spec 4.4).
     GELOGE(ret, "Run graph async failed, check run graph mode failed, graph_id:%u", graph_id);
     return ret;
   }
