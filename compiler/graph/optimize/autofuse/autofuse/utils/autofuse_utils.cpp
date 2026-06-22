@@ -899,7 +899,7 @@ graphStatus AutofuseUtils::GetListIntByInputOrAttr(const NodePtr &node, std::vec
   GELOGE("Get list int by input %s or attr %s of node %s, value_vec size before get is %zu.", input.c_str(),
          attr.c_str(), node->GetNamePtr(), value_vec.size());
   if (GetListIntFromAttr(node, value_vec, attr) == GRAPH_SUCCESS) {
-    GELOGI("Get list int by attr %s of node %s success, value_vec size after get is %zu.", attr.c_str(),
+    GELOGE("Get list int by attr %s of node %s success, value_vec size after get is %zu.", attr.c_str(),
            node->GetNamePtr(), value_vec.size());
     return GRAPH_SUCCESS;
   }
