@@ -12,6 +12,7 @@
 #include "register/kernel_registry.h"
 #include "utils/utils.h"
 #include "core/debug/kernel_tracing.h"
+#include "core/executor/multi_thread_topological/executor/schedule/producer/producers/kernel_tags/critical_section_config.h"
 #include "common/checker.h"
 #include "runtime/stream.h"
 
@@ -20,7 +21,9 @@ ge::graphStatus SyncStream(KernelContext *context) {
   auto stream = context->GetInputValue<rtStream_t>(0);
   return DoRtStreamSyncWithTimeout(stream);
 }
-REGISTER_KERNEL(SyncStream).RunFunc(SyncStream);
+REGISTER_KERNEL(SyncStream)
+    .RunFunc(SyncStream)
+    .ConcurrentCriticalSectionKey(kKernelLaunch);
 /**
  * Get rts stream from logic stream id.
  *
