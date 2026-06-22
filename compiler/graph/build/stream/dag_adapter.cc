@@ -304,9 +304,8 @@ graphStatus DAGAdapter::ConvertNodes(const ConstGraphPtr &ge_graph, minidag::DAG
     if (!stream_label.empty()) {
       dag_node->SetSerialFlag(stream_label);
     }
-    // Data/NetOutput 等图输入输出节点没有 device 计算任务，执行耗时统一记为 0。
-    const auto &op_type = op_desc->GetType();
-    if (OpTypeUtils::IsGraphInputNode(op_type) || OpTypeUtils::IsGraphOutputNode(op_type)) {
+    // stream id如果是-1的节点一定不是device有计算任务的节点，所以执行耗时设置为0
+    if (op_desc->GetStreamId() == INVALID_STREAM_ID) {
       cost.execution_time = 0.0f;
     }
     dag_node->SetCost(cost);

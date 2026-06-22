@@ -285,9 +285,9 @@ TEST_F(MiniDAGStreamPassTest, EndToEnd_DAGNodeCostProperties) {
 
   for (const auto& node : dag->GetAllNodes()) {
     const auto& cost = node->GetCost();
-    // 图输入输出类节点没有 device 计算任务，execution_time = 0.0。
-    // 其他计算节点在无 profiling 数据时保持默认值 -1.0。
-    if (node->GetType() == "Data" || node->GetType() == "NetOutput") {
+    // 当前实现以 GE OpDesc 的 stream_id 是否为 INVALID_STREAM_ID 判断是否为非 device 节点。
+    // 无 profiling 数据时，命中该条件的节点 execution_time = 0.0，其余节点保持默认值 -1.0。
+    if (node->GetStreamId() == minidag::INVALID_STREAM_ID) {
       EXPECT_EQ(cost.execution_time, 0.0f);
     } else {
       EXPECT_EQ(cost.execution_time, -1.0f);

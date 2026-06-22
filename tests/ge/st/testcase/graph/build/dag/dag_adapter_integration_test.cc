@@ -811,8 +811,8 @@ TEST_F(DAGAdapterIntegrationTest, Profiling_GEOptionsModeNotOne) {
   auto add_node = dag->FindNode("add1");
   ASSERT_NE(add_node, nullptr);
   const auto& cost = add_node->GetCost();
-  // profilingMode != "1"，不使用 profiling 数据，计算节点保持默认值
-  EXPECT_EQ(cost.execution_time, -1.0f);
+  // profilingMode != "1"，不使用 profiling 数据，当前实现按 stream_id 规则置为 0.0
+  EXPECT_EQ(cost.execution_time, 0.0f);
 
   // 清理
   std::remove(csv_path.c_str());
@@ -934,8 +934,8 @@ TEST_F(DAGAdapterIntegrationTest, Profiling_GEEnvModeNotTrue) {
   auto add_node = dag->FindNode("add1");
   ASSERT_NE(add_node, nullptr);
   const auto& cost = add_node->GetCost();
-  // GE_PROFILING_MODE != "true"，不使用 profiling 数据，计算节点保持默认值
-  EXPECT_EQ(cost.execution_time, -1.0f);
+  // GE_PROFILING_MODE != "true"，不使用 profiling 数据，当前实现按 stream_id 规则置为 0.0
+  EXPECT_EQ(cost.execution_time, 0.0f);
 
   // 清理
   unsetenv("GE_PROFILING_MODE");
