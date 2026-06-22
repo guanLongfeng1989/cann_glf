@@ -10,7 +10,7 @@
 
 本样例展示 `ArgsUpdater` 地址刷新机制的完整链路：以 Ascend C Add 算子为例，输入 shape 为 `[4096, 4096]` float32（16M 元素，64MB），定义两个功能相同的算子——`AddRefreshOp`（实现 `ArgsUpdater` 接口）和 `AddNoRefreshOp`（不实现），通过 `Session::ExecuteGraphWithStreamAsync` 在线执行对比两者的性能差异。
 
-`ArgsUpdater` 的核心思想：首次执行时通过 `MallocReadOnlyDevArgs` 在 device 侧分配一块只读的 kernel args 内存，后续重复执行时由 `UpdateHostArgs` 回调仅刷新 args 中的地址字段（输入/输出 tensor 指针）。这消除了 GE 框架为同步 kernel args 而执行的额外 D2D 拷贝（MEMCPY_ASYNC），在高频执行场景下可带来约 1.17x 的性能提升。
+`ArgsUpdater` 的核心思想：模型加载时通过 `MallocReadOnlyDevArgs` 在 device 侧分配一块只读的 kernel args 内存，后续重复执行时由 `UpdateHostArgs` 回调仅刷新 args 中的地址字段（输入/输出 tensor 指针）。这消除了 GE 框架为同步 kernel args 而执行的额外 D2D 拷贝（MEMCPY_ASYNC），在高频执行场景下可带来约 1.17x 的性能提升。
 
 ## 适用场景
 
@@ -128,32 +128,30 @@ args_refresh_add_custom
 ### 在线执行（Session::ExecuteGraphWithStreamAsync）
 
 1. `session_run/main.cc` 构建两张图：`refresh_graph`（使用 `AddRefreshOp`）和 `no_refresh_graph`（使用 `AddNoRefreshOp`），输入 shape 均为 `[4096, 4096]` float32。
-2. `ge/custom_op.cpp` 中 `Execute` 回调在首次执行时通过 `RtcKernelLoader` 编译并加载 kernel，通过 `ctx->MallocOutputTensor(...)` 分配输出 tensor。注意：`Execute` 只在模型加载时调用一次，后续模型下沉到设备执行时不再调用。
+2. `ge/custom_op.cpp` 中 `Execute` 回调在模型加载时通过 `RtcKernelLoader` 编译并加载 kernel，通过 `ctx->MallocOutputTensor(...)` 分配输出 tensor。注意：`Execute` 只在模型加载时调用一次，后续模型下沉到设备执行时不再调用。
 3. `AddRefreshOp` 通过 `ctx->MallocReadOnlyDevArgs(...)` 将 `AddArgs` 结构体注册到 GE 框架，并额外实现 `UpdateHostArgs` 回调：在后续每次执行时，GE 框架调用此回调刷新 host 侧 args 中的输入/输出 tensor 地址，然后由 GE 框架负责将变更高效同步到 device 侧。
-4. `AddNoRefreshOp` 未实现 `ArgsUpdater`，也未使用 `MallocReadOnlyDevArgs` 注册 args。虽然 Execute 中的 `aclrtMalloc` + `aclrtMemcpy` 只在首次执行时发生一次，但由于未注册 args，GE 框架无法感知地址变化，需要在图中插入额外的 Identity 算子来搬运数据，每次执行产生额外的 D2D 拷贝（MEMCPY_ASYNC）来同步 kernel args。
-5. 两者均通过 `aclrtLaunchKernelV2` 发起 Ascend C kernel 执行。
+4. `AddNoRefreshOp` 未实现 `ArgsUpdater`，也未使用 `MallocReadOnlyDevArgs` 注册 args。虽然 Execute 中的 `aclrtMalloc` + `aclrtMemcpy` 只在模型加载时发生一次，但由于未注册 args，GE 框架无法感知地址变化，需要在图中插入额外的 Identity 算子来搬运数据，每次执行产生额外的 D2D 拷贝（MEMCPY_ASYNC）来同步 kernel args。
+5. 两者均通过 `aclrtLaunchKernelV2` 下发 Ascend C kernel。
 6. 执行完成后，`session_run/main.cc` 统计并打印两者的总耗时和加速比。
 
 ### ArgsUpdater + MallocReadOnlyDevArgs 机制
 
 ```
-首次执行:
+模型加载时（Execute 仅调用一次）:
   Execute()
     ├─ RtcKernelLoader::Load()                        → RTC 编译并加载 kernel
     ├─ MallocReadOnlyDevArgs(&args, sizeof(args))     → 分配 device 侧只读 args 内存
     ├─ 填充 AddArgs { x_ptr, y_ptr, z_ptr }
-    └─ aclrtLaunchKernelV2(dev_args)                  → kernel 执行
+    └─ aclrtLaunchKernelV2(registered_args)           → kernel 下发
 
-后续执行 (AddRefreshOp):
+后续每次执行 (AddRefreshOp):
   UpdateHostArgs(ctx)
     ├─ GetKernelArgs(kPlacementHost, 0)               → 获取 host 侧 args 指针
     └─ 仅刷新 args->x_ptr / y_ptr / z_ptr             → 更新 tensor 地址
-
-  Execute()
-    └─ aclrtLaunchKernelV2(dev_args)                  → 复用已有 device args，GE 框架自动同步地址变更
+  GE 框架自动将地址变更同步到 device 侧，无需重新拷贝 args
 ```
 
-`MallocReadOnlyDevArgs` 在首次执行时将 args 结构体拷贝到 device 侧并缓存；后续执行时 `UpdateHostArgs` 仅更新 host 侧 args 中的地址字段，GE 框架负责将变更同步到 device 侧，避免了 GE 框架为同步 kernel args 而执行的额外 D2D 拷贝（MEMCPY_ASYNC）。
+`MallocReadOnlyDevArgs` 在模型加载时将 args 结构体拷贝到 device 侧并缓存；后续每次执行时 `UpdateHostArgs` 仅更新 host 侧 args 中的地址字段，GE 框架负责将变更同步到 device 侧，避免了 GE 框架为同步 kernel args 而执行的额外 D2D 拷贝（MEMCPY_ASYNC）。
 
 ### RTC 运行时编译
 
@@ -169,7 +167,7 @@ RtcKernelLoader::Load()
   └─ aclrtBinaryGetFunction()                         → 获取函数句柄
 ```
 
-RTC 编译在首次执行时完成，后续执行直接复用已编译的 kernel，无需重复编译。
+RTC 编译在模型加载时完成，后续执行直接复用已编译的 kernel，无需重复编译。
 
 ## 构建产物
 
@@ -199,7 +197,7 @@ RTC 编译在首次执行时完成，后续执行直接复用已编译的 kernel
 
 ## 注意事项 / 限制
 
-- kernel 通过 RTC 在运行时编译，首次执行会有编译开销，后续执行直接复用。
+- kernel 通过 RTC 在运行时编译，模型加载时会有编译开销，后续执行直接复用。
 - RTC 编译选项通过 `aclrtGetDeviceInfo` 动态获取 NPU 架构，自动适配不同芯片型号。
 - 性能对比结果受 NPU 型号、系统负载等因素影响，加速比仅供参考。
 - `session_run` 中 `ge.graphRunMode` 设置为 `1`（即 `PRIORITY_GRAPH` 模式），确保走在线执行链路。
@@ -227,7 +225,7 @@ RTC 编译在首次执行时完成，后续执行直接复用已编译的 kernel
 
 | 接口 | 所属类 | 用途 |
 | --- | --- | --- |
-| `EagerExecuteOp::Execute` | `AddRefreshOp` / `AddNoRefreshOp` | 首次执行：加载 kernel、分配输出、分配 device args、发起 kernel |
+| `EagerExecuteOp::Execute` | `AddRefreshOp` / `AddNoRefreshOp` | 模型加载时：加载 kernel、分配输出、分配 device args、发起 kernel |
 | `ArgsUpdater::UpdateHostArgs` | `AddRefreshOp` | 后续执行：获取 host 侧 args，刷新 tensor 地址字段 |
 | `ShapeInferOp::InferShape` | `AddRefreshOp` / `AddNoRefreshOp` | 编译期输出 shape 推导（与输入相同） |
 | `ShapeInferOp::InferDataType` | `AddRefreshOp` / `AddNoRefreshOp` | 编译期输出 dtype 推导（与输入相同） |
