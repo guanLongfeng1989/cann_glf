@@ -54,8 +54,13 @@ ge::graphStatus HostToDevice(bg::ValueHolderPtr &dst_allocator, LoweringGlobalDa
     tensor_size = bg::ValueHolder::CreateSingleDataOutput("CalcStringTensorSize", calc_string_input);
   }
   auto dst_stream = global_data.GetStreamById(dst_logic_stream_id);
+  auto copy_alloc_size = bg::ValueHolder::CreateSingleDataOutput("CalcCopyAllocSize", {tensor_size});
+  auto alloc_address = bg::DevMemValueHolder::CreateSingleDataOutput("AllocMemHbm", {dst_allocator, copy_alloc_size},
+                                                                     dst_logic_stream_id);
+  GE_ASSERT_NOTNULL(alloc_address);
+  alloc_address->SetPlacement(dst_allocator->GetPlacement());
   auto dst_address = bg::DevMemValueHolder::CreateSingleDataOutput(
-      "CopyH2D", {dst_stream, dst_allocator, src.address, tensor_size, src.shape, dt_holder}, dst_logic_stream_id);
+      "LaunchH2DCopy", {alloc_address, dst_stream, src.address, tensor_size}, dst_logic_stream_id);
   GE_ASSERT_NOTNULL(bg::ValueHolder::CreateVoidGuarder("FreeMemory", dst_address, {}));
 
   for (const auto &src_ordered_holder : src.order_holders) {

@@ -349,10 +349,52 @@ ge::graphStatus MakeSureTensorAtDevice(KernelContext *context) {
   }
   return ge::GRAPH_SUCCESS;
 }
+
+graphStatus CalcCopyAllocSize(KernelContext *context) {
+  auto tensor_size = context->GetInputValue<size_t>(0U);
+  auto alloc_size = context->GetOutputPointer<size_t>(0U);
+  GE_ASSERT_NOTNULL(alloc_size);
+  GE_ASSERT_TRUE(CalcSize(tensor_size, *alloc_size));
+  return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus LaunchH2DCopy(KernelContext *context) {
+  auto dst_tensor_data = context->MutableInputPointer<gert::GertTensorData>(
+      static_cast<size_t>(LaunchH2DCopyInputs::kDstAddress));
+  auto stream = context->GetInputValue<aclrtStream>(static_cast<size_t>(LaunchH2DCopyInputs::kStream));
+  auto src_tensor_data = context->GetInputValue<gert::GertTensorData *>(
+      static_cast<size_t>(LaunchH2DCopyInputs::kSrcAddress));
+  auto tensor_size = context->GetInputValue<size_t>(static_cast<size_t>(LaunchH2DCopyInputs::kTensorSize));
+  GE_ASSERT_NOTNULL(dst_tensor_data);
+  GE_ASSERT_NOTNULL(src_tensor_data);
+
+  if (tensor_size > 0U) {
+    const auto copy_direction = TensorPlacementUtils::IsOnHost(src_tensor_data->GetPlacement())
+                                    ? ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE
+                                    : ACL_MEMCPY_DEVICE_TO_DEVICE;
+    GE_CHK_RT_RET(aclrtMemcpyAsync(dst_tensor_data->GetAddr(), dst_tensor_data->GetSize(), src_tensor_data->GetAddr(),
+                                   tensor_size, copy_direction, stream));
+    KERNEL_TRACE(
+        "[MEM]StreamCopy, src addr %p, src tensor size %zu, src placement %s, dst addr %p,"
+        " alloc device size %zu, dst placement %s",
+        src_tensor_data->GetAddr(), tensor_size, GetPlacementStr(src_tensor_data->GetPlacement()),
+        dst_tensor_data->GetAddr(), dst_tensor_data->GetSize(), GetPlacementStr(dst_tensor_data->GetPlacement()));
+  }
+
+  auto out_tensor_data = context->GetOutputPointer<gert::GertTensorData>(0U);
+  GE_ASSERT_NOTNULL(out_tensor_data);
+  out_tensor_data->ShareFrom(*dst_tensor_data);
+  return ge::GRAPH_SUCCESS;
+}
 REGISTER_KERNEL(CopyH2D)
     .RunFunc(CopyH2D)
     .OutputsCreator(CreateTensorDataAtDeviceHbm)
     .ConcurrentCriticalSectionKey(kKernelUseMemory);
+REGISTER_KERNEL(CalcCopyAllocSize).RunFunc(CalcCopyAllocSize);
+REGISTER_KERNEL(LaunchH2DCopy)
+    .RunFunc(LaunchH2DCopy)
+    .OutputsCreator(CreateTensorDataAtDeviceHbm)
+    .ConcurrentCriticalSectionKey(kKernelLaunch);
 REGISTER_KERNEL(MakeSureTensorAtHost)
     .RunFunc(MakeSureTensorAtHost)
     .OutputsCreator(CreateTensorDataAtHost)
