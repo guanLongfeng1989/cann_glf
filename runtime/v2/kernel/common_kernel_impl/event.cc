@@ -88,6 +88,39 @@ ge::graphStatus DoEvents(KernelContext *context) {
   return ge::GRAPH_SUCCESS;
 }
 
+template <DoFuncType DoFunc>
+ge::graphStatus DoRtsEvents(KernelContext *context) {
+  auto event_ids =
+      context->GetInputPointer<TypedContinuousVector<int64_t>>(static_cast<size_t>(SendEventsInput::kLogicEventIds));
+  auto events = context->MutableInputPointer<std::vector<GertEvent>>(static_cast<size_t>(SendEventsInput::kAllEvents));
+  auto rt_events =
+      context->GetInputPointer<TypedContinuousVector<aclrtEvent>>(static_cast<size_t>(SendEventsInput::kAllRtEvents));
+  if (SECUREC_UNLIKELY((events == nullptr) || (event_ids == nullptr) || (rt_events == nullptr))) {
+    return ge::GRAPH_FAILED;
+  }
+  if (SECUREC_UNLIKELY(events->size() > rt_events->GetSize())) {
+    GELOGE(ge::PARAM_INVALID, "Failed to submit events, rt events(%zu) num not enough, at least %zu",
+           rt_events->GetSize(), events->size());
+    return ge::GRAPH_FAILED;
+  }
+  auto stream = context->GetInputValue<aclrtStream>(static_cast<size_t>(SendEventsInput::kStream));
+
+  for (size_t i = 0UL; i < event_ids->GetSize(); ++i) {
+    auto event_id = event_ids->GetData()[i];
+    if (SECUREC_UNLIKELY(static_cast<size_t>(event_id) >= events->size())) {
+      GELOGE(ge::PARAM_INVALID, "Failed to submit events, invalid logic event id %lld", event_id);
+      return ge::GRAPH_FAILED;
+    }
+
+    if (SECUREC_UNLIKELY(DoFunc(context, events->at(event_id), rt_events->GetData()[event_id], stream, nullptr) !=
+                         ge::GRAPH_SUCCESS)) {
+      return ge::GRAPH_FAILED;
+    }
+  }
+
+  return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus CallRtsSendEvent(KernelContext *context, GertEvent &event, aclrtEvent rt_event, aclrtStream stream,
                                  memory::MultiStreamL2Allocator *) {
   GE_ASSERT_RT_OK(aclrtRecordEvent(rt_event, stream));
@@ -98,7 +131,7 @@ ge::graphStatus CallRtsSendEvent(KernelContext *context, GertEvent &event, aclrt
 REGISTER_KERNEL(LastSendEvents).RunFunc(DoEvents<CallRtsSendEvent>).ConcurrentCriticalSectionKey(kKernelLaunch);
 
 ge::graphStatus SendEvent(KernelContext *context, GertEvent &event, aclrtEvent rt_event, aclrtStream stream,
-                          memory::MultiStreamL2Allocator *allocator) {
+                           memory::MultiStreamL2Allocator *allocator) {
   auto blocks = allocator->GetClearLocalRecycleBlocks(event.compile_time_event_info.logic_dst_stream);
   for (auto iter = blocks.Begin(); iter != blocks.End(); blocks.Next(iter)) {
     KERNEL_TRACE("[MEM]Send memory recycling event from stream %" PRId64 ", event id %" PRId64 ", address %p",
@@ -121,6 +154,30 @@ ge::graphStatus SendEvent(KernelContext *context, GertEvent &event, aclrtEvent r
 
   return CallRtsSendEvent(context, event, rt_event, stream, allocator);
 }
+ge::graphStatus PrepareSendEventMemoryState(KernelContext *context, GertEvent &event, aclrtEvent,
+                                            aclrtStream, memory::MultiStreamL2Allocator *allocator) {
+  auto blocks = allocator->GetClearLocalRecycleBlocks(event.compile_time_event_info.logic_dst_stream);
+  for (auto iter = blocks.Begin(); iter != blocks.End(); blocks.Next(iter)) {
+    KERNEL_TRACE("[MEM]Send memory recycling event from stream %" PRId64 ", event id %" PRId64 ", address %p",
+                 event.compile_time_event_info.logic_src_stream, event.logic_id, iter->version_block.block->GetAddr());
+    event.space.block_free_by_src_stream.emplace_back(iter->version_block);
+  }
+
+  auto migration_blocks = allocator->GetAndClearBorrowBlocks(event.compile_time_event_info.logic_dst_stream);
+  if (KERNEL_TRACE_ENABLE) {
+    for (const auto block : migration_blocks) {
+      KERNEL_TRACE("[MEM]Send memory migration event from stream %" PRId64 ", event id %" PRId64 ", address %p",
+                   event.compile_time_event_info.logic_src_stream, event.logic_id, block->GetAddr());
+    }
+  }
+  event.space.block_need_return_birth.insert(event.space.block_need_return_birth.end(), migration_blocks.begin(),
+                                             migration_blocks.end());
+  return ge::GRAPH_SUCCESS;
+}
+REGISTER_KERNEL(PrepareSendEventMemoryState)
+    .RunFunc(DoEvents<PrepareSendEventMemoryState>)
+    .ConcurrentCriticalSectionKey(kKernelUseMemory);
+REGISTER_KERNEL(RecordEvent).RunFunc(DoRtsEvents<CallRtsSendEvent>).ConcurrentCriticalSectionKey(kKernelLaunch);
 REGISTER_KERNEL(SendEvents).RunFunc(DoEvents<SendEvent>).ConcurrentCriticalSectionKey(kKernelUseMemory);
 
 ge::graphStatus CallRtsWaitEvent(KernelContext *context, GertEvent &event, aclrtEvent rt_event, aclrtStream stream,

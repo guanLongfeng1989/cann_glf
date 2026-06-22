@@ -612,7 +612,8 @@ TEST_F(GraphConverterUT, MultiStream_LoweringTwoNodeCrossStream) {
                 .DirectNodeTypesOnlyCareAbout(
                     {{"Data", (2 + 4)},
                      {"AccessMemCrossStream", 2},
-                     {"SendEvents", 2},
+                     {"PrepareSendEventMemoryState", 2},
+                     {"RecordEvent", 2},
                      {"WaitEvents", 2},
                      {"SelectL2Allocator", 2},  // stream0_device_allocator, stream1_device_allocator
                      {"SplitRtStreams", 1}}),
@@ -626,7 +627,7 @@ TEST_F(GraphConverterUT, MultiStream_LoweringTwoNodeCrossStream) {
             "success");
   ASSERT_EQ(FastNodeTopoChecker(access_cross_stream_relu).StrictConnectTo(-1, {{"FreeMemory", -1}}), "success");
   // check SendEvent connection
-  auto send_add = ge::ExecuteGraphUtils::FindFirstNodeMatchType(main_graph, "SendEvents");
+  auto send_add = ge::ExecuteGraphUtils::FindFirstNodeMatchType(main_graph, "PrepareSendEventMemoryState");
   ASSERT_EQ(FastNodeTopoChecker(send_add).StrictConnectFrom({{"SplitRtStreams", 0},    // dst_stream
                                                              {"Const", 0},             // event ids
                                                              {"CreateGertEvents", 0},  // all gert events
@@ -635,8 +636,12 @@ TEST_F(GraphConverterUT, MultiStream_LoweringTwoNodeCrossStream) {
                                                              {"LaunchKernelWithHandle", -1}},
                                                             true),
             "success");
-  ASSERT_EQ(FastNodeTopoChecker(send_add).StrictConnectTo(
-                -1, {{"LaunchKernelWithHandle", -1}, {"WaitEvents", -1}, {"SendEvents", -1}}),
+  ASSERT_EQ(FastNodeTopoChecker(send_add).StrictConnectTo(-1, {{"RecordEvent", -1}}),
+            "success");
+
+  auto record_add = ge::ExecuteGraphUtils::FindFirstNodeMatchType(main_graph, "RecordEvent");
+  ASSERT_EQ(FastNodeTopoChecker(record_add).StrictConnectTo(
+                -1, {{"LaunchKernelWithHandle", -1}, {"WaitEvents", -1}, {"RecordEvent", -1}}),
             "success");
 
   // check WaitEvents connection
@@ -647,7 +652,7 @@ TEST_F(GraphConverterUT, MultiStream_LoweringTwoNodeCrossStream) {
                                                               {"Data", 0},
                                                               {"SelectL2Allocator", 0},
                                                               {"LaunchKernelWithHandle", -1},
-                                                              {"SendEvents", -1}},
+                                                              {"RecordEvent", -1}},
                                                              true),
             "success");
   ASSERT_EQ(FastNodeTopoChecker(wait_relu).StrictConnectTo(
@@ -686,7 +691,8 @@ TEST_F(GraphConverterUT, MultiStream_LoweringTwoNodeCrossStreamWithValueDepend) 
   EXPECT_EQ(ExeGraphSummaryChecker(main_graph)
                 .DirectNodeTypesOnlyCareAbout({{"Data", (2 + 4)},
                                                {"AccessMemCrossStream", 2},
-                                               {"SendEvents", 3},
+                                               {"PrepareSendEventMemoryState", 3},
+                                               {"RecordEvent", 3},
                                                {"WaitEvents", 2},
                                                {"SelectL2Allocator", 2},
                                                {"SplitRtStreams", 1}}),
@@ -741,7 +747,8 @@ TEST_F(GraphConverterUT, MultiStream_LoweringFristEventSync) {
   EXPECT_EQ(ExeGraphSummaryChecker(main_graph)
                 .DirectNodeTypesOnlyCareAbout({{"Data", (2 + 4)},
                                                {"AccessMemCrossStream", 1},
-                                               {"SendEvents", 2},
+                                               {"PrepareSendEventMemoryState", 2},
+                                               {"RecordEvent", 2},
                                                {"WaitEvents", 2},
                                                {"SelectL2Allocator", 2},
                                                {"SplitRtStreams", 1}}),
@@ -781,7 +788,8 @@ TEST_F(GraphConverterUT, MultiStream_LoweringLastEventSync) {
   EXPECT_EQ(ExeGraphSummaryChecker(main_graph)
                 .DirectNodeTypesOnlyCareAbout({{"Data", (2 + 4)},
                                                {"AccessMemCrossStream", 2},
-                                               {"SendEvents", 3},
+                                               {"PrepareSendEventMemoryState", 3},
+                                               {"RecordEvent", 3},
                                                {"WaitEvents", 2},
                                                {"SelectL2Allocator", 2},
                                                {"SplitRtStreams", 1}}),

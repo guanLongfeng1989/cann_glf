@@ -219,11 +219,11 @@ HyperStatus LoweringEventSync(const ge::NodePtr &node, LowerResult &lower_result
 
   // lowering sendEvents
   std::vector<int64_t> send_ids;
-  bg::ValueHolderPtr send_event_holder = nullptr;
+  bg::SendEventHolders send_event_holders;
   (void)ge::AttrUtils::GetListInt(op_desc, ge::ATTR_NAME_SEND_EVENT_IDS, send_ids);
   if (!send_ids.empty()) {
-    send_event_holder = bg::SendEvents(logic_stream_id, send_ids, global_data);
-    if (send_event_holder == nullptr) {
+    send_event_holders = bg::SplitSendEvents(logic_stream_id, send_ids, global_data);
+    if ((send_event_holders.prepare_holder == nullptr) || (send_event_holders.record_holder == nullptr)) {
       return HyperStatus::ErrorStatus("Failed to lowering send event of node %s.", node->GetNamePtr());
     }
   }
@@ -239,12 +239,12 @@ HyperStatus LoweringEventSync(const ge::NodePtr &node, LowerResult &lower_result
         // pre node may lowering inside init graph, return init node output as order holder
       }
     }
-    if (send_event_holder != nullptr) {
-      auto ret = bg::ValueHolder::AddDependency(holder, send_event_holder);
+    if (send_event_holders.prepare_holder != nullptr) {
+      auto ret = bg::ValueHolder::AddDependency(holder, send_event_holders.prepare_holder);
       if (!ret.IsSuccess()) {
         GELOGW("add dependency for order holders from %s to %s not success, reason:%s",
-               bg::ValueHolderUtils::GetNodeNameBarePtr(holder),
-               bg::ValueHolderUtils::GetNodeNameBarePtr(send_event_holder), ret.GetErrorMessage());
+                bg::ValueHolderUtils::GetNodeNameBarePtr(holder),
+                bg::ValueHolderUtils::GetNodeNameBarePtr(send_event_holders.prepare_holder), ret.GetErrorMessage());
         // pre node may lowering inside init graph, return init node output as order holder
       }
     }
@@ -253,8 +253,8 @@ HyperStatus LoweringEventSync(const ge::NodePtr &node, LowerResult &lower_result
   if (wait_event_holder != nullptr) {
     lower_result.order_holders.emplace_back(wait_event_holder);
   }
-  if (send_event_holder != nullptr) {
-    lower_result.order_holders.emplace_back(send_event_holder);
+  if (send_event_holders.record_holder != nullptr) {
+    lower_result.order_holders.emplace_back(send_event_holders.record_holder);
   }
   return HyperStatus::Success();
 }
