@@ -46,6 +46,12 @@ constexpr int64_t kNumElements = kDim0 * kDim1;
 constexpr size_t kDataSizeBytes = static_cast<size_t>(kNumElements) * sizeof(float);
 constexpr int kWarmupRounds = 5;
 constexpr int kBenchRounds = 100;
+constexpr int kMemorySets = 2;
+constexpr int kNumInputs = 2;
+constexpr int kRandomSeed = 42;
+constexpr int kMaxErrorPrints = 10;
+constexpr float kErrorTolerance = 1e-5f;
+constexpr size_t kBytesPerMB = 1024 * 1024;
 
 /**
  * @brief 构建计算图
@@ -122,7 +128,7 @@ void FreeDeviceMemory(void *ptr) {
  * @return 包含两个输入张量的向量
  */
 std::vector<gert::Tensor> BuildDeviceInputTensors(void *x_ptr, void *y_ptr) {
-  std::vector<gert::Tensor> inputs(2);
+  std::vector<gert::Tensor> inputs(kNumInputs);
   inputs[0] = {
       {{kDim0, kDim1}, {kDim0, kDim1}}, {ge::FORMAT_ND, ge::FORMAT_ND, {}}, gert::kOnDeviceHbm, ge::DT_FLOAT, x_ptr};
   inputs[1] = {
@@ -168,9 +174,9 @@ bool VerifyResult(const std::vector<float> &host_x, const std::vector<float> &ho
     max_error = std::max(max_error, error);
 
     // 超过容差阈值则计为错误
-    if (error > 1e-5f) {
+    if (error > kErrorTolerance) {
       error_count++;
-      if (error_count <= 10) {
+      if (error_count <= kMaxErrorPrints) {
         LOG_ERROR("Error at [", i, "]: expected=", expected, ", got=", host_z[i]);
       }
     }
@@ -189,14 +195,14 @@ bool VerifyResult(const std::vector<float> &host_x, const std::vector<float> &ho
  * @brief 性能测试上下文，持有测试所需的所有状态
  */
 struct BenchmarkContext {
-  void *x_ptrs[2];
-  void *y_ptrs[2];
-  void *z_ptrs[2];
+  void *x_ptrs[kMemorySets];
+  void *y_ptrs[kMemorySets];
+  void *z_ptrs[kMemorySets];
   std::vector<float> host_x;
   std::vector<float> host_y;
   std::vector<float> host_z;
-  std::vector<gert::Tensor> inputs_set[2];
-  std::vector<gert::Tensor> outputs_set[2];
+  std::vector<gert::Tensor> inputs_set[kMemorySets];
+  std::vector<gert::Tensor> outputs_set[kMemorySets];
 
   /**
    * @brief 初始化上下文：分配内存、准备数据、构建 tensor
@@ -211,7 +217,7 @@ struct BenchmarkContext {
     z_ptrs[1] = AllocDeviceMemory();
 
     // 检查内存分配是否成功
-    for (int i = 0; i < 2; ++i) {
+    for (int i = 0; i < kMemorySets; ++i) {
       if (x_ptrs[i] == nullptr || y_ptrs[i] == nullptr || z_ptrs[i] == nullptr) {
         LOG_ERROR("Failed to allocate device memory for set ", i);
         return false;
@@ -225,14 +231,14 @@ struct BenchmarkContext {
     host_y.resize(kNumElements);
     host_z.resize(kNumElements);
 
-    std::mt19937 rng(42);
+    std::mt19937 rng(kRandomSeed);
     std::uniform_real_distribution<float> dist(0.0f, 1.0f);
     for (int64_t i = 0; i < kNumElements; ++i) {
       host_x[i] = dist(rng);
       host_y[i] = dist(rng);
     }
 
-    for (int s = 0; s < 2; ++s) {
+    for (int s = 0; s < kMemorySets; ++s) {
       aclError ret = aclrtMemcpy(x_ptrs[s], kDataSizeBytes, host_x.data(), kDataSizeBytes, ACL_MEMCPY_HOST_TO_DEVICE);
       if (ret != ACL_ERROR_NONE) {
         LOG_ERROR("Failed to copy x data to device for set ", s, ", error: ", ret);
@@ -257,7 +263,7 @@ struct BenchmarkContext {
    * @brief 释放所有设备内存
    */
   void Cleanup() {
-    for (int j = 0; j < 2; ++j) {
+    for (int j = 0; j < kMemorySets; ++j) {
       FreeDeviceMemory(x_ptrs[j]);
       FreeDeviceMemory(y_ptrs[j]);
       FreeDeviceMemory(z_ptrs[j]);
@@ -279,7 +285,7 @@ struct BenchmarkContext {
  */
 bool RunWarmup(ge::Session &session, uint32_t graph_id, aclrtStream stream, BenchmarkContext &ctx, int warmup) {
   for (int i = 0; i < warmup; ++i) {
-    int s = i % 2;
+    int s = i % kMemorySets;
     const auto ret = session.ExecuteGraphWithStreamAsync(graph_id, stream, ctx.inputs_set[s], ctx.outputs_set[s]);
     if (ret != ge::SUCCESS) {
       LOG_ERROR("ExecuteGraphWithStreamAsync warmup failed, ret: ", ret);
@@ -305,7 +311,7 @@ bool RunWarmup(ge::Session &session, uint32_t graph_id, aclrtStream stream, Benc
 double RunBenchmark(ge::Session &session, uint32_t graph_id, aclrtStream stream, BenchmarkContext &ctx, int rounds) {
   const auto start = std::chrono::steady_clock::now();
   for (int i = 0; i < rounds; ++i) {
-    int s = i % 2;
+    int s = i % kMemorySets;
     const auto ret = session.ExecuteGraphWithStreamAsync(graph_id, stream, ctx.inputs_set[s], ctx.outputs_set[s]);
     if (ret != ge::SUCCESS) {
       LOG_ERROR("ExecuteGraphWithStreamAsync bench failed at round ", i, ", ret: ", ret);
@@ -355,7 +361,7 @@ double BenchmarkGraph(ge::Session &session, uint32_t graph_id, aclrtStream strea
     return -1.0;
   }
 
-  aclrtMemcpy(ctx.host_z.data(), kDataSizeBytes, ctx.z_ptrs[(rounds - 1) % 2], kDataSizeBytes,
+  aclrtMemcpy(ctx.host_z.data(), kDataSizeBytes, ctx.z_ptrs[(rounds - 1) % kMemorySets], kDataSizeBytes,
               ACL_MEMCPY_DEVICE_TO_HOST);
   VerifyResult(ctx.host_x, ctx.host_y, ctx.host_z);
 
@@ -413,13 +419,12 @@ bool SetupGraph(ge::Session &session, uint32_t graph_id, const std::unique_ptr<g
  * @return 0 表示成功，1 表示失败
  */
 int RunPerformanceComparison(ge::Session &session, aclrtStream stream) {
-  LOG_INFO("[Perf] input shape: [", kDim0, ", ", kDim1, "], float32, ", kDataSizeBytes / (1024 * 1024), "MB");
+
   LOG_INFO("[Perf] rounds: ", kBenchRounds);
 
   // 分别测试两个图的性能
   const double refresh_us = BenchmarkGraph(session, kRefreshGraphId, stream, kWarmupRounds, kBenchRounds);
   const double no_refresh_us = BenchmarkGraph(session, kNoRefreshGraphId, stream, kWarmupRounds, kBenchRounds);
-
   // 检查测试是否成功
   if (refresh_us < 0.0 || no_refresh_us < 0.0) {
     return 1;
@@ -482,7 +487,6 @@ int main(int argc, char *argv[]) {
     // 构建两个计算图：一个带 ArgsUpdater，一个不带
     auto refresh_graph = BuildGraph("refresh_graph", "add_refresh", true);
     auto no_refresh_graph = BuildGraph("no_refresh_graph", "add_no_refresh", false);
-
     // 编译并加载两个图
     if (!SetupGraph(session, kRefreshGraphId, refresh_graph, stream, "refresh") ||
         !SetupGraph(session, kNoRefreshGraphId, no_refresh_graph, stream, "no_refresh")) {
