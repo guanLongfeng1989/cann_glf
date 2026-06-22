@@ -286,6 +286,7 @@ graphStatus DAGAdapter::ConvertNodes(const ConstGraphPtr &ge_graph, minidag::DAG
              node_name.c_str(), cost.execution_time, cost.cube_block_num, cost.vec_block_num);
     } else {
       // Fallback: get block_dim from ATTR.
+      cost.execution_time = 0.0f;
       int32_t block_dim = -1;
       (void)AttrUtils::GetInt(op_desc, TVM_ATTR_NAME_BLOCKDIM, block_dim);
       if (block_dim != -1) {
