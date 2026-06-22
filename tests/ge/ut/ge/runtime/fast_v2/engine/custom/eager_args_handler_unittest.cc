@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
+#include <cstring>
 #include "engine/custom/kernel/eager_args_handler.h"
 #include "graph_metadef/depends/faker/allocator_faker.h"
 
@@ -85,8 +86,8 @@ TEST_F(EagerArgsHandlerTest, MallocReadOnlyDevArgs_MultipleCallsReturnIndependen
   handler_ = std::make_unique<EagerArgsHandler>(allocator_.get(), stream_id_);
   uint8_t host_data1[512] = {};
   uint8_t host_data2[256] = {};
-  memset(host_data1, 0xAA, sizeof(host_data1));
-  memset(host_data2, 0xBB, sizeof(host_data2));
+  memset_s(host_data1, sizeof(host_data1), 0xAA, sizeof(host_data1));
+  memset_s(host_data2, sizeof(host_data2), 0xBB, sizeof(host_data2));
 
   const KernelArgs *result1 = handler_->MallocReadOnlyDevArgs(host_data1, sizeof(host_data1));
   const KernelArgs *result2 = handler_->MallocReadOnlyDevArgs(host_data2, sizeof(host_data2));
@@ -164,7 +165,7 @@ TEST_F(EagerArgsHandlerTest, Release_CanBeCalledMultipleTimes) {
 TEST_F(EagerArgsHandlerTest, MallocReadOnlyDevArgs_AfterRelease) {
   handler_ = std::make_unique<EagerArgsHandler>(allocator_.get(), stream_id_);
   uint8_t host_data[256] = {};
-  memset(host_data, 0xCC, sizeof(host_data));
+  memset_s(host_data, sizeof(host_data), 0xCC, sizeof(host_data));
 
   handler_->MallocReadOnlyDevArgs(host_data, sizeof(host_data));
   handler_->Release();
