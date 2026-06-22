@@ -45,6 +45,14 @@ enum class MakeSureTensorAtDeviceInputs {
   kAddrAndLengthStart
 };
 
+enum class LaunchH2DCopyInputs {
+  kDstAddress,
+  kStream,
+  kSrcAddress,
+  kTensorSize,
+  kNum
+};
+
 enum class MemoryCopyH2HInputs {
   kSrcAddress,
   kSrcShape,
