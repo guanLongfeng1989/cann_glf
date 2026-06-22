@@ -526,7 +526,7 @@ class AscOverrides final : public OpOverrides {
   }
 
   CseVar Cos(const CseVar &x) override {
-    GE_WARN_ASSERT(false, "Cos %s", CseKey<UnimplementOp>(x).c_str());
+    return AscOp<ascir_op::Cos>(x);
   }
 
   CseVar Cosh(const CseVar &x) override {
