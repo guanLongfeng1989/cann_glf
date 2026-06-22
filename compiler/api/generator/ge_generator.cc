@@ -46,6 +46,7 @@
 #include "graph/utils/graph_utils_ex.h"
 #include "graph/utils/type_utils.h"
 #include "graph/utils/op_desc_utils_ex.h"
+#include "api/aclgrph/option_utils.h"
 #include "api/gelib/gelib.h"
 #include "common/ge_inner_attrs.h"
 #include "ge/ge_api_types.h"
@@ -430,6 +431,7 @@ class GeGenerator::Impl {
   Status SaveParams(GeModelPtr &ge_model, const std::string &type, const std::map<std::string, GeAttrValue> &attrs,
                     const std::vector<GeTensor> &inputs, const std::vector<GeTensor> &outputs);
 
+  Status CheckHostEnvOsAndCpuForUnknownShapeModel(const GeRootModelPtr &ge_root_model) const;
   Status GenerateInfershapeGraph(const Graph &graph);
 
   OmgContext &omg_context_;
@@ -628,6 +630,23 @@ void GeGenerator::Impl::SetHostEnvOsCpuInfo(const GeRootModelPtr &ge_root_model,
   return;
 }
 
+Status GeGenerator::Impl::CheckHostEnvOsAndCpuForUnknownShapeModel(const GeRootModelPtr &ge_root_model) const {
+  bool is_unknown_shape = false;
+  GE_ASSERT_SUCCESS(ge_root_model->CheckIsUnknownShape(is_unknown_shape),
+                    "root model(id:%u) CheckIsUnknownShape failed", ge_root_model->GetModelId());
+  if (!is_unknown_shape) {
+    return SUCCESS;
+  }
+  std::string host_env_os;
+  std::string host_env_cpu;
+  (void)GetThreadLocalContext().GetOption(OPTION_HOST_ENV_OS, host_env_os);
+  (void)GetThreadLocalContext().GetOption(OPTION_HOST_ENV_CPU, host_env_cpu);
+  SetDefaultHostEnvOsAndHostEnvCpu(host_env_os, host_env_cpu);
+  GE_ASSERT_SUCCESS(CheckHostEnvOsAndHostEnvCpuValid(host_env_os, host_env_cpu),
+                    "Check host env os/cpu failed, model id:%u.", ge_root_model->GetModelId());
+  return SUCCESS;
+}
+
 Status GeGenerator::SetModelNameForDump(const GeRootModelPtr &ge_root_model) {
   bool is_unknown_shape = false;
   Status ret = ge_root_model->CheckIsUnknownShape(is_unknown_shape);
@@ -672,6 +691,14 @@ Status GeGenerator::GenerateModel(const Graph &graph, const std::string &file_na
   Status ret = impl_->BuildModel(graph, inputs, ge_root_model);
   if (ret != SUCCESS) {
     GELOGE(ret, "[Build][Model] failed, ret:%u.", ret);
+    if (impl_->graph_manager_.Finalize() != SUCCESS) {
+      GELOGE(FAILED, "[Call][Finalize] graph_manager finalize fail.");
+    }
+    return ret;
+  }
+  ret = impl_->CheckHostEnvOsAndCpuForUnknownShapeModel(ge_root_model);
+  if (ret != SUCCESS) {
+    GELOGE(ret, "[Check][HostEnvOsCpu] failed, ret:%u.", ret);
     if (impl_->graph_manager_.Finalize() != SUCCESS) {
       GELOGE(FAILED, "[Call][Finalize] graph_manager finalize fail.");
     }
@@ -1103,6 +1130,7 @@ Status GeGenerator::BuildSingleOp(OpDescPtr &op_desc, const std::vector<GeTensor
   std::vector<GeTensor> data_inputs;
   RemoveConst(inputs, data_inputs);
   GE_CHK_STATUS_RET_NOLOG(impl_->BuildModel(graph, data_inputs, ge_root_model));
+  GE_CHK_STATUS_RET_NOLOG(impl_->CheckHostEnvOsAndCpuForUnknownShapeModel(ge_root_model));
   if (comp_graph != nullptr) {
     int64_t graph_stage_tmp = static_cast<int64_t>(GraphStage::GRAPH_STAGE_RESERVED);
     (void)AttrUtils::GetInt(comp_graph, kGraphDumpStage, graph_stage_tmp);
