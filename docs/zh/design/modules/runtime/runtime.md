@@ -382,7 +382,7 @@ flowchart TD
 1. **Init Graph 生成**：将所有初始化操作（常量加载、流分配、内存分配器创建）提取到一个独立的 Init 子图中。
 2. **Main Graph 生成**：对每个 ComputeGraph 节点，查找对应的 `NodeConverter`（通过 `NodeConverterRegistry`），调用其 lowering 函数生成一个或多个 ExecuteGraph 节点。
 3. **事件同步**：`LoweringEventSync` 处理跨流的 Send/Wait 事件同步。
-4. **优化**：`OfflineOptimizer` 对生成的 ExecuteGraph 进行优化（如常量折叠、死代码消除、解除纯 Launch 节点到 Free 节点的控制依赖）。
+4. **优化**：`OfflineOptimizer` 对生成的 ExecuteGraph 进行优化（如常量折叠、死代码消除、解除纯 Launch 节点到 Free 节点的控制依赖）。其中 `CopyFlowLaunchFuse` 会将随路拷贝混合节点拆为 `CalcCopyFlowAllocSizes`、`AllocBatchHbm` 和 `UpdateLaunchArgsAndCopy`，分别承担大小计算、内存分配和 launch 参数更新/异步拷贝。
 
 v1 在运行时通过 `DistributeTask` 将 Task 逐个下发到设备，而 v2 在编译期就已经将 ComputeGraph 转换为可以直接执行的 ExecuteGraph。运行时不需要任何"翻译"步骤。
 
