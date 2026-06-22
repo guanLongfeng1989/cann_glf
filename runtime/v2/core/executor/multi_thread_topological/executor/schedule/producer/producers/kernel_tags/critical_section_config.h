@@ -15,6 +15,7 @@
 
 namespace gert {
 const std::string kKernelUseMemory = "memory";
+const std::string kKernelLaunch = "launch";
 }  // namespace gert
 
 #endif  // AIR_CXX_RUNTIME_V2_CRITICAL_SECTION_CONFIG_H
