@@ -86,7 +86,9 @@ TEST_F(CustomNodeConverterUT, custom_op_convert_test) {
   ASSERT_NE(exe_graph, nullptr);
   ASSERT_EQ(ExeGraphSummaryChecker(exe_graph).StrictAllNodeTypes({{"Data", 5},
                                                                   {"Const", 8},
+                                                                  {"AllocMemHbm", 3},
                                                                   {"BuildRefTensor", 3},
+                                                                  {"CalcCopyAllocSize", 3},
                                                                   {"CalcTensorSizeFromStorage", 3},
                                                                   {"ExecuteCustomOp", 1},
                                                                   {"FreeCustomOpWorkspaces", 1},
@@ -95,7 +97,7 @@ TEST_F(CustomNodeConverterUT, custom_op_convert_test) {
                                                                   {"SelectL2Allocator", 1},
                                                                   {"SplitRtStreams", 1},
                                                                   {"InnerData", 4},
-                                                                  {"MakeSureTensorAtDevice", 3},
+                                                                  {"LaunchH2DCopy", 3},
                                                                   {"SplitDataTensor", 4}}),
             "success");
 }
