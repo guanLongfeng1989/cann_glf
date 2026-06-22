@@ -33,7 +33,7 @@ class EagerArgsHandler : public ArgsHandler {
   void Release();
 
  private:
-  GertAllocator *allocator_;
+  GertAllocator *allocator_;  // 生命周期由框架保证，覆盖整个执行过程
   int64_t stream_id_;
   std::deque<KernelArgs> device_args_;
   std::vector<GertMemBlock *> allocated_blocks_;

@@ -33,14 +33,8 @@ class TrackingAllocatorFaker : public AllocatorFaker {
   };
 
   TrackingAllocatorFaker() = default;
-  void Free(GertMemBlock *block) override {
-    if (block != nullptr) {
-      ++free_count_;
-    }
-    AllocatorFaker::Free(block);
-  }
   size_t GetFreeCount() const { return free_count_; }
-  
+
   GertMemBlock *Malloc(size_t size) override {
     void *addr = malloc(size);
     if (addr == nullptr) {

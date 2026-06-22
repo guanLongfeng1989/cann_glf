@@ -153,16 +153,16 @@ static ge::graphStatus ExecuteCustomOpImpl(KernelContext *context) {
   const size_t node_input_num = eager_context->GetComputeNodeInputNum();
 
   // 获取 allocator 并初始化 EagerArgsHandler
-  auto compute_node_info = eager_context->GetComputeNodeInfo();
-  GE_ASSERT_NOTNULL(compute_node_info);
-  auto additional_start = compute_node_info->GetInputsNum();
+  auto additional_input_index = eager_context->GetAdditionalInputStartIndex();
+  GE_ASSERT_TRUE(additional_input_index >= 0);
   auto *allocator = context->GetInputValue<GertAllocator *>(
-      additional_start + static_cast<int64_t>(EagerOpExecutionContext::AdditionalInputIndex::kDeviceAllocator));
+      additional_input_index + static_cast<int64_t>(EagerOpExecutionContext::AdditionalInputIndex::kDeviceAllocator));
   GE_ASSERT_NOTNULL(allocator);
   auto stream_id = allocator->GetStreamId();
 
   const size_t node_output_num = eager_context->GetComputeNodeOutputNum();
-  auto *chain = context->GetOutput(node_output_num + 1);
+  auto *chain = context->GetOutput(node_output_num +
+      static_cast<size_t>(EagerOpExecutionContext::AdditionalOutputIndex::kArgsHandler));
   GE_ASSERT_NOTNULL(chain);
   auto *args_handler = static_cast<EagerArgsHandler *>(chain->GetValue<ArgsHandler *>());
   GE_ASSERT_NOTNULL(args_handler);
@@ -209,9 +209,9 @@ ge::graphStatus FreeCustomOpWorkspacesFunc(KernelContext *context) {
 }
 
 ge::graphStatus FreeArgsGuarderFunc(KernelContext *context) {
-  auto *handler = context->GetInputValue<EagerArgsHandler *>(0);
-  if (handler != nullptr) {
-    handler->Release();
+  auto *handler_base = context->GetInputValue<ArgsHandler *>(0);
+  if (handler_base != nullptr) {
+    static_cast<EagerArgsHandler *>(handler_base)->Release();
   }
   return ge::GRAPH_SUCCESS;
 }

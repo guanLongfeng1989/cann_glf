@@ -473,7 +473,7 @@ TEST_F(TestCustomNodeKernel, custom_op_malloc_read_only_dev_args_test) {
       .AppendExpectEvent(kFreeRe, 0)
       .AsYouWish());
   EXPECT_EQ(model_executor->UnLoad(), GRAPH_SUCCESS);
-  rtStreamDestroy(stream);
+  aclrtDestroyStream(stream);
 }
 }
 }

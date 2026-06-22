@@ -127,7 +127,8 @@ LowerResult LoweringCustomNode(const ge::NodePtr &node, const LowerInput &lower_
   LOWER_REQUIRE_NOTNULL(bg::ValueHolder::CreateVoidGuarder("FreeCustomOpWorkspaces",
       output_tensor_holders[node->GetAllOutDataAnchorsSize()], {allocator_holder}));
   LOWER_REQUIRE_NOTNULL(bg::ValueHolder::CreateVoidGuarder("FreeArgsGuarder",
-      output_tensor_holders[node->GetAllOutDataAnchorsSize() + 1], {}));
+      output_tensor_holders[node->GetAllOutDataAnchorsSize() +
+      static_cast<size_t>(gert::EagerOpExecutionContext::AdditionalOutputIndex::kArgsHandler)], {}));
   // 输入tensor需要添加对地址guard的依赖边，否则会出现提前释放
   for (auto &addr : input_addr_holders) {
     auto guarder = addr->GetGuarder();
