@@ -615,7 +615,8 @@ TEST_F(GraphConverterUT, MultiStream_LoweringTwoNodeCrossStream) {
                      {"AccessMemCrossStream", 2},
                      {"PrepareSendEventMemoryState", 2},
                      {"RecordEvent", 2},
-                     {"WaitEvents", 2},
+                     {"WaitEvent", 2},
+                     {"ApplyWaitEventMemoryState", 2},
                      {"SelectL2Allocator", 2},  // stream0_device_allocator, stream1_device_allocator
                      {"SplitRtStreams", 1}}),
             "success");
@@ -642,22 +643,25 @@ TEST_F(GraphConverterUT, MultiStream_LoweringTwoNodeCrossStream) {
 
   auto record_add = ge::ExecuteGraphUtils::FindFirstNodeMatchType(main_graph, "RecordEvent");
   ASSERT_EQ(FastNodeTopoChecker(record_add).StrictConnectTo(
-                -1, {{"LaunchKernelWithHandle", -1}, {"WaitEvents", -1}, {"RecordEvent", -1}}),
+                -1, {{"LaunchKernelWithHandle", -1}, {"WaitEvent", -1}, {"ApplyWaitEventMemoryState", -1},
+                     {"RecordEvent", -1}}),
             "success");
 
   // check WaitEvents connection
-  auto wait_relu = ge::ExecuteGraphUtils::FindFirstNodeMatchType(main_graph, "WaitEvents");
+  auto wait_relu = ge::ExecuteGraphUtils::FindFirstNodeMatchType(main_graph, "ApplyWaitEventMemoryState");
   ASSERT_EQ(FastNodeTopoChecker(wait_relu).StrictConnectFrom({{"SplitRtStreams", 1},
                                                               {"Const", 0},
                                                               {"CreateGertEvents", 0},
                                                               {"Data", 0},
                                                               {"SelectL2Allocator", 0},
+                                                              {"WaitEvent", -1},
                                                               {"LaunchKernelWithHandle", -1},
                                                               {"RecordEvent", -1}},
                                                              true),
             "success");
   ASSERT_EQ(FastNodeTopoChecker(wait_relu).StrictConnectTo(
-                -1, {{"LaunchKernelWithHandle", -1}, {"EnsureTensorAtOutMemory", -1}, {"WaitEvents", -1}}),
+                -1, {{"LaunchKernelWithHandle", -1}, {"EnsureTensorAtOutMemory", -1},
+                     {"WaitEvent", -1}, {"ApplyWaitEventMemoryState", -1}}),
             "success");
 }
 /*
@@ -695,7 +699,8 @@ TEST_F(GraphConverterUT, MultiStream_LoweringTwoNodeCrossStreamWithValueDepend) 
                                                {"AccessMemCrossStream", 2},
                                                {"PrepareSendEventMemoryState", 3},
                                                {"RecordEvent", 3},
-                                               {"WaitEvents", 2},
+                                               {"WaitEvent", 2},
+                                               {"ApplyWaitEventMemoryState", 2},
                                                {"SelectL2Allocator", 2},
                                                {"SplitRtStreams", 1}}),
             "success");
@@ -752,7 +757,8 @@ TEST_F(GraphConverterUT, MultiStream_LoweringFristEventSync) {
                                                {"AccessMemCrossStream", 1},
                                                {"PrepareSendEventMemoryState", 2},
                                                {"RecordEvent", 2},
-                                               {"WaitEvents", 2},
+                                               {"WaitEvent", 2},
+                                               {"ApplyWaitEventMemoryState", 2},
                                                {"SelectL2Allocator", 2},
                                                {"SplitRtStreams", 1}}),
             "success");
@@ -793,7 +799,8 @@ TEST_F(GraphConverterUT, MultiStream_LoweringLastEventSync) {
                                                {"AccessMemCrossStream", 2},
                                                {"PrepareSendEventMemoryState", 3},
                                                {"RecordEvent", 3},
-                                               {"WaitEvents", 2},
+                                               {"WaitEvent", 2},
+                                               {"ApplyWaitEventMemoryState", 2},
                                                {"SelectL2Allocator", 2},
                                                {"SplitRtStreams", 1}}),
             "success");
