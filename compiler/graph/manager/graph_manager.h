@@ -491,7 +491,9 @@ class GraphManager {
 
   std::shared_ptr<GraphRebuildStateCtrl> graph_rebuild_state_ctrl_;
   ResourceContextMgr resource_context_mgr_;
-  std::map<GraphId, CompilerStages> compiler_stages_;
+
+  std::map<GraphId, CompilerStages> compiler_stages_; /// tips 注意这个
+
   Executor *executor_{nullptr};
 
   mutable std::shared_mutex callback_mutex_;

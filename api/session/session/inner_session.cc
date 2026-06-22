@@ -167,10 +167,7 @@ Status InnerSession::Initialize() {
   const std::map<std::string, std::string>::const_iterator it = options_.find(ge::SOC_VERSION);
   if (it == options_.cend()) {
     const char *version = aclrtGetSocName();
-    GE_IF_BOOL_EXEC(version == nullptr,
-        REPORT_INNER_ERR_MSG("E19999", "aclrtGetSocName failed.");
-        GELOGE(FAILED, "[Get][SocVersion]aclrtGetSocName failed");
-        return FAILED;)
+    GE_IF_BOOL_EXEC(version == nullptr,GELOGE(FAILED, "[Get][SocVersion]aclrtGetSocName failed");return FAILED;)
     GELOGI("Succeeded in getting SOC_VERSION[%s] from runtime in InnerSession::Initialize.", version);
     options_.insert(std::make_pair(ge::SOC_VERSION, version));
   }

@@ -525,9 +525,9 @@ Status GeGenerator::GenerateOfflineModel(const Graph &graph, const std::string &
                                          const std::vector<GeTensor> &inputs,
                                          OfflineModelFormat om_format) {
   GELOGI("Start to generate offline model.");
-  ModelBufferData model;
+  ModelBufferData model_buffer;
   (void)AttrUtils::SetStr(GraphUtilsEx::GetComputeGraph(graph), ATTR_MODEL_FILE_NAME_PREFIX, file_name_prefix);
-  return GenerateModel(graph, file_name_prefix, inputs, model, true, om_format);
+  return GenerateModel(graph, file_name_prefix, inputs, model_buffer, true, om_format);
 }
 
 Status GeGenerator::GenerateOnlineModel(const Graph &graph, const std::vector<GeTensor> &inputs,

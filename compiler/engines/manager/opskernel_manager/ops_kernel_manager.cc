@@ -183,30 +183,28 @@ Status OpsKernelManager::InitOpKernelInfoStores(const std::map<std::string, std:
 void OpsKernelManager::InitOpsKernelInfo(bool is_refresh) {
   FuncPerfScope func_perf_scope("OpsKernelManager", __FUNCTION__);
   ops_kernel_info_.clear();
+
   for (const auto &it : ops_kernel_store_) {
     std::map<std::string, OpInfo> op_infos{};
     const uint64_t start = ge::GetCurrentTimestamp();
     it.second->GetAllOpsKernelInfo(op_infos);
     const uint64_t end = ge::GetCurrentTimestamp();
-    GEEVENT(
-        "[GEPERFTRACE] The time cost of InitOpsKernelInfo::GetAllOpsKernelInfo[%s] is [%lu] micro seconds. (stage=%s)",
-        (it.first.c_str()), (end - start), is_refresh ? "Refresh" : "Initialize");
+    GEEVENT("[GEPERFTRACE] The time cost of InitOpsKernelInfo::GetAllOpsKernelInfo[%s] is [%lu] micro seconds. (stage=%s)",(it.first.c_str()), (end - start), is_refresh ? "Refresh" : "Initialize");
     for (const auto &op_info_it : op_infos) {
       auto op_info_copy = op_info_it.second;
       // flush ops kernel
       op_info_copy.opKernelLib = it.first;
       ops_kernel_info_[op_info_it.first].emplace_back(op_info_copy);
-      GELOGD("OpKernelInfoStore name: %s, found op type is %s, engine name is %s, opkernel name is %s",
-             (it.first).c_str(), op_info_it.first.c_str(), op_info_it.second.engine.c_str(),
-             op_info_it.second.opKernelLib.c_str());
+      GELOGD("OpKernelInfoStore name: %s, found op type is %s, engine name is %s, opkernel name is %s",(it.first).c_str(), op_info_it.first.c_str(), op_info_it.second.engine.c_str(),op_info_it.second.opKernelLib.c_str());
     }
   }
+
   std::shared_ptr<GELib> instance_ptr = ge::GELib::GetInstance();
   if (instance_ptr == nullptr) {
     GELOGE(GE_CLI_GE_NOT_INITIALIZED, "[Get][GELib]malloc instance_ptr failed.");
-    REPORT_INNER_ERR_MSG("E19999", "InitOpsKernelInfo failed for new GELib.");
     return;
   }
+
   // sort op_info of ops_kernel_info_
   for (auto &it : ops_kernel_info_) {
     if (it.second.empty()) {

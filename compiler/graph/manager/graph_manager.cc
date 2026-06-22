@@ -1200,12 +1200,12 @@ Status GraphManager::PreRunAfterOptimizeSubGraph(const GraphNodePtr &graph_node,
   GELOGD("PreRunAfterOptimizeSubGraph build step: [%s].", build_step.c_str());
   if (build_step != BUILD_STEP_AFTER_BUILD) {
     CompilerStages &stages = GetCompilerStages(graph_node->GetGraphId());
-    GM_RUN_AND_DUMP_PERF("OptimizeWholeGraph", stages.optimizer.OptimizeWholeGraph, compute_graph);
-    GM_RUN_AND_DUMP_PERF("Optimize2", OptimizeStage2, compute_graph);
-    GM_RUN_AND_DUMP_PERF("OptimizeGraphBeforeBuild", GetCompilerStages(graph_node->GetGraphId()).optimizer.OptimizeGraphBeforeBuild,compute_graph);
-    GM_RUN_AND_DUMP_PERF("OptimizeTensorMove", OptimizeTensorMove, compute_graph);
-    GM_RUN_AND_DUMP_PERF("MemConflictProc", MemConflictProc, compute_graph);
-    Status ret = compute_graph->TopologicalSorting();
+    GM_RUN_AND_DUMP_PERF("OptimizeWholeGraph", stages.optimizer.OptimizeWholeGraph, compute_graph); // 整图优化
+    GM_RUN_AND_DUMP_PERF("Optimize2", OptimizeStage2, compute_graph);  // 第二阶段优化，引擎分区后优化
+    GM_RUN_AND_DUMP_PERF("OptimizeGraphBeforeBuild", GetCompilerStages(graph_node->GetGraphId()).optimizer.OptimizeGraphBeforeBuild, compute_graph); /// build 前优化
+    GM_RUN_AND_DUMP_PERF("OptimizeTensorMove", OptimizeTensorMove, compute_graph); /// TensorMove 消除
+    GM_RUN_AND_DUMP_PERF("MemConflictProc", MemConflictProc, compute_graph);   /// 内存冲突处理
+    const Status ret = compute_graph->TopologicalSorting();  /// topo 排序
     if (ret != SUCCESS) {
       GELOGE(ret, "[Call][TopologicalSorting] fail, graph_id:%u", compute_graph->GetGraphID());
       return ret;
@@ -1218,8 +1218,8 @@ Status GraphManager::PreRunAfterOptimizeSubGraph(const GraphNodePtr &graph_node,
     return SUCCESS;
   }
 
-  GE_ASSERT_SUCCESS(UnfoldDynamicShapeGraph(compute_graph));
-  GM_RUN_AND_DUMP_PERF("Build", Build, graph_node, compute_graph, ge_root_model, session_id);
+  GE_ASSERT_SUCCESS(UnfoldDynamicShapeGraph(compute_graph));   /// 动态shape图展开
+  GM_RUN_AND_DUMP_PERF("Build", Build, graph_node, compute_graph, ge_root_model, session_id);  /// tips Builde-核心编译，产出GeRootModel
 
   const auto build_mode = GetBuildMode(graph_node);
   const auto tuning_path = GetTuningPath(graph_node);
@@ -1308,32 +1308,32 @@ Status GraphManager::PreRun(const GraphNodePtr &graph_node, const std::vector<Ge
   auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph_node->GetGraph());
   GE_CHECK_NOTNULL(compute_graph);
 
-  GE_CHK_STATUS_RET(OpsKernelManager::GetInstance().RefreshOpsKernelInfo(),
-                    "[Refresh][OpsKernelInfo] failed.");
+  GE_CHK_STATUS_RET(OpsKernelManager::GetInstance().RefreshOpsKernelInfo(),"[Refresh][OpsKernelInfo] failed.");
 
   compute_graph->SetSessionID(session_id);
-  GEEVENT("PreRun start: graph node size %zu, session id %" PRIu64 ", graph id %u, graph name %s.",
-          compute_graph->GetDirectNodesSize(), session_id, compute_graph->GetGraphID(),
-          compute_graph->GetName().c_str());
+  GEEVENT("PreRun start: graph node size %zu, session id %" PRIu64 ", graph id %u, graph name %s.",compute_graph->GetDirectNodesSize(), session_id, compute_graph->GetGraphID(),compute_graph->GetName().c_str());
   const uint32_t graph_id = graph_node->GetGraphId();
   auto analyzer_instance = Analyzer::GetInstance();
-  GE_CHK_STATUS_RET(analyzer_instance->BuildJsonObject(session_id, graph_id),
-                    "[Build][JsonObject] Failed, session_id:%" PRIu64 "", session_id);
+
+  GE_CHK_STATUS_RET(analyzer_instance->BuildJsonObject(session_id, graph_id),"[Build][JsonObject] Failed, session_id:%" PRIu64 "", session_id);
 
   const auto ret = GeOptInfo::SetOptInfo();
   if (ret != SUCCESS) {
     GELOGE(ret, "[Set][OptInfo] Set optional information failed.");
     return ret;
   }
+
   GE_TRACE_START(BuildModel);
   GE_CHECK_NOTNULL(graph_node->GetGraph());
+
   ComputeGraphPtr root_graph = GraphUtilsEx::GetComputeGraph(*graph_node->GetGraph());
   GE_CHECK_NOTNULL(root_graph);
   graph_node->SetComputeGraph(root_graph);
-  GE_CHK_STATUS_RET(BuildModel(graph_node, inputs, root_graph, ge_root_model),
-                    "[Build][Model] failed, session_id:%" PRIu64 ", graph_id:%u.", session_id, graph_id);
+
+  GE_CHK_STATUS_RET(BuildModel(graph_node, inputs, root_graph, ge_root_model),"[Build][Model] failed, session_id:%" PRIu64 ", graph_id:%u.", session_id, graph_id);
   graph_node->SetGeRootModel(ge_root_model);
   GE_COMPILE_TRACE_TIMESTAMP_END(BuildModel, "ModelBuild");
+
   ReportTracingRecordDuration(ge::TracingModule::kModelCompile);
   GEEVENT("[GEPERFTRACE] GE PreRun End");
   return SUCCESS;
@@ -1350,11 +1350,10 @@ Status GraphManager::BuildModel(const GraphNodePtr &graph_node, const std::vecto
   // fails fast when such attrs exist but SOC_VERSION is unavailable.
   GE_ASSERT_SUCCESS(CoreNumUtils::ValidateCoreNumWithGraph(root_graph));
 
+  /// tips 注意这里的缓存机制，已经编译过的图 无需再次编译
   ModelCache model_cache;
-  GE_CHK_STATUS_RET(model_cache.Init(root_graph, graph_rebuild_state_ctrl_.get()),
-                    "Failed to init model cache");
-  GE_CHK_STATUS_RET(model_cache.TryLoadModelFromCache(root_graph, ge_root_model),
-                    "Failed to load model from cache.");
+  GE_CHK_STATUS_RET(model_cache.Init(root_graph, graph_rebuild_state_ctrl_.get()),"Failed to init model cache");
+  GE_CHK_STATUS_RET(model_cache.TryLoadModelFromCache(root_graph, ge_root_model),"Failed to load model from cache.");
   if (ge_root_model != nullptr) {
     GEEVENT("Load model from cache success.");
     auto const root_graph_cached = ge_root_model->GetRootGraph();
@@ -1365,16 +1364,15 @@ Status GraphManager::BuildModel(const GraphNodePtr &graph_node, const std::vecto
     graph_node->SetGraph(graph_cached);
     GE_CHK_STATUS_RET(ResortAndUpdateMultiBatchContext(graph_node), "Resort and update multi batch failed.");
     return SUCCESS;
-  } else {
-    GE_CHK_STATUS_RET_NOLOG(DoBuildModel(root_graph, input_tensors, ge_root_model));
-    GE_CHK_STATUS_RET(model_cache.TryCacheModel(ge_root_model), "Failed to cache model.");
-    const auto graph_cached = GraphUtilsEx::CreateGraphPtrFromComputeGraph(root_graph);
-    GE_CHECK_NOTNULL(graph_cached);
-    graph_node->SetComputeGraph(root_graph);
-    graph_node->SetGraph(graph_cached);
-    GELOGI("Build model successfully, graph id = %d, graph_name = %s", graph_node->GetGraphId(),
-           root_graph->GetName().c_str());
   }
+
+  GE_CHK_STATUS_RET_NOLOG(DoBuildModel(root_graph, input_tensors, ge_root_model));
+  GE_CHK_STATUS_RET(model_cache.TryCacheModel(ge_root_model), "Failed to cache model.");
+  const auto graph_cached = GraphUtilsEx::CreateGraphPtrFromComputeGraph(root_graph);
+  GE_CHECK_NOTNULL(graph_cached);
+  graph_node->SetComputeGraph(root_graph);
+  graph_node->SetGraph(graph_cached);
+  GELOGI("Build model successfully, graph id = %d, graph_name = %s", graph_node->GetGraphId(),root_graph->GetName().c_str());
   return SUCCESS;
 }
 
@@ -1423,8 +1421,7 @@ Status GraphManager::DoBuildModel(ComputeGraphPtr &compute_graph,
                                   GeRootModelPtr &ge_root_model) {
   GE_CHK_STATUS_RET(SetDefaultHcclOptions());
   GE_ASSERT_SUCCESS(SaveOriginCommunicationNodes(compute_graph));
-  GE_CHK_STATUS_RET(OptimizeGraph(input_tensors, compute_graph),
-                    "[Optimize][Graph] failed, graph = %s", compute_graph->GetName().c_str());
+  GE_CHK_STATUS_RET(OptimizeGraph(input_tensors, compute_graph),"[Optimize][Graph] failed, graph = %s", compute_graph->GetName().c_str());
   auto graph_stage = static_cast<int64_t>(GraphStage::GRAPH_STAGE_RESERVED);
   (void)AttrUtils::GetInt(compute_graph, kGraphDumpStage, graph_stage);
   if (graph_stage == static_cast<int64_t>(GraphStage::GRAPH_STAGE_FUZZ)) {
@@ -1566,15 +1563,10 @@ Status GraphManager::StartForRunGraph(const GraphNodePtr &graph_node, const std:
   GE_CHECK_NOTNULL(graph_node->GetGraph());
   Status ret = SUCCESS;
   if (IsGraphNeedBuild(graph_node)) {
+    /// 如果 == true，说明之前编译过但需要重编译。这种情况不允许直接执行，必须先 RemoveGraph 再重新 AddGraph + Build。
     if (graph_node->GetBuildFlag()) {
-      const std::string reason = "the graph " + std::to_string(graph_node->GetGraphId()) +
-          " has not been built before, can't run directly; remove it from GE first, then AddGraph again and rebuild it";
-      REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
-          std::vector<const char *>({"call RunGraph", reason.c_str()}));
-      GELOGE(PARAM_INVALID,
-             "[Get][BuildFlag] The graph %u need to re-build, you should remove it from GE "
-             "first, then AddGraph again and rebuild it.",
-             graph_node->GetGraphId());
+      const std::string reason = "the graph " + std::to_string(graph_node->GetGraphId()) +" has not been built before, can't run directly; remove it from GE first, then AddGraph again and rebuild it";
+      GELOGE(PARAM_INVALID,"[Get][BuildFlag] The graph %u need to re-build, you should remove it from GE ""first, then AddGraph again and rebuild it.",graph_node->GetGraphId());
       return PARAM_INVALID;
     }
     // 临时方案使用hint shape填充input，后续重构将input和hint shape解耦开，在符号化解析hint shape
@@ -1582,21 +1574,23 @@ Status GraphManager::StartForRunGraph(const GraphNodePtr &graph_node, const std:
     GE_ASSERT_NOTNULL(compute_graph_ptr);
     std::vector<GeShape> hint_shape;
     GE_ASSERT_SUCCESS(ParseHintInputShape(hint_shape));
+
     std::vector<GeTensor> ge_tensor_inputs;
-    bool is_enable_autofuse = GetAutofuseFlagValue(kAutoFuseEnableOption) == "true";
+    const bool is_enable_autofuse = GetAutofuseFlagValue(kAutoFuseEnableOption) == "true";
     // Adapt to offline compile autofuse scenarios
     if (is_enable_autofuse && inputs.empty()) {
       // static scene & dynamic atc scene
-      GE_ASSERT_SUCCESS(ConstructInputTensors(compute_graph_ptr, hint_shape, ge_tensor_inputs),
-                        "Construct model input tensor desc failed, maybe the input tensor desc is invalid.");
-    } else if (is_enable_autofuse && !inputs.empty()){
+      GE_ASSERT_SUCCESS(ConstructInputTensors(compute_graph_ptr, hint_shape, ge_tensor_inputs),"Construct model input tensor desc failed, maybe the input tensor desc is invalid.");
+    }
+    else if (is_enable_autofuse && !inputs.empty()){
       // dynamic acl scene
       ge_tensor_inputs = inputs;
-      GE_ASSERT_SUCCESS(UpdateInputWithHintShape(hint_shape, ge_tensor_inputs),
-                        "Update model input tensor desc failed, maybe the input tensor desc is invalid.");
-    } else {
+      GE_ASSERT_SUCCESS(UpdateInputWithHintShape(hint_shape, ge_tensor_inputs),"Update model input tensor desc failed, maybe the input tensor desc is invalid.");
+    }
+    else {
       ge_tensor_inputs = inputs;
     }
+
     ret = PreRun(graph_node, ge_tensor_inputs, ge_root_model, session_id);
     if (ret != SUCCESS) {
       GELOGE(ret, "[Call][PreRun] Failed, graph_id:%u, session_id:%" PRIu64 ".", graph_node->GetGraphId(), session_id);
@@ -1604,16 +1598,19 @@ Status GraphManager::StartForRunGraph(const GraphNodePtr &graph_node, const std:
     }
     graph_node->SetBuildFlag(true);
     GE_ASSERT_NOTNULL(graph_rebuild_state_ctrl_);
-    graph_rebuild_state_ctrl_->SetGraphBuildEnd(graph_node->GetGraphId());
+    graph_rebuild_state_ctrl_->SetGraphBuildEnd(graph_node->GetGraphId()); /// 通知重建控制器编译结束
 
     auto compute_graph = GraphUtilsEx::GetComputeGraph(*(graph_node->GetGraph()));
     GE_CHECK_NOTNULL(compute_graph);
-    int64_t graph_stage = static_cast<int64_t>(GraphStage::GRAPH_STAGE_RESERVED);
+    auto graph_stage = static_cast<int64_t>(GraphStage::GRAPH_STAGE_RESERVED);
     (void)AttrUtils::GetInt(compute_graph, kGraphDumpStage, graph_stage);
-    if (graph_stage == static_cast<int64_t>(GraphStage::GRAPH_STAGE_FUZZ)) {
+    if (graph_stage == static_cast<int64_t>(GraphStage::GRAPH_STAGE_FUZZ)) {  /// FUZZ阶段只编译不加载，结束
       GELOGD("graph_stage:%d.", static_cast<int32_t>(graph_stage));
       return SUCCESS;
     }
+
+    // FUZZ 阶段是 AOE 调优的模糊探索阶段。此时只需要编译产出模型供 AOE 分析，不需要实际加载到设备执行，所以编译完就直接返回
+
     ret = InnerLoadGraph(ge_root_model, graph_node, stream);
     if (ret != SUCCESS) {
       GELOGE(ret, "[Load][Graph] Failed, graph_id:%u.", graph_node->GetGraphId());
@@ -1621,6 +1618,7 @@ Status GraphManager::StartForRunGraph(const GraphNodePtr &graph_node, const std:
     }
     return SUCCESS;
   }
+
   ge_root_model = graph_node->GetGeRootModel();
   GE_CHECK_NOTNULL(ge_root_model);
   if (!graph_node->GetLoadFlag()) {
@@ -2192,6 +2190,7 @@ Status GraphManager::BuildGraph(const GraphId &graph_id, const std::vector<GeTen
   graph_node->SetAsync(async);
   // set graph's run flag
   graph_node->SetRunFlag(true);
+  /// 原理就是 使用一个 局部类的析构来管理 同上下文中的其他变量的。想法挺好的
   GE_MAKE_GUARD(run_flag_guard, [&graph_node] () { graph_node->SetRunFlag(false); });
 
   std::string refreshable = "0";  // default is not refreshable
@@ -3965,10 +3964,8 @@ Status GraphManager::OptimizeSubgraph(const GraphNodePtr &graph_node, ComputeGra
   GE_ASSERT_SUCCESS(DoDynamicShapePartition(graph_node, compute_graph));
 
   // SubgraphPartitionAndOptimization for CompositeEngine and AtomicEngine
-  GE_ASSERT_SUCCESS(DoSubgraphPartitionWithMode(graph_node, compute_graph, session_id,
-                    EnginePartitioner::Mode::kCompositeEnginePartitioning, "CompositeEngine"));
-  GE_ASSERT_SUCCESS(DoSubgraphPartitionWithMode(graph_node, compute_graph, session_id,
-                    EnginePartitioner::Mode::kAtomicEnginePartitioning, "AtomicEngine"));
+  GE_ASSERT_SUCCESS(DoSubgraphPartitionWithMode(graph_node, compute_graph, session_id, EnginePartitioner::Mode::kCompositeEnginePartitioning, "CompositeEngine"));
+  GE_ASSERT_SUCCESS(DoSubgraphPartitionWithMode(graph_node, compute_graph, session_id, EnginePartitioner::Mode::kAtomicEnginePartitioning, "AtomicEngine"));
 
   GE_ASSERT_SUCCESS(VerifyCommNodesOrderAfterEngineAssigned(compute_graph));
   return SUCCESS;
@@ -4466,13 +4463,16 @@ Status GraphManager::BuildGraph(ComputeGraphPtr &compute_graph, GeRootModelPtr &
   /// 1. BUILD_MODE_TUNING with BUILD_STEP_BEFORE_UB_MATCH no need PreRunAfterOptimizeSubGraph;
   /// 2. BUILD_MODE_TUNING with BUILD_STEP_AFTER_BUILDER no need PreRunAfterOptimizeSubGraph.
   /// 3. BUILD_MODE_TUNING with BUILD_STEP_AFTER_BUILDER_SUB no need PreRunAfterOptimizeSubGraph.
+
+  /**
+   *  BUILD_STEP_BEFORE_UB_MATCH   UB 匹配前的调优阶段；不需要子图优化，图还没优化好，调优图需要用原始图
+   *  BUILD_STEP_AFTER_BUILDER     Builder 完成后的调优；不需要，已经有编译产物了
+   *  BUILD_STEP_AFTER_BUILDER_SUB Builder 完成后子图调优，不需要。
+   */
+  const std::set<std::string> steps = {BUILD_STEP_BEFORE_UB_MATCH, BUILD_STEP_AFTER_BUILDER, BUILD_STEP_AFTER_BUILDER_SUB};
   const auto build_step = GetBuildStep(graph_node);
-  bool run_after_optimize_subgraph =
-      !((GetBuildMode(graph_node) == BUILD_MODE_TUNING) &&
-        ((build_step == BUILD_STEP_BEFORE_UB_MATCH) || (build_step == BUILD_STEP_AFTER_BUILDER) ||
-         (build_step == BUILD_STEP_AFTER_BUILDER_SUB)));
-  GELOGD("Graph name: %s, id: %u, build mode: [%s], build step: [%s].", compute_graph->GetName().c_str(),
-         compute_graph->GetGraphID(), GetBuildMode(graph_node).c_str(), build_step.c_str());
+  const bool run_after_optimize_subgraph = !((GetBuildMode(graph_node) == BUILD_MODE_TUNING) && steps.count(build_step) > 0U);
+  GELOGD("Graph name: %s, id: %u, build mode: [%s], build step: [%s].", compute_graph->GetName().c_str(),compute_graph->GetGraphID(), GetBuildMode(graph_node).c_str(), build_step.c_str());
   if (run_after_optimize_subgraph) {
     ret = PreRunAfterOptimizeSubGraph(graph_node, compute_graph, ge_root_model, compute_graph->GetSessionID());
   }
