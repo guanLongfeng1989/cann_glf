@@ -145,6 +145,7 @@ target_compile_definitions(autofuse PRIVATE
 target_include_directories(autofuse PUBLIC
     ${AUTOFUSE_DIR}
     ${CODE_ROOT_DIR}
+    ${AIR_CODE_DIR}/base
     ${CODE_ROOT_DIR}/autofuse
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_BINARY_DIR}/proto/metadef_protos
