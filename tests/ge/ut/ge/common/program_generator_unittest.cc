@@ -2184,7 +2184,7 @@ aclError Om2Model::RegisterKernels() {
   return ACL_SUCCESS;
 }
 } // namespace om2)OM2";
-  ASSERT_EQ(outputs[GeneratedFileIndex::kKernelRegistryFile], kernel_reg_expected);
+  ASSERT_EQ(outputs[GeneratedFileIndex::kKernelRegistryFile], kernel_reg_expected + "\n");
 }
 
 TEST_F(ProgramGeneratorUt, GenerateProgram_FileStorageShape_Ok) {
@@ -2686,7 +2686,7 @@ aclError Om2ModelDestroy(om2::Om2ModelHandle *model_handle) {
   delete static_cast<om2::Om2Model*>(*model_handle);
   return ACL_SUCCESS;
 })";
-  ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected);
+  ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected + "\n");
 }
 
 TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSource2_Ok) {
@@ -3174,7 +3174,7 @@ aclError Om2ModelDestroy(om2::Om2ModelHandle *model_handle) {
   delete static_cast<om2::Om2Model*>(*model_handle);
   return ACL_SUCCESS;
 })";
-  ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected);
+  ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected + "\n");
 }
 
 TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSource_ConstInputTensor_Ok) {
@@ -3613,7 +3613,7 @@ aclError Om2ModelDestroy(om2::Om2ModelHandle *model_handle) {
   delete static_cast<om2::Om2Model*>(*model_handle);
   return ACL_SUCCESS;
 })";
-  ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected);
+  ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected + "\n");
 }
 
 TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForDynamicIo_Ok) {
@@ -4121,7 +4121,7 @@ aclError Om2ModelDestroy(om2::Om2ModelHandle *model_handle) {
   delete static_cast<om2::Om2Model*>(*model_handle);
   return ACL_SUCCESS;
 })";
-  ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected);
+  ASSERT_EQ(outputs[GeneratedFileIndex::kLoadingAndRunningFile], expected + "\n");
 }
 
 TEST_F(ProgramGeneratorUt, DoesNotDependOnGeModel_Ok) {

@@ -866,7 +866,8 @@ aclError Om2ModelDestroy(om2::Om2ModelHandle *model_handle);
 }
 #endif
 )";
-const std::string expected_resources = R"(#include "_interface.h"
+const std::string expected_resources = R"(#line 1 "g1_resources.cpp"
+#include "_interface.h"
 
 namespace om2 {
 Om2Model::Om2Model(const char **bin_files, const void **bin_data, size_t *bin_size, size_t bin_num, void **constants, void *work_ptr, uint64_t *session_id, uint32_t model_id, void *instance_handle)
@@ -878,13 +879,16 @@ Om2Model::Om2Model(const char **bin_files, const void **bin_data, size_t *bin_si
   notify_list_.resize(1);
   event_list_.resize(1);
   label_list_.resize(3);
+  OM2_LOGD("Om2Model created");
 }
 
 Om2Model::~Om2Model() {
+  OM2_LOGD("~Om2Model");
   (void)ReleaseResources();
 }
 
 aclError Om2Model::InitResources() {
+  OM2_LOGI("InitResources begin");
   // 1. 创建 model
   OM2_CHK_STATUS(aclmdlRIBuildBegin(&model_handle_, 0));
 
@@ -921,10 +925,12 @@ aclError Om2Model::InitResources() {
   OM2_CHK_STATUS(CreateLabelListForLabelSwitch(6, {1, 2}));
   OM2_CHK_STATUS(CreateLabelListForLabelGotoEx(11, 0));
   args_table_.Init();
+  OM2_LOGI("InitResources done");
   return ACL_SUCCESS;
 }
 
 aclError Om2Model::ReleaseResources() {
+  OM2_LOGI("ReleaseResources begin");
   for (auto label : label_list_) {
     if ((label != nullptr)) {
       OM2_CHK_STATUS(aclrtDestroyLabel(label));
@@ -973,6 +979,7 @@ aclError Om2Model::ReleaseResources() {
       OM2_CHK_STATUS(aclrtFree(dev_dynamic_mem_ptrs_[i]));
     }
   }
+  OM2_LOGI("ReleaseResources done");
   return ACL_SUCCESS;
 }
 
