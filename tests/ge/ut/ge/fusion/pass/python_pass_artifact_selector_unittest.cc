@@ -167,9 +167,24 @@ struct FakeFallbackCodegenState {
   std::string output_command;
 };
 
+struct FakeLibpythonLoadState {
+  std::string resolved_path{"/tmp/libpython3.13.so.1.0"};
+  bool open_succeeds{true};
+  bool retain_succeeds{true};
+  selector::PythonRuntimeKey loaded_key;
+  int open_count{0};
+  int close_count{0};
+  int retain_count{0};
+  int open_flags{0};
+  std::string resolve_command;
+  std::string opened_path;
+};
+
 int g_fake_handle = 0;
+int g_fake_libpython_handle = 0;
 FakeBridgeLoadState g_fake_state;
 FakeFallbackCodegenState g_fake_fallback_state;
+FakeLibpythonLoadState g_fake_libpython_state;
 
 Status FakeSetArtifactConfig(const PythonFusionPassBridgeArtifactConfig *config) {
   g_fake_state.config_artifact_root =
@@ -216,6 +231,36 @@ selector::PythonRuntimeKey FakeResolveLoadedRuntimeKey() {
   return g_fake_state.loaded_key;
 }
 
+std::string FakeResolveLibpythonPath(const std::string &python_command) {
+  g_fake_libpython_state.resolve_command = python_command;
+  return g_fake_libpython_state.resolved_path;
+}
+
+void *FakeOpenLibpython(const char *path, int flags) {
+  ++g_fake_libpython_state.open_count;
+  g_fake_libpython_state.opened_path = (path == nullptr) ? "" : path;
+  g_fake_libpython_state.open_flags = flags;
+  return g_fake_libpython_state.open_succeeds ? static_cast<void *>(&g_fake_libpython_handle) : nullptr;
+}
+
+int FakeCloseLibpython(void *) {
+  ++g_fake_libpython_state.close_count;
+  return 0;
+}
+
+char *FakeLibpythonOpenError() {
+  return const_cast<char *>("fake open error");
+}
+
+selector::PythonRuntimeKey FakeResolveLibpythonRuntimeKey() {
+  return g_fake_libpython_state.loaded_key;
+}
+
+bool FakeRetainLibpythonHandle(void *) {
+  ++g_fake_libpython_state.retain_count;
+  return g_fake_libpython_state.retain_succeeds;
+}
+
 bool FakeProbeRuntimeForFallback(const char *python_command, selector::PythonRuntimeKey &runtime_key) {
   ++g_fake_fallback_state.probe_count;
   runtime_key = selector::PythonRuntimeKey {};
@@ -252,6 +297,18 @@ loader_helper::BridgeLoadDependencies MakeFakeBridgeLoadDependencies() {
   };
 }
 
+loader_helper::LibpythonLoadDependencies MakeFakeLibpythonLoadDependencies() {
+  return loader_helper::LibpythonLoadDependencies{
+      &FakeResolveLibpythonPath,
+      &FakeOpenLibpython,
+      &FakeCloseLibpython,
+      &FakeLibpythonOpenError,
+      &FakeResolveLibpythonRuntimeKey,
+      &FakeRetainLibpythonHandle,
+      123,
+  };
+}
+
 void ResetFakeBridgeLoadState() {
   g_fake_state = FakeBridgeLoadState {};
   g_fake_state.real_path = "/tmp/libge_python_pass_bridge.so";
@@ -264,6 +321,13 @@ void ResetFakeBridgeLoadState() {
       &FakeShutdownBridge,
   };
   g_fake_state.api_to_return = &g_fake_state.api;
+}
+
+void ResetFakeLibpythonLoadState() {
+  g_fake_libpython_state = FakeLibpythonLoadState {};
+  g_fake_libpython_state.loaded_key.has_python_symbols = true;
+  g_fake_libpython_state.loaded_key.python_tag = "cp313";
+  g_fake_libpython_state.loaded_key.version = "3.13.0";
 }
 
 selector::BridgeLibraryCandidate MakeBridgeCandidate() {
@@ -608,6 +672,84 @@ TEST(PythonPassBridgeLoaderHelperTest, TryLoadBridgeCandidateCoversFailureStatus
                 expected_key, candidate, MakeFakeBridgeLoadDependencies(), loaded_bridge),
             loader_helper::BridgeLoadStatus::kSetArtifactConfigFailed);
   EXPECT_EQ(g_fake_state.close_count, 1);
+}
+
+TEST(PythonPassBridgeLoaderHelperTest, LoadLibpythonAfterProbeSucceedsAndRetainsHandle) {
+  ResetFakeLibpythonLoadState();
+  selector::PythonRuntimeKey runtime_key;
+  runtime_key.python_command = "python3";
+  runtime_key.python_tag = "cp313";
+
+  EXPECT_TRUE(loader_helper::LoadLibpythonAfterProbe(runtime_key, MakeFakeLibpythonLoadDependencies()));
+
+  EXPECT_EQ(g_fake_libpython_state.resolve_command, "python3");
+  EXPECT_EQ(g_fake_libpython_state.opened_path, "/tmp/libpython3.13.so.1.0");
+  EXPECT_EQ(g_fake_libpython_state.open_flags, 123);
+  EXPECT_EQ(g_fake_libpython_state.open_count, 1);
+  EXPECT_EQ(g_fake_libpython_state.retain_count, 1);
+  EXPECT_EQ(g_fake_libpython_state.close_count, 0);
+}
+
+TEST(PythonPassBridgeLoaderHelperTest, LoadLibpythonAfterProbeRejectsInvalidInputs) {
+  ResetFakeLibpythonLoadState();
+  selector::PythonRuntimeKey runtime_key;
+  EXPECT_FALSE(loader_helper::LoadLibpythonAfterProbe(runtime_key, MakeFakeLibpythonLoadDependencies()));
+  EXPECT_EQ(g_fake_libpython_state.open_count, 0);
+
+  runtime_key.python_command = "python3";
+  auto deps = MakeFakeLibpythonLoadDependencies();
+  deps.resolve_path = nullptr;
+  EXPECT_FALSE(loader_helper::LoadLibpythonAfterProbe(runtime_key, deps));
+
+  deps = MakeFakeLibpythonLoadDependencies();
+  deps.get_open_error = nullptr;
+  EXPECT_FALSE(loader_helper::LoadLibpythonAfterProbe(runtime_key, deps));
+
+  ResetFakeLibpythonLoadState();
+  g_fake_libpython_state.resolved_path.clear();
+  EXPECT_FALSE(loader_helper::LoadLibpythonAfterProbe(runtime_key, MakeFakeLibpythonLoadDependencies()));
+  EXPECT_EQ(g_fake_libpython_state.open_count, 0);
+
+  ResetFakeLibpythonLoadState();
+  g_fake_libpython_state.open_succeeds = false;
+  EXPECT_FALSE(loader_helper::LoadLibpythonAfterProbe(runtime_key, MakeFakeLibpythonLoadDependencies()));
+  EXPECT_EQ(g_fake_libpython_state.open_count, 1);
+  EXPECT_EQ(g_fake_libpython_state.close_count, 0);
+  EXPECT_EQ(g_fake_libpython_state.retain_count, 0);
+}
+
+TEST(PythonPassBridgeLoaderHelperTest, LoadLibpythonAfterProbeClosesOnRuntimeMismatch) {
+  ResetFakeLibpythonLoadState();
+  selector::PythonRuntimeKey runtime_key;
+  runtime_key.python_command = "python3";
+  runtime_key.python_tag = "cp313";
+
+  g_fake_libpython_state.loaded_key.has_python_symbols = false;
+  EXPECT_FALSE(loader_helper::LoadLibpythonAfterProbe(runtime_key, MakeFakeLibpythonLoadDependencies()));
+  EXPECT_EQ(g_fake_libpython_state.open_count, 1);
+  EXPECT_EQ(g_fake_libpython_state.close_count, 1);
+  EXPECT_EQ(g_fake_libpython_state.retain_count, 0);
+
+  ResetFakeLibpythonLoadState();
+  g_fake_libpython_state.loaded_key.python_tag = "cp312";
+  EXPECT_FALSE(loader_helper::LoadLibpythonAfterProbe(runtime_key, MakeFakeLibpythonLoadDependencies()));
+  EXPECT_EQ(g_fake_libpython_state.open_count, 1);
+  EXPECT_EQ(g_fake_libpython_state.close_count, 1);
+  EXPECT_EQ(g_fake_libpython_state.retain_count, 0);
+}
+
+TEST(PythonPassBridgeLoaderHelperTest, LoadLibpythonAfterProbeClosesOnDuplicateRetainedHandle) {
+  ResetFakeLibpythonLoadState();
+  g_fake_libpython_state.retain_succeeds = false;
+  selector::PythonRuntimeKey runtime_key;
+  runtime_key.python_command = "python3";
+  runtime_key.python_tag = "cp313";
+
+  EXPECT_TRUE(loader_helper::LoadLibpythonAfterProbe(runtime_key, MakeFakeLibpythonLoadDependencies()));
+
+  EXPECT_EQ(g_fake_libpython_state.open_count, 1);
+  EXPECT_EQ(g_fake_libpython_state.retain_count, 1);
+  EXPECT_EQ(g_fake_libpython_state.close_count, 1);
 }
 
 TEST(PythonPassFallbackCodegenHelperTest, RunSubprocessFallbackLoadsCompatibleProbedCommand) {

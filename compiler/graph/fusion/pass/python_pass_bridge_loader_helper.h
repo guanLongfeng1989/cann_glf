@@ -45,6 +45,23 @@ struct BridgeLoadDependencies {
   int open_flags{0};
 };
 
+struct LibpythonLoadDependencies {
+  using ResolveLibpythonPathFn = std::string (*)(const std::string &python_command);
+  using OpenLibraryFn = void *(*)(const char *path, int flags);
+  using CloseLibraryFn = int (*)(void *handle);
+  using GetOpenErrorFn = char *(*)();
+  using ResolveRuntimeKeyFn = python_pass_artifact::PythonRuntimeKey (*)();
+  using RetainHandleFn = bool (*)(void *handle);
+
+  ResolveLibpythonPathFn resolve_path{nullptr};
+  OpenLibraryFn open_library{nullptr};
+  CloseLibraryFn close_library{nullptr};
+  GetOpenErrorFn get_open_error{nullptr};
+  ResolveRuntimeKeyFn resolve_runtime_key{nullptr};
+  RetainHandleFn retain_handle{nullptr};
+  int open_flags{0};
+};
+
 enum class BridgeLoadStatus {
   kSuccess,
   kInvalidDependency,
@@ -128,10 +145,54 @@ inline bool IsBridgeLoadDependenciesValid(const BridgeLoadDependencies &deps) {
          (deps.lookup_symbol != nullptr) && (deps.resolve_runtime_key != nullptr) && (deps.api_symbol != nullptr);
 }
 
+inline bool IsLibpythonLoadDependenciesValid(const LibpythonLoadDependencies &deps) {
+  return (deps.resolve_path != nullptr) && (deps.open_library != nullptr) && (deps.close_library != nullptr) &&
+         (deps.get_open_error != nullptr) && (deps.resolve_runtime_key != nullptr) &&
+         (deps.retain_handle != nullptr);
+}
+
 inline void CloseLibraryQuietly(const BridgeLoadDependencies &deps, void *handle) {
   if ((handle != nullptr) && (deps.close_library != nullptr)) {
     (void)deps.close_library(handle);
   }
+}
+
+inline bool LoadLibpythonAfterProbe(const python_pass_artifact::PythonRuntimeKey &runtime_key,
+                                    const LibpythonLoadDependencies &deps) {
+  if (!IsLibpythonLoadDependenciesValid(deps)) {
+    GELOGE(FAILED, "Load libpython failed, invalid dependency.");
+    return false;
+  }
+  if (runtime_key.python_command.empty()) {
+    return false;
+  }
+
+  const auto libpython_path = deps.resolve_path(runtime_key.python_command);
+  if (libpython_path.empty()) {
+    GELOGE(FAILED, "Resolve libpython path from python command[%s] failed.", runtime_key.python_command.c_str());
+    return false;
+  }
+
+  void *handle = deps.open_library(libpython_path.c_str(), deps.open_flags);
+  if (handle == nullptr) {
+    const char *open_error = deps.get_open_error();
+    GELOGE(FAILED, "Load libpython[%s] failed: %s.", libpython_path.c_str(), open_error == nullptr ? "" : open_error);
+    return false;
+  }
+
+  const auto prepared_key = deps.resolve_runtime_key();
+  if (!prepared_key.has_python_symbols || !IsRuntimeKeyCompatible(runtime_key, prepared_key)) {
+    GELOGE(FAILED, "Loaded libpython[%s] runtime mismatch, expected[%s], loaded[%s].",
+           libpython_path.c_str(), runtime_key.ToString().c_str(), prepared_key.ToString().c_str());
+    (void)deps.close_library(handle);
+    return false;
+  }
+
+  if (!deps.retain_handle(handle)) {
+    (void)deps.close_library(handle);
+  }
+  GELOGI("Load libpython[%s] for python pass bridge success.", libpython_path.c_str());
+  return true;
 }
 
 inline BridgeLoadStatus TryLoadBridgeCandidate(

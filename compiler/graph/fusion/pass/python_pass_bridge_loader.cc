@@ -150,35 +150,17 @@ bool ProbePythonRuntimeFromCommand(const char *python_command, PythonRuntimeKey 
 }
 
 bool LoadLibpythonAfterProbe(const PythonRuntimeKey &runtime_key) {
-  if (runtime_key.python_command.empty()) {
-    return false;
-  }
-
-  const auto libpython_path = ResolveLibpythonPathFromCommand(runtime_key.python_command);
-  if (libpython_path.empty()) {
-    GELOGE(FAILED, "Resolve libpython path from python command[%s] failed.", runtime_key.python_command.c_str());
-    return false;
-  }
-
-  void *handle = dlopen(libpython_path.c_str(), RTLD_NOW | RTLD_GLOBAL);
-  if (handle == nullptr) {
-    GELOGE(FAILED, "Load libpython[%s] failed: %s.", libpython_path.c_str(), dlerror());
-    return false;
-  }
-
-  const auto prepared_key = ResolveLoadedPythonRuntimeKey();
-  if (!prepared_key.has_python_symbols || !loader_helper::IsRuntimeKeyCompatible(runtime_key, prepared_key)) {
-    GELOGE(FAILED, "Loaded libpython[%s] runtime mismatch, expected[%s], loaded[%s].",
-           libpython_path.c_str(), runtime_key.ToString().c_str(), prepared_key.ToString().c_str());
-    (void)dlclose(handle);
-    return false;
-  }
-
-  if (!RetainLibpythonHandleForProcess(handle)) {
-    (void)dlclose(handle);
-  }
-  GELOGI("Load libpython[%s] for python pass bridge success.", libpython_path.c_str());
-  return true;
+  return loader_helper::LoadLibpythonAfterProbe(
+      runtime_key,
+      loader_helper::LibpythonLoadDependencies{
+          &ResolveLibpythonPathFromCommand,
+          &dlopen,
+          &dlclose,
+          &dlerror,
+          &ResolveLoadedPythonRuntimeKey,
+          &RetainLibpythonHandleForProcess,
+          RTLD_NOW | RTLD_GLOBAL,
+      });
 }
 
 fallback_codegen::FallbackCodegenDependencies BuildFallbackCodegenDependencies() {
