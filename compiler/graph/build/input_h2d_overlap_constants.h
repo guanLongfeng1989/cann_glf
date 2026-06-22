@@ -25,6 +25,9 @@ constexpr uint64_t kInputH2DOverlapMinAutoPlannedBytes = 128U;
 constexpr uint64_t kInputH2DOverlapMinAutoNonFirstGroupBytes = 128U;
 constexpr uint64_t kInputH2DOverlapMaxAutoFirstGroupBytesRatioPercent = 75U;
 constexpr size_t kInputH2DOverlapMaxAutoEventWaitCount = 512U;
+constexpr size_t kInputH2DOverlapMaxMergedGroupInputCount = 8U;
+constexpr uint64_t kInputH2DOverlapMaxMergedGroupBytes = 1024U * 1024U;
+constexpr int64_t kInputH2DOverlapMaxMergedGroupTopoSpan = 64;
 }  // namespace ge
 
 #endif  // GE_GRAPH_BUILD_INPUT_H2D_OVERLAP_CONSTANTS_H_

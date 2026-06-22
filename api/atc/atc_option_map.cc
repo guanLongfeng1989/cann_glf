@@ -94,6 +94,7 @@ const std::pair<std::string, std::string> kAtcGeOptionToCliName[] = {
     {ge::OPTIMIZATION_SWITCH, "--optimization_switch"},
     {ge::OPTION_STATIC_MODEL_OPS_LOWER_LIMIT, "--static_model_ops_lower_limit"},
     {ge::OPTION_BUILD_CONFIG, "--build_config"},
+    {ge::OPTION_INPUT_H2D_OVERLAP, "--input_h2d_overlap"},
 };
 }  // namespace
 
