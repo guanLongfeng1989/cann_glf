@@ -1282,6 +1282,7 @@ graphStatus LowerConv2D(const NodePtr &node) {
 
 REGISTER_POINTWISE_LOWER(Abs, loop::Abs);
 REGISTER_POINTWISE_LOWER(Add, loop::Add);
+REGISTER_POINTWISE_LOWER(Acos, loop::Acos);
 REGISTER_POINTWISE_LOWER(AddV2, loop::Add);
 REGISTER_POINTWISE_LOWER(BitwiseAnd, loop::BitwiseAnd);
 REGISTER_POINTWISE_LOWER(Div, loop::Div);
