@@ -17,7 +17,10 @@
 
 namespace gert {
 namespace {
-const std::map<const std::string, ExecTaskType> critical_to_types = {{kKernelUseMemory, ExecTaskType::MEMORY}};
+const std::map<const std::string, ExecTaskType> critical_to_types = {
+    {kKernelUseMemory, ExecTaskType::MEMORY},
+    {kKernelLaunch, ExecTaskType::LAUNCH}
+};
 // 内存线程->普通线程断流水场景：
 // 1. AllocHostCpuOutputMemory -> PackHostKernel
 // 2. PackHostKernel ->IdentityAddr -> BuildTensor -> InferShape
