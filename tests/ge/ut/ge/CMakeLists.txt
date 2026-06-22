@@ -978,6 +978,7 @@ target_link_libraries(ut_python_pass_artifact_selector_utest
     ge_common_base
     opp_registry
     register
+    unified_dlog
 )
 
 target_link_options(ut_python_pass_artifact_selector_utest PRIVATE
