@@ -371,7 +371,8 @@ Execute:
 - 指针属性：summary 诊断显示 377 个 planned src 全部为 `ACL_MEM_LOCATION_TYPE_UNREGISTERED`，`host/host_numa/device` 计数均为 0。
 - mbuf 观测：`ENABLE_MBUF_ALLOCATOR=1` 后 TF adapter 有大块 `MbufAllocator` 分配，但 GE 收到的 planned src 仍全部 unregistered。
 - pinned 验证：adapter 侧临时 `aclrtMallocHost` 后，377 个 planned src 全部变为 `ACL_MEM_LOCATION_TYPE_HOST`；host launch 降至约 31.4 ms，memcpy async API 累计降至约 17.9 ms，record event 仍约 12.7 ms。
-- 判断：这不是 GE load/DoTaskSink 未完成导致的毛刺；planned H2D 路径已工作。unregistered/pageable host 输入是 memcpy async API 偏慢的重要原因，但 377 次 copy API 和 377 次 record event 仍是主要固定开销。
+- group 合并和 batch H2D 验证：替换 `libge_compiler.so` 和 `libdavinci_executor.so` 后，同一网络 `group_count` 从 377 降至 63，`record_event_count` 降至 63，执行期 H2D API `copy_call_count` 降至 63，其中 8 次单输入 `aclrtMemcpyAsync`，55 次 `aclrtMemcpyBatchAsync` 覆盖 369 个 input item；host launch 约 17.7 ms，memcpy async API 累计约 15.2 ms，record event 约 2.2 ms。
+- 判断：这不是 GE load/DoTaskSink 未完成导致的毛刺；planned H2D 路径已工作。unregistered/pageable host 输入是 memcpy async API 偏慢的重要原因；group 合并显著降低 record event 固定开销，batch H2D 继续减少 H2D API 次数，但 batch API 自身仍有固定开销，收益不按调用次数线性下降。
 - 跟进：正式方案优先评估 adapter/前端侧 pinned buffer 池，避免每轮 malloc/free；GE 侧已按 copy group 接入 batch async H2D，并先落地受限同 stream 相邻 copy group 合并以减少 event/wait 数。后续继续根据实测评估是否需要更强的 wait/event 数量削减。
 
 | 日期 | 变更内容 | 原因 |
@@ -383,3 +384,4 @@ Execute:
 | 2026-06-18 | 更新 pinned host 验证结论 | 确认 pageable host 与 copy/event 数量分别对应 memcpy API 和固定调度开销 |
 | 2026-06-18 | 增加受限相邻 group 合并说明 | 先减少同 stream 小跨度 group 的 event/wait 调度开销 |
 | 2026-06-22 | 增加按 copy group 的 batch async H2D 说明 | 使 copy group 同时作为同步单元和 H2D API 调用单元 |
+| 2026-06-22 | 补充 377 输入 group 合并和 batch H2D 实测结果 | 确认 copy/event 次数下降和 host 侧耗时变化 |
