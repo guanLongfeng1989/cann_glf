@@ -116,15 +116,8 @@ static ge::graphStatus CreateCustomOpOutputs(const ge::FastNode *node, KernelCon
   GE_ASSERT_SUCCESS(CreateOutputTensors(extended_kernel_context, context));
   GE_ASSERT_SUCCESS(CreateWorkspaceHolder(context, node_output_num));
 
-  auto compute_node_info = extended_kernel_context->GetComputeNodeInfo();
-  GE_ASSERT_NOTNULL(compute_node_info);
-  auto additional_start = compute_node_info->GetInputsNum();
-  auto *allocator = context->GetInputValue<GertAllocator *>(
-      additional_start + static_cast<int64_t>(EagerOpExecutionContext::AdditionalInputIndex::kDeviceAllocator));
-  GE_ASSERT_NOTNULL(allocator);
-  auto stream_id = allocator->GetStreamId();
-
-  auto *args_handler = new (std::nothrow) EagerArgsHandler(allocator, stream_id);
+  // 创建空的 EagerArgsHandler，在 RunFunc 阶段再初始化
+  auto *args_handler = new (std::nothrow) EagerArgsHandler();
   GE_ASSERT_NOTNULL(args_handler);
 
   auto *args_output = context->GetOutput(node_output_num + 1);
@@ -151,6 +144,21 @@ static ge::graphStatus ExecuteCustomOpImpl(KernelContext *context) {
   auto *eager_context = reinterpret_cast<EagerOpExecutionContext *>(context);
   GE_ASSERT_NOTNULL(eager_context);
   const size_t node_input_num = eager_context->GetComputeNodeInputNum();
+  
+  // 获取 allocator 并初始化 EagerArgsHandler
+  auto compute_node_info = eager_context->GetComputeNodeInfo();
+  GE_ASSERT_NOTNULL(compute_node_info);
+  auto additional_start = compute_node_info->GetInputsNum();
+  auto *allocator = context->GetInputValue<GertAllocator *>(
+      additional_start + static_cast<int64_t>(EagerOpExecutionContext::AdditionalInputIndex::kDeviceAllocator));
+  GE_ASSERT_NOTNULL(allocator);
+  auto stream_id = allocator->GetStreamId();
+  
+  const size_t node_output_num = eager_context->GetComputeNodeOutputNum();
+  auto *args_handler = context->GetOutputPointer<EagerArgsHandler>(node_output_num + 1);
+  GE_ASSERT_NOTNULL(args_handler);
+  args_handler->Initialize(allocator, stream_id);
+  
   auto custom_op_ptr =
       context->GetInputValue<ge::BaseCustomOp *>(node_input_num + static_cast<size_t>(EagerOpExecutionContext::AdditionalInputIndex::kCustomOpFunc));
   GE_ASSERT_NOTNULL(custom_op_ptr);

@@ -17,6 +17,11 @@ namespace gert {
 EagerArgsHandler::EagerArgsHandler(GertAllocator *allocator, int64_t stream_id)
     : allocator_(allocator), stream_id_(stream_id) {}
 
+void EagerArgsHandler::Initialize(GertAllocator *allocator, int64_t stream_id) {
+  allocator_ = allocator;
+  stream_id_ = stream_id;
+}
+
 const KernelArgs* EagerArgsHandler::MallocReadOnlyDevArgs(void *host_args, size_t args_size) {
   GE_ASSERT_NOTNULL(allocator_);
   GE_ASSERT_NOTNULL(host_args);

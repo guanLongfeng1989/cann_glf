@@ -22,9 +22,11 @@ namespace gert {
 
 class EagerArgsHandler : public ArgsHandler {
  public:
+  EagerArgsHandler() : allocator_(nullptr), stream_id_(-1) {}
   EagerArgsHandler(GertAllocator *allocator, int64_t stream_id);
   ~EagerArgsHandler() override { Release(); }
 
+  void Initialize(GertAllocator *allocator, int64_t stream_id);
   const KernelArgs* MallocReadOnlyDevArgs(void *host_args, size_t args_size) override;
   const std::deque<KernelArgs>& GetKernelArgs(Placement placement) const override;
 
