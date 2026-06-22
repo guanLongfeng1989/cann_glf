@@ -16,6 +16,8 @@
 #include "common/util/log.h"
 #include "../../../inc/framework/common/runtime_model_ge.h"
 #include "../acl_rt_memcpy_kind.h"
+#include "common/constant/constant.h"
+
 constexpr uint32_t MEMCPY_ASYNC_UNIT_SIZE = 64U * 1024U * 1024U;
 constexpr uint64_t MAX_MEMCPY_SIZE_OF_D2D = 4ULL * 1024ULL * 1024ULL * 1024ULL;  // 4G
 
@@ -120,6 +122,7 @@ Status MemcpyAsyncOp::Run(vector<TaskDef> &tasks) {
     }
     RTS_LOGI("MemcpyAsyncOp run, index:%zu, outSize:%" PRId64 ", inSize:%" PRId64, index, v_output_size_[index],
              inputSize);
+    (void)AttrUtils::SetInt(op_desc_, ATTR_NAME_RTS_OP_IMPL_TYPE, RT_OP_IMPL_TSCPU);
 
     rtMemcpyKind_t copyType = RT_MEMCPY_DEVICE_TO_DEVICE;
     int64_t kind;
