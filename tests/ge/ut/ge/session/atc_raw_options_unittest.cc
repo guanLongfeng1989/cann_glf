@@ -21,6 +21,7 @@
 #include <gtest/gtest.h>
 
 #include "api/atc/cmd_flag_info.h"
+#include "api/aclgrph/option_utils.h"
 #include "external/ge_common/ge_common_api_types.h"
 #include "ge/ge_api_error_codes.h"
 #include "common/ge_common/ge_inner_error_codes.h"
@@ -212,6 +213,7 @@ TEST_F(AtcRawOptionsUTest, RawOptionNameHelpersMapCliAndUserOptions) {
   EXPECT_FALSE(IsRawNonReplaceableCliOption("log"));
   EXPECT_EQ(GetRawCliName("not.supported", option_to_cli_name), "");
   EXPECT_EQ(GetRawCliName("log", option_to_cli_name), "--log");
+  EXPECT_EQ(GetRawCliName(OPTION_INPUT_H2D_OVERLAP, option_to_cli_name), "--input_h2d_overlap");
 
   std::unordered_map<std::string, std::string> user_options;
   EXPECT_FALSE(IsCliOptionExplicitlySet("not.supported", option_to_cli_name, user_options));
@@ -227,11 +229,25 @@ TEST_F(AtcRawOptionsUTest, RawOptionValueValidationUsesCliAndRegisteredCheckers)
             ge::SUCCESS);
   EXPECT_NE(ValidateRawGeOptionValue(OPTION_STATIC_MODEL_OPS_LOWER_LIMIT, "bad", "--static_model_ops_lower_limit"),
             ge::SUCCESS);
+  EXPECT_EQ(ValidateRawGeOptionValue(OPTION_INPUT_H2D_OVERLAP, "auto", "--input_h2d_overlap"), ge::SUCCESS);
+  EXPECT_NE(ValidateRawGeOptionValue(OPTION_INPUT_H2D_OVERLAP, "2", "--input_h2d_overlap"), ge::SUCCESS);
 
   EXPECT_EQ(CheckRawRegisteredOptimizationOptionValue(kRawUtNoCheckerOption, "any"), ge::SUCCESS);
   EXPECT_EQ(CheckRawRegisteredOptimizationOptionValue(kRawUtCheckerOption, "ok"), ge::SUCCESS);
   EXPECT_EQ(CheckRawRegisteredOptimizationOptionValue(kRawUtCheckerOption, "bad"), ge::PARAM_INVALID);
   EXPECT_EQ(CheckRawRegisteredOptimizationOptionValue("ge.oo.raw_options_ut.not_registered", "bad"), ge::SUCCESS);
+}
+
+TEST_F(AtcRawOptionsUTest, InputH2DOverlapOptionUsesAtcCliNameAndValidValues) {
+  const std::vector<std::string> valid_values = {"", "0", "1", "auto", "force"};
+  for (const auto &valid_value : valid_values) {
+    const std::map<std::string, std::string> options = {{OPTION_INPUT_H2D_OVERLAP, valid_value}};
+    EXPECT_EQ(CheckOptionValidValues(options, kInputH2DOverlapOptionName, kInputH2DOverlapOptions), ge::SUCCESS);
+  }
+
+  const std::map<std::string, std::string> invalid_options = {{OPTION_INPUT_H2D_OVERLAP, "2"}};
+  EXPECT_NE(CheckOptionValidValues(invalid_options, kInputH2DOverlapOptionName, kInputH2DOverlapOptions), ge::SUCCESS);
+  EXPECT_EQ(GetRawCliName(OPTION_INPUT_H2D_OVERLAP, BuildRawGeOptionToCliNameMap()), "--input_h2d_overlap");
 }
 
 TEST_F(AtcRawOptionsUTest, FilterRawGeOptionsRejectsOrIgnoresUnsupportedAndValidatesSupported) {
