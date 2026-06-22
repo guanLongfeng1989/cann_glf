@@ -1876,7 +1876,6 @@ struct OpDef {
       } l0;
     } aicore;
     struct {  // AICPU 专属（共享 DISPATCH_AICORE, kernel_type=1）
-      uint32_t kernel_type;
       uint32_t args_idx;
       uint32_t num_io_addrs;
       uint32_t func_idx;
@@ -1887,12 +1886,11 @@ struct OpDef {
       bool is_block_task_prefetch;
       uint16_t time_out;
       uint32_t local_memory_size;
-      uint32_t ext_info_len;
       int32_t session_info_offset;
       uint32_t aicpu_task_index;
       uint32_t task_type;
     } aicpu;
-  } task_data;
+  } dispatch_info;
 };
 
 // 算子分发上下文结构体
@@ -2384,25 +2382,25 @@ aclError DispatchOp(const OpDef *op, const DispatchOpContext &ctx) {
     {
       LaunchKernelCfgHolder cfg_holder;
       LaunchKernelConfig launch_config = {
-        .schedule_mode = op->task_data.aicore.launch.schedule_mode,
-        .engine_type = static_cast<aclrtEngineType>(op->task_data.aicore.launch.engine_type),
-        .block_dim_offset = op->task_data.aicore.launch.block_dim_offset,
-        .is_block_task_prefetch = op->task_data.aicore.launch.is_block_task_prefetch,
+        .schedule_mode = op->dispatch_info.aicore.launch.schedule_mode,
+        .engine_type = static_cast<aclrtEngineType>(op->dispatch_info.aicore.launch.engine_type),
+        .block_dim_offset = op->dispatch_info.aicore.launch.block_dim_offset,
+        .is_block_task_prefetch = op->dispatch_info.aicore.launch.is_block_task_prefetch,
         .is_data_dump = GetIsDataDump(op->op_name, ctx.model_id, ctx.instance_handle),
-        .time_out = op->task_data.aicore.launch.time_out,
-        .local_memory_size = op->task_data.aicore.launch.local_memory_size,
+        .time_out = op->dispatch_info.aicore.launch.time_out,
+        .local_memory_size = op->dispatch_info.aicore.launch.local_memory_size,
       };
       OM2_CHK_STATUS(AssembleLaunchConfig(cfg_holder, launch_config));
-      ArgsInfo *args_info = ctx.args_table.GetArgsInfo(op->task_data.aicore.args_idx);
+      ArgsInfo *args_info = ctx.args_table.GetArgsInfo(op->dispatch_info.aicore.args_idx);
       OM2_CHK_NOTNULL(args_info);
       std::vector<uint64_t> ordered_io_addrs;
       std::vector<Om2Tensor> io_tensors;
-      (io_tensors.reserve(op->task_data.aicore.num_io_addrs));
+      (io_tensors.reserve(op->dispatch_info.aicore.num_io_addrs));
       std::vector<Om2TaskIoEntry> report_inputs;
       std::vector<Om2TaskIoEntry> report_outputs;
       std::vector<uint64_t> report_workspace_addrs;
       std::vector<uint64_t> report_workspace_sizes;
-      for (uint32_t j = 0U; (j < op->task_data.aicore.num_io_addrs); j++) {
+      for (uint32_t j = 0U; (j < op->dispatch_info.aicore.num_io_addrs); j++) {
         const auto &a = op->argsInfo[j];
         uint64_t _addr = 0U;
         switch (a.type) {
@@ -2481,10 +2479,10 @@ aclError DispatchOp(const OpDef *op, const DispatchOpContext &ctx) {
         }
         ordered_io_addrs.push_back(_addr);
       }
-      Om2L0TaskRawInfo l0_info = {1U, op->task_data.aicore.l0.need_assert_or_printf, static_cast<uint64_t>(op->task_data.aicore.l0.num_l0_slots), op->task_data.aicore.l0.l0_slots};
-      OM2_CHK_STATUS(ReportOm2TaskPreprocess(op->op_name, op->task_data.aicore.op_type, 0U, reinterpret_cast<uintptr_t>(args_info->dev_addr), args_info->size, report_inputs, report_outputs, report_workspace_addrs, report_workspace_sizes, static_cast<uint32_t>(op->dispatch_type), op->task_data.aicore.kernel.block_dim, ctx.stream, &l0_info, ctx.model_id, ctx.instance_handle));
-      OM2_CHK_STATUS(KernelTaskDistribute(ordered_io_addrs, args_info, ctx.func_handles[op->task_data.aicore.kernel.func_idx], op->task_data.aicore.kernel.block_dim, ctx.stream, &cfg_holder.cfg));
-      OM2_CHK_STATUS(ReportLaunchedOm2Task(op->op_name, op->task_data.aicore.op_type, 0U, reinterpret_cast<uintptr_t>(args_info->dev_addr), args_info->size, report_inputs.data(), static_cast<uint64_t>(report_inputs.size()), report_outputs.data(), static_cast<uint32_t>(report_outputs.size()), report_workspace_addrs.data(), report_workspace_sizes.data(), static_cast<uint32_t>(report_workspace_sizes.size()), static_cast<uint32_t>(op->dispatch_type), op->task_data.aicore.kernel.block_dim, ctx.stream, ctx.model_id, ctx.instance_handle));
+      Om2L0TaskRawInfo l0_info = {1U, op->dispatch_info.aicore.l0.need_assert_or_printf, static_cast<uint64_t>(op->dispatch_info.aicore.l0.num_l0_slots), op->dispatch_info.aicore.l0.l0_slots};
+      OM2_CHK_STATUS(ReportOm2TaskPreprocess(op->op_name, op->dispatch_info.aicore.op_type, 0U, reinterpret_cast<uintptr_t>(args_info->dev_addr), args_info->size, report_inputs, report_outputs, report_workspace_addrs, report_workspace_sizes, static_cast<uint32_t>(op->dispatch_type), op->dispatch_info.aicore.kernel.block_dim, ctx.stream, &l0_info, ctx.model_id, ctx.instance_handle));
+      OM2_CHK_STATUS(KernelTaskDistribute(ordered_io_addrs, args_info, ctx.func_handles[op->dispatch_info.aicore.kernel.func_idx], op->dispatch_info.aicore.kernel.block_dim, ctx.stream, &cfg_holder.cfg));
+      OM2_CHK_STATUS(ReportLaunchedOm2Task(op->op_name, op->dispatch_info.aicore.op_type, 0U, reinterpret_cast<uintptr_t>(args_info->dev_addr), args_info->size, report_inputs.data(), static_cast<uint64_t>(report_inputs.size()), report_outputs.data(), static_cast<uint32_t>(report_outputs.size()), report_workspace_addrs.data(), report_workspace_sizes.data(), static_cast<uint32_t>(report_workspace_sizes.size()), static_cast<uint32_t>(op->dispatch_type), op->dispatch_info.aicore.kernel.block_dim, ctx.stream, ctx.model_id, ctx.instance_handle));
     }
     break;
     default:
@@ -2501,7 +2499,7 @@ const OpDef kOpDefs[] = {{
     {.type = 1, .addr = {.mem_src = 0, .offset = 1024}, .data = {.tensor = {.size = 200704, .data_type = 1, .format = 0, .shape = {1, 1, 224, 224, 0, 0, 0, 0}, .num_shape_dims = 4, .args_offset = 16}}},
     {.type = 2, .addr = {.mem_src = 0, .offset = 0}, .data = {.tensor = {.size = 64}}},
   },
-  .task_data = {
+  .dispatch_info = {
     .aicore = {
       .op_type = "Add",
       .num_io_addrs = 4,
@@ -2855,25 +2853,25 @@ aclError DispatchOp(const OpDef *op, const DispatchOpContext &ctx) {
     {
       LaunchKernelCfgHolder cfg_holder;
       LaunchKernelConfig launch_config = {
-        .schedule_mode = op->task_data.aicore.launch.schedule_mode,
-        .engine_type = static_cast<aclrtEngineType>(op->task_data.aicore.launch.engine_type),
-        .block_dim_offset = op->task_data.aicore.launch.block_dim_offset,
-        .is_block_task_prefetch = op->task_data.aicore.launch.is_block_task_prefetch,
+        .schedule_mode = op->dispatch_info.aicore.launch.schedule_mode,
+        .engine_type = static_cast<aclrtEngineType>(op->dispatch_info.aicore.launch.engine_type),
+        .block_dim_offset = op->dispatch_info.aicore.launch.block_dim_offset,
+        .is_block_task_prefetch = op->dispatch_info.aicore.launch.is_block_task_prefetch,
         .is_data_dump = GetIsDataDump(op->op_name, ctx.model_id, ctx.instance_handle),
-        .time_out = op->task_data.aicore.launch.time_out,
-        .local_memory_size = op->task_data.aicore.launch.local_memory_size,
+        .time_out = op->dispatch_info.aicore.launch.time_out,
+        .local_memory_size = op->dispatch_info.aicore.launch.local_memory_size,
       };
       OM2_CHK_STATUS(AssembleLaunchConfig(cfg_holder, launch_config));
-      ArgsInfo *args_info = ctx.args_table.GetArgsInfo(op->task_data.aicore.args_idx);
+      ArgsInfo *args_info = ctx.args_table.GetArgsInfo(op->dispatch_info.aicore.args_idx);
       OM2_CHK_NOTNULL(args_info);
       std::vector<uint64_t> ordered_io_addrs;
       std::vector<Om2Tensor> io_tensors;
-      (io_tensors.reserve(op->task_data.aicore.num_io_addrs));
+      (io_tensors.reserve(op->dispatch_info.aicore.num_io_addrs));
       std::vector<Om2TaskIoEntry> report_inputs;
       std::vector<Om2TaskIoEntry> report_outputs;
       std::vector<uint64_t> report_workspace_addrs;
       std::vector<uint64_t> report_workspace_sizes;
-      for (uint32_t j = 0U; (j < op->task_data.aicore.num_io_addrs); j++) {
+      for (uint32_t j = 0U; (j < op->dispatch_info.aicore.num_io_addrs); j++) {
         const auto &a = op->argsInfo[j];
         uint64_t _addr = 0U;
         switch (a.type) {
@@ -2952,10 +2950,10 @@ aclError DispatchOp(const OpDef *op, const DispatchOpContext &ctx) {
         }
         ordered_io_addrs.push_back(_addr);
       }
-      Om2L0TaskRawInfo l0_info = {1U, op->task_data.aicore.l0.need_assert_or_printf, static_cast<uint64_t>(op->task_data.aicore.l0.num_l0_slots), op->task_data.aicore.l0.l0_slots};
-      OM2_CHK_STATUS(ReportOm2TaskPreprocess(op->op_name, op->task_data.aicore.op_type, 0U, reinterpret_cast<uintptr_t>(args_info->dev_addr), args_info->size, report_inputs, report_outputs, report_workspace_addrs, report_workspace_sizes, static_cast<uint32_t>(op->dispatch_type), op->task_data.aicore.kernel.block_dim, ctx.stream, &l0_info, ctx.model_id, ctx.instance_handle));
-      OM2_CHK_STATUS(KernelTaskDistribute(ordered_io_addrs, args_info, ctx.func_handles[op->task_data.aicore.kernel.func_idx], op->task_data.aicore.kernel.block_dim, ctx.stream, &cfg_holder.cfg));
-      OM2_CHK_STATUS(ReportLaunchedOm2Task(op->op_name, op->task_data.aicore.op_type, 0U, reinterpret_cast<uintptr_t>(args_info->dev_addr), args_info->size, report_inputs.data(), static_cast<uint64_t>(report_inputs.size()), report_outputs.data(), static_cast<uint32_t>(report_outputs.size()), report_workspace_addrs.data(), report_workspace_sizes.data(), static_cast<uint32_t>(report_workspace_sizes.size()), static_cast<uint32_t>(op->dispatch_type), op->task_data.aicore.kernel.block_dim, ctx.stream, ctx.model_id, ctx.instance_handle));
+      Om2L0TaskRawInfo l0_info = {1U, op->dispatch_info.aicore.l0.need_assert_or_printf, static_cast<uint64_t>(op->dispatch_info.aicore.l0.num_l0_slots), op->dispatch_info.aicore.l0.l0_slots};
+      OM2_CHK_STATUS(ReportOm2TaskPreprocess(op->op_name, op->dispatch_info.aicore.op_type, 0U, reinterpret_cast<uintptr_t>(args_info->dev_addr), args_info->size, report_inputs, report_outputs, report_workspace_addrs, report_workspace_sizes, static_cast<uint32_t>(op->dispatch_type), op->dispatch_info.aicore.kernel.block_dim, ctx.stream, &l0_info, ctx.model_id, ctx.instance_handle));
+      OM2_CHK_STATUS(KernelTaskDistribute(ordered_io_addrs, args_info, ctx.func_handles[op->dispatch_info.aicore.kernel.func_idx], op->dispatch_info.aicore.kernel.block_dim, ctx.stream, &cfg_holder.cfg));
+      OM2_CHK_STATUS(ReportLaunchedOm2Task(op->op_name, op->dispatch_info.aicore.op_type, 0U, reinterpret_cast<uintptr_t>(args_info->dev_addr), args_info->size, report_inputs.data(), static_cast<uint64_t>(report_inputs.size()), report_outputs.data(), static_cast<uint32_t>(report_outputs.size()), report_workspace_addrs.data(), report_workspace_sizes.data(), static_cast<uint32_t>(report_workspace_sizes.size()), static_cast<uint32_t>(op->dispatch_type), op->dispatch_info.aicore.kernel.block_dim, ctx.stream, ctx.model_id, ctx.instance_handle));
     }
     break;
     default:
@@ -2972,7 +2970,7 @@ const OpDef kOpDefs[] = {{
     {.type = 1, .addr = {.mem_src = 0, .offset = 1024}, .data = {.tensor = {.size = 200704, .data_type = 1, .format = 0, .shape = {1, 1, 224, 224, 0, 0, 0, 0}, .num_shape_dims = 4, .args_offset = 16}}},
     {.type = 2, .addr = {.mem_src = 0, .offset = 0}, .data = {.tensor = {.size = 64}}},
   },
-  .task_data = {
+  .dispatch_info = {
     .aicore = {
       .op_type = "Add",
       .num_io_addrs = 4,
@@ -3748,25 +3746,25 @@ aclError DispatchOp(const OpDef *op, const DispatchOpContext &ctx) {
     {
       LaunchKernelCfgHolder cfg_holder;
       LaunchKernelConfig launch_config = {
-        .schedule_mode = op->task_data.aicore.launch.schedule_mode,
-        .engine_type = static_cast<aclrtEngineType>(op->task_data.aicore.launch.engine_type),
-        .block_dim_offset = op->task_data.aicore.launch.block_dim_offset,
-        .is_block_task_prefetch = op->task_data.aicore.launch.is_block_task_prefetch,
+        .schedule_mode = op->dispatch_info.aicore.launch.schedule_mode,
+        .engine_type = static_cast<aclrtEngineType>(op->dispatch_info.aicore.launch.engine_type),
+        .block_dim_offset = op->dispatch_info.aicore.launch.block_dim_offset,
+        .is_block_task_prefetch = op->dispatch_info.aicore.launch.is_block_task_prefetch,
         .is_data_dump = GetIsDataDump(op->op_name, ctx.model_id, ctx.instance_handle),
-        .time_out = op->task_data.aicore.launch.time_out,
-        .local_memory_size = op->task_data.aicore.launch.local_memory_size,
+        .time_out = op->dispatch_info.aicore.launch.time_out,
+        .local_memory_size = op->dispatch_info.aicore.launch.local_memory_size,
       };
       OM2_CHK_STATUS(AssembleLaunchConfig(cfg_holder, launch_config));
-      ArgsInfo *args_info = ctx.args_table.GetArgsInfo(op->task_data.aicore.args_idx);
+      ArgsInfo *args_info = ctx.args_table.GetArgsInfo(op->dispatch_info.aicore.args_idx);
       OM2_CHK_NOTNULL(args_info);
       std::vector<uint64_t> ordered_io_addrs;
       std::vector<Om2Tensor> io_tensors;
-      (io_tensors.reserve(op->task_data.aicore.num_io_addrs));
+      (io_tensors.reserve(op->dispatch_info.aicore.num_io_addrs));
       std::vector<Om2TaskIoEntry> report_inputs;
       std::vector<Om2TaskIoEntry> report_outputs;
       std::vector<uint64_t> report_workspace_addrs;
       std::vector<uint64_t> report_workspace_sizes;
-      for (uint32_t j = 0U; (j < op->task_data.aicore.num_io_addrs); j++) {
+      for (uint32_t j = 0U; (j < op->dispatch_info.aicore.num_io_addrs); j++) {
         const auto &a = op->argsInfo[j];
         uint64_t _addr = 0U;
         switch (a.type) {
@@ -3845,10 +3843,10 @@ aclError DispatchOp(const OpDef *op, const DispatchOpContext &ctx) {
         }
         ordered_io_addrs.push_back(_addr);
       }
-      Om2L0TaskRawInfo l0_info = {1U, op->task_data.aicore.l0.need_assert_or_printf, static_cast<uint64_t>(op->task_data.aicore.l0.num_l0_slots), op->task_data.aicore.l0.l0_slots};
-      OM2_CHK_STATUS(ReportOm2TaskPreprocess(op->op_name, op->task_data.aicore.op_type, 0U, reinterpret_cast<uintptr_t>(args_info->dev_addr), args_info->size, report_inputs, report_outputs, report_workspace_addrs, report_workspace_sizes, static_cast<uint32_t>(op->dispatch_type), op->task_data.aicore.kernel.block_dim, ctx.stream, &l0_info, ctx.model_id, ctx.instance_handle));
-      OM2_CHK_STATUS(KernelTaskDistribute(ordered_io_addrs, args_info, ctx.func_handles[op->task_data.aicore.kernel.func_idx], op->task_data.aicore.kernel.block_dim, ctx.stream, &cfg_holder.cfg));
-      OM2_CHK_STATUS(ReportLaunchedOm2Task(op->op_name, op->task_data.aicore.op_type, 0U, reinterpret_cast<uintptr_t>(args_info->dev_addr), args_info->size, report_inputs.data(), static_cast<uint64_t>(report_inputs.size()), report_outputs.data(), static_cast<uint32_t>(report_outputs.size()), report_workspace_addrs.data(), report_workspace_sizes.data(), static_cast<uint32_t>(report_workspace_sizes.size()), static_cast<uint32_t>(op->dispatch_type), op->task_data.aicore.kernel.block_dim, ctx.stream, ctx.model_id, ctx.instance_handle));
+      Om2L0TaskRawInfo l0_info = {1U, op->dispatch_info.aicore.l0.need_assert_or_printf, static_cast<uint64_t>(op->dispatch_info.aicore.l0.num_l0_slots), op->dispatch_info.aicore.l0.l0_slots};
+      OM2_CHK_STATUS(ReportOm2TaskPreprocess(op->op_name, op->dispatch_info.aicore.op_type, 0U, reinterpret_cast<uintptr_t>(args_info->dev_addr), args_info->size, report_inputs, report_outputs, report_workspace_addrs, report_workspace_sizes, static_cast<uint32_t>(op->dispatch_type), op->dispatch_info.aicore.kernel.block_dim, ctx.stream, &l0_info, ctx.model_id, ctx.instance_handle));
+      OM2_CHK_STATUS(KernelTaskDistribute(ordered_io_addrs, args_info, ctx.func_handles[op->dispatch_info.aicore.kernel.func_idx], op->dispatch_info.aicore.kernel.block_dim, ctx.stream, &cfg_holder.cfg));
+      OM2_CHK_STATUS(ReportLaunchedOm2Task(op->op_name, op->dispatch_info.aicore.op_type, 0U, reinterpret_cast<uintptr_t>(args_info->dev_addr), args_info->size, report_inputs.data(), static_cast<uint64_t>(report_inputs.size()), report_outputs.data(), static_cast<uint32_t>(report_outputs.size()), report_workspace_addrs.data(), report_workspace_sizes.data(), static_cast<uint32_t>(report_workspace_sizes.size()), static_cast<uint32_t>(op->dispatch_type), op->dispatch_info.aicore.kernel.block_dim, ctx.stream, ctx.model_id, ctx.instance_handle));
     }
     break;
     default:
@@ -3885,7 +3883,7 @@ const OpDef kOpDefs[] = {{
     {.type = 5, .data = {.custom_value = 224}},
     {.type = 1, .addr = {.mem_src = 0, .offset = 1024}, .data = {.tensor = {.size = 200704, .data_type = 1, .format = 0, .shape = {1, 1, 224, 224, 0, 0, 0, 0}, .num_shape_dims = 4, .args_offset = 184}}},
   },
-  .task_data = {
+  .dispatch_info = {
     .aicore = {
       .op_type = "Add",
       .num_io_addrs = 24,
@@ -4637,7 +4635,7 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForAicoreAssertDfxSetsL0RawFl
   ASSERT_EQ(GenerateProgramFiles(generator, outputs), SUCCESS);
 
   const auto &load_run = outputs[GeneratedFileIndex::kLoadingAndRunningFile];
-  EXPECT_NE(load_run.find("Om2L0TaskRawInfo l0_info = {1U, op->task_data.aicore.l0.need_assert_or_printf"), std::string::npos);
+  EXPECT_NE(load_run.find("Om2L0TaskRawInfo l0_info = {1U, op->dispatch_info.aicore.l0.need_assert_or_printf"), std::string::npos);
 }
 
 TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSourceForAicoreWithoutArgsFormat_Ok) {

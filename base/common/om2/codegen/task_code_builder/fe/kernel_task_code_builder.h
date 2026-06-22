@@ -73,7 +73,7 @@ struct AicpuTaskData {
 
 struct KernelBuildData {
   std::vector<OpArgDesc> ordered_args;
-  std::variant<AicoreTaskData, AicpuTaskData> task_data;
+  std::variant<AicoreTaskData, AicpuTaskData> dispatch_info;
 };
 
 class KernelTaskCodeBuilder : public TaskCodeBuilder {
@@ -167,6 +167,8 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
   Status BuildAicpuArgsSemantic(const TaskSemanticContributeContext &context);
   Status BuildAicpuExtInfoSemantic(const TaskSemanticContributeContext &context);
   // ── dispatch 辅助方法 ──
+  Status RenderDispatchAicore(const VarRef &op, const VarRef &ctx, std::vector<DeclNode *> &items);
+  Status RenderDispatchAicpu(const VarRef &op, const VarRef &ctx, std::vector<DeclNode *> &items);
   std::vector<BodyItem> BuildDispatchSetup(const VarRef &op, const VarRef &ctx);
   BodyItem BuildDispatchLoop(const VarRef &op, const VarRef &ctx);
   std::vector<BodyItem> BuildDistribution(const VarRef &op, const VarRef &ctx);

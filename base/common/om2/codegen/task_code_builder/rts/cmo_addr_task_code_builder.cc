@@ -146,10 +146,10 @@ Status CmoAddrTaskCodeBuilder::RenderDispatchArgs(
     ExprRef *out_dev_addr_off, ExprRef *out_host_addr_off,
     ExprRef *out_args_table_idx) {
   *out_args_info = ast_.Var("ArgsInfo *", "args_info");
-  *out_args_table_idx = op.Arrow("task_data").Attr("cmo_addr").Attr("args_table_idx");
+  *out_args_table_idx = op.Arrow("dispatch_info").Attr("cmo_addr").Attr("args_table_idx");
   (void)body.push_back(ast_.VarDecl(*out_args_info,
       ctx.Attr("args_table").Attr("GetArgsInfo")(*out_args_table_idx)));
-  const auto align_offset = Arg(op.Arrow("task_data").Attr("cmo_addr").Attr("align_offset"));
+  const auto align_offset = Arg(op.Arrow("dispatch_info").Attr("cmo_addr").Attr("align_offset"));
   *out_dev_addr_off = ast_.Call("GET_ADDR", {out_args_info->Arrow("dev_addr"), align_offset});
   *out_host_addr_off = ast_.Call("GET_ADDR", {out_args_info->Arrow("host_addr"), align_offset});
 
@@ -157,12 +157,12 @@ Status CmoAddrTaskCodeBuilder::RenderDispatchArgs(
   (void)body.emplace_back(ast_.VarDecl(*out_iow_addr));
   (void)body.emplace_back(ast_.For(
       ast_.VarDecl("uint32_t", "_i", ast_.UInt(0U)),
-      ast_.Var("", "_i") < op.Arrow("task_data").Attr("cmo_addr").Attr("num_io_addrs"),
+      ast_.Var("", "_i") < op.Arrow("dispatch_info").Attr("cmo_addr").Attr("num_io_addrs"),
       ast_.PostInc(ast_.Var("", "_i")),
       {out_iow_addr->PushBack(ast_.ReinterpretCast("uint64_t",
           ast_.Call("ResolveOpAddr",
-              {op.Arrow("task_data").Attr("cmo_addr").Attr("argsInfo")[ast_.Var("", "_i")].Attr("addr").Attr("mem_src"),
-               op.Arrow("task_data").Attr("cmo_addr").Attr("argsInfo")[ast_.Var("", "_i")].Attr("addr").Attr("offset"),
+              {op.Arrow("dispatch_info").Attr("cmo_addr").Attr("argsInfo")[ast_.Var("", "_i")].Attr("addr").Attr("mem_src"),
+               op.Arrow("dispatch_info").Attr("cmo_addr").Attr("argsInfo")[ast_.Var("", "_i")].Attr("addr").Attr("offset"),
                ctx.Attr("total_dev_mem_ptr"),
                ctx.Attr("session_scope_mem_ptr"),
                ctx.Attr("constants")})))}));
@@ -175,16 +175,16 @@ Status CmoAddrTaskCodeBuilder::RenderKernelLaunch(
   (void)body.push_back(ChkStatus(ast_.Call("KernelCmoAddrTaskDistribute", {
       Arg(op.Arrow("op_name")),
       Arg(dev_addr_off),
-      Arg(op.Arrow("task_data").Attr("cmo_addr").Attr("args_size")),
-      Arg(ast_.StaticCast("rtCmoOpCode_t", op.Arrow("task_data").Attr("cmo_addr").Attr("cmo_op_code"))),
-      Arg(ctx.Attr("stream_list")[op.Arrow("task_data").Attr("cmo_addr").Attr("stream_id")]),
+      Arg(op.Arrow("dispatch_info").Attr("cmo_addr").Attr("args_size")),
+      Arg(ast_.StaticCast("rtCmoOpCode_t", op.Arrow("dispatch_info").Attr("cmo_addr").Attr("cmo_op_code"))),
+      Arg(ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("cmo_addr").Attr("stream_id")]),
       Arg(ast_.UInt(0)),
   })));
   (void)body.push_back(ChkStatus(AclrtMemcpy(
       Arg(host_addr_off),
-      Arg(op.Arrow("task_data").Attr("cmo_addr").Attr("args_size")),
+      Arg(op.Arrow("dispatch_info").Attr("cmo_addr").Attr("args_size")),
       Arg(dev_addr_off),
-      Arg(op.Arrow("task_data").Attr("cmo_addr").Attr("args_size")),
+      Arg(op.Arrow("dispatch_info").Attr("cmo_addr").Attr("args_size")),
       "ACL_MEMCPY_DEVICE_TO_HOST")));
   return SUCCESS;
 }
@@ -196,11 +196,11 @@ Status CmoAddrTaskCodeBuilder::RenderArgsWriteback(
       ast_.Call("ValueToPtr", {
           ast_.Call("PtrToValue", {
               ctx.Attr("args_table").Attr("GetArgsInfo")(args_table_idx).Arrow("host_addr")}) +
-          op.Arrow("task_data").Attr("cmo_addr").Attr("align_offset") +
-          op.Arrow("task_data").Attr("cmo_addr").Attr("io_offset")}),
+          op.Arrow("dispatch_info").Attr("cmo_addr").Attr("align_offset") +
+          op.Arrow("dispatch_info").Attr("cmo_addr").Attr("io_offset")}),
       ctx.Attr("args_table").Attr("GetArgsInfo")(args_table_idx).Arrow("size") -
-          (op.Arrow("task_data").Attr("cmo_addr").Attr("align_offset") +
-           op.Arrow("task_data").Attr("cmo_addr").Attr("io_offset")),
+          (op.Arrow("dispatch_info").Attr("cmo_addr").Attr("align_offset") +
+           op.Arrow("dispatch_info").Attr("cmo_addr").Attr("io_offset")),
       iow_addr.Data(), iow_addr.Size() * ast_.Sizeof("uint64_t"))));
   RenderCustomValueWriteback(body, ctx, args_table_idx);
   return SUCCESS;
@@ -213,11 +213,11 @@ void CmoAddrTaskCodeBuilder::RenderCustomValueWriteback(
   auto host_addr_info = ctx.Attr("args_table").Attr("GetArgsInfo")(args_table_idx).Arrow("host_addr");
   (void)body.emplace_back(ast_.For(
       ast_.VarDecl("uint32_t", "_j", ast_.UInt(0U)),
-      ast_.Var("", "_j") < op.Arrow("task_data").Attr("cmo_addr").Attr("num_custom_values"),
+      ast_.Var("", "_j") < op.Arrow("dispatch_info").Attr("cmo_addr").Attr("num_custom_values"),
       ast_.PostInc(ast_.Var("", "_j")),
       std::initializer_list<BodyItem>{
           ast_.VarDecl("auto", "cv",
-              op.Arrow("task_data").Attr("cmo_addr").Attr("custom_values")[ast_.Var("", "_j")]),
+              op.Arrow("dispatch_info").Attr("cmo_addr").Attr("custom_values")[ast_.Var("", "_j")]),
           ast_.VarDecl("auto", "host_base",
               ast_.Call("ValueToPtr", {
                   ast_.Call("PtrToValue", {host_addr_info}) +
@@ -240,21 +240,21 @@ Status CmoAddrTaskCodeBuilder::RenderDispatchFunc(std::vector<DeclNode *> &items
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   VarRef args_info = ast_.Var("ArgsInfo *", "args_info");
   VarRef iow_addr = ast_.Var("std::vector<uint64_t>", "iow_addr");
-  ExprRef args_table_idx = op.Arrow("task_data").Attr("cmo_addr").Attr("args_table_idx");
+  ExprRef args_table_idx = op.Arrow("dispatch_info").Attr("cmo_addr").Attr("args_table_idx");
   (void)body.push_back(ast_.VarDecl(args_info,
       ctx.Attr("args_table").Attr("GetArgsInfo")(args_table_idx)));
-  const auto align_offset = Arg(op.Arrow("task_data").Attr("cmo_addr").Attr("align_offset"));
+  const auto align_offset = Arg(op.Arrow("dispatch_info").Attr("cmo_addr").Attr("align_offset"));
   ExprRef dev_addr_off = ast_.Call("GET_ADDR", {args_info.Arrow("dev_addr"), align_offset});
   ExprRef host_addr_off = ast_.Call("GET_ADDR", {args_info.Arrow("host_addr"), align_offset});
   (void)body.emplace_back(ast_.VarDecl(iow_addr));
   (void)body.emplace_back(ast_.For(
       ast_.VarDecl("uint32_t", "_i", ast_.UInt(0U)),
-      ast_.Var("", "_i") < op.Arrow("task_data").Attr("cmo_addr").Attr("num_io_addrs"),
+      ast_.Var("", "_i") < op.Arrow("dispatch_info").Attr("cmo_addr").Attr("num_io_addrs"),
       ast_.PostInc(ast_.Var("", "_i")),
       {iow_addr.PushBack(ast_.ReinterpretCast("uint64_t",
           ast_.Call("ResolveOpAddr",
-              {op.Arrow("task_data").Attr("cmo_addr").Attr("argsInfo")[ast_.Var("", "_i")].Attr("addr").Attr("mem_src"),
-               op.Arrow("task_data").Attr("cmo_addr").Attr("argsInfo")[ast_.Var("", "_i")].Attr("addr").Attr("offset"),
+              {op.Arrow("dispatch_info").Attr("cmo_addr").Attr("argsInfo")[ast_.Var("", "_i")].Attr("addr").Attr("mem_src"),
+               op.Arrow("dispatch_info").Attr("cmo_addr").Attr("argsInfo")[ast_.Var("", "_i")].Attr("addr").Attr("offset"),
                ctx.Attr("total_dev_mem_ptr"),
                ctx.Attr("session_scope_mem_ptr"),
                ctx.Attr("constants")})))}));
@@ -324,7 +324,7 @@ Status CmoAddrTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std:
       ? Arg(nullptr)
       : ast_.CCast("const CustomValueEntry[]", ast_.InitList(cv_entries, true));
 
-  fields.push_back({"task_data", ast_.DesignatedInit(
+  fields.push_back({"dispatch_info", ast_.DesignatedInit(
       {{"cmo_addr", ast_.InitList({
           TaskCodeBuilderUtil::RenderOpArgDesc(ast_, build_data_.ordered_args),
           build_data_.args_size,

@@ -46,8 +46,8 @@ Status LabelSetTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items)
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   body.push_back(ChkStatus(ast_.Call("KernelLabelSetDistribute", {
-      ctx.Attr("label_list")[op.Arrow("task_data").Attr("label_set").Attr("label_index")],
-      ctx.Attr("stream_list")[op.Arrow("task_data").Attr("label_set").Attr("stream_id")],
+      ctx.Attr("label_list")[op.Arrow("dispatch_info").Attr("label_set").Attr("label_index")],
+      ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("label_set").Attr("stream_id")],
   })));
   GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::RenderDispatchFunc(ast_, kDispatchFuncName, body, items));
   return SUCCESS;
@@ -69,7 +69,7 @@ Status LabelSetTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std
   // build_data_ 已在 Contribute 中通过 AssembleBuildData 填充
   fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
   fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
-  fields.push_back({"task_data", ast_.DesignatedInit(
+  fields.push_back({"dispatch_info", ast_.DesignatedInit(
       {{"label_set", ast_.InitList({build_data_.label_index, build_data_.stream_id})}})});
   return SUCCESS;
 }

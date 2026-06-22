@@ -86,14 +86,14 @@ Status StreamSwitchTaskCodeBuilder::RenderDispatchStreamSwitchFunc(std::vector<D
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   body.push_back(ChkStatus(ast_.Call("KernelStreamSwitchDistribute", {
       op.Arrow("op_name"),
-      ast_.Call("ResolveOpAddr", {op.Arrow("task_data").Attr("stream_switch").Attr("argsInfo")[0].Attr("addr").Attr("mem_src"), op.Arrow("task_data").Attr("stream_switch").Attr("argsInfo")[0].Attr("addr").Attr("offset"),
+      ast_.Call("ResolveOpAddr", {op.Arrow("dispatch_info").Attr("stream_switch").Attr("argsInfo")[0].Attr("addr").Attr("mem_src"), op.Arrow("dispatch_info").Attr("stream_switch").Attr("argsInfo")[0].Attr("addr").Attr("offset"),
           ctx.Attr("total_dev_mem_ptr"), ctx.Attr("session_scope_mem_ptr"), ctx.Attr("constants")}),
-      ast_.StaticCast("aclrtCondition", op.Arrow("task_data").Attr("stream_switch").Attr("cond")),
-      ast_.Call("ResolveOpAddr", {op.Arrow("task_data").Attr("stream_switch").Attr("argsInfo")[1].Attr("addr").Attr("mem_src"), op.Arrow("task_data").Attr("stream_switch").Attr("argsInfo")[1].Attr("addr").Attr("offset"),
+      ast_.StaticCast("aclrtCondition", op.Arrow("dispatch_info").Attr("stream_switch").Attr("cond")),
+      ast_.Call("ResolveOpAddr", {op.Arrow("dispatch_info").Attr("stream_switch").Attr("argsInfo")[1].Attr("addr").Attr("mem_src"), op.Arrow("dispatch_info").Attr("stream_switch").Attr("argsInfo")[1].Attr("addr").Attr("offset"),
           ctx.Attr("total_dev_mem_ptr"), ctx.Attr("session_scope_mem_ptr"), ctx.Attr("constants")}),
-      ctx.Attr("stream_list")[op.Arrow("task_data").Attr("stream_switch").Attr("true_stream_id")],
-      ctx.Attr("stream_list")[op.Arrow("task_data").Attr("stream_switch").Attr("stream_id")],
-      ast_.StaticCast("aclrtCompareDataType", op.Arrow("task_data").Attr("stream_switch").Attr("data_type")),
+      ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("stream_switch").Attr("true_stream_id")],
+      ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("stream_switch").Attr("stream_id")],
+      ast_.StaticCast("aclrtCompareDataType", op.Arrow("dispatch_info").Attr("stream_switch").Attr("data_type")),
   })));
   GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::RenderDispatchFunc(ast_, kDispatchFuncName, body, items));
   return SUCCESS;
@@ -130,7 +130,7 @@ Status StreamSwitchTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair
   // build_data_ 已在 Contribute 中通过 AssembleBuildData 填充
   fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
   fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
-  fields.push_back({"task_data", ast_.DesignatedInit(
+  fields.push_back({"dispatch_info", ast_.DesignatedInit(
       {{"stream_switch", ast_.InitList({TaskCodeBuilderUtil::RenderOpArgDesc(ast_, build_data_.ordered_args), build_data_.true_stream_id, build_data_.stream_id,
                                         build_data_.cond, build_data_.data_type})}})});
   return SUCCESS;

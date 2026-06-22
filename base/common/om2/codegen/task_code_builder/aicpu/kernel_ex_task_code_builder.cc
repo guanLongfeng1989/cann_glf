@@ -380,7 +380,7 @@ Status KernelExTaskCodeBuilder::RenderDispatchFuncSetup(std::vector<BodyItem> &b
                                                        const VarRef &op, const VarRef &ctx) {
   auto num_io = ast_.Var("uint32_t", "num_io");
   (void)body.emplace_back(ast_.VarDecl(num_io,
-      op.Arrow("task_data").Attr("kernel_ex").Attr("num_io_addrs")));
+      op.Arrow("dispatch_info").Attr("kernel_ex").Attr("num_io_addrs")));
 
   auto kernel_ex_args = ast_.Var("const uint8_t *", "kernel_ex_args");
   auto kernel_ex_args_len = ast_.Var("uint32_t", "kernel_ex_args_len");
@@ -390,17 +390,17 @@ Status KernelExTaskCodeBuilder::RenderDispatchFuncSetup(std::vector<BodyItem> &b
   auto kernel_ex_ext_info_len = ast_.Var("uint32_t", "kernel_ex_ext_info_len");
 
   (void)body.emplace_back(ast_.VarDecl(kernel_ex_args,
-      op.Arrow("task_data").Attr("kernel_ex").Attr("args_blob")));
+      op.Arrow("dispatch_info").Attr("kernel_ex").Attr("args_blob")));
   (void)body.emplace_back(ast_.VarDecl(kernel_ex_args_len,
-      op.Arrow("task_data").Attr("kernel_ex").Attr("args_blob_len")));
+      op.Arrow("dispatch_info").Attr("kernel_ex").Attr("args_blob_len")));
   (void)body.emplace_back(ast_.VarDecl(kernel_ex_task_info,
-      op.Arrow("task_data").Attr("kernel_ex").Attr("task_info_blob")));
+      op.Arrow("dispatch_info").Attr("kernel_ex").Attr("task_info_blob")));
   (void)body.emplace_back(ast_.VarDecl(kernel_ex_task_info_len,
-      op.Arrow("task_data").Attr("kernel_ex").Attr("task_info_blob_len")));
+      op.Arrow("dispatch_info").Attr("kernel_ex").Attr("task_info_blob_len")));
   (void)body.emplace_back(ast_.VarDecl(kernel_ex_ext_info,
-      op.Arrow("task_data").Attr("kernel_ex").Attr("ext_info_blob")));
+      op.Arrow("dispatch_info").Attr("kernel_ex").Attr("ext_info_blob")));
   (void)body.emplace_back(ast_.VarDecl(kernel_ex_ext_info_len,
-      op.Arrow("task_data").Attr("kernel_ex").Attr("ext_info_blob_len")));
+      op.Arrow("dispatch_info").Attr("kernel_ex").Attr("ext_info_blob_len")));
 
   auto iow_addr = ast_.Var("std::vector<uint64_t>", "iow_addr");
   (void)body.emplace_back(ast_.VarDecl(iow_addr));
@@ -410,8 +410,8 @@ Status KernelExTaskCodeBuilder::RenderDispatchFuncSetup(std::vector<BodyItem> &b
       ast_.PostInc(ast_.Var("", "i")),
       {
           ast_.VarDecl(ast_.Var("void *", "addr"), ast_.Call("ResolveOpAddr", {
-              op.Arrow("task_data").Attr("kernel_ex").Attr("argsInfo")[ast_.Var("", "i")].Attr("addr").Attr("mem_src"),
-              op.Arrow("task_data").Attr("kernel_ex").Attr("argsInfo")[ast_.Var("", "i")].Attr("addr").Attr("offset"),
+              op.Arrow("dispatch_info").Attr("kernel_ex").Attr("argsInfo")[ast_.Var("", "i")].Attr("addr").Attr("mem_src"),
+              op.Arrow("dispatch_info").Attr("kernel_ex").Attr("argsInfo")[ast_.Var("", "i")].Attr("addr").Attr("offset"),
               ctx.Attr("total_dev_mem_ptr"),
               ctx.Attr("session_scope_mem_ptr"),
               ctx.Attr("constants")})),
@@ -429,12 +429,12 @@ Status KernelExTaskCodeBuilder::RenderDispatchFuncLaunch(std::vector<BodyItem> &
       op.Arrow("op_name"), ctx.Attr("model_id"), ctx.Attr("instance_handle")});
   auto launch_config = ast_.Var("LaunchKernelConfig", "launch_config");
   (void)body.emplace_back(ast_.VarDecl(launch_config, ast_.InitList({
-      op.Arrow("task_data").Attr("kernel_ex").Attr("schedule_mode"),
-      ast_.StaticCast("aclrtEngineType", op.Arrow("task_data").Attr("kernel_ex").Attr("engine_type")),
-      op.Arrow("task_data").Attr("kernel_ex").Attr("block_dim_offset"),
-      op.Arrow("task_data").Attr("kernel_ex").Attr("is_block_task_prefetch"),
+      op.Arrow("dispatch_info").Attr("kernel_ex").Attr("schedule_mode"),
+      ast_.StaticCast("aclrtEngineType", op.Arrow("dispatch_info").Attr("kernel_ex").Attr("engine_type")),
+      op.Arrow("dispatch_info").Attr("kernel_ex").Attr("block_dim_offset"),
+      op.Arrow("dispatch_info").Attr("kernel_ex").Attr("is_block_task_prefetch"),
       is_data_dump,
-      op.Arrow("task_data").Attr("kernel_ex").Attr("time_out"),
+      op.Arrow("dispatch_info").Attr("kernel_ex").Attr("time_out"),
       ast_.UInt(0)})));
 
   (void)body.emplace_back(ChkStatus(ast_.Call("AssembleLaunchConfig", {cfg_holder, launch_config})));
@@ -457,9 +457,9 @@ Status KernelExTaskCodeBuilder::RenderDispatchFuncLaunch(std::vector<BodyItem> &
       ast_.Deref(ctx.Attr("session_id"))));
   (void)body.emplace_back(ChkStatus(ast_.Call("AssembleTfAicpuExSessionIdInfo", {
       local_session_id.Addr(), static_cast<int64_t>(sizeof(STR_FWK_OP_KERNEL)),
-      ctx.Attr("func_handles")[op.Arrow("task_data").Attr("kernel_ex").Attr("tf_session_func_idx")],
-      op.Arrow("task_data").Attr("kernel_ex").Attr("block_dim"),
-      ctx.Attr("stream_list")[op.Arrow("task_data").Attr("kernel_ex").Attr("stream_id")],
+      ctx.Attr("func_handles")[op.Arrow("dispatch_info").Attr("kernel_ex").Attr("tf_session_func_idx")],
+      op.Arrow("dispatch_info").Attr("kernel_ex").Attr("block_dim"),
+      ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("kernel_ex").Attr("stream_id")],
       cfg_holder.Attr("cfg").Addr(), tf_ai_cpu_ex_info_var.Addr(), mem_ptrs})));
 
   (void)body.emplace_back(ChkStatus(ast_.Call("AssembleTfAicpuExKernelIdInfo", {
@@ -471,7 +471,7 @@ Status KernelExTaskCodeBuilder::RenderDispatchFuncLaunch(std::vector<BodyItem> &
 
   (void)body.emplace_back(ChkStatus(ast_.Call("AssembleTfAicpuExInputOutputAddrInfo", {
       ctx.Attr("args_table").Attr("GetArgsInfo")(
-          op.Arrow("task_data").Attr("kernel_ex").Attr("args_table_idx")),
+          op.Arrow("dispatch_info").Attr("kernel_ex").Attr("args_table_idx")),
       tf_ai_cpu_ex_info_var.Addr()})));
 
   (void)body.emplace_back(ChkStatus(ast_.Call("AssembleTfAicpuExExtInfo", {
@@ -493,11 +493,11 @@ Status KernelExTaskCodeBuilder::RenderDispatchFuncLaunch(std::vector<BodyItem> &
   (void)body.emplace_back(ChkStatus(ast_.Call("TfAicpuKernelTaskDistribute", {
       ast_.Var("", "iow_addr"),
       ctx.Attr("args_table").Attr("GetArgsInfo")(
-          op.Arrow("task_data").Attr("kernel_ex").Attr("args_table_idx")),
+          op.Arrow("dispatch_info").Attr("kernel_ex").Attr("args_table_idx")),
       kernel_buf_var, static_cast<uint32_t>(sizeof(STR_FWK_OP_KERNEL)),
-      ctx.Attr("func_handles")[op.Arrow("task_data").Attr("kernel_ex").Attr("func_idx")],
-      op.Arrow("task_data").Attr("kernel_ex").Attr("block_dim"),
-      ctx.Attr("stream_list")[op.Arrow("task_data").Attr("kernel_ex").Attr("stream_id")],
+      ctx.Attr("func_handles")[op.Arrow("dispatch_info").Attr("kernel_ex").Attr("func_idx")],
+      op.Arrow("dispatch_info").Attr("kernel_ex").Attr("block_dim"),
+      ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("kernel_ex").Attr("stream_id")],
       cfg_holder.Attr("cfg").Addr()})));
   return SUCCESS;
 }
@@ -519,29 +519,29 @@ Status KernelExTaskCodeBuilder::RenderDispatchFuncReport(std::vector<BodyItem> &
       {
           io_tensors.PushBack(ast_.Call("BuildOm2Tensor", {
               ast_.ReinterpretCast("void *", ast_.Var("", "iow_addr")[ast_.Var("", "_i")]),
-              op.Arrow("task_data").Attr("kernel_ex").Attr("argsInfo")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("size"),
-              op.Arrow("task_data").Attr("kernel_ex").Attr("argsInfo")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("data_type"),
-              op.Arrow("task_data").Attr("kernel_ex").Attr("argsInfo")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("format"),
-              op.Arrow("task_data").Attr("kernel_ex").Attr("argsInfo")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("shape"),
-              op.Arrow("task_data").Attr("kernel_ex").Attr("argsInfo")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("num_shape_dims")})),
+              op.Arrow("dispatch_info").Attr("kernel_ex").Attr("argsInfo")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("size"),
+              op.Arrow("dispatch_info").Attr("kernel_ex").Attr("argsInfo")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("data_type"),
+              op.Arrow("dispatch_info").Attr("kernel_ex").Attr("argsInfo")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("format"),
+              op.Arrow("dispatch_info").Attr("kernel_ex").Attr("argsInfo")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("shape"),
+              op.Arrow("dispatch_info").Attr("kernel_ex").Attr("argsInfo")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("num_shape_dims")})),
           ast_.VarDecl(ast_.Var("Om2TaskIoEntry", "_entry"), ast_.InitList({
               ast_.Var("", "io_tensors").Attr("back")().Addr(),
-              op.Arrow("task_data").Attr("kernel_ex").Attr("argsInfo")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("args_offset")})),
+              op.Arrow("dispatch_info").Attr("kernel_ex").Attr("argsInfo")[ast_.Var("", "_i")].Attr("data").Attr("tensor").Attr("args_offset")})),
           ast_.If(
-              op.Arrow("task_data").Attr("kernel_ex").Attr("argsInfo")[ast_.Var("", "_i")].Attr("type") == ast_.Var("", "OP_ARG_INPUT"),
+              op.Arrow("dispatch_info").Attr("kernel_ex").Attr("argsInfo")[ast_.Var("", "_i")].Attr("type") == ast_.Var("", "OP_ARG_INPUT"),
               {report_inputs.PushBack(ast_.Var("", "_entry"))},
               {report_outputs.PushBack(ast_.Var("", "_entry"))})
       }));
 
   (void)body.emplace_back(ChkStatus(ast_.Call("ReportLaunchedOm2Task", {
       op.Arrow("op_name"),
-      op.Arrow("task_data").Attr("kernel_ex").Attr("op_type"),
+      op.Arrow("dispatch_info").Attr("kernel_ex").Attr("op_type"),
       ast_.UInt(0),
       ast_.ReinterpretCast("uintptr_t",
           ctx.Attr("args_table").Attr("GetArgsInfo")(
-              op.Arrow("task_data").Attr("kernel_ex").Attr("args_table_idx")).Arrow("dev_addr")),
+              op.Arrow("dispatch_info").Attr("kernel_ex").Attr("args_table_idx")).Arrow("dev_addr")),
       ctx.Attr("args_table").Attr("GetArgsInfo")(
-          op.Arrow("task_data").Attr("kernel_ex").Attr("args_table_idx")).Arrow("size"),
+          op.Arrow("dispatch_info").Attr("kernel_ex").Attr("args_table_idx")).Arrow("size"),
       report_inputs.Data(),
       ast_.StaticCast("uint64_t", report_inputs.Size()),
       report_outputs.Data(),
@@ -549,9 +549,9 @@ Status KernelExTaskCodeBuilder::RenderDispatchFuncReport(std::vector<BodyItem> &
       Arg(nullptr),
       Arg(nullptr),
       ast_.UInt(0U),
-      op.Arrow("task_data").Attr("kernel_ex").Attr("task_type"),
-      op.Arrow("task_data").Attr("kernel_ex").Attr("block_dim"),
-      ctx.Attr("stream_list")[op.Arrow("task_data").Attr("kernel_ex").Attr("stream_id")],
+      op.Arrow("dispatch_info").Attr("kernel_ex").Attr("task_type"),
+      op.Arrow("dispatch_info").Attr("kernel_ex").Attr("block_dim"),
+      ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("kernel_ex").Attr("stream_id")],
       ctx.Attr("model_id"),
       ctx.Attr("instance_handle")})));
   return SUCCESS;
@@ -607,9 +607,6 @@ Status KernelExTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std
       {"tf_session_func_idx", static_cast<int64_t>(build_data_.tf_session_func_idx)},
       {"args_table_idx", static_cast<int64_t>(build_data_.args_table_idx)},
       {"num_io_addrs", static_cast<int64_t>(build_data_.num_io_addrs)},
-      {"deploy_type", static_cast<int64_t>(build_data_.deploy_type)},
-      {"mem_type", static_cast<int64_t>(build_data_.mem_type)},
-      {"memcpy_kind", static_cast<int64_t>(build_data_.memcpy_kind)},
       {"schedule_mode", static_cast<int64_t>(build_data_.schedule_mode)},
       {"block_dim_offset", static_cast<int64_t>(build_data_.block_dim_offset)},
       {"is_block_task_prefetch", static_cast<int64_t>(build_data_.is_block_task_prefetch)},
@@ -629,7 +626,7 @@ Status KernelExTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std
               Arg::StringLiteral(SerializeBytesToOctalString(build_data_.ext_info_blob)))},
       {"ext_info_blob_len", static_cast<int64_t>(build_data_.ext_info_blob_len)},
   };
-  fields.push_back({"task_data", ast_.DesignatedInit(
+  fields.push_back({"dispatch_info", ast_.DesignatedInit(
       {{"kernel_ex", ast_.DesignatedInit(kernel_ex_fields, true)}})});
   return SUCCESS;
 }

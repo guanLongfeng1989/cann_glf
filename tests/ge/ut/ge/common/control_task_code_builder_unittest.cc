@@ -715,7 +715,6 @@ struct OpDef {
       } l0;
     } aicore;
     struct {  // AICPU 专属（共享 DISPATCH_AICORE, kernel_type=1）
-      uint32_t kernel_type;
       uint32_t args_idx;
       uint32_t num_io_addrs;
       uint32_t func_idx;
@@ -726,12 +725,11 @@ struct OpDef {
       bool is_block_task_prefetch;
       uint16_t time_out;
       uint32_t local_memory_size;
-      uint32_t ext_info_len;
       int32_t session_info_offset;
       uint32_t aicpu_task_index;
       uint32_t task_type;
     } aicpu;
-  } task_data;
+  } dispatch_info;
 };
 
 // 算子分发上下文结构体
