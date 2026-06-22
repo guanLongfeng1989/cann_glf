@@ -126,7 +126,7 @@ std::string GetDefaultJitCompileValue()
     constexpr uint32_t kMaxValueLen = 16U;
     char npuArch[kMaxValueLen] = {0};
 
-    const auto ret = rtGetSocSpec("version", "NpuArch", npuArch, kMaxValueLen);
+    const auto ret = , npuArch, kMaxValueLen);
     if (ret != RT_ERROR_NONE) {
         ACL_LOG_WARN("Cannot get NpuArch, using jit_compile = [%s]", jit_compile_value.c_str());
         return jit_compile_value;
