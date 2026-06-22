@@ -195,20 +195,29 @@ Status ResolveTargetPythonRuntimeKey(PythonRuntimeKey &runtime_key) {
     return SUCCESS;
   }
 
-  PythonRuntimeKey probed_key;
-  if (!(ProbePythonRuntimeFromCommand("python3", probed_key) || ProbePythonRuntimeFromCommand("python", probed_key))) {
+  bool has_probed_candidate = false;
+  for (const char *candidate : {"python3", "python"}) {
+    PythonRuntimeKey probed_key;
+    if (!ProbePythonRuntimeFromCommand(candidate, probed_key)) {
+      continue;
+    }
+    has_probed_candidate = true;
+    if (!LoadLibpythonAfterProbe(probed_key)) {
+      GELOGW("Prepare probed python runtime failed, runtime key[%s].", probed_key.ToString().c_str());
+      continue;
+    }
+
+    runtime_key = probed_key;
+    runtime_key.has_python_symbols = true;
+    return SUCCESS;
+  }
+
+  if (!has_probed_candidate) {
     GELOGE(FAILED, "Resolve target python runtime failed, no loaded Py_* symbols and no python command available.");
     return FAILED;
   }
-
-  if (!LoadLibpythonAfterProbe(probed_key)) {
-    GELOGE(FAILED, "Prepare probed python runtime failed, runtime key[%s].", probed_key.ToString().c_str());
-    return FAILED;
-  }
-
-  runtime_key = probed_key;
-  runtime_key.has_python_symbols = true;
-  return SUCCESS;
+  GELOGE(FAILED, "Resolve target python runtime failed, all probed python commands cannot prepare libpython.");
+  return FAILED;
 }
 
 std::string GetLoaderLibraryPath() {

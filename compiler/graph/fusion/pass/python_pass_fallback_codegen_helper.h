@@ -193,8 +193,9 @@ inline std::string ResolveCompatiblePythonCommand(const python_pass_artifact::Py
         return "";
       }
       if (!deps.prepare_runtime(probed_key)) {
-        GELOGE(FAILED, "Prepare python runtime failed, runtime key[%s].",probed_key.ToString().c_str());
-        return "";
+        GELOGW("Prepare python runtime failed after probing command[%s], runtime key[%s], try next candidate.",
+               probed_key.python_command.c_str(), probed_key.ToString().c_str());
+        continue;
       }
     }
     return probed_key.python_command;
