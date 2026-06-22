@@ -20,12 +20,14 @@
 
 #include "compiler/graph/fusion/pass/python_pass_artifact_selector.h"
 #include "compiler/graph/fusion/pass/python_pass_bridge_loader_helper.h"
+#include "compiler/graph/fusion/pass/python_pass_fallback_codegen_helper.h"
 
 namespace ge {
 namespace fusion {
 namespace {
 namespace selector = python_pass_artifact;
 namespace loader_helper = python_pass_bridge_loader;
+namespace fallback_codegen = python_pass_fallback_codegen;
 
 class ScopedTempTree {
  public:
@@ -154,8 +156,17 @@ struct FakeBridgeLoadState {
   std::string looked_up_symbol;
 };
 
+struct FakeFallbackCodegenState {
+  int probe_count{0};
+  int prepare_count{0};
+  bool prepare_succeeds{true};
+  std::string prepared_command;
+  std::string output_command;
+};
+
 int g_fake_handle = 0;
 FakeBridgeLoadState g_fake_state;
+FakeFallbackCodegenState g_fake_fallback_state;
 
 Status FakeSetArtifactConfig(const PythonFusionPassBridgeArtifactConfig *config) {
   g_fake_state.config_artifact_root =
@@ -200,6 +211,27 @@ void *FakeLookupSymbol(void *, const char *symbol) {
 
 selector::PythonRuntimeKey FakeResolveLoadedRuntimeKey() {
   return g_fake_state.loaded_key;
+}
+
+bool FakeProbeRuntimeForFallback(const char *python_command, selector::PythonRuntimeKey &runtime_key) {
+  ++g_fake_fallback_state.probe_count;
+  runtime_key = selector::PythonRuntimeKey {};
+  runtime_key.python_command = (python_command == nullptr) ? "" : python_command;
+  runtime_key.python_tag = (runtime_key.python_command == "python3") ? "cp312" : "cp313";
+  runtime_key.version = (runtime_key.python_command == "python3") ? "3.12.0" : "3.13.0";
+  return true;
+}
+
+bool FakePrepareRuntimeForFallback(const selector::PythonRuntimeKey &runtime_key) {
+  ++g_fake_fallback_state.prepare_count;
+  g_fake_fallback_state.prepared_command = runtime_key.python_command;
+  return g_fake_fallback_state.prepare_succeeds;
+}
+
+bool FakeReadCommandOutputForFallback(const std::string &command, std::string &output) {
+  g_fake_fallback_state.output_command = command;
+  output = std::string(fallback_codegen::kSubProcessFallbackRootPrefix) + "/tmp/generated_artifacts\n";
+  return true;
 }
 
 loader_helper::BridgeLoadDependencies MakeFakeBridgeLoadDependencies() {
@@ -571,6 +603,67 @@ TEST(PythonPassBridgeLoaderHelperTest, TryLoadBridgeCandidateCoversFailureStatus
                 expected_key, candidate, MakeFakeBridgeLoadDependencies(), loaded_bridge),
             loader_helper::BridgeLoadStatus::kSetArtifactConfigFailed);
   EXPECT_EQ(g_fake_state.close_count, 1);
+}
+
+TEST(PythonPassFallbackCodegenHelperTest, RunSubprocessFallbackPreparesCompatibleProbedCommand) {
+  g_fake_fallback_state = FakeFallbackCodegenState {};
+  selector::PythonRuntimeKey runtime_key;
+  runtime_key.python_tag = "cp313";
+  fallback_codegen::FallbackCodegenDependencies deps{
+      &FakeReadCommandOutputForFallback,
+      &FakeProbeRuntimeForFallback,
+      &FakePrepareRuntimeForFallback,
+  };
+
+  std::string artifact_root;
+  EXPECT_TRUE(fallback_codegen::RunFallbackCodegenViaSubprocess(runtime_key, deps, artifact_root));
+
+  EXPECT_EQ(artifact_root, "/tmp/generated_artifacts");
+  EXPECT_EQ(g_fake_fallback_state.probe_count, 2);
+  EXPECT_EQ(g_fake_fallback_state.prepare_count, 1);
+  EXPECT_EQ(g_fake_fallback_state.prepared_command, "python");
+  EXPECT_NE(g_fake_fallback_state.output_command.find("python -c"), std::string::npos);
+}
+
+TEST(PythonPassFallbackCodegenHelperTest, RunSubprocessFallbackSkipsPrepareWhenPythonSymbolsExist) {
+  g_fake_fallback_state = FakeFallbackCodegenState {};
+  selector::PythonRuntimeKey runtime_key;
+  runtime_key.python_tag = "cp313";
+  runtime_key.has_python_symbols = true;
+  fallback_codegen::FallbackCodegenDependencies deps{
+      &FakeReadCommandOutputForFallback,
+      &FakeProbeRuntimeForFallback,
+      &FakePrepareRuntimeForFallback,
+  };
+
+  std::string artifact_root;
+  EXPECT_TRUE(fallback_codegen::RunFallbackCodegenViaSubprocess(runtime_key, deps, artifact_root));
+
+  EXPECT_EQ(artifact_root, "/tmp/generated_artifacts");
+  EXPECT_EQ(g_fake_fallback_state.probe_count, 2);
+  EXPECT_EQ(g_fake_fallback_state.prepare_count, 0);
+  EXPECT_NE(g_fake_fallback_state.output_command.find("python -c"), std::string::npos);
+}
+
+TEST(PythonPassFallbackCodegenHelperTest, RunSubprocessFallbackFailsWhenPrepareRuntimeFails) {
+  g_fake_fallback_state = FakeFallbackCodegenState {};
+  g_fake_fallback_state.prepare_succeeds = false;
+  selector::PythonRuntimeKey runtime_key;
+  runtime_key.python_tag = "cp313";
+  fallback_codegen::FallbackCodegenDependencies deps{
+      &FakeReadCommandOutputForFallback,
+      &FakeProbeRuntimeForFallback,
+      &FakePrepareRuntimeForFallback,
+  };
+
+  std::string artifact_root;
+  EXPECT_FALSE(fallback_codegen::RunFallbackCodegenViaSubprocess(runtime_key, deps, artifact_root));
+
+  EXPECT_TRUE(artifact_root.empty());
+  EXPECT_EQ(g_fake_fallback_state.probe_count, 2);
+  EXPECT_EQ(g_fake_fallback_state.prepare_count, 1);
+  EXPECT_EQ(g_fake_fallback_state.prepared_command, "python");
+  EXPECT_TRUE(g_fake_fallback_state.output_command.empty());
 }
 
 }  // namespace
