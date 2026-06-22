@@ -2460,4 +2460,26 @@ TEST_F(GeApiV2Test, RunGraphWithStreamAsync_builtin_allocator_output_memory_dyna
     EXPECT_GT(gert_outputs2[i].GetSize(), 0U);
   }
 }
+
+TEST_F(GeApiV2Test, RunApis_MutuallyExclusive) {
+  // Once RunGraphAsync sets the run mode, the other Run APIs are mutually exclusive. CheckRunGraphMode
+  // reports E10062 once with the accurate API name, so GeSession::RunGraphAsync no longer emits a duplicate
+  // report. Return codes are unchanged.
+  std::map<AscendString, AscendString> options;
+  EXPECT_EQ(GEInitializeV2(options), SUCCESS);
+  GeSession session(options);
+  GraphId graph_id = 1;
+  const auto compute_graph = MakeShared<ComputeGraph>("test_graph");
+  Graph graph = GraphUtilsEx::CreateGraphFromComputeGraph(compute_graph);
+  EXPECT_EQ(session.AddGraph(graph_id, graph), SUCCESS);
+
+  std::vector<gert::Tensor> inputs;
+  std::vector<gert::Tensor> outputs;
+  EXPECT_EQ(session.RunGraphAsync(graph_id, inputs, nullptr), SUCCESS);
+  EXPECT_NE(session.RunGraph(graph_id, inputs, outputs), SUCCESS);
+  EXPECT_NE(session.RunGraphWithStreamAsync(graph_id, nullptr, inputs, outputs), SUCCESS);
+  EXPECT_EQ(session.RemoveGraph(graph_id), SUCCESS);
+  EXPECT_EQ(GEFinalizeV2(), SUCCESS);
+  ReInitGe();
+}
 }  // namespace ge

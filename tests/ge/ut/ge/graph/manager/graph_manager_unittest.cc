@@ -5436,4 +5436,61 @@ TEST_F(UtestGraphManagerTest, set_default_hccl_options_with_hcom_grouplist) {
   (void)std::remove(logic_topo_config.c_str());
   (void)std::remove(hccl_sub_comm_config.c_str());
 }
+
+TEST_F(UtestGraphManagerTest, test_get_graph_node_not_exist) {
+  // GetGraphNode is a tool-like lookup: it stays silent (no error code) and just returns
+  // GE_GRAPH_GRAPH_NOT_EXIST; the user-facing operation that called it reports E10062.
+  GraphId graph_id = 1;
+  GraphManager graph_manager;
+  GraphNodePtr graph_node = nullptr;
+  EXPECT_EQ(graph_manager.GetGraphNode(graph_id, graph_node), ge::GE_GRAPH_GRAPH_NOT_EXIST);
+  EXPECT_EQ(graph_node, nullptr);
+}
+
+TEST_F(UtestGraphManagerTest, test_load_graph_not_exist) {
+  // GraphManager::LoadGraph stays silent for not-found (Session::LoadGraph reports at the API layer); it only
+  // returns GE_GRAPH_GRAPH_NOT_EXIST here.
+  GraphId graph_id = 1;
+  GraphManager graph_manager;
+  std::map<AscendString, AscendString> options;
+  EXPECT_EQ(graph_manager.LoadGraph(graph_id, options, nullptr), ge::GE_GRAPH_GRAPH_NOT_EXIST);
+}
+
+TEST_F(UtestGraphManagerTest, test_compile_graph_not_exist) {
+  // CompileGraph is reachable directly (not shielded by Session checks), so it reports E10062 via
+  // ReportGraphNotExist("CompileGraph") when the graph is absent.
+  GraphId graph_id = 1;
+  GraphManager graph_manager;
+  std::vector<ge::Tensor> inputs;
+  EXPECT_EQ(graph_manager.CompileGraph(graph_id, 0U, inputs), ge::GE_GRAPH_GRAPH_NOT_EXIST);
+}
+
+TEST_F(UtestGraphManagerTest, test_load_graph_already_loaded) {
+  // LoadGraph on an already-loaded graph reports E10062 with the unified "(graph_id=N)" wording.
+  GraphId graph_id = 1;
+  GraphManager graph_manager;
+  GraphNodePtr graph_node = MakeShared<ge::GraphNode>(graph_id);
+  Graph graph("test_graph");
+  CreateGraph(graph);
+  auto compute_graph = GraphUtilsEx::GetComputeGraph(graph);
+  auto ge_root_model = MakeShared<GeRootModel>();
+  ge_root_model->Initialize(compute_graph);
+  graph_node->SetGeRootModel(ge_root_model);
+  graph_node->SetLoadFlag(true);
+  graph_manager.AddGraphNode(graph_id, graph_node);
+  std::map<AscendString, AscendString> options;
+  EXPECT_EQ(graph_manager.LoadGraph(graph_id, options, nullptr), ge::GE_GRAPH_REPEAT_OPERATION);
+}
+
+TEST_F(UtestGraphManagerTest, test_run_graph_already_running) {
+  // RunGraph on an already-running graph reports E10062 with the unified "(graph_id=N)" wording.
+  GraphId graph_id = 1;
+  GraphManager graph_manager;
+  GraphNodePtr graph_node = MakeShared<ge::GraphNode>(graph_id);
+  graph_node->SetRunFlag(true);
+  graph_manager.AddGraphNode(graph_id, graph_node);
+  std::vector<gert::Tensor> inputs;
+  std::vector<gert::Tensor> outputs;
+  EXPECT_EQ(graph_manager.RunGraph(graph_id, inputs, outputs), ge::GE_GRAPH_ALREADY_RUNNING);
+}
 } // namespace ge
