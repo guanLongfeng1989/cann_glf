@@ -486,7 +486,7 @@ class AscOverrides final : public OpOverrides {
   }
 
   CseVar Asin(const CseVar &x) override {
-    GE_WARN_ASSERT(false, "Asin %s", CseKey<UnimplementOp>(x).c_str());
+    return AscOp<ascir_op::Asin>(x);
   }
 
   CseVar Asinh(const CseVar &x) override {
@@ -494,7 +494,7 @@ class AscOverrides final : public OpOverrides {
   }
 
   CseVar Atan(const CseVar &x) override {
-    GE_WARN_ASSERT(false, "Atan %s", CseKey<UnimplementOp>(x).c_str());
+    return AscOp<ascir_op::Atan>(x);
   }
 
   CseVar Atanh(const CseVar &x) override {
@@ -690,7 +690,7 @@ class AscOverrides final : public OpOverrides {
   }
 
   CseVar Sin(const CseVar &x) override {
-    GE_WARN_ASSERT(false, "Sin %s", CseKey<UnimplementOp>(x).c_str());
+    return AscOp<ascir_op::Sin>(x);
   }
 
   CseVar Sinh(const CseVar &x) override {
@@ -730,7 +730,7 @@ class AscOverrides final : public OpOverrides {
   }
 
   CseVar Atan2(const CseVar &x1, const CseVar &x2) override {
-    GE_WARN_ASSERT(false, "Atan2 %s", CseKey<UnimplementOp>(x1, x2).c_str());
+    return AscOp<ascir_op::Atan2>(x1, x2);
   }
 
   CseVar BitwiseAnd(const CseVar &x1, const CseVar &x2) override {
@@ -738,11 +738,11 @@ class AscOverrides final : public OpOverrides {
   }
 
   CseVar BitwiseLeftshift(const CseVar &x1, const CseVar &x2) override {
-    GE_WARN_ASSERT(false, "BitwiseLeftshift %s", CseKey<UnimplementOp>(x1, x2).c_str());
+    return AscOp<ascir_op::BitwiseLeftshift>(x1, x2);
   }
 
   CseVar BitwiseRightshift(const CseVar &x1, const CseVar &x2) override {
-    GE_WARN_ASSERT(false, "BitwiseRightshift %s", CseKey<UnimplementOp>(x1, x2).c_str());
+    return AscOp<ascir_op::BitwiseRightshift>(x1, x2);
   }
 
   CseVar BitwiseOr(const CseVar &x1, const CseVar &x2) override {
