@@ -128,7 +128,7 @@ void CreateMockProfilingStructure(const std::string &base_path, const std::strin
   
   std::string csv_path = output_path + "/" + csv_filename;
   std::ofstream file(csv_path);
-  file << "Op Name,Task Type,Task Duration (us),Block Num,Mix Block Num\n"
+  file << "Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
        << "add1,AI_CORE,100.0,8,0\n";
   file.close();
 }

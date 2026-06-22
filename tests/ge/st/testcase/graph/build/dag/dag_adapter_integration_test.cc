@@ -594,14 +594,14 @@ TEST_F(DAGAdapterIntegrationTest, FromGEGraph_EnvOverridesProfilingOptions) {
   
   std::string csv_path1 = output_dir1 + "/op_summary_20260101.csv";
   std::ofstream file1(csv_path1);
-  file1 << "Op Name,Task Type,Task Duration (us),Block Num,Mix Block Num\n"
+  file1 << "Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
         << "add1,AI_CORE,100.0,8,0\n";  // 这个数据不会被使用
   file1.close();
   
   // 创建环境变量指向的文件（会被使用）
   const char* env_path = "/tmp/test_prof_env_override.csv";
   std::ofstream file2(env_path);
-  file2 << "Op Name,Task Type,Task Duration (us),Block Num,Mix Block Num\n"
+  file2 << "Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
         << "add1,AI_CORE,300.0,24,0\n";  // 这个数据会被使用
   file2.close();
 
@@ -668,7 +668,7 @@ TEST_F(DAGAdapterIntegrationTest, FromGEGraph_EnvAsDirectory_AutoBuildPath) {
   
   std::string csv_path = output_dir + "/op_summary_20260101.csv";
   std::ofstream file(csv_path);
-  file << "Op Name,Task Type,Task Duration (us),Block Num,Mix Block Num\n"
+  file << "Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
        << "add1,AI_CORE,150.0,12,0\n";
   file.close();
   
