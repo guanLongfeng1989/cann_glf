@@ -117,6 +117,7 @@ static ge::graphStatus CreateWorkspaceHolder(KernelContext *context, size_t node
 }
 
 static ge::graphStatus CreateCustomOpOutputs(const ge::FastNode *node, KernelContext *context) {
+  (void)node;
   auto *extended_kernel_context = reinterpret_cast<ExtendedKernelContext *>(context);
   GE_ASSERT_NOTNULL(extended_kernel_context);
   const size_t node_output_num = extended_kernel_context->GetComputeNodeOutputNum();
