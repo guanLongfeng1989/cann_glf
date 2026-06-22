@@ -52,6 +52,8 @@ const std::deque<KernelArgs>& EagerArgsHandler::GetKernelArgs(Placement placemen
 }
 
 void EagerArgsHandler::Release() {
+  if (released_) { return; }
+  released_ = true;
   for (auto *block : allocated_blocks_) {
     if (block != nullptr) {
       block->Free(stream_id_);
