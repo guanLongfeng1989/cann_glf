@@ -8,10 +8,12 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <algorithm>
 #include <string>
 #include <map>
 #include <queue>
 #include <iostream>
+#include <limits>
 #include "ascendcl_stub.h"
 #include "mmpa/mmpa_api.h"
 #include "runtime_stub.h"
@@ -749,6 +751,35 @@ aclError AclRuntimeStub::aclrtMemcpyBatch(void **dsts, size_t *destMax, void **s
 
   input_mem_copy_batch_count_ = numAttrs;
   // Skip actual memcpy in stub to avoid buffer overflow in tests
+  return ACL_ERROR_NONE;
+}
+
+aclError AclRuntimeStub::aclrtMemcpyBatchAsync(void **dsts, size_t *destMax, void **srcs, size_t *sizes,
+                                               size_t numBatches, aclrtMemcpyBatchAttr *attrs,
+                                               size_t *attrsIndexex, size_t numAttrs, size_t *failIndex,
+                                               aclrtStream stream) {
+  (void)attrs;
+  (void)attrsIndexex;
+  (void)numAttrs;
+  (void)stream;
+  if (failIndex != nullptr) {
+    *failIndex = std::numeric_limits<size_t>::max();
+  }
+  if (__FUNCTION__ == g_acl_stub_mock) {
+    if (failIndex != nullptr) {
+      *failIndex = static_cast<size_t>(0);
+    }
+    return ACL_ERROR_RT_INTERNAL_ERROR;
+  }
+
+  for (size_t i = 0U; i < numBatches; ++i) {
+    if ((dsts[i] == nullptr) || (srcs[i] == nullptr)) {
+      continue;
+    }
+    const size_t dst_size = std::min(destMax[i], reserve_mem_size_);
+    (void)memcpy_s(dsts[i], dst_size, srcs[i], sizes[i]);
+  }
+  input_mem_copy_batch_count_ = numAttrs;
   return ACL_ERROR_NONE;
 }
 
@@ -1630,6 +1661,13 @@ aclError aclrtMemcpyBatch(void **dsts, size_t *destMax, void **srcs, size_t *siz
 {
   return ge::AclRuntimeStub::GetInstance()->aclrtMemcpyBatch(dsts, destMax, srcs, sizes, numBatches,
                                                               attrs, attrsIndexex, numAttrs, failIndex);
+}
+
+aclError aclrtMemcpyBatchAsync(void **dsts, size_t *destMax, void **srcs, size_t *sizes, size_t numBatches,
+                               aclrtMemcpyBatchAttr *attrs, size_t *attrsIndexex, size_t numAttrs,
+                               size_t *failIndex, aclrtStream stream) {
+  return ge::AclRuntimeStub::GetInstance()->aclrtMemcpyBatchAsync(dsts, destMax, srcs, sizes, numBatches, attrs,
+                                                                  attrsIndexex, numAttrs, failIndex, stream);
 }
 
 aclError aclrtCheckArchCompatibility(const char *socVersion, int32_t *canCompatible) {
