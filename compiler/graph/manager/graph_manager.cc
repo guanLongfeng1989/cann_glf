@@ -275,9 +275,6 @@ Status GetValidGraphNodeForBuild(const GraphManager *const graph_manager, const 
                                  GraphNodePtr &graph_node) {
   Status ret = graph_manager->GetGraphNode(graph_id, graph_node);
   if (ret != SUCCESS) {
-    const std::string reason = "the graph " + std::to_string(graph_id) + " does not exist in graph_map";
-    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
-        std::vector<const char *>({"call BuildGraph", reason.c_str()}));
     GELOGE(ret, "[Get][GraphNode] failed, graph does not exist, graph_id = %u.", graph_id);
     return ret;
   }
@@ -289,7 +286,7 @@ Status GetValidGraphNodeForBuild(const GraphManager *const graph_manager, const 
   }
 
   if (graph_node->GetRunFlag()) {
-    const std::string reason = "the graph is already running, graph_id:" + std::to_string(graph_id);
+    const std::string reason = "the graph (graph_id=" + std::to_string(graph_id) + ") is already running.";
     REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
         std::vector<const char *>({"call BuildGraph", reason.c_str()}));
     GELOGE(GE_GRAPH_ALREADY_RUNNING, "[Get][RunFlag] graph already running, graph id = %u", graph_node->GetGraphId());
@@ -1716,20 +1713,21 @@ Status GraphManager::SetFrozenInputAttrs(const GeRootModelPtr &ge_root_model, co
 Status GraphManager::LoadGraph(const uint32_t graph_id, const std::map<AscendString, AscendString> &options,
     const aclrtStream stream) {
   GraphNodePtr graph_node = nullptr;
+  // Reached only via Session::LoadGraph, which already reports E10062 at the API layer; stay silent here.
   GE_ASSERT_SUCCESS(GetGraphNode(graph_id, graph_node));
   GE_ASSERT_NOTNULL(graph_node);
   GeRootModelPtr ge_root_model = graph_node->GetGeRootModel();
   GE_CHECK_NOTNULL(ge_root_model);
 
   if (graph_node->GetRunFlag()) {
-    const std::string reason = "the graph is already running, graph_id:" + std::to_string(graph_id);
+    const std::string reason = "the graph (graph_id=" + std::to_string(graph_id) + ") is already running.";
     REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
         std::vector<const char *>({"call LoadGraph", reason.c_str()}));
     GELOGE(GE_GRAPH_ALREADY_RUNNING, "[Get][RunFlag] graph already running, graph id = %u", graph_id);
     return GE_GRAPH_ALREADY_RUNNING;
   }
   if (graph_node->GetLoadFlag()) {
-    const std::string reason = "the graph has been loaded, graph_id:" + std::to_string(graph_id);
+    const std::string reason = "the graph (graph_id=" + std::to_string(graph_id) + ") has been loaded.";
     REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
         std::vector<const char *>({"call LoadGraph", reason.c_str()}));
     GELOGE(GE_GRAPH_REPEAT_OPERATION, "[Check][LoadFlag] Graph has been loaded, graph_id = %u", graph_id);
@@ -2042,7 +2040,7 @@ Status GraphManager::RunGraph(const GraphId &graph_id, const std::vector<gert::T
   std::lock_guard<std::mutex> lock(graph_node->GetRunMutex());
 
   if (graph_node->GetRunFlag()) {
-    const std::string reason = "the graph is already running, graph_id:" + std::to_string(graph_id);
+    const std::string reason = "the graph (graph_id=" + std::to_string(graph_id) + ") is already running.";
     REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
         std::vector<const char *>({"call RunGraph", reason.c_str()}));
     GELOGE(GE_GRAPH_ALREADY_RUNNING, "[Get][RunFlag] graph already running, graph id = %u", graph_id);
@@ -2353,12 +2351,15 @@ Status GraphManager::InnerRemoveGraph(const GraphId &graph_id) {
   }
   GraphNodePtr graph_node = nullptr;
   Status ret = GetGraphNode(graph_id, graph_node);
-  if (ret != SUCCESS || graph_node == nullptr) {
-    const std::string reason = "the graph " + std::to_string(graph_id) + " does not exist in graph_map";
-    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
-        std::vector<const char *>({"call InnerRemoveGraph", reason.c_str()}));
+  if (ret != SUCCESS) {
+    // Internal helper; the public RemoveGraph reports E10062, so stay silent here.
     GELOGE(GE_GRAPH_GRAPH_NOT_EXIST, "[Get][GraphNode] Id %u does not exist.", graph_id);
     return GE_GRAPH_GRAPH_NOT_EXIST;
+  }
+  if (graph_node == nullptr) {
+    REPORT_INNER_ERR_MSG("E19999", "Graph node is nullptr in graph_map, graph_id:%u, check invalid", graph_id);
+    GELOGE(GE_GRAPH_GRAPH_NODE_NULL, "[Check][Param] graph node is NULL, graphId = %u.", graph_id);
+    return GE_GRAPH_GRAPH_NODE_NULL;
   }
   if (graph_node->GetRunFlag()) {
     // only put graph into to-be-deleted list when exceptional scenario
@@ -2384,12 +2385,15 @@ Status GraphManager::InnerRemoveGraph(const GraphId &graph_id) {
 Status GraphManager::RemoveGraph(const GraphId &graph_id) {
   GraphNodePtr graph_node = nullptr;
   Status ret = GetGraphNode(graph_id, graph_node);
-  if (ret != SUCCESS || graph_node == nullptr) {
-    const std::string reason = "the graph " + std::to_string(graph_id) + " does not exist in graph_map";
-    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
-        std::vector<const char *>({"call RemoveGraph", reason.c_str()}));
+  if (ret != SUCCESS) {
+    // Session::RemoveGraph pre-checks graph existence and reports E10062 at the API layer; stay silent here.
     GELOGE(GE_GRAPH_GRAPH_NOT_EXIST, "[Get][GraphNode] Id %u does not exist.", graph_id);
     return GE_GRAPH_GRAPH_NOT_EXIST;
+  }
+  if (graph_node == nullptr) {
+    REPORT_INNER_ERR_MSG("E19999", "Graph node is nullptr in graph_map, graph_id:%u, check invalid", graph_id);
+    GELOGE(GE_GRAPH_GRAPH_NODE_NULL, "[Check][Param] graph node is NULL, graphId = %u.", graph_id);
+    return GE_GRAPH_GRAPH_NODE_NULL;
   }
   GE_ASSERT_NOTNULL(graph_node);
   GetThreadLocalContext().SetGraphOption(graph_node->GetOptions());
@@ -2765,9 +2769,8 @@ Status GraphManager::GetGraphNode(const GraphId &graph_id, GraphNodePtr &out) co
   auto iter = graph_map_.find(graph_id);
   if (iter == graph_map_.end()) {
     out = nullptr;
-    const std::string reason = "the graph " + std::to_string(graph_id) + " does not exist in graph_map";
-    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
-        std::vector<const char *>({"call GetGraphNode", reason.c_str()}));
+    // Tool-like lookup: do not report an error code here. The user-facing operation that called GetGraphNode
+    // reports E10062 at the API layer with its own API name, so no internal interface name is exposed.
     GELOGE(GE_GRAPH_GRAPH_NOT_EXIST, "[Check][Param] graph does not exist, graph_id= %u.", graph_id);
     return GE_GRAPH_GRAPH_NOT_EXIST;
   }
@@ -5046,10 +5049,14 @@ Status GraphManager::UpdateInputWithHintShape(const std::vector<GeShape> &hint_s
 
 Status GraphManager::CompileGraph(uint32_t graph_id, uint64_t session_id, const vector<ge::Tensor> &inputs) {
   GraphNodePtr graph_node = nullptr;
-  GE_ASSERT_SUCCESS(GetGraphNode(graph_id, graph_node), "get graph failed, graph_id:%u.", graph_id);
+  if (GetGraphNode(graph_id, graph_node) != SUCCESS) {
+    // Session::CompileGraph pre-checks graph existence and reports E10062 at the API layer; stay silent here.
+    GELOGE(GE_GRAPH_GRAPH_NOT_EXIST, "[Get][GraphNode] failed, graph does not exist, graph_id:%u.", graph_id);
+    return GE_GRAPH_GRAPH_NOT_EXIST;
+  }
   GE_ASSERT_NOTNULL(graph_node, "graph_node is nullptr, session_id:%" PRIu64 ", graph_id:%u.", session_id, graph_id);
   if (graph_node->GetRunFlag()) {
-    const std::string reason = "the graph is already running, graph_id:" + std::to_string(graph_id);
+    const std::string reason = "the graph (graph_id=" + std::to_string(graph_id) + ") is already running.";
     REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
         std::vector<const char *>({"call CompileGraph", reason.c_str()}));
     GELOGE(GE_GRAPH_ALREADY_RUNNING, "[Get][RunFlag] graph already running, graph id = %u", graph_node->GetGraphId());

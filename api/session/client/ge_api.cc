@@ -160,21 +160,51 @@ void ConstructSession(const std::map<std::string, std::string> &options, Session
   GELOGT(TRACE_STOP, "Session construct finished, session id is %" PRIu64 "", session_id);
 }
 
+// CheckCompiledFlag is a pure predicate (tool-like): it never reports an error code, it only returns the status.
+// GE_GRAPH_GRAPH_NOT_EXIST -> graph not found; GE_GRAPH_NOT_BUILT -> needs compiling; UNSUPPORTED -> incompatible.
 Status CheckCompiledFlag(const SessionPtr &inner_session, uint32_t graph_id, bool expect_flag) {
   bool flag = false;
-  GE_ASSERT_SUCCESS(inner_session->GetCompiledFlag(graph_id, flag),
-    "get compiled flag failed. session_id:%llu, graph_id:%u", inner_session->GetSessionId(), graph_id);
+  if (inner_session->GetCompiledFlag(graph_id, flag) != SUCCESS) {
+    return GE_GRAPH_GRAPH_NOT_EXIST;
+  }
   if (flag != expect_flag) {
-    const auto error_code = expect_flag ? GE_GRAPH_NOT_BUILT : UNSUPPORTED;
-    const auto error_msg = expect_flag ?
-        "Graph needs to be compiled first, graph_id=" + std::to_string(graph_id) :
-        "Incompatible with API CompileGraph, graph_id=" + std::to_string(graph_id);
-    GELOGE(error_code, "%s", error_msg.c_str());
-    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
-                              std::vector<const char *>({"verify the graph status", error_msg.c_str()}));
-    return error_code;
+    return expect_flag ? GE_GRAPH_NOT_BUILT : UNSUPPORTED;
   }
   return SUCCESS;
+}
+
+// The external Session API reports the API-call-sequence error (E10062) here; the internal tools stay silent.
+// `code` distinguishes graph-not-found from a compiled-flag mismatch; `expect_compiled` selects the mismatch wording.
+void ReportApiCallSeqError(const char *const api_name, const uint32_t graph_id, const Status code,
+                           const bool expect_compiled) {
+  std::string reason;
+  if (code == GE_GRAPH_GRAPH_NOT_EXIST) {
+    reason = "the graph (graph_id=" + std::to_string(graph_id) + ") does not exist.";
+  } else if (expect_compiled) {
+    reason = "the graph (graph_id=" + std::to_string(graph_id) + ") has not been compiled; call CompileGraph before "
+        + api_name + ".";
+  } else {
+    reason = "the graph (graph_id=" + std::to_string(graph_id) + ") has been compiled by CompileGraph; "
+        + std::string(api_name) + " and CompileGraph are mutually exclusive and cannot be used together.";
+  }
+  const std::string iface = std::string("call ") + api_name;
+  REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                            std::vector<const char *>({iface.c_str(), reason.c_str()}));
+}
+
+// Reports a generic graph-operation failure (E10062) for Session APIs that do not go through
+// CheckCompiledFlag (e.g. CompileGraph, RemoveGraph). The graph_manager layer stays silent for
+// graph-not-found, so this is the single reporting point for the Session path.
+void ReportGraphOperationFailed(const char *const api_name, const uint32_t graph_id, const Status code) {
+  std::string reason;
+  if (code == GE_GRAPH_GRAPH_NOT_EXIST) {
+    reason = "the graph (graph_id=" + std::to_string(graph_id) + ") does not exist.";
+  } else {
+    reason = "the operation failed, error code: " + std::to_string(static_cast<uint32_t>(code)) + ".";
+  }
+  const std::string iface = std::string("call ") + api_name;
+  REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
+                            std::vector<const char *>({iface.c_str(), reason.c_str()}));
 }
 } // namespace
 size_t SessionUtils::NumSessions() {
@@ -487,6 +517,16 @@ Status Session::RemoveGraph(uint32_t graph_id) {
   auto inner_session = g_session_manager->GetSession(sessionId_);
   GE_CHK_BOOL_RET_STATUS(inner_session != nullptr, FAILED, "Remove graph failed, session_id:%" PRIu64 ".", sessionId_);
 
+  // Pre-check graph existence at the Session layer so both dflow and inner_session paths report E10062
+  // consistently. RemoveGraph can be called regardless of compiled state; only check existence.
+  const auto check_ret = CheckCompiledFlag(inner_session, graph_id, false);
+  if (check_ret == GE_GRAPH_GRAPH_NOT_EXIST) {
+    ReportGraphOperationFailed("RemoveGraph", graph_id, check_ret);
+    GELOGE(GE_GRAPH_GRAPH_NOT_EXIST, "Remove graph failed, graph does not exist, session_id:%" PRIu64 ", graph_id=%u.",
+           sessionId_, graph_id);
+    return GE_GRAPH_GRAPH_NOT_EXIST;
+  }
+
   // Check if dflow session is enabled
   const auto dflow_session = inner_session->GetDFlowSession();
   Status ret;
@@ -573,6 +613,9 @@ Status Session::RunGraph(uint32_t graph_id, const std::vector<Tensor> &inputs, s
     ret = dflow_session->RunGraph(graph_id, inputs, outputs);
   } else {
     const auto check_ret = CheckCompiledFlag(inner_session, graph_id, false);
+    if (check_ret != SUCCESS) {
+      ReportApiCallSeqError("RunGraph", graph_id, check_ret, false);
+    }
     GE_CHK_BOOL_RET_STATUS(check_ret == SUCCESS, check_ret,
       "Run graph failed, incompatible with API CompileGraph, graph_id=%u", graph_id);
     ret = inner_session->RunGraph(graph_id, inputs, outputs);
@@ -724,6 +767,9 @@ Status Session::BuildGraph(uint32_t graph_id, const std::vector<InputTensorInfo>
     ret = dflow_session->BuildGraph(graph_id, ge_inputs);
   } else {
     const auto check_ret = CheckCompiledFlag(inner_session, graph_id, false);
+    if (check_ret != SUCCESS) {
+      ReportApiCallSeqError("BuildGraph", graph_id, check_ret, false);
+    }
     GE_CHK_BOOL_RET_STATUS(check_ret == SUCCESS, check_ret,
       "Build graph failed, incompatible with API CompileGraph, graph_id=%u", graph_id);
     ret = inner_session->BuildGraph(graph_id, inputs);
@@ -747,6 +793,9 @@ Status Session::LoadGraph(const uint32_t graph_id, const std::map<AscendString, 
   const auto inner_session = g_session_manager->GetSession(sessionId_);
   GE_CHK_BOOL_RET_STATUS(inner_session != nullptr, FAILED, "Load graph failed, session_id:%" PRIu64 ".", sessionId_);
   const auto check_ret = CheckCompiledFlag(inner_session, graph_id, true);
+  if (check_ret != SUCCESS) {
+    ReportApiCallSeqError("LoadGraph", graph_id, check_ret, true);
+  }
   GE_CHK_BOOL_RET_STATUS(check_ret == SUCCESS, FAILED,
     "Load graph failed, graph needs to be compiled first, graph_id:%u", graph_id);
 
@@ -804,6 +853,9 @@ Status Session::BuildGraph(uint32_t graph_id, const std::vector<ge::Tensor> &inp
     ret = dflow_session->BuildGraph(graph_id, ge_inputs);
   } else {
     const auto check_ret = CheckCompiledFlag(inner_session, graph_id, false);
+    if (check_ret != SUCCESS) {
+      ReportApiCallSeqError("BuildGraph", graph_id, check_ret, false);
+    }
     GE_CHK_BOOL_RET_STATUS(check_ret == SUCCESS, check_ret,
       "Build graph failed, check compiled flag failed, graph_id=%u", graph_id);
     ret = inner_session->BuildGraph(graph_id, inputs);
@@ -846,15 +898,12 @@ Status Session::RunGraphAsync(uint32_t graph_id, const std::vector<ge::Tensor> &
 
   const auto check_ret = CheckCompiledFlag(inner_session, graph_id, false);
   if (check_ret != SUCCESS) {
+    ReportApiCallSeqError("RunGraphAsync", graph_id, check_ret, false);
     if (callback != nullptr) {
       std::vector<ge::Tensor> outputs;
       callback(check_ret, outputs);
     }
     GELOGE(check_ret, "Run graph async failed, incompatible with API CompileGraph, graph_id=%u", graph_id);
-    const std::string reason = "Graph " + std::to_string(graph_id) +
-        " has been compiled by calling CompileGraph. RunGraphAsync and CompileGraph are mutually exclusive and cannot be used together";
-    REPORT_PREDEFINED_ERR_MSG("E10062", std::vector<const char *>({"interface", "reason"}),
-                              std::vector<const char *>({"call RunGraphAsync", reason.c_str()}));
     return check_ret;
   }
 
@@ -1088,6 +1137,15 @@ Status Session::CompileGraph(uint32_t graph_id) {
   const auto inner_session = g_session_manager->GetSession(sessionId_);
   GE_CHK_BOOL_RET_STATUS(inner_session != nullptr, FAILED, "[Get][Session] failed, session_id:%" PRIu64 ".", sessionId_);
 
+  // Pre-check graph existence at the Session layer so both dflow and inner_session paths report E10062
+  // consistently. GraphManager::CompileGraph stays silent for not-found (reports at the API layer only).
+  const auto check_ret = CheckCompiledFlag(inner_session, graph_id, false);
+  if (check_ret == GE_GRAPH_GRAPH_NOT_EXIST) {
+    ReportGraphOperationFailed("CompileGraph", graph_id, check_ret);
+    GELOGE(GE_GRAPH_GRAPH_NOT_EXIST, "[Compile][Graph] Graph does not exist, graph_id=%u.", graph_id);
+    return GE_GRAPH_GRAPH_NOT_EXIST;
+  }
+
   // Check if dflow session is enabled
   const auto dflow_session = inner_session->GetDFlowSession();
   Status ret;
@@ -1120,6 +1178,9 @@ CompiledGraphSummaryPtr Session::GetCompiledGraphSummary(uint32_t graph_id) {
   const auto inner_session = g_session_manager->GetSession(sessionId_);
   GE_ASSERT_NOTNULL(inner_session, "[Get][User Graph]Failed, session_id:%" PRIu64 ".", sessionId_);
   const auto check_ret = CheckCompiledFlag(inner_session, graph_id, true);
+  if (check_ret != SUCCESS) {
+    ReportApiCallSeqError("GetCompiledGraphSummary", graph_id, check_ret, true);
+  }
   GE_ASSERT_SUCCESS(check_ret, "[Get][Summary]Failed, graph needs to be compiled first, graph_id=%u", graph_id);
   auto ret = inner_session->GetCompiledGraphSummary(graph_id, summary);
   GE_ASSERT_SUCCESS(ret, "[Get][Summary]Failed, error code:%u, session_id:%" PRIu64 ", graph_id:%u", ret, sessionId_, graph_id);
@@ -1150,6 +1211,9 @@ Status Session::SetGraphConstMemoryBase(uint32_t graph_id, const void *const mem
                          "Dflow session does not support current function, pls check.");
 
   const auto check_ret = CheckCompiledFlag(inner_session, graph_id, true);
+  if (check_ret != SUCCESS) {
+    ReportApiCallSeqError("SetGraphConstMemoryBase", graph_id, check_ret, true);
+  }
   GE_CHK_BOOL_RET_STATUS(check_ret == SUCCESS, check_ret,
     "[Set][Memory]Failed, graph needs to be compiled first, graph_id=%u", graph_id);
 
@@ -1182,6 +1246,9 @@ Status Session::UpdateGraphFeatureMemoryBase(uint32_t graph_id, const void *cons
                          "Dflow session does not support current function, pls check.");
 
   const auto check_ret = CheckCompiledFlag(inner_session, graph_id, true);
+  if (check_ret != SUCCESS) {
+    ReportApiCallSeqError("UpdateGraphFeatureMemoryBase", graph_id, check_ret, true);
+  }
   GE_CHK_BOOL_RET_STATUS(check_ret == SUCCESS, check_ret,
     "[Update][Memory]Failed, graph needs to be compiled first, graph_id=%u", graph_id);
 
@@ -1219,6 +1286,9 @@ Status Session::SetGraphFixedFeatureMemoryBaseWithType(uint32_t graph_id, Memory
                          "Dflow session does not support current function, pls check.");
 
   const auto check_ret = CheckCompiledFlag(inner_session, graph_id, true);
+  if (check_ret != SUCCESS) {
+    ReportApiCallSeqError("SetGraphFixedFeatureMemoryBaseWithType", graph_id, check_ret, true);
+  }
   GE_CHK_BOOL_RET_STATUS(check_ret == SUCCESS, check_ret,
     "[Set][Memory]Failed, graph needs to be compiled first, graph_id=%u", graph_id);
 
@@ -1251,6 +1321,9 @@ Status Session::UpdateGraphRefreshableFeatureMemoryBase(uint32_t graph_id, const
                          "Dflow session does not support current function, pls check.");
 
   const auto check_ret = CheckCompiledFlag(inner_session, graph_id, true);
+  if (check_ret != SUCCESS) {
+    ReportApiCallSeqError("UpdateGraphRefreshableFeatureMemoryBase", graph_id, check_ret, true);
+  }
   GE_CHK_BOOL_RET_STATUS(check_ret == SUCCESS, check_ret,
     "[Update][Memory]Failed, graph needs to be compiled first, graph_id=%u", graph_id);
 
