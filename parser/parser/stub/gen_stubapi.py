@@ -32,8 +32,10 @@ GE_ATTR_LIST = GE_ATTR.split(" ")
     generate stub func body by return type
 """
 RETURN_STATEMENTS = {
-    "graphStatus": '    std::cout << "[ERROR]: stub library libgraph or libge_compiler cannot be used for execution, please check your "\n'
-    '        << "environment variables and compilation options to make sure you use the correct library."\n'
+    "graphStatus": '    std::cout << "[ERROR]: stub library '
+        'libgraph or libge_compiler cannot be used for '
+        'execution, please check your "\n'
+        '        << "environment variables and compilation options to make sure you use the correct library."\n'
     "        << std::endl;\n"
     "    return ACL_ERROR_COMPILING_STUB_MODE;",
     "Status": "    return SUCCESS;",
@@ -437,7 +439,7 @@ class H2CC(object):
                         fit -= 1
                     if fit == 0:
                         break
-                class_name += line[k + 1 : ii + 1]
+                class_name += line[k + 1:ii + 1]
             logging.info("class_name[%s]", class_name)
             self.stack_class.append(class_name)
             while not match_start:
@@ -587,7 +589,7 @@ def collect_header_files(path):
             file_path = os.path.join(root, file)
             file_path = file_path.replace("\\", "/")
             header_files.append(file_path)
-            include_str = '#include "{}"\n'.format(file_path[path.rindex("/") + 1 :])
+            include_str = '#include "{}"\n'.format(file_path[path.rindex("/") + 1:])
             shared_includes_content.append(include_str)
     # for acl error code
     shared_includes_content.append("#include <iostream>\n")
@@ -610,7 +612,7 @@ def generate_stub_file(inc_dir, out_cc_dir):
         cc_file = re.sub(".h*$", ".cc", header_file)
         h_2_cc = H2CC(
             header_file,
-            out_cc_dir + cc_file[cc_file.rindex("/") + 1 :],
+            out_cc_dir + cc_file[cc_file.rindex("/") + 1:]
             shared_includes_content,
         )
         h_2_cc.h2cc()
