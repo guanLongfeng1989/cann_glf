@@ -16,6 +16,8 @@
 #include "common/util/log.h"
 #include "../../../inc/framework/common/runtime_model_ge.h"
 #include "../acl_rt_memcpy_kind.h"
+#include "graph/debug/ge_attr_define.h"
+
 constexpr uint64_t MAX_MEMCPY_SIZE_OF_D2D = 4ULL * 1024ULL * 1024ULL * 1024ULL;  // 4G
 #define RT_ERROR_INVALID_VALUE 0x07110001
 using namespace ge;
@@ -32,6 +34,21 @@ Status MemcpyAddrAsyncOp::Init() {
 }
 
 Status MemcpyAddrAsyncOp::Run(vector<TaskDef> &tasks) {
+  char_t version[SOC_VERSION_LEN] = {0};
+  const rtError_t ret = GetSocVersion(version, SOC_VERSION_LEN);
+  if (ret != SUCCESS) {
+    RTS_LOGE("GetSocVersion failed.");
+    return FAILED;
+  }
+  RTS_LOGI("Get soc version is %s.", version);
+  if ((strncmp(version, "Ascend910A", strlen("Ascend910A")) != 0) &&
+      (strncmp(version, "Ascend310P1", strlen("Ascend310P1")) != 0) &&
+      (strncmp(version, "Ascend310P3", strlen("Ascend310P3")) != 0)) {
+    (void)AttrUtils::SetInt(op_desc_, ATTR_NAME_RTS_OP_IMPL_TYPE, RT_OP_IMPL_TSCPU);
+  } else {
+    (void)AttrUtils::SetInt(op_desc_, ATTR_NAME_RTS_OP_IMPL_TYPE, RT_OP_IMPL_STARS);
+  }
+
   RTS_LOGI("MemcpyAddrAsync Op Init start, node:%s.", name_.c_str());
   if (v_output_data_addr_.size() != v_input_data_addr_.size() || v_output_data_addr_.size() != v_output_size_.size() ||
       v_input_data_addr_.size() != v_input_size_.size()) {
