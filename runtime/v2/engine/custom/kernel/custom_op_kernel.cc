@@ -114,7 +114,7 @@ static ge::graphStatus CreateCustomOpOutputs(const ge::FastNode *node, KernelCon
   GE_ASSERT_NOTNULL(extended_kernel_context);
   const size_t node_output_num = extended_kernel_context->GetComputeNodeOutputNum();
   GE_ASSERT_SUCCESS(CreateOutputTensors(extended_kernel_context, context));
-  GE_ASSERT_SUCCESS(CreateWorkspaceHolder(context, node_output_num - 2));
+  GE_ASSERT_SUCCESS(CreateWorkspaceHolder(context, node_output_num));
 
   auto compute_node_info = extended_kernel_context->GetComputeNodeInfo();
   GE_ASSERT_NOTNULL(compute_node_info);
@@ -127,7 +127,7 @@ static ge::graphStatus CreateCustomOpOutputs(const ge::FastNode *node, KernelCon
   auto *args_handler = new (std::nothrow) EagerArgsHandler(allocator, stream_id);
   GE_ASSERT_NOTNULL(args_handler);
 
-  auto *args_output = context->GetOutput(node_output_num - 1);
+  auto *args_output = context->GetOutput(node_output_num + 1);
   GE_ASSERT_NOTNULL(args_output);
   args_output->SetWithDefaultDeleter(args_handler);
 
