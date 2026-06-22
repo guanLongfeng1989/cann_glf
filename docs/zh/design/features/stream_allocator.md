@@ -112,6 +112,16 @@ Status GetStreamAllocationSummary(
 
 ### 3.2 运行时 API
 
+### 3.1.1 DAG Cost 语义约定
+
+在 `DAGAdapter::FromGEGraph` 将 GE 图转换为 MiniDAG 时，节点的 `NodeCost::execution_time` 使用以下约定：
+
+- 命中 profiling 数据时，记录 profiling 文件中的真实执行耗时。
+- 未命中 profiling 数据时，具有 device 计算任务的节点保持默认值 `-1.0f`，表示“当前没有可用耗时数据”。
+- `Data`、`Const`、`Variable`、`NetOutput` 等图输入输出类节点不产生 device 计算任务，执行耗时固定记为 `0.0f`。
+
+这一约定用于区分“无 profiling 的计算节点”和“天然没有 device 执行耗时的图边界节点”，避免仅依赖初始 `stream_id` 推断节点是否存在 device 计算任务。
+
 #### gert::StreamAllocator（V2 路径）
 
 运行时流创建接口，按需创建和管理设备流。
