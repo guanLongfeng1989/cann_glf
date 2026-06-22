@@ -187,9 +187,16 @@ ge::graphStatus CallRtsWaitEvent(KernelContext *context, GertEvent &event, aclrt
                event.compile_time_event_info.logic_dst_stream);
   return ge::GRAPH_SUCCESS;
 }
+ge::graphStatus ApplyWaitEventMemoryState(KernelContext *context, GertEvent &event, aclrtEvent,
+                                          aclrtStream, memory::MultiStreamL2Allocator *allocator);
 ge::graphStatus WaitEvent(KernelContext *context, GertEvent &event, aclrtEvent rt_event, aclrtStream stream,
                           memory::MultiStreamL2Allocator *allocator) {
   GE_ASSERT_GRAPH_SUCCESS(CallRtsWaitEvent(context, event, rt_event, stream, nullptr));
+
+  return ApplyWaitEventMemoryState(context, event, rt_event, stream, allocator);
+}
+ge::graphStatus ApplyWaitEventMemoryState(KernelContext *context, GertEvent &event, aclrtEvent,
+                                          aclrtStream, memory::MultiStreamL2Allocator *allocator) {
 
   for (auto &version_block : event.space.block_free_by_src_stream) {
     if (SECUREC_UNLIKELY(version_block.version != version_block.block->GetVersion())) {
@@ -225,6 +232,10 @@ ge::graphStatus WaitEvent(KernelContext *context, GertEvent &event, aclrtEvent r
 
   return ge::GRAPH_SUCCESS;
 }
+REGISTER_KERNEL(WaitEvent).RunFunc(DoRtsEvents<CallRtsWaitEvent>).ConcurrentCriticalSectionKey(kKernelLaunch);
+REGISTER_KERNEL(ApplyWaitEventMemoryState)
+    .RunFunc(DoEvents<ApplyWaitEventMemoryState>)
+    .ConcurrentCriticalSectionKey(kKernelUseMemory);
 REGISTER_KERNEL(WaitEvents).RunFunc(DoEvents<WaitEvent>).ConcurrentCriticalSectionKey(kKernelUseMemory);
 
 ge::graphStatus LastWaitEvents(KernelContext *context) {
