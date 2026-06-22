@@ -257,7 +257,20 @@ LowerResult LoweringDataNode(const ge::NodePtr &node, const LowerInput &lower_in
                                                            logic_stream_id);
   CONVERTER_CHECK_HOLDERS_ALL_OK(split_outputs, static_cast<size_t>(kernel::SplitTensorOutputs::kNum));
   auto address = split_outputs[static_cast<size_t>(kernel::SplitTensorOutputs::kTensorData)];
+<<<<<<< Updated upstream
   SetFeedDataPlacement(node, address, index);
+=======
+  bool host_model_input = false;
+  (void)ge::AttrUtils::GetBool(op_desc, ge::ATTR_NAME_HOST_TENSOR_AS_MODEL_INPUT, host_model_input);
+  // Host Placement 供 Host CPU 消费者直接共享输入，Device 消费者的 H2D 由拷贝图按需完成。
+  if (host_model_input) {
+    address->SetPlacement(kOnHost);
+  } else if (IsInputPlacementOnDeviceHbm()) {
+    address->SetPlacement(kOnDeviceHbm);
+  } else {
+    address->SetPlacement(kTensorPlacementEnd);
+  }
+>>>>>>> Stashed changes
   return {HyperStatus::Success(),
           {},
           {split_outputs[static_cast<size_t>(kernel::SplitTensorOutputs::kShape)]},
