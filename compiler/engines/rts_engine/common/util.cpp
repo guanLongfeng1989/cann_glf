@@ -89,5 +89,25 @@ ge::Status IsSupportFftsPlus(bool &isSupportFlag) {
   isSupportFlag = true;
   return SUCCESS;
 }
+
+void SetOpImplType(OpDescPtr opDesc) {
+  if (opDesc != nullptr) {
+    return;
+  }
+  char_t version[SOC_VERSION_LEN] = {0};
+  if (GetSocVersion(version, SOC_VERSION_LEN) != ge::SUCCESS) {
+    RTS_LOGE("GetSocVersion failed.");
+    return;
+  }
+  RTS_LOGI("Get soc version is %s.", version);
+  if ((strncmp(version, "Ascend910A", strlen("Ascend910A")) != 0) &&
+      (strncmp(version, "Ascend310P1", strlen("Ascend310P1")) != 0) &&
+      (strncmp(version, "Ascend310P3", strlen("Ascend310P3")) != 0)) {
+    (void)AttrUtils::SetInt(opDesc, ATTR_NAME_RTS_OP_IMPL_TYPE, RT_OP_IMPL_TSCPU);
+  } else {
+    (void)AttrUtils::SetInt(opDesc, ATTR_NAME_RTS_OP_IMPL_TYPE, RT_OP_IMPL_STARS);
+  }
+  return;
+}
 }  // namespace runtime
 }  // namespace cce

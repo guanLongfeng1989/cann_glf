@@ -16,6 +16,8 @@
 #include "common/util/log.h"
 #include "../../../inc/framework/common/runtime_model_ge.h"
 #include "../acl_rt_memcpy_kind.h"
+#include "graph/debug/ge_attr_define.h"
+
 constexpr uint64_t MAX_MEMCPY_SIZE_OF_D2D = 4ULL * 1024ULL * 1024ULL * 1024ULL;  // 4G
 #define RT_ERROR_INVALID_VALUE 0x07110001
 using namespace ge;
@@ -33,10 +35,10 @@ Status MemcpyAddrAsyncOp::Init() {
 
 Status MemcpyAddrAsyncOp::Run(vector<TaskDef> &tasks) {
   RTS_LOGI("MemcpyAddrAsync Op Init start, node:%s.", name_.c_str());
+  SetOpImplType(node_.GetOpDesc());
   if (v_output_data_addr_.size() != v_input_data_addr_.size() || v_output_data_addr_.size() != v_output_size_.size() ||
       v_input_data_addr_.size() != v_input_size_.size()) {
-    RTS_REPORT_CALL_ERROR(
-        "Memcpy address async op run failed, input num(%zu) input data addr num(%zu) output num(%zu)"
+    RTS_REPORT_CALL_ERROR("Memcpy address async op run failed, input num(%zu) input data addr num(%zu) output num(%zu)"
         " output addr num(%zu) invalid, node:%s.",
         v_input_size_.size(), v_input_data_addr_.size(), v_output_size_.size(), v_output_data_addr_.size(),
         name_.c_str());

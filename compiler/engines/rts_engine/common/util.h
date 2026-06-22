@@ -26,6 +26,8 @@ ge::Status GetSocVersion(char_t *version, int32_t socVersionLen);
 ge::Status IsNeedCalcOpRunningParam(const ge::Node &geNode, bool &isNeed);
 
 ge::Status IsSupportFftsPlus(bool &isSupportFlag);
+
+void SetOpImplType(OpDescPtr opDesc);
 }  // namespace runtime
 }  // namespace cce
 #endif
