@@ -297,7 +297,7 @@ Arg TaskCodeBuilderUtil::BuildTensorDataField(AstBuildContext &ast, const OpArgD
                   {"data_type", a.data_type},
                   {"format", a.format},
                   {"shape", ast.InitList(std::vector<Arg>(padded_shape.begin(), padded_shape.end()))},
-                  {"num_shape_dims", static_cast<int64_t>(a.shape_dims.size())},
+                  {"shape_dims", static_cast<int64_t>(a.shape_dims.size())},
                   {"args_offset", ast.UInt(a.args_offset)},
               }, true)},
       }, true);

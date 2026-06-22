@@ -26,17 +26,11 @@ Status FusionEndTaskCodeBuilder::Contribute(TaskSemanticContributeContext &conte
 }
 
 Status FusionEndTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
-  auto stream = ast_.Var("aclrtStream", "stream");
-  items.push_back(ast_.DefineFunction("KernelFusionEndDistribute", {stream}, "aclError", {
-      ast_.IgnoreOutput(RtKernelFusionEnd(stream)),
-      ast_.Return("ACL_SUCCESS"),
-  }));
-  // dispatch function
   std::vector<BodyItem> body;
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
-  body.push_back(ChkStatus(ast_.Call("KernelFusionEndDistribute",
-      {ctx.Attr("stream_list")[op.Arrow("task_data").Attr("fusion_end").Attr("stream_id")]})));
+  body.push_back(ChkStatus(RtKernelFusionEnd(
+      ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("fusion_end").Attr("stream_id")])));
   GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::RenderDispatchFunc(ast_, kDispatchFuncName, body, items));
   return SUCCESS;
 }
@@ -52,7 +46,7 @@ Status FusionEndTaskCodeBuilder::RenderOpDefTableFields(
   fields.push_back({"dispatch_type",
       ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
   fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
-  fields.push_back({"task_data", ast_.DesignatedInit(
+  fields.push_back({"dispatch_info", ast_.DesignatedInit(
       {{"fusion_end", ast_.InitList({build_data_.stream_id})}})});
   return SUCCESS;
 }

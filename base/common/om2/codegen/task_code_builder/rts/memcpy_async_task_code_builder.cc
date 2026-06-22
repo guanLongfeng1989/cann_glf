@@ -129,14 +129,14 @@ DeclNode *MemcpyAsyncTaskCodeBuilder::RenderMemcpyAsyncDistribute() {
 }
 
 BodyItem MemcpyAsyncTaskCodeBuilder::RenderIoRefreshDispatch(const VarRef &op, const VarRef &ctx) {
-  const auto td = op.Arrow("task_data").Attr("memcpy_async");
+  const auto td = op.Arrow("dispatch_info").Attr("memcpy_async");
 
   // ResolveOpAddr for src / dst
   auto resolve_src = ast_.Call("ResolveOpAddr",
-      {td.Attr("argsInfo")[0U].Attr("addr").Attr("mem_src"), td.Attr("argsInfo")[0U].Attr("addr").Attr("offset"),
+      {td.Attr("args_info")[0U].Attr("addr").Attr("mem_src"), td.Attr("args_info")[0U].Attr("addr").Attr("offset"),
        ctx.Attr("total_dev_mem_ptr"), ctx.Attr("session_scope_mem_ptr"), ctx.Attr("constants")});
   auto resolve_dst = ast_.Call("ResolveOpAddr",
-      {td.Attr("argsInfo")[1U].Attr("addr").Attr("mem_src"), td.Attr("argsInfo")[1U].Attr("addr").Attr("offset"),
+      {td.Attr("args_info")[1U].Attr("addr").Attr("mem_src"), td.Attr("args_info")[1U].Attr("addr").Attr("offset"),
        ctx.Attr("total_dev_mem_ptr"), ctx.Attr("session_scope_mem_ptr"), ctx.Attr("constants")});
 
   auto args_table_key = ast_.Var("auto", "args_table_key");
@@ -169,13 +169,13 @@ BodyItem MemcpyAsyncTaskCodeBuilder::RenderIoRefreshDispatch(const VarRef &op, c
 }
 
 BodyItem MemcpyAsyncTaskCodeBuilder::RenderDirectDispatch(const VarRef &op, const VarRef &ctx) {
-  const auto td = op.Arrow("task_data").Attr("memcpy_async");
+  const auto td = op.Arrow("dispatch_info").Attr("memcpy_async");
 
   auto resolve_src = ast_.Call("ResolveOpAddr",
-      {td.Attr("argsInfo")[0].Attr("addr").Attr("mem_src"), td.Attr("argsInfo")[0].Attr("addr").Attr("offset"),
+      {td.Attr("args_info")[0].Attr("addr").Attr("mem_src"), td.Attr("args_info")[0].Attr("addr").Attr("offset"),
        ctx.Attr("total_dev_mem_ptr"), ctx.Attr("session_scope_mem_ptr"), ctx.Attr("constants")});
   auto resolve_dst = ast_.Call("ResolveOpAddr",
-      {td.Attr("argsInfo")[1].Attr("addr").Attr("mem_src"), td.Attr("argsInfo")[1].Attr("addr").Attr("offset"),
+      {td.Attr("args_info")[1].Attr("addr").Attr("mem_src"), td.Attr("args_info")[1].Attr("addr").Attr("offset"),
        ctx.Attr("total_dev_mem_ptr"), ctx.Attr("session_scope_mem_ptr"), ctx.Attr("constants")});
 
   return ChkStatus(ast_.Call("KernelMemcpyAsyncDistribute", {
@@ -196,7 +196,7 @@ Status MemcpyAsyncTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &ite
   std::vector<BodyItem> body;
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
-  const auto td = op.Arrow("task_data").Attr("memcpy_async");
+  const auto td = op.Arrow("dispatch_info").Attr("memcpy_async");
   body.push_back(ast_.If(td.Attr("io_refresh"),
       {RenderIoRefreshDispatch(op, ctx)},
       {RenderDirectDispatch(op, ctx)}));
@@ -230,7 +230,7 @@ Status MemcpyAsyncTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<
   // build_data_ 已在 Contribute 中通过 AssembleBuildData 填充
   fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
   fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
-  fields.push_back({"task_data", ast_.DesignatedInit(
+  fields.push_back({"dispatch_info", ast_.DesignatedInit(
       {{"memcpy_async", ast_.InitList({TaskCodeBuilderUtil::RenderOpArgDesc(ast_, build_data_.ordered_args), static_cast<int64_t>(build_data_.dst_max), static_cast<int64_t>(build_data_.count), build_data_.kind, build_data_.stream_id, build_data_.args_table_idx, build_data_.io_refresh})}})});
   return SUCCESS;
 }

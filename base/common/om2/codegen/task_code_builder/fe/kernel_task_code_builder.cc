@@ -152,7 +152,7 @@ Status KernelTaskCodeBuilder::AssembleBuildData() {
   if (is_aicpu) {
     AicpuTaskData aicpu;
     aicpu.args_idx = args_idx;
-    aicpu.num_io_addrs = static_cast<uint32_t>(build_data_.ordered_args.size());
+    aicpu.args_info_num = static_cast<uint32_t>(build_data_.ordered_args.size());
     aicpu.func_idx = semantic_.launch.func_handle_index;
     GELOGI("[OM2] GetOpDefBuildData: op=%s (AICPU), func_idx=%u", header_.op_name.c_str(), aicpu.func_idx);
     aicpu.block_dim = semantic_.launch.block_dim;
@@ -175,10 +175,10 @@ Status KernelTaskCodeBuilder::AssembleBuildData() {
     }
     aicpu.args_blob_len = static_cast<uint32_t>(aicpu.args_blob.size());
     aicpu.ext_info_blob_len = static_cast<uint32_t>(aicpu.ext_info_blob.size());
-    build_data_.task_data = std::move(aicpu);
+    build_data_.dispatch_info = std::move(aicpu);
   } else {
     AicoreTaskData aicore = BuildAicoreTaskData(args_idx, static_cast<uint32_t>(build_data_.ordered_args.size()));
-    build_data_.task_data = std::move(aicore);
+    build_data_.dispatch_info = std::move(aicore);
   }
   return SUCCESS;
 }
@@ -205,7 +205,7 @@ void KernelTaskCodeBuilder::HandleShapeInfoBufferArg(const AddrSemantic &addr, u
   }
 }
 
-AicoreTaskData KernelTaskCodeBuilder::BuildAicoreTaskData(uint32_t args_idx, uint32_t num_io_addrs) const {
+AicoreTaskData KernelTaskCodeBuilder::BuildAicoreTaskData(uint32_t args_idx, uint32_t args_info_num) const {
   AicoreTaskData aicore;
   aicore.args_idx = args_idx;
   aicore.func_idx = semantic_.launch.func_handle_index;
@@ -219,7 +219,7 @@ AicoreTaskData KernelTaskCodeBuilder::BuildAicoreTaskData(uint32_t args_idx, uin
   aicore.local_memory_size = semantic_.launch.config.local_memory_size;
   aicore.task_type = static_cast<uint32_t>(semantic_.task_type);
   aicore.need_assert_or_printf = op_need_assert_or_printf_ ? 1U : 0U;
-  aicore.num_io_addrs = num_io_addrs;
+  aicore.args_info_num = args_info_num;
   aicore.stream_id = static_cast<uint32_t>(header_.stream_id);
   aicore.ordered_arg_values = semantic_.ordered_arg_values;
   return aicore;
@@ -600,137 +600,20 @@ Status KernelTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
   (void)items.push_back(BuildAicpuKernelTaskDistribute());
   (void)items.push_back(BuildGetEventIdAddr());
 
-  // dispatch function
-  std::vector<BodyItem> body;
+  // dispatch function — 拆分为 AICORE/AICPU 独立函数 + 薄壳 wrapper
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
 
-  // Always generate both AICORE and AICPU dispatch paths; runtime dispatch uses op->dispatch_type
-  std::vector<BodyItem> aicore_body;
-  {
-    auto setup = BuildDispatchSetup(op, ctx);
-    aicore_body.insert(aicore_body.end(), setup.begin(), setup.end());
-    aicore_body.push_back(BuildDispatchLoop(op, ctx));
-    auto distribution = BuildDistribution(op, ctx);
-    aicore_body.insert(aicore_body.end(), distribution.begin(), distribution.end());
-  }
-  std::vector<BodyItem> aicpu_body = {
-      ast_.VarDecl(ast_.Var("uint32_t", "num_io"),
-          op.Arrow("task_data").Attr("aicpu").Attr("num_io_addrs")),
-      ast_.VarDecl(ast_.Var("uint32_t", "aicpu_args_idx"),
-          op.Arrow("task_data").Attr("aicpu").Attr("args_idx")),
-      ast_.VarDecl(ast_.Var("const uint8_t *", "args_blob"),
-          op.Arrow("task_data").Attr("aicpu").Attr("args_blob")),
-      ast_.VarDecl(ast_.Var("uint32_t", "args_blob_len"),
-          op.Arrow("task_data").Attr("aicpu").Attr("args_blob_len")),
-      ast_.VarDecl(ast_.Var("const uint8_t *", "ext_info_blob"),
-          op.Arrow("task_data").Attr("aicpu").Attr("ext_info_blob")),
-      ast_.VarDecl(ast_.Var("uint32_t", "ext_info_blob_len"),
-          op.Arrow("task_data").Attr("aicpu").Attr("ext_info_blob_len")),
-      ast_.VarDecl(ast_.Var("std::vector<uint64_t>", "iow_addr")),
-      ast_.VarDecl(ast_.Var("std::vector<Om2Tensor>", "aicpu_io_tensors")),
-      ast_.Call("", {ast_.Var("", "aicpu_io_tensors").Attr("reserve")(ast_.Var("", "num_io"))}),
-      ast_.VarDecl(ast_.Var("std::vector<Om2TaskIoEntry>", "aicpu_report_inputs")),
-      ast_.VarDecl(ast_.Var("std::vector<Om2TaskIoEntry>", "aicpu_report_outputs")),
-      ast_.For(
-          ast_.VarDecl("uint32_t", "i", ast_.UInt(0U)),
-          ast_.Var("", "i") < ast_.Var("", "num_io"),
-          ast_.PostInc(ast_.Var("", "i")), std::initializer_list<BodyItem>{
-              ast_.VarDecl(ast_.Var("const auto &", "a"),
-                  op.Arrow("task_data").Attr("aicpu").Attr("argsInfo")[ast_.Var("", "i")]),
-              ast_.VarDecl(ast_.Var("uint64_t", "_addr"), ast_.UInt(0)),
-              ast_.If(
-                  ast_.Var("", "a").Attr("type") == ast_.Var("", "OP_ARG_OPTIONAL_EMPTY"),
-                  {ast_.Assign(ast_.Var("", "_addr"), ast_.UInt(0))},
-                  {
-                      ast_.Assign(ast_.Var("", "_addr"),
-                          ast_.ReinterpretCast("uint64_t",
-                              ast_.Call("ResolveOpAddr",
-                                  {ast_.Var("", "a").Attr("addr").Attr("mem_src"),
-                                  ast_.Var("", "a").Attr("addr").Attr("offset"),
-                                  ctx.Attr("total_dev_mem_ptr"),
-                                  ctx.Attr("session_scope_mem_ptr"),
-                                  ctx.Attr("constants")}))),
-                      ast_.Var("", "aicpu_io_tensors").PushBack(ast_.Call("BuildOm2Tensor", {
-                          ast_.ReinterpretCast("void *", ast_.Var("", "_addr")),
-                          ast_.Var("", "a").Attr("data").Attr("tensor").Attr("size"),
-                          ast_.Var("", "a").Attr("data").Attr("tensor").Attr("data_type"),
-                          ast_.Var("", "a").Attr("data").Attr("tensor").Attr("format"),
-                          ast_.Var("", "a").Attr("data").Attr("tensor").Attr("shape"),
-                          ast_.Var("", "a").Attr("data").Attr("tensor").Attr("num_shape_dims")})),
-                      ast_.VarDecl(ast_.Var("Om2TaskIoEntry", "_entry"), ast_.InitList({
-                          ast_.Var("", "aicpu_io_tensors").Attr("back")().Addr(),
-                          ast_.Var("", "a").Attr("data").Attr("tensor").Attr("args_offset")})),
-                      ast_.If(
-                          ast_.Var("", "a").Attr("type") != ast_.Var("", "OP_ARG_OUTPUT"),
-                          {ast_.Var("", "aicpu_report_inputs").PushBack(ast_.Var("", "_entry"))},
-                          {ast_.Var("", "aicpu_report_outputs").PushBack(ast_.Var("", "_entry"))}),
-                  }),
-              ast_.Var("", "iow_addr").PushBack(ast_.Var("", "_addr")),
-              }),
-      ast_.VarDecl(ast_.Var("LaunchKernelCfgHolder", "aicpu_cfg_holder")),
-      ast_.VarDecl(ast_.Var("LaunchKernelConfig", "aicpu_launch_config"),
-          ast_.DesignatedInit(std::vector<std::pair<std::string, Arg>>{
-              {"schedule_mode", op.Arrow("task_data").Attr("aicpu").Attr("schedule_mode")},
-              {"engine_type", ast_.StaticCast("aclrtEngineType",
-                  op.Arrow("task_data").Attr("aicpu").Attr("engine_type"))},
-              {"block_dim_offset", op.Arrow("task_data").Attr("aicpu").Attr("block_dim_offset")},
-              {"is_block_task_prefetch", op.Arrow("task_data").Attr("aicpu").Attr("is_block_task_prefetch")},
-              {"is_data_dump", ast_.Call("GetIsDataDump",
-                  {op.Arrow("op_name"), ctx.Attr("model_id"), ctx.Attr("instance_handle")})},
-              {"time_out", op.Arrow("task_data").Attr("aicpu").Attr("time_out")},
-              {"local_memory_size", op.Arrow("task_data").Attr("aicpu").Attr("local_memory_size")},
-          })),
-      ChkStatus(ast_.Call("AssembleLaunchConfig",
-          {ast_.Var("", "aicpu_cfg_holder"), ast_.Var("", "aicpu_launch_config")})),
-      ast_.VarDecl(ast_.Var("uint64_t", "local_session_id"),
-          ast_.Deref(ctx.Attr("session_id"))),
-      ChkStatus(ast_.Call("AssembleAicpuExtInfo",
-          {ast_.Var("", "ext_info_blob"), ast_.Var("", "ext_info_blob_len"),
-           op.Arrow("task_data").Attr("aicpu").Attr("session_info_offset"),
-           ast_.Var("", "local_session_id").Addr(), ctx.Attr("kernel_id"),
-           ctx.Attr("dev_ext_info_mem_ptrs"),
-           op.Arrow("task_data").Attr("aicpu").Attr("aicpu_task_index")})),
-      ast_.VarDecl(ast_.Var("std::vector<uint8_t>", "aicpu_args_var")),
-      ast_.Var("", "aicpu_args_var").Resize(ast_.Var("", "args_blob_len")),
-      ChkStatus(ast_.Call("AssembleAicpuArgs",
-          {ast_.Var("", "args_blob"), ast_.Var("", "args_blob_len"),
-           ctx.Attr("dev_ext_info_mem_ptrs")[op.Arrow("task_data").Attr("aicpu").Attr("aicpu_task_index")],
-           ast_.Var("", "ext_info_blob_len"),
-           ast_.Var("", "iow_addr"), ast_.Var("", "aicpu_args_var").Data()})),
-      ast_.VarDecl(ast_.Var("ArgsInfo *", "aicpu_args_info"),
-          ctx.Attr("args_table").Attr("GetArgsInfo")(ast_.Var("", "aicpu_args_idx"))),
-      ChkStatus(ast_.Call("AicpuKernelTaskDistribute",
-          {ast_.Var("", "aicpu_args_var"), ast_.Var("", "aicpu_args_info"),
-           ctx.Attr("func_handles")[op.Arrow("task_data").Attr("aicpu").Attr("func_idx")],
-           op.Arrow("task_data").Attr("aicpu").Attr("block_dim"),
-           ctx.Attr("stream_list")[op.Arrow("task_data").Attr("aicpu").Attr("stream_id")],
-           ast_.Var("", "aicpu_cfg_holder").Attr("cfg").Addr()})),
-      ChkStatus(ast_.Call("ReportLaunchedOm2Task", {
-          op.Arrow("op_name"),
-          op.Arrow("task_data").Attr("aicpu").Attr("op_type"),
-          ast_.UInt(0),  // op_desc_id (not in OpDef struct, default to 0)
-          ast_.ReinterpretCast("uintptr_t", ast_.Var("", "aicpu_args_info").Arrow("dev_addr")),
-          ast_.Var("", "aicpu_args_info").Arrow("size"),
-          ast_.Var("", "aicpu_report_inputs").Data(),
-          ast_.StaticCast("uint64_t", ast_.Var("", "aicpu_report_inputs").Size()),
-          ast_.Var("", "aicpu_report_outputs").Data(),
-          ast_.StaticCast("uint32_t", ast_.Var("", "aicpu_report_outputs").Size()),
-          Arg(nullptr),
-          Arg(nullptr),
-          ast_.UInt(0U),
-          op.Arrow("task_data").Attr("aicpu").Attr("task_type"),
-          op.Arrow("task_data").Attr("aicpu").Attr("block_dim"),
-          ctx.Attr("stream_list")[op.Arrow("task_data").Attr("aicpu").Attr("stream_id")],
-          ctx.Attr("model_id"),
-          ctx.Attr("instance_handle")})),
-  };
-  body.push_back(ast_.If(
-      ast_.Var("", "(uint32_t)op->dispatch_type") == static_cast<int64_t>(1),
-      {ast_.Block(aicpu_body)},
-      {ast_.Block(aicore_body)}));
+  GE_ASSERT_SUCCESS(RenderDispatchAicore(op, ctx, items));
+  GE_ASSERT_SUCCESS(RenderDispatchAicpu(op, ctx, items));
 
-  GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::RenderDispatchFunc(ast_, kDispatchFuncName, body, items));
+  // DispatchKernel 薄壳 wrapper: 根据 dispatch_type 分发到对应子函数
+  std::vector<BodyItem> wrapper_body;
+  wrapper_body.push_back(ast_.If(
+      ast_.Var("", "(uint32_t)op->dispatch_type") == static_cast<int64_t>(1),
+      {ast_.Return(ast_.Call("DispatchKernelAicpu", {op, ctx}))},
+      {ast_.Return(ast_.Call("DispatchKernelAicore", {op, ctx}))}));
+  GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::RenderDispatchFunc(ast_, kDispatchFuncName, wrapper_body, items));
   return SUCCESS;
 }
 
@@ -1605,32 +1488,159 @@ Status KernelTaskCodeBuilder::BuildAicpuExtInfoSemantic(const TaskSemanticContri
   return SUCCESS;
 }
 
+Status KernelTaskCodeBuilder::RenderDispatchAicore(
+    const VarRef &op, const VarRef &ctx, std::vector<DeclNode *> &items) {
+  std::vector<BodyItem> body;
+  auto setup = BuildDispatchSetup(op, ctx);
+  body.insert(body.end(), setup.begin(), setup.end());
+  body.push_back(BuildDispatchLoop(op, ctx));
+  auto distribution = BuildDistribution(op, ctx);
+  body.insert(body.end(), distribution.begin(), distribution.end());
+  return TaskCodeBuilderUtil::RenderDispatchFunc(ast_, "DispatchKernelAicore", body, items);
+}
+
+Status KernelTaskCodeBuilder::RenderDispatchAicpu(
+    const VarRef &op, const VarRef &ctx, std::vector<DeclNode *> &items) {
+  std::vector<BodyItem> body = {
+      ast_.VarDecl(ast_.Var("uint32_t", "num_io"),
+          op.Arrow("dispatch_info").Attr("aicpu").Attr("args_info_num")),
+      ast_.VarDecl(ast_.Var("uint32_t", "aicpu_args_idx"),
+          op.Arrow("dispatch_info").Attr("aicpu").Attr("args_idx")),
+      ast_.VarDecl(ast_.Var("const uint8_t *", "args_blob"),
+          op.Arrow("dispatch_info").Attr("aicpu").Attr("args_blob")),
+      ast_.VarDecl(ast_.Var("uint32_t", "args_blob_len"),
+          op.Arrow("dispatch_info").Attr("aicpu").Attr("args_blob_len")),
+      ast_.VarDecl(ast_.Var("const uint8_t *", "ext_info_blob"),
+          op.Arrow("dispatch_info").Attr("aicpu").Attr("ext_info_blob")),
+      ast_.VarDecl(ast_.Var("uint32_t", "ext_info_blob_len"),
+          op.Arrow("dispatch_info").Attr("aicpu").Attr("ext_info_blob_len")),
+      ast_.VarDecl(ast_.Var("std::vector<uint64_t>", "iow_addr")),
+      ast_.VarDecl(ast_.Var("std::vector<Om2Tensor>", "aicpu_io_tensors")),
+      ast_.Call("", {ast_.Var("", "aicpu_io_tensors").Attr("reserve")(ast_.Var("", "num_io"))}),
+      ast_.VarDecl(ast_.Var("std::vector<Om2TaskIoEntry>", "aicpu_report_inputs")),
+      ast_.VarDecl(ast_.Var("std::vector<Om2TaskIoEntry>", "aicpu_report_outputs")),
+      ast_.For(
+          ast_.VarDecl("uint32_t", "i", ast_.UInt(0U)),
+          ast_.Var("", "i") < ast_.Var("", "num_io"),
+          ast_.PostInc(ast_.Var("", "i")), std::initializer_list<BodyItem>{
+              ast_.VarDecl(ast_.Var("const auto &", "a"),
+                  op.Arrow("dispatch_info").Attr("aicpu").Attr("args_info")[ast_.Var("", "i")]),
+              ast_.VarDecl(ast_.Var("uint64_t", "_addr"), ast_.UInt(0)),
+              ast_.If(
+                  ast_.Var("", "a").Attr("type") == ast_.Var("", "OP_ARG_OPTIONAL_EMPTY"),
+                  {ast_.Assign(ast_.Var("", "_addr"), ast_.UInt(0))},
+                  {
+                      ast_.Assign(ast_.Var("", "_addr"),
+                          ast_.ReinterpretCast("uint64_t",
+                              ast_.Call("ResolveOpAddr",
+                                  {ast_.Var("", "a").Attr("addr").Attr("mem_src"),
+                                  ast_.Var("", "a").Attr("addr").Attr("offset"),
+                                  ctx.Attr("total_dev_mem_ptr"),
+                                  ctx.Attr("session_scope_mem_ptr"),
+                                  ctx.Attr("constants")}))),
+                      ast_.Var("", "aicpu_io_tensors").PushBack(ast_.Call("BuildOm2Tensor", {
+                          ast_.ReinterpretCast("void *", ast_.Var("", "_addr")),
+                          ast_.Var("", "a").Attr("data").Attr("tensor").Attr("size"),
+                          ast_.Var("", "a").Attr("data").Attr("tensor").Attr("data_type"),
+                          ast_.Var("", "a").Attr("data").Attr("tensor").Attr("format"),
+                          ast_.Var("", "a").Attr("data").Attr("tensor").Attr("shape"),
+                          ast_.Var("", "a").Attr("data").Attr("tensor").Attr("shape_dims")})),
+                      ast_.VarDecl(ast_.Var("Om2TaskIoEntry", "_entry"), ast_.InitList({
+                          ast_.Var("", "aicpu_io_tensors").Attr("back")().Addr(),
+                          ast_.Var("", "a").Attr("data").Attr("tensor").Attr("args_offset")})),
+                      ast_.If(
+                          ast_.Var("", "a").Attr("type") != ast_.Var("", "OP_ARG_OUTPUT"),
+                          {ast_.Var("", "aicpu_report_inputs").PushBack(ast_.Var("", "_entry"))},
+                          {ast_.Var("", "aicpu_report_outputs").PushBack(ast_.Var("", "_entry"))}),
+                  }),
+              ast_.Var("", "iow_addr").PushBack(ast_.Var("", "_addr")),
+              }),
+      ast_.VarDecl(ast_.Var("LaunchKernelCfgHolder", "aicpu_cfg_holder")),
+      ast_.VarDecl(ast_.Var("LaunchKernelConfig", "aicpu_launch_config"),
+          ast_.InitList({
+              op.Arrow("dispatch_info").Attr("aicpu").Attr("launch").Attr("schedule_mode"),
+              ast_.StaticCast("aclrtEngineType",
+                  op.Arrow("dispatch_info").Attr("aicpu").Attr("launch").Attr("engine_type")),
+              op.Arrow("dispatch_info").Attr("aicpu").Attr("launch").Attr("block_dim_offset"),
+              op.Arrow("dispatch_info").Attr("aicpu").Attr("launch").Attr("is_block_task_prefetch"),
+              ast_.Call("GetIsDataDump",
+                  {op.Arrow("op_name"), ctx.Attr("model_id"), ctx.Attr("instance_handle")}),
+              op.Arrow("dispatch_info").Attr("aicpu").Attr("launch").Attr("time_out"),
+              op.Arrow("dispatch_info").Attr("aicpu").Attr("launch").Attr("local_memory_size"),
+          })),
+      ChkStatus(ast_.Call("AssembleLaunchConfig",
+          {ast_.Var("", "aicpu_cfg_holder"), ast_.Var("", "aicpu_launch_config")})),
+      ast_.VarDecl(ast_.Var("uint64_t", "local_session_id"),
+          ast_.Deref(ctx.Attr("session_id"))),
+      ChkStatus(ast_.Call("AssembleAicpuExtInfo",
+          {ast_.Var("", "ext_info_blob"), ast_.Var("", "ext_info_blob_len"),
+           op.Arrow("dispatch_info").Attr("aicpu").Attr("session_info_offset"),
+           ast_.Var("", "local_session_id").Addr(), ctx.Attr("kernel_id"),
+           ctx.Attr("dev_ext_info_mem_ptrs"),
+           op.Arrow("dispatch_info").Attr("aicpu").Attr("aicpu_task_index")})),
+      ast_.VarDecl(ast_.Var("std::vector<uint8_t>", "aicpu_args_var")),
+      ast_.Var("", "aicpu_args_var").Resize(ast_.Var("", "args_blob_len")),
+      ChkStatus(ast_.Call("AssembleAicpuArgs",
+          {ast_.Var("", "args_blob"), ast_.Var("", "args_blob_len"),
+           ctx.Attr("dev_ext_info_mem_ptrs")[op.Arrow("dispatch_info").Attr("aicpu").Attr("aicpu_task_index")],
+           ast_.Var("", "ext_info_blob_len"),
+           ast_.Var("", "iow_addr"), ast_.Var("", "aicpu_args_var").Data()})),
+      ast_.VarDecl(ast_.Var("ArgsInfo *", "aicpu_args_info"),
+          ctx.Attr("args_table").Attr("GetArgsInfo")(ast_.Var("", "aicpu_args_idx"))),
+      ChkStatus(ast_.Call("AicpuKernelTaskDistribute",
+          {ast_.Var("", "aicpu_args_var"), ast_.Var("", "aicpu_args_info"),
+           ctx.Attr("func_handles")[op.Arrow("dispatch_info").Attr("aicpu").Attr("func_idx")],
+           op.Arrow("dispatch_info").Attr("aicpu").Attr("block_dim"),
+           ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("aicpu").Attr("stream_id")],
+           ast_.Var("", "aicpu_cfg_holder").Attr("cfg").Addr()})),
+      ChkStatus(ast_.Call("ReportLaunchedOm2Task", {
+          op.Arrow("op_name"),
+          op.Arrow("dispatch_info").Attr("aicpu").Attr("op_type"),
+          ast_.UInt(0),
+          ast_.ReinterpretCast("uintptr_t", ast_.Var("", "aicpu_args_info").Arrow("dev_addr")),
+          ast_.Var("", "aicpu_args_info").Arrow("size"),
+          ast_.Var("", "aicpu_report_inputs").Data(),
+          ast_.StaticCast("uint64_t", ast_.Var("", "aicpu_report_inputs").Size()),
+          ast_.Var("", "aicpu_report_outputs").Data(),
+          ast_.StaticCast("uint32_t", ast_.Var("", "aicpu_report_outputs").Size()),
+          Arg(nullptr),
+          Arg(nullptr),
+          ast_.UInt(0U),
+          op.Arrow("dispatch_info").Attr("aicpu").Attr("task_type"),
+          op.Arrow("dispatch_info").Attr("aicpu").Attr("block_dim"),
+          ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("aicpu").Attr("stream_id")],
+          ctx.Attr("model_id"),
+          ctx.Attr("instance_handle")})),
+  };
+  return TaskCodeBuilderUtil::RenderDispatchFunc(ast_, "DispatchKernelAicpu", body, items);
+}
+
 std::vector<BodyItem> KernelTaskCodeBuilder::BuildDispatchSetup(
     const VarRef &op, const VarRef &ctx) {
   return {
     ast_.VarDecl(ast_.Var("LaunchKernelCfgHolder", "cfg_holder")),
     ast_.VarDecl(ast_.Var("LaunchKernelConfig", "launch_config"),
-        ast_.DesignatedInit(std::vector<std::pair<std::string, Arg>>{
-            {"schedule_mode", op.Arrow("task_data").Attr("aicore").Attr("launch").Attr("schedule_mode")},
-            {"engine_type", ast_.StaticCast("aclrtEngineType",
-                op.Arrow("task_data").Attr("aicore").Attr("launch").Attr("engine_type"))},
-            {"block_dim_offset", op.Arrow("task_data").Attr("aicore").Attr("launch").Attr("block_dim_offset")},
-            {"is_block_task_prefetch", op.Arrow("task_data").Attr("aicore").Attr("launch").Attr("is_block_task_prefetch")},
-            {"is_data_dump", ast_.Call("GetIsDataDump",
-                {op.Arrow("op_name"), ctx.Attr("model_id"), ctx.Attr("instance_handle")})},
-            {"time_out", op.Arrow("task_data").Attr("aicore").Attr("launch").Attr("time_out")},
-            {"local_memory_size", op.Arrow("task_data").Attr("aicore").Attr("launch").Attr("local_memory_size")},
+        ast_.InitList({
+            op.Arrow("dispatch_info").Attr("aicore").Attr("launch").Attr("schedule_mode"),
+            ast_.StaticCast("aclrtEngineType",
+                op.Arrow("dispatch_info").Attr("aicore").Attr("launch").Attr("engine_type")),
+            op.Arrow("dispatch_info").Attr("aicore").Attr("launch").Attr("block_dim_offset"),
+            op.Arrow("dispatch_info").Attr("aicore").Attr("launch").Attr("is_block_task_prefetch"),
+            ast_.Call("GetIsDataDump",
+                {op.Arrow("op_name"), ctx.Attr("model_id"), ctx.Attr("instance_handle")}),
+            op.Arrow("dispatch_info").Attr("aicore").Attr("launch").Attr("time_out"),
+            op.Arrow("dispatch_info").Attr("aicore").Attr("launch").Attr("local_memory_size"),
         })),
     ChkStatus(ast_.Call("AssembleLaunchConfig",
         {ast_.Var("", "cfg_holder"), ast_.Var("", "launch_config")})),
     ast_.VarDecl(ast_.Var("ArgsInfo *", "args_info"),
         ctx.Attr("args_table").Attr("GetArgsInfo")(
-            op.Arrow("task_data").Attr("aicore").Attr("args_idx"))),
+            op.Arrow("dispatch_info").Attr("aicore").Attr("args_idx"))),
     ChkNotNull(ast_.Var("", "args_info")),
     // -- 声明 ordered_io_addrs 和 Report IO 向量 --
     ast_.VarDecl(ast_.Var("std::vector<uint64_t>", "ordered_io_addrs")),
     ast_.VarDecl(ast_.Var("std::vector<Om2Tensor>", "io_tensors")),
-    ast_.Call("", {ast_.Var("", "io_tensors").Attr("reserve")(op.Arrow("task_data").Attr("aicore").Attr("num_io_addrs"))}),
+    ast_.Call("", {ast_.Var("", "io_tensors").Attr("reserve")(op.Arrow("dispatch_info").Attr("aicore").Attr("args_info_num"))}),
     ast_.VarDecl(ast_.Var("std::vector<Om2TaskIoEntry>", "report_inputs")),
     ast_.VarDecl(ast_.Var("std::vector<Om2TaskIoEntry>", "report_outputs")),
     ast_.VarDecl(ast_.Var("std::vector<uint64_t>", "report_workspace_addrs")),
@@ -1643,9 +1653,9 @@ BodyItem KernelTaskCodeBuilder::BuildDispatchLoop(
   auto a = ast_.Var("const auto &", "a");
   return ast_.For(
       ast_.VarDecl("uint32_t", "j", ast_.UInt(0)),
-      ast_.Var("", "j") < op.Arrow("task_data").Attr("aicore").Attr("num_io_addrs"),
+      ast_.Var("", "j") < op.Arrow("dispatch_info").Attr("aicore").Attr("args_info_num"),
       ast_.PostInc(ast_.Var("", "j")), std::initializer_list<BodyItem>{
-          ast_.VarDecl(a, op.Arrow("task_data").Attr("aicore").Attr("argsInfo")[ast_.Var("", "j")]),
+          ast_.VarDecl(a, op.Arrow("dispatch_info").Attr("aicore").Attr("args_info")[ast_.Var("", "j")]),
           ast_.VarDecl(ast_.Var("uint64_t", "_addr"), ast_.UInt(0)),
           ast_.Switch(ast_.Var("", "a").Attr("type"), std::vector<BodyItem>{
               // INPUT / OUTPUT / CONST_TENSOR → 共享 handler（内部根据 a.type 区分）
@@ -1693,12 +1703,12 @@ std::vector<BodyItem> KernelTaskCodeBuilder::BuildDistribution(
     ast_.VarDecl(ast_.Var("Om2L0TaskRawInfo", "l0_info"),
         ast_.InitList({
             ast_.UInt(1U),
-            op.Arrow("task_data").Attr("aicore").Attr("l0").Attr("need_assert_or_printf"),
-            ast_.StaticCast("uint64_t", op.Arrow("task_data").Attr("aicore").Attr("l0").Attr("num_l0_slots")),
-            op.Arrow("task_data").Attr("aicore").Attr("l0").Attr("l0_slots")})),
+            op.Arrow("dispatch_info").Attr("aicore").Attr("slot_args").Attr("need_assert_or_printf"),
+            ast_.StaticCast("uint64_t", op.Arrow("dispatch_info").Attr("aicore").Attr("slot_args").Attr("slots_num")),
+            op.Arrow("dispatch_info").Attr("aicore").Attr("slot_args").Attr("slot_info")})),
     ChkStatus(ast_.Call("ReportOm2TaskPreprocess", {
         op.Arrow("op_name"),
-        op.Arrow("task_data").Attr("aicore").Attr("op_type"),
+        op.Arrow("dispatch_info").Attr("aicore").Attr("op_type"),
         ast_.UInt(0),  // op_desc_id (not in OpDef struct, default to 0)
         ast_.ReinterpretCast("uintptr_t", ast_.Var("", "args_info").Arrow("dev_addr")),
         ast_.Var("", "args_info").Arrow("size"),
@@ -1707,21 +1717,21 @@ std::vector<BodyItem> KernelTaskCodeBuilder::BuildDistribution(
         ast_.Var("", "report_workspace_addrs"),
         ast_.Var("", "report_workspace_sizes"),
         ast_.StaticCast("uint32_t", op.Arrow("dispatch_type")),
-        op.Arrow("task_data").Attr("aicore").Attr("kernel").Attr("block_dim"),
-        ctx.Attr("stream_list")[op.Arrow("task_data").Attr("aicore").Attr("stream_id")],
+        op.Arrow("dispatch_info").Attr("aicore").Attr("block_dim"),
+        ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("aicore").Attr("stream_id")],
         ast_.Var("", "l0_info").Addr(),
         ctx.Attr("model_id"),
         ctx.Attr("instance_handle")})),
     ChkStatus(ast_.Call("KernelTaskDistribute",
         {ast_.Var("", "ordered_io_addrs"), ast_.Var("", "args_info"),
-        ctx.Attr("func_handles")[op.Arrow("task_data").Attr("aicore").Attr("kernel").Attr("func_idx")],
-        op.Arrow("task_data").Attr("aicore").Attr("kernel").Attr("block_dim"),
-        ctx.Attr("stream_list")[op.Arrow("task_data").Attr("aicore").Attr("stream_id")],
+        ctx.Attr("func_handles")[op.Arrow("dispatch_info").Attr("aicore").Attr("func_idx")],
+        op.Arrow("dispatch_info").Attr("aicore").Attr("block_dim"),
+        ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("aicore").Attr("stream_id")],
         ast_.Var("", "cfg_holder").Attr("cfg").Addr()})),
     // -- Report（empty vector 的 data() 返回 nullptr）--
     ChkStatus(ast_.Call("ReportLaunchedOm2Task", {
         op.Arrow("op_name"),
-        op.Arrow("task_data").Attr("aicore").Attr("op_type"),
+        op.Arrow("dispatch_info").Attr("aicore").Attr("op_type"),
         ast_.UInt(0),  // op_desc_id (not in OpDef struct, default to 0)
         ast_.ReinterpretCast("uintptr_t", ast_.Var("", "args_info").Arrow("dev_addr")),
         ast_.Var("", "args_info").Arrow("size"),
@@ -1733,8 +1743,8 @@ std::vector<BodyItem> KernelTaskCodeBuilder::BuildDistribution(
         ast_.Var("", "report_workspace_sizes").Data(),
         ast_.StaticCast("uint32_t", ast_.Var("", "report_workspace_sizes").Size()),
         ast_.StaticCast("uint32_t", op.Arrow("dispatch_type")),
-        op.Arrow("task_data").Attr("aicore").Attr("kernel").Attr("block_dim"),
-        ctx.Attr("stream_list")[op.Arrow("task_data").Attr("aicore").Attr("stream_id")],
+        op.Arrow("dispatch_info").Attr("aicore").Attr("block_dim"),
+        ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("aicore").Attr("stream_id")],
         ctx.Attr("model_id"),
         ctx.Attr("instance_handle")})),
   };
@@ -1753,7 +1763,7 @@ std::vector<BodyItem> KernelTaskCodeBuilder::HandleInputOutputArg(const VarRef &
         a.Attr("data").Attr("tensor").Attr("data_type"),
         a.Attr("data").Attr("tensor").Attr("format"),
         a.Attr("data").Attr("tensor").Attr("shape"),
-        a.Attr("data").Attr("tensor").Attr("num_shape_dims")})),
+        a.Attr("data").Attr("tensor").Attr("shape_dims")})),
     ast_.VarDecl(ast_.Var("Om2TaskIoEntry", "_entry"), ast_.InitList({
         ast_.Var("", "io_tensors").Attr("back")().Addr(),
         a.Attr("data").Attr("tensor").Attr("args_offset")})),
@@ -1881,58 +1891,52 @@ Status KernelTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::
   // build_data_ 已在 Contribute 中通过 AssembleBuildData 填充
   fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(dispatch_type_))});
   fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
-  if (std::holds_alternative<AicoreTaskData>(build_data_.task_data)) {
-    const auto &data = std::get<AicoreTaskData>(build_data_.task_data);
-    auto launch_fields = std::vector<std::pair<std::string, Arg>>{
-        {"schedule_mode", data.schedule_mode},
-        {"engine_type", static_cast<int64_t>(data.engine_type)},
-        {"block_dim_offset", data.block_dim_offset},
-        {"is_block_task_prefetch", data.is_block_task_prefetch},
-        {"time_out", data.time_out},
-        {"local_memory_size", data.local_memory_size},
+  if (std::holds_alternative<AicoreTaskData>(build_data_.dispatch_info)) {
+    const auto &data = std::get<AicoreTaskData>(build_data_.dispatch_info);
+    auto launch_values = std::vector<Arg>{
+        data.schedule_mode,
+        static_cast<int64_t>(data.engine_type),
+        data.block_dim_offset,
+        data.is_block_task_prefetch,
+        data.time_out,
+        data.local_memory_size,
     };
-    auto kernel_fields = std::vector<std::pair<std::string, Arg>>{
-        {"block_dim", data.block_dim},
-        {"func_idx", static_cast<int64_t>(data.func_idx)},
-    };
-    auto l0_fields = std::vector<std::pair<std::string, Arg>>{
-        {"need_assert_or_printf", static_cast<int64_t>(data.need_assert_or_printf)},
-        {"num_l0_slots", static_cast<int64_t>(data.ordered_arg_values.size())},
-        {"l0_slots", ast_.CCast("const Om2L0ArgSlotInfo[]",
-            TaskCodeBuilderUtil::BuildL0ArgSlotEntries(ast_, data.ordered_arg_values))},
+    auto l0_values = std::vector<Arg>{
+        static_cast<int64_t>(data.need_assert_or_printf),
+        static_cast<int64_t>(data.ordered_arg_values.size()),
+        ast_.CCast("const Om2L0ArgSlotInfo[]",
+            TaskCodeBuilderUtil::BuildL0ArgSlotEntries(ast_, data.ordered_arg_values)),
     };
     auto aicore_fields = std::vector<std::pair<std::string, Arg>>{
-        {"argsInfo", TaskCodeBuilderUtil::RenderOpArgDesc(ast_, build_data_.ordered_args)},
+        {"args_info", TaskCodeBuilderUtil::RenderOpArgDesc(ast_, build_data_.ordered_args)},
+        {"args_info_num", static_cast<int64_t>(data.args_info_num)},
         {"op_type", Arg::StringLiteral(header_.op_type)},
-        {"num_io_addrs", static_cast<int64_t>(data.num_io_addrs)},
         {"args_idx", static_cast<int64_t>(data.args_idx)},
-        {"launch", ast_.DesignatedInit(launch_fields, true)},
-        {"kernel", ast_.DesignatedInit(kernel_fields, true)},
-        {"l0", ast_.DesignatedInit(l0_fields, true)},
+        {"block_dim", data.block_dim},
+        {"func_idx", static_cast<int64_t>(data.func_idx)},
         {"stream_id", data.stream_id},
+        {"launch", ast_.InitList(launch_values)},
+        {"slot_args", ast_.InitList(l0_values)},
     };
     GELOGI("[OM2] BuildOpDefTable: op=%s, func_idx=%u", header_.op_name.c_str(), data.func_idx);
-    fields.emplace_back("task_data", ast_.DesignatedInit({{"aicore", ast_.DesignatedInit(aicore_fields)}}));
+    fields.emplace_back("dispatch_info", ast_.DesignatedInit({{"aicore", ast_.DesignatedInit(aicore_fields)}}));
   } else {
-    const auto &data = std::get<AicpuTaskData>(build_data_.task_data);
+    const auto &data = std::get<AicpuTaskData>(build_data_.dispatch_info);
+    auto launch_values = std::vector<Arg>{
+        data.schedule_mode,
+        static_cast<int64_t>(data.engine_type),
+        data.block_dim_offset,
+        data.is_block_task_prefetch,
+        data.time_out,
+        data.local_memory_size,
+    };
     auto aicpu_fields = std::vector<std::pair<std::string, Arg>>{
-        {"argsInfo", TaskCodeBuilderUtil::RenderOpArgDesc(ast_, build_data_.ordered_args)},
+        {"args_info", TaskCodeBuilderUtil::RenderOpArgDesc(ast_, build_data_.ordered_args)},
+        {"args_info_num", static_cast<int64_t>(data.args_info_num)},
         {"op_type", Arg::StringLiteral(header_.op_type)},
-        {"kernel_type", static_cast<int64_t>(data.kernel_type)},
         {"args_idx", static_cast<int64_t>(data.args_idx)},
-        {"num_io_addrs", static_cast<int64_t>(data.num_io_addrs)},
         {"func_idx", static_cast<int64_t>(data.func_idx)},
         {"block_dim", data.block_dim},
-        {"schedule_mode", data.schedule_mode},
-        {"engine_type", static_cast<int64_t>(data.engine_type)},
-        {"block_dim_offset", data.block_dim_offset},
-        {"is_block_task_prefetch", data.is_block_task_prefetch},
-        {"time_out", data.time_out},
-        {"local_memory_size", data.local_memory_size},
-        {"ext_info_len", data.ext_info_len},
-        {"session_info_offset", static_cast<int64_t>(data.session_info_offset)},
-        {"aicpu_task_index", data.aicpu_task_index},
-        {"task_type", static_cast<int64_t>(data.task_type)},
         {"stream_id", data.stream_id},
         {"args_blob", data.args_blob.empty() ? Arg(nullptr)
             : ast_.ReinterpretCast("const uint8_t *",
@@ -1942,9 +1946,13 @@ Status KernelTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::
             : ast_.ReinterpretCast("const uint8_t *",
                 Arg::StringLiteral(SerializeBytesToOctalString(data.ext_info_blob)))},
         {"ext_info_blob_len", static_cast<int64_t>(data.ext_info_blob_len)},
+        {"launch", ast_.InitList(launch_values)},
+        {"session_info_offset", static_cast<int64_t>(data.session_info_offset)},
+        {"aicpu_task_index", data.aicpu_task_index},
+        {"task_type", static_cast<int64_t>(data.task_type)},
     };
     GELOGI("[OM2] BuildOpDefTable: op=%s (AICPU), func_idx=%u", header_.op_name.c_str(), data.func_idx);
-    fields.emplace_back("task_data", ast_.DesignatedInit({{"aicpu", ast_.DesignatedInit(aicpu_fields)}}));
+    fields.emplace_back("dispatch_info", ast_.DesignatedInit({{"aicpu", ast_.DesignatedInit(aicpu_fields)}}));
   }
   return SUCCESS;
 }

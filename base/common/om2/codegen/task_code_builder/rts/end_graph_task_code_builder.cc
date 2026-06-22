@@ -25,18 +25,11 @@ Status EndGraphTaskCodeBuilder::Contribute(TaskSemanticContributeContext &contex
 
 
 Status EndGraphTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
-  auto mdl = ast_.Var("aclmdlRI", "mdl");
-  auto stream = ast_.Var("aclrtStream", "stream");
-  items.push_back(ast_.DefineFunction("EndGraphTaskDistribute", {mdl, stream}, "aclError", {
-      ChkStatus(AclmdlRIEndTask(mdl, stream)),
-      ast_.Return("ACL_SUCCESS"),
-  }));
   std::vector<BodyItem> body;
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
-  body.push_back(ChkStatus(ast_.Call("EndGraphTaskDistribute",
-      {ctx.Attr("model_handle"),
-       ctx.Attr("stream_list")[op.Arrow("task_data").Attr("end_graph").Attr("stream_id")]})));
+  body.push_back(ChkStatus(AclmdlRIEndTask(ctx.Attr("model_handle"),
+      ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("end_graph").Attr("stream_id")])));
   GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::RenderDispatchFunc(ast_, kDispatchFuncName, body, items));
   return SUCCESS;
 }
@@ -52,7 +45,7 @@ Status EndGraphTaskCodeBuilder::RenderOpDefTableFields(
   fields.push_back({"dispatch_type",
       ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
   fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
-  fields.push_back({"task_data", ast_.DesignatedInit(
+  fields.push_back({"dispatch_info", ast_.DesignatedInit(
       {{"end_graph", ast_.InitList({build_data_.stream_id})}})});
   return SUCCESS;
 }

@@ -260,6 +260,7 @@ IncludeDecl *AstBuildContext::Include(const std::string &path, IncludeDecl::Kind
 
 SpaceDecl *AstBuildContext::Space() const { return SpaceDecl::Create(ctx_); }
 CommentStmt *AstBuildContext::Comment(const std::string &text) const { return CommentStmt::Create(ctx_, text); }
+RawStmt *AstBuildContext::RawLine(const std::string &text) const { return RawStmt::Create(ctx_, text); }
 BlankLineStmt *AstBuildContext::BlankLine() const { return BlankLineStmt::Create(ctx_); }
 
 AccessSectionDecl *AstBuildContext::Public() const { return AccessSectionDecl::Create(ctx_, AccessSectionDecl::Kind::kPublic); }

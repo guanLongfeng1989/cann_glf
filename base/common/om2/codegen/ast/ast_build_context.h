@@ -165,6 +165,7 @@ class AstBuildContext {
   IncludeDecl *Include(const std::string &path, IncludeDecl::Kind kind = IncludeDecl::Kind::kQuote) const;
   SpaceDecl *Space() const;
   CommentStmt *Comment(const std::string &text) const;
+  RawStmt *RawLine(const std::string &text) const;
   BlankLineStmt *BlankLine() const;
   AccessSectionDecl *Public() const;
   AccessSectionDecl *Private() const;

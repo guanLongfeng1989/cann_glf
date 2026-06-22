@@ -93,23 +93,42 @@ Status LoadAndRunFileCodeGenerator::BuildLoadBody(std::vector<BodyItem> &body, c
                                                   const std::vector<TaskCodeBuilderPtr> &task_code_builders) {
   body.push_back(ast_.Call("OM2_LOGI", {ast_.Str("Load begin")}));
   body.push_back(dev_ext_info_mem_ptrs_.Resize(codegen_model.aicpu_task_count));
+
+  // 公共 DispatchOpContext 初始化列表（for 循环版和展开版共享）
+  auto ctx_init_list = ast_.InitList({total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_,
+                                      func_handles_.Attr("data")(), model_id_,
+                                      instance_handle_, model_handle_, event_list_,
+                                      mem_event_id_mem_map_, dev_dynamic_mem_ptrs_, overflow_addr_,
+                                      label_list_, notify_list_, stream_list_,
+                                      label_goto_args_, label_goto_ex_label_list_,
+                                      label_switch_label_list_, session_id_,
+                                      dev_ext_info_mem_ptrs_, kernel_id_.Addr()});
+
+  // ======================== 方案 A：for 循环分发（优先使用）========================
+  body.push_back(ast_.RawLine("#if 1  // OM2_LOAD_USE_LOOP: for-loop dispatch (preferred for compilation speed)"));
+  auto ctx_var = ast_.Var("DispatchOpContext", "ctx");
+  body.push_back(ast_.VarDecl(ctx_var, ctx_init_list));
+  auto loop_var = ast_.Var("uint32_t", "_op_idx");
+  auto kOpDefs = ast_.Var("const OpDef", "kOpDefs");
+  body.push_back(ast_.For(
+      ast_.VarDecl(loop_var, ast_.UInt(0)),
+      loop_var < (ast_.Sizeof(kOpDefs) / ast_.Sizeof(kOpDefs[0])),
+      ast_.PostInc(loop_var),
+      {ChkStatus(ast_.Call("DispatchOp", {kOpDefs[loop_var].Addr(), ctx_var}))}));
+
+  // ======================== 方案 B：逐 task 展开（维测用）========================
+  body.push_back(ast_.RawLine("#else  // OM2_LOAD_USE_LOOP: unrolled dispatch (for debug/testing)"));
   uint32_t op_idx = 0;
   for (const auto &task_code_builder : task_code_builders) {
     GE_ASSERT_NOTNULL(task_code_builder);
-    // 表驱动模式：先构建 DispatchOpContext 局部变量，再传引用调用 DispatchOp
-    auto ctx_var = ast_.Var("DispatchOpContext", "_ctx" + std::to_string(op_idx));
-    body.push_back(ast_.VarDecl(ctx_var, ast_.InitList({total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_,
-                                                        func_handles_.Attr("data")(), model_id_,
-                                                        instance_handle_, model_handle_, event_list_,
-                                                        mem_event_id_mem_map_, dev_dynamic_mem_ptrs_, overflow_addr_,
-                                                        label_list_, notify_list_, stream_list_,
-                                                        label_goto_args_, label_goto_ex_label_list_,
-                                                        label_switch_label_list_, session_id_,
-                                                        dev_ext_info_mem_ptrs_, kernel_id_.Addr()})));
+    auto expanded_ctx = ast_.Var("DispatchOpContext", "_ctx" + std::to_string(op_idx));
+    body.push_back(ast_.VarDecl(expanded_ctx, ctx_init_list));
     body.push_back(ChkStatus(
-        ast_.Call("DispatchOp", {ast_.Var("OpDef", "kOpDefs")[static_cast<int64_t>(op_idx)].Addr(), ctx_var})));
+        ast_.Call("DispatchOp", {ast_.Var("const OpDef", "kOpDefs")[static_cast<int64_t>(op_idx)].Addr(), expanded_ctx})));
     op_idx++;
   }
+  body.push_back(ast_.RawLine("#endif  // OM2_LOAD_USE_LOOP"));
+
   body.push_back(ChkStatus(AclmdlRIBuildEnd(model_handle_, nullptr)));
   body.push_back(ast_.Call("OM2_LOGI", {ast_.Str("Load done")}));
   body.push_back(ast_.Return("ACL_SUCCESS"));
@@ -305,29 +324,18 @@ FunctionDef *LoadAndRunFileCodeGenerator::BuildAssembleLaunchConfig() const {
 Status LoadAndRunFileCodeGenerator::BuildDispatchOp(
     std::vector<DeclNode *> &items,
     const std::map<uint32_t, std::string> &type_to_func_name) const {
-  // Phase 1: Generate DispatchFunc typedef
-  items.push_back(
-      ast_.TypeAlias("aclError (*DispatchFunc)(const OpDef *, const DispatchOpContext &)", ""));
-
-  // Phase 2: Generate dispatch function map (dispatch_type → func)
-  std::vector<Arg> map_entries;
-  for (const auto &[dispatch_type, func_name] : type_to_func_name) {
-    map_entries.push_back(ast_.InitList({dispatch_type, Arg(func_name)}));
-  }
-  items.push_back(ast_.Field("const std::map<uint32_t, DispatchFunc>", "kDispatchFuncMap",
-                              ast_.InitList(map_entries)));
-
-  // Phase 3: Generate DispatchOp with map lookup
+  // Generate DispatchOp with switch-case dispatch
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
-  auto it_var = ast_.Var("auto", "it");
+  std::vector<BodyItem> switch_items;
+  for (const auto &[dispatch_type, func_name] : type_to_func_name) {
+    switch_items.push_back(ast_.Case(dispatch_type));
+    switch_items.push_back(ast_.Return(ast_.Call(func_name, {op, ctx})));
+  }
+  switch_items.push_back(ast_.Case(nullptr));
+  switch_items.push_back(ast_.Return("ACL_ERROR_FAILURE"));
   items.push_back(ast_.DefineFunction("DispatchOp", {op, ctx}, "aclError", {
-      ast_.VarDecl(it_var, ast_.Var("", "kDispatchFuncMap").Attr("find")(
-                                {ast_.StaticCast("uint32_t", op.Arrow("dispatch_type"))})),
-      ast_.If((it_var == ast_.Var("", "kDispatchFuncMap").Attr("end")()), {
-          ast_.Return("ACL_ERROR_FAILURE"),
-      }),
-      ast_.Return(it_var.Arrow("second")({op, ctx})),
+      ast_.Switch(op.Arrow("dispatch_type"), switch_items),
   }));
 
   return SUCCESS;

@@ -70,11 +70,11 @@ Status LabelSwitchByIndexTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode 
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   (void)body.push_back(ChkStatus(ast_.Call("KernelLabelSwitchByIndexDistribute", {
-      ast_.Call("ResolveOpAddr", {op.Arrow("task_data").Attr("label_switch").Attr("argsInfo")[0].Attr("addr").Attr("mem_src"), op.Arrow("task_data").Attr("label_switch").Attr("argsInfo")[0].Attr("addr").Attr("offset"),
+      ast_.Call("ResolveOpAddr", {op.Arrow("dispatch_info").Attr("label_switch").Attr("args_info")[0].Attr("addr").Attr("mem_src"), op.Arrow("dispatch_info").Attr("label_switch").Attr("args_info")[0].Attr("addr").Attr("offset"),
           ctx.Attr("total_dev_mem_ptr"), ctx.Attr("session_scope_mem_ptr"), ctx.Attr("constants")}),
-      op.Arrow("task_data").Attr("label_switch").Attr("branch_max"),
-      ctx.Attr("label_switch_label_list")[op.Arrow("task_data").Attr("label_switch").Attr("op_idx")],
-      ctx.Attr("stream_list")[op.Arrow("task_data").Attr("label_switch").Attr("stream_id")],
+      op.Arrow("dispatch_info").Attr("label_switch").Attr("branch_max"),
+      ctx.Attr("label_switch_label_list")[op.Arrow("dispatch_info").Attr("label_switch").Attr("op_idx")],
+      ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("label_switch").Attr("stream_id")],
   })));
   GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::RenderDispatchFunc(ast_, kDispatchFuncName, body, items));
   return SUCCESS;
@@ -104,17 +104,11 @@ Status LabelSwitchByIndexTaskCodeBuilder::RenderOpDefTableFields(std::vector<std
   // build_data_ 已在 Contribute 中通过 AssembleBuildData 填充
   fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
   fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
-  std::vector<Arg> label_indices;
-  for (const auto &idx : build_data_.label_indices) {
-    label_indices.push_back(static_cast<int64_t>(idx));
-  }
-  auto num_labels = static_cast<int64_t>(build_data_.label_indices.size());
-  fields.push_back({"task_data", ast_.DesignatedInit(
+  fields.push_back({"dispatch_info", ast_.DesignatedInit(
       {{"label_switch", ast_.InitList({
           TaskCodeBuilderUtil::RenderOpArgDesc(ast_, build_data_.ordered_args),
           static_cast<int64_t>(header_.op_index),
-          build_data_.branch_max, build_data_.stream_id, num_labels,
-          ast_.InitList(label_indices)})}})});
+          build_data_.branch_max, build_data_.stream_id})}})});
   return SUCCESS;
 }
 

@@ -44,14 +44,14 @@ struct AicoreTaskData {
   uint32_t task_type{0U};
   uint32_t need_assert_or_printf{0U};
   std::vector<AddrSemantic> ordered_arg_values;
-  uint32_t num_io_addrs{0U};
+  uint32_t args_info_num{0U};
   uint32_t stream_id{0U};
 };
 
 struct AicpuTaskData {
   uint32_t kernel_type{1U};
   uint32_t args_idx{0U};
-  uint32_t num_io_addrs{0U};
+  uint32_t args_info_num{0U};
   uint32_t func_idx{0U};
   uint32_t block_dim{0U};
   uint8_t schedule_mode{0U};
@@ -73,7 +73,7 @@ struct AicpuTaskData {
 
 struct KernelBuildData {
   std::vector<OpArgDesc> ordered_args;
-  std::variant<AicoreTaskData, AicpuTaskData> task_data;
+  std::variant<AicoreTaskData, AicpuTaskData> dispatch_info;
 };
 
 class KernelTaskCodeBuilder : public TaskCodeBuilder {
@@ -167,6 +167,8 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
   Status BuildAicpuArgsSemantic(const TaskSemanticContributeContext &context);
   Status BuildAicpuExtInfoSemantic(const TaskSemanticContributeContext &context);
   // ── dispatch 辅助方法 ──
+  Status RenderDispatchAicore(const VarRef &op, const VarRef &ctx, std::vector<DeclNode *> &items);
+  Status RenderDispatchAicpu(const VarRef &op, const VarRef &ctx, std::vector<DeclNode *> &items);
   std::vector<BodyItem> BuildDispatchSetup(const VarRef &op, const VarRef &ctx);
   BodyItem BuildDispatchLoop(const VarRef &op, const VarRef &ctx);
   std::vector<BodyItem> BuildDistribution(const VarRef &op, const VarRef &ctx);
@@ -198,7 +200,7 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
 
   void HandleShapeInfoBufferArg(const AddrSemantic &addr, uint64_t &current_args_offset,
                                 std::vector<OpArgDesc> &ordered_args) const;
-  AicoreTaskData BuildAicoreTaskData(uint32_t args_idx, uint32_t num_io_addrs) const;
+  AicoreTaskData BuildAicoreTaskData(uint32_t args_idx, uint32_t args_info_num) const;
 
  private:
   int32_t cust_value_var_index_{0};
