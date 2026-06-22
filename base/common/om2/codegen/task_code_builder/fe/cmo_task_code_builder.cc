@@ -71,7 +71,7 @@ Status CmoTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
   std::vector<BodyItem> body;
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
-  auto d = op.Arrow("task_data").Attr("cmo");
+  auto d = op.Arrow("dispatch_info").Attr("cmo");
   body.push_back(ast_.VarDecl(ast_.Var("rtCmoTaskInfo_t", "cmo_info"),
       ast_.InitList({
           ast_.StaticCast("uint16_t", d.Attr("cmo_type")),
@@ -85,8 +85,8 @@ Status CmoTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
           d.Attr("length_inner"),
           ast_.ReinterpretCast("uint64_t",
               ast_.Call("ResolveOpAddr", {
-                  d.Attr("argsInfo")[ast_.UInt(0)].Attr("addr").Attr("mem_src"),
-                  d.Attr("argsInfo")[ast_.UInt(0)].Attr("addr").Attr("offset"),
+                  d.Attr("args_info")[ast_.UInt(0)].Attr("addr").Attr("mem_src"),
+                  d.Attr("args_info")[ast_.UInt(0)].Attr("addr").Attr("offset"),
                   ctx.Attr("total_dev_mem_ptr"),
                   ctx.Attr("session_scope_mem_ptr"),
                   ctx.Attr("constants")})),
@@ -124,10 +124,9 @@ Status CmoTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::str
   // build_data_ 已在 Contribute 中通过 AssembleBuildData 填充
   fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
   fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
-  fields.emplace_back("task_data", ast_.DesignatedInit(
+  fields.emplace_back("dispatch_info", ast_.DesignatedInit(
       {{"cmo", ast_.InitList({TaskCodeBuilderUtil::RenderOpArgDesc(ast_, build_data_.ordered_args), build_data_.qos, build_data_.part_id, build_data_.pmg, build_data_.cmo_type, build_data_.op_code,
                                build_data_.num_inner, build_data_.num_outer, build_data_.logic_id, build_data_.length_inner,
-                               static_cast<int64_t>(build_data_.source_addr),
                                build_data_.strider_outer, build_data_.strider_inner, build_data_.stream_id})}}));
   return SUCCESS;
 }

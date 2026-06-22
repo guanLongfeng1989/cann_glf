@@ -315,7 +315,7 @@ Status LoadAndRunFileCodeGenerator::BuildDispatchOp(
     map_entries.push_back(ast_.InitList({dispatch_type, Arg(func_name)}));
   }
   items.push_back(ast_.Field("const std::map<uint32_t, DispatchFunc>", "kDispatchFuncMap",
-                              ast_.InitList(map_entries)));
+                              ast_.InitList(map_entries, true)));
 
   // Phase 3: Generate DispatchOp with map lookup
   auto op = ast_.Var("const OpDef *", "op");

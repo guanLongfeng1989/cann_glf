@@ -22,7 +22,7 @@ struct CmoAddrBuildData {
   std::vector<OpArgDesc> custom_value_args;   // CUSTOM_VALUE 写回条目
   uint32_t args_size{0U}, align_offset{0U}, cmo_op_code{0U};
   uint32_t stream_id{0U}, args_table_idx{0U};
-  uint32_t io_offset{0U}, num_io_addrs{0U};
+  uint32_t io_offset{0U}, args_info_num{0U};
 };
 
 class CmoAddrTaskCodeBuilder : public TaskCodeBuilder {

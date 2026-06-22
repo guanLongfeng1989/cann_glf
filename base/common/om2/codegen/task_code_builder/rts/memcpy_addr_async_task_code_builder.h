@@ -45,16 +45,8 @@ class MemcpyAddrAsyncTaskCodeBuilder : public TaskCodeBuilder {
                           const AddrSemantic &src_addr_node, const AddrSemantic &dst_addr_node);
   Status RenderKernelDistributeFunc(std::vector<DeclNode *> &items);
   Status RenderDispatchFunc(std::vector<DeclNode *> &items);
-  Status RenderDispatchArgs(std::vector<BodyItem> &body, const VarRef &op, const VarRef &ctx,
-                          VarRef *out_args_info, VarRef *out_iow_addr,
-                          ExprRef *out_dev_addr_off, ExprRef *out_host_addr_off,
-                          ExprRef *out_args_table_idx);
-  Status RenderKernelLaunch(std::vector<BodyItem> &body, const VarRef &op, const VarRef &ctx,
-                          const ExprRef &dev_addr_off, const ExprRef &host_addr_off);
-  Status RenderArgsWriteback(std::vector<BodyItem> &body, const VarRef &op, const VarRef &ctx,
-                           const VarRef &iow_addr, const ExprRef &args_table_idx);
-  void RenderCustomValueWriteback(std::vector<BodyItem> &body,
-                                  const VarRef &ctx, const ExprRef &args_table_idx);
+  Status RenderCustomValueWriteback(std::vector<BodyItem> &body, const VarRef &op,
+                                   const VarRef &ctx, const ExprRef &args_table_idx);
 
   std::vector<AddrSemantic> ordered_arg_values_;
   std::vector<ArgDesc> arg_descs_;

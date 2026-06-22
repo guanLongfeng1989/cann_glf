@@ -41,8 +41,8 @@ Status EventWaitTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   body.push_back(ChkStatus(ast_.Call("KernelEventWaitDistribute", {
       op.Arrow("op_name"),
-      ctx.Attr("event_list")[op.Arrow("task_data").Attr("event").Attr("event_id")],
-      ctx.Attr("stream_list")[op.Arrow("task_data").Attr("event").Attr("stream_id")],
+      ctx.Attr("event_list")[op.Arrow("dispatch_info").Attr("event").Attr("event_id")],
+      ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("event").Attr("stream_id")],
   })));
   GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::RenderDispatchFunc(ast_, kDispatchFuncName, body, items));
   return SUCCESS;
@@ -67,7 +67,7 @@ Status EventWaitTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<st
   // build_data_ 已在 Contribute 中通过 AssembleBuildData 填充
   fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
   fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
-  fields.push_back({"task_data", ast_.DesignatedInit(
+  fields.push_back({"dispatch_info", ast_.DesignatedInit(
       {{"event", ast_.InitList({build_data_.event_id, build_data_.stream_id})}})});
   return SUCCESS;
 }

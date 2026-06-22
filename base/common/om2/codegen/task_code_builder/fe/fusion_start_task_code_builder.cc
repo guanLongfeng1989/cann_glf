@@ -36,7 +36,7 @@ Status FusionStartTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &ite
   auto op = ast_.Var("const OpDef *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   body.push_back(ChkStatus(ast_.Call("KernelFusionStartDistribute",
-      {ctx.Attr("stream_list")[op.Arrow("task_data").Attr("fusion_start").Attr("stream_id")]})));
+      {ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("fusion_start").Attr("stream_id")]})));
   GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::RenderDispatchFunc(ast_, kDispatchFuncName, body, items));
   return SUCCESS;
 }
@@ -52,7 +52,7 @@ Status FusionStartTaskCodeBuilder::RenderOpDefTableFields(
   fields.push_back({"dispatch_type",
       ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
   fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
-  fields.push_back({"task_data", ast_.DesignatedInit(
+  fields.push_back({"dispatch_info", ast_.DesignatedInit(
       {{"fusion_start", ast_.InitList({build_data_.stream_id})}})});
   return SUCCESS;
 }

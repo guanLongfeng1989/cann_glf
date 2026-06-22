@@ -64,20 +64,20 @@ Status BarrierTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) 
   body.push_back(ast_.VarDecl("rtBarrierTaskInfo_t", "barrier_info", ast_.InitList({})));
   body.push_back(ast_.Assign(
       ast_.Var("", "barrier_info").Attr("logicIdNum"),
-      op.Arrow("task_data").Attr("barrier").Attr("logic_id_num")));
+      op.Arrow("dispatch_info").Attr("barrier").Attr("logic_id_num")));
   body.push_back(ast_.For(ast_.VarDecl("uint32_t", "i", ast_.UInt(0)),
-      ast_.Var("", "i") < op.Arrow("task_data").Attr("barrier").Attr("logic_id_num"),
+      ast_.Var("", "i") < op.Arrow("dispatch_info").Attr("barrier").Attr("logic_id_num"),
       ast_.PostInc(ast_.Var("", "i")), {
       ast_.Assign(
           ast_.Var("", "barrier_info").Attr("cmoInfo")[ast_.Var("", "i")].Attr("cmoType"),
-          op.Arrow("task_data").Attr("barrier").Attr("cmo_info")[ast_.Var("", "i") * 2]),
+          op.Arrow("dispatch_info").Attr("barrier").Attr("cmo_info")[ast_.Var("", "i") * 2]),
       ast_.Assign(
           ast_.Var("", "barrier_info").Attr("cmoInfo")[ast_.Var("", "i")].Attr("logicId"),
-          op.Arrow("task_data").Attr("barrier").Attr("cmo_info")[ast_.Var("", "i") * 2 + 1]),
+          op.Arrow("dispatch_info").Attr("barrier").Attr("cmo_info")[ast_.Var("", "i") * 2 + 1]),
   }));
   body.push_back(ChkStatus(ast_.Call("KernelBarrierTaskDistribute", {
       ast_.Var("", "barrier_info"),
-      ctx.Attr("stream_list")[op.Arrow("task_data").Attr("barrier").Attr("stream_id")],
+      ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("barrier").Attr("stream_id")],
       ast_.UInt(0),
   })));
   GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::RenderDispatchFunc(ast_, kDispatchFuncName, body, items));
@@ -93,7 +93,7 @@ Status BarrierTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std:
     cmo_info.push_back(static_cast<int64_t>(info.cmo_type));
     cmo_info.push_back(static_cast<int64_t>(info.logic_id));
   }
-  fields.push_back({"task_data", ast_.DesignatedInit(
+  fields.push_back({"dispatch_info", ast_.DesignatedInit(
       {{"barrier", ast_.InitList({
           build_data_.logic_id_num, build_data_.stream_id,
           ast_.InitList(cmo_info)})}})});
