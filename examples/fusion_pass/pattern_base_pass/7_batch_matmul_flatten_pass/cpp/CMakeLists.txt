@@ -65,7 +65,10 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
         -Wl,--as-needed
 )
 
-set_target_properties(${PROJECT_NAME} PROPERTIES INSTALL_RPATH "${CMAKE_CURRENT_BINARY_DIR}/es_output/lib64")
+set_target_properties(${PROJECT_NAME} PROPERTIES
+        INSTALL_RPATH "$ORIGIN:${CMAKE_CURRENT_BINARY_DIR}/es_output/lib64"
+        BUILD_RPATH "$ORIGIN:${CMAKE_CURRENT_BINARY_DIR}/es_output/lib64"
+)
 
 install(TARGETS ${PROJECT_NAME}
         LIBRARY DESTINATION ${ASCEND_PATH}/opp/vendors/${PASS_SO_DIR}/custom_fusion_passes

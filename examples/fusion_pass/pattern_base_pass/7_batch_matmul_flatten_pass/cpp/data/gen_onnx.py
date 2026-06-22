@@ -23,6 +23,7 @@ def convert():
     parser.add_argument('--m', type=int, default=64)
     parser.add_argument('--k', type=int, default=512)
     parser.add_argument('--n', type=int, default=256)
+    parser.add_argument('--with-bias', action='store_true', help='Add bias after MatMul')
     args = parser.parse_args()
 
     batch, m, k, n = args.batch, args.m, args.k, args.n
@@ -31,9 +32,19 @@ def convert():
     w = helper.make_tensor_value_info('w', TensorProto.FLOAT, [k, n])
     y = helper.make_tensor_value_info('y', TensorProto.FLOAT, [batch, m, n])
 
-    matmul_node = helper.make_node('MatMul', inputs=['x', 'w'], outputs=['y'], name='batch_matmul')
+    nodes = []
+    if args.with_bias:
+        bias = helper.make_tensor_value_info('bias', TensorProto.FLOAT, [n])
+        matmul_node = helper.make_node('MatMul', inputs=['x', 'w'], outputs=['matmul_out'], name='batch_matmul')
+        add_node = helper.make_node('Add', inputs=['matmul_out', 'bias'], outputs=['y'], name='bias_add')
+        nodes = [matmul_node, add_node]
+        inputs = [x, w, bias]
+    else:
+        matmul_node = helper.make_node('MatMul', inputs=['x', 'w'], outputs=['y'], name='batch_matmul')
+        nodes = [matmul_node]
+        inputs = [x, w]
 
-    graph = helper.make_graph([matmul_node], 'BatchMatMulModel', [x, w], [y])
+    graph = helper.make_graph(nodes, 'BatchMatMulModel', inputs, [y])
     model = helper.make_model(graph, producer_name='batch_matmul_flatten_pass')
 
     model.opset_import[0].version = 11
@@ -41,7 +52,8 @@ def convert():
     onnx.checker.check_model(model)
     output_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'model.onnx')
     onnx.save(model, output_path)
-    logging.info('Generated %s with shape: batch=%d, m=%d, k=%d, n=%d', output_path, batch, m, k, n)
+    bias_info = 'with_bias' if args.with_bias else 'no_bias'
+    logging.info('Generated %s with shape: batch=%d, m=%d, k=%d, n=%d, %s', output_path, batch, m, k, n, bias_info)
 
 
 if __name__ == "__main__":

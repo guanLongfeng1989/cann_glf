@@ -24,6 +24,8 @@ constexpr int64_t kInputADimNum = 3;  // input A dimension count: 3D tensor [b, 
 constexpr int64_t kInputBDimNum = 2;  // input B dimension count: 2D tensor [k, n]
 constexpr size_t kSupportedInputNum = 2;  // only x1 and x2 are supported in this sample
 constexpr int64_t kDefaultOffsetX = 0;
+constexpr int64_t kBiasCaptureIdx = 1;
+constexpr int64_t kBmmCaptureIdx = 0;
 
 bool IsDynamicDim(int64_t dim) {
   return dim < 0;
@@ -57,7 +59,8 @@ int64_t GetIntAttrOrDefault(const GNode &node, const char *attr_name, int64_t de
 }
 }
 
-// |o>-------------------------------------------
+// |o>-----------------------------------------------------------
+// |o>  Case 1 (no bias):
 // |o>  Before:                    After:
 // |o>
 // |o>  A[b,m,k]  B[k,n]           A[b,m,k]       B[k,n]
@@ -69,10 +72,24 @@ int64_t GetIntAttrOrDefault(const GNode &node, const char *attr_name, int64_t de
 // |o>                               Reshape[b,m,n]
 // |o>                                      |
 // |o>                                   y[b,m,n]
-// |o>-------------------------------------------
-// 融合说明：本例识别BatchMatMulV2结构，将A[b,m,k]@B[k,n]展平为[b*m,k]@[k,n]再reshape回[b,m,n]
-// 等价条件：仅在无bias/offset、offset_x=0、transpose_a=false且transpose_b=false时融合
-// 数学上A[b,m,k]@B[k,n]与Reshape(A,[b*m,k])@B[k,n]+Reshape([b,m,n])等价
+// |o>
+// |o>  Case 2 (with bias):
+// |o>  Before:                          After:
+// |o>
+// |o>  A[b,m,k]  B[k,n]  bias          A[b,m,k]    B[k,n]   bias
+// |o>      \      /        |             |            |        |
+// |o>   BatchMatMulV2   BiasAdd/Add    Reshape       /       /
+// |o>        \          /              [b*m,k]      /      /
+// |o>         \        /                  |        /      /
+// |o>          BiasAdd/Add            MatMulV2[b*m,n] (has_bias)
+// |o>              |                        |
+// |o>           y[b,m,n]              Reshape[b,m,n]
+// |o>                                       |
+// |o>                                    y[b,m,n]
+// |o>-----------------------------------------------------------
+// 融合说明：本例识别BatchMatMulV2/BatchMatMul结构，将A[b,m,k]@B[k,n]展平为[b*m,k]@[k,n]再reshape回[b,m,n]
+// 同时叠加BiasAdd/Add融合：若BatchMatMul后接BiasAdd或Add，将bias吸收进MatMulV2的第3输入
+// 等价条件：offset_x=0、transpose_a=false且transpose_b=false时融合
 // 控制边等价：PatternFusionPass框架自动迁移原节点控制边到替换子图，保证控制边等价
 class BatchMatmulFlattenPass : public PatternFusionPass {
  protected:
@@ -96,14 +113,61 @@ class BatchMatmulFlattenPass : public PatternFusionPass {
     pattern->CaptureTensor({*batch_matmul.GetProducer(), 0});
     patterns.emplace_back(std::move(pattern));
 
+    AddBiasPatterns(patterns, "batchmatmul_v2_biasadd", true, false);
+    AddBiasPatterns(patterns, "batchmatmul_v2_add", true, true);
+    AddBiasPatterns(patterns, "batchmatmul_biasadd", false, false);
+    AddBiasPatterns(patterns, "batchmatmul_add", false, true);
+
     return patterns;
+  }
+
+  void AddBiasPatterns(std::vector<PatternUniqPtr> &patterns,
+                       const char *name_prefix,
+                       bool use_v2, bool use_add) {
+    auto builder = es::EsGraphBuilder(name_prefix);
+    auto [ia, ib, ibias] = builder.CreateInputs<3>();
+    es::EsTensorHolder bmm;
+    if (use_v2) {
+      bmm = es::BatchMatMulV2(ia, ib);
+    } else {
+      bmm = es::BatchMatMul(ia, ib);
+    }
+    es::EsTensorHolder bias_node;
+    if (use_add) {
+      bias_node = es::Add(bmm, ibias);
+    } else {
+      bias_node = es::BiasAdd(bmm, ibias);
+    }
+    auto g = builder.BuildAndReset({bias_node});
+    auto p = std::make_unique<Pattern>(std::move(*g));
+    p->CaptureTensor({*bmm.GetProducer(), 0})
+     .CaptureTensor({*bias_node.GetProducer(), 0});
+    patterns.emplace_back(std::move(p));
+
+    if (use_add) {
+      std::string rev_name = std::string(name_prefix) + "_rev";
+      auto builder2 = es::EsGraphBuilder(rev_name.c_str());
+      auto [ia2, ib2, ibias2] = builder2.CreateInputs<3>();
+      es::EsTensorHolder bmm2;
+      if (use_v2) {
+        bmm2 = es::BatchMatMulV2(ia2, ib2);
+      } else {
+        bmm2 = es::BatchMatMul(ia2, ib2);
+      }
+      auto bias_node2 = es::Add(ibias2, bmm2);
+      auto g2 = builder2.BuildAndReset({bias_node2});
+      auto p2 = std::make_unique<Pattern>(std::move(*g2));
+      p2->CaptureTensor({*bmm2.GetProducer(), 0})
+        .CaptureTensor({*bias_node2.GetProducer(), 0});
+      patterns.emplace_back(std::move(p2));
+    }
   }
 
   bool MeetRequirements(const std::unique_ptr<MatchResult> &match_result) override {
     std::cout << "Define MeetRequirements for BatchMatmulFlattenPass" << std::endl;
 
     NodeIo bmm_node_io;
-    if (match_result->GetCapturedTensor(0, bmm_node_io) != SUCCESS) {
+    if (match_result->GetCapturedTensor(kBmmCaptureIdx, bmm_node_io) != SUCCESS) {
       return false;
     }
     GNode bmm_node = bmm_node_io.node;
@@ -150,7 +214,93 @@ class BatchMatmulFlattenPass : public PatternFusionPass {
       std::cout << "offset_x is not 0, skip" << std::endl;
       return false;
     }
+    for (size_t i = 0UL; i < shape0.GetDimNum(); i++) {
+      if (IsDynamicDim(shape0.GetDim(i))) {
+         return false;
+      }   
+    }
 
+    NodeIo bias_node_io;
+    if (match_result->GetCapturedTensor(kBiasCaptureIdx, bias_node_io) == SUCCESS) {
+      AscendString bias_type;
+      bias_node_io.node.GetType(bias_type);
+      std::cout << "Matched with bias node: " << bias_type.GetString() << std::endl;
+      if (!CheckBiasDim(bmm_node, bias_node_io.node)) {
+        return false;
+      }
+      std::cout << "Bias dim check passed" << std::endl;
+    } else {
+      auto out_nodes = bmm_node.GetOutDataNodesAndPortIndexs(0);
+      for (auto &pair : out_nodes) {
+        if (pair.first == nullptr) {
+          continue;
+        }
+        AscendString out_type;
+        pair.first->GetType(out_type);
+        std::string out_type_str(out_type.GetString());
+        if (out_type_str == "Add" || out_type_str == "BiasAdd") {
+          std::cout << "Downstream has " << out_type_str << ", skip no-bias pattern" << std::endl;
+          return false;
+        }
+      }
+      std::cout << "Matched no-bias pattern" << std::endl;
+    }
+
+    return true;
+  }
+
+  bool CheckBiasDim(const GNode &bmm_node, const GNode &bias_node) {
+    AscendString bias_type;
+    bias_node.GetType(bias_type);
+    std::string bias_type_str(bias_type.GetString());
+
+    TensorDesc bmm_out_desc;
+    if (bmm_node.GetOutputDesc(0, bmm_out_desc) != SUCCESS) {
+      return false;
+    }
+    auto bmm_out_dims = bmm_out_desc.GetShape().GetDims();
+    if (bmm_out_dims.empty()) {
+      std::cout << "BMM output shape is empty, skip" << std::endl;
+      return false;
+    }
+    int64_t n_dim = bmm_out_dims.back();
+
+    size_t bias_input_idx = 1;
+    if (bias_type_str == "Add") {
+      TensorDesc add_in0_desc;
+      TensorDesc add_in1_desc;
+      if (bias_node.GetInputDesc(0, add_in0_desc) != SUCCESS ||
+          bias_node.GetInputDesc(1, add_in1_desc) != SUCCESS) {
+        return false;
+      }
+      auto dims0 = add_in0_desc.GetShape().GetDims();
+      auto dims1 = add_in1_desc.GetShape().GetDims();
+      if (dims0.size() == 1 && dims1.size() != 1) {
+        bias_input_idx = 0;
+      } else if (dims1.size() == 1 && dims0.size() != 1) {
+        bias_input_idx = 1;
+      } else if (dims0.size() == 1 && dims1.size() == 1) {
+        bias_input_idx = 1;
+      } else {
+        std::cout << "Add: neither input is 1D bias, skip" << std::endl;
+        return false;
+      }
+    }
+
+    TensorDesc bias_desc;
+    if (bias_node.GetInputDesc(bias_input_idx, bias_desc) != SUCCESS) {
+      return false;
+    }
+    auto bias_dims = bias_desc.GetShape().GetDims();
+    if (bias_dims.size() != 1) {
+      std::cout << "Bias is not 1D, skip" << std::endl;
+      return false;
+    }
+    int64_t bias_dim = bias_dims[0];
+    if (bias_dim > 0 && n_dim > 0 && bias_dim != n_dim) {
+      std::cout << "Bias dim " << bias_dim << " != BMM output last dim " << n_dim << ", skip" << std::endl;
+      return false;
+    }
     return true;
   }
 
@@ -158,7 +308,7 @@ class BatchMatmulFlattenPass : public PatternFusionPass {
     std::cout << "Define replacement for BatchMatmulFlattenPass" << std::endl;
 
     NodeIo bmm_node_io;
-    if (match_result->GetCapturedTensor(0, bmm_node_io) != SUCCESS) {
+    if (match_result->GetCapturedTensor(kBmmCaptureIdx, bmm_node_io) != SUCCESS) {
       return nullptr;
     }
     GNode bmm_node = bmm_node_io.node;
@@ -173,21 +323,34 @@ class BatchMatmulFlattenPass : public PatternFusionPass {
     ge::Shape shape0 = input0_desc.GetShape();
     ge::Shape shape1 = input1_desc.GetShape();
 
-    int64_t batch_size = shape0.GetDim(0);  // dim 0: batch dimension of A
-    int64_t m_size = shape0.GetDim(1);      // dim 1: m dimension of A
-    int64_t k_size = shape0.GetDim(2);      // dim 2: k dimension of A
-    int64_t n_size = shape1.GetDim(1);      // dim 1: n dimension of B
+    int64_t batch_size = shape0.GetDim(0);
+    int64_t m_size = shape0.GetDim(1);
+    int64_t k_size = shape0.GetDim(2);
+    int64_t n_size = shape1.GetDim(1);
 
     if (m_size > 0 && batch_size > std::numeric_limits<int64_t>::max() / m_size) {
         std::cout << "batch_size * m_size overflow" << std::endl;
         return nullptr;
     }
 
-    auto replace_graph_builder = es::EsGraphBuilder("replacement_flatten");
-    auto [input_a, input_b] = replace_graph_builder.CreateInputs<2>();
+    NodeIo bias_node_io;
+    bool has_bias = (match_result->GetCapturedTensor(kBiasCaptureIdx, bias_node_io) == SUCCESS);
+    std::cout << "Building replacement " << (has_bias ? "with bias" : "without bias")
+              << ", shape: [" << batch_size << "," << m_size << "," << k_size << "]x["
+              << k_size << "," << n_size << "]" << std::endl;
 
-    return BuildReplacement(replace_graph_builder, input_a, input_b,
-                            batch_size, m_size, k_size, n_size, bmm_node);
+    auto replace_graph_builder = es::EsGraphBuilder("replacement_flatten");
+    if (has_bias) {
+      auto [input_a, input_b, input_bias] = replace_graph_builder.CreateInputs<3>();
+      return BuildReplacement(replace_graph_builder, input_a, input_b,
+                              batch_size, m_size, k_size, n_size, bmm_node,
+                              &input_bias);
+    } else {
+      auto [input_a, input_b] = replace_graph_builder.CreateInputs<2>();
+      return BuildReplacement(replace_graph_builder, input_a, input_b,
+                              batch_size, m_size, k_size, n_size, bmm_node,
+                              nullptr);
+    }
   }
 
   es::EsTensorHolder GetDimValue(es::EsGraphBuilder &builder,
@@ -208,7 +371,8 @@ class BatchMatmulFlattenPass : public PatternFusionPass {
                                 es::EsTensorHolder &input_b,
                                 int64_t batch_size, int64_t m_size,
                                 int64_t k_size, int64_t n_size,
-                                const GNode &matched_node) {
+                                const GNode &matched_node,
+                                es::EsTensorHolder *input_bias) {
     bool b_static = !IsDynamicDim(batch_size);
     bool m_static = !IsDynamicDim(m_size);
     bool k_static = !IsDynamicDim(k_size);
@@ -254,11 +418,33 @@ class BatchMatmulFlattenPass : public PatternFusionPass {
     }
 
     auto reshape1 = es::Reshape(input_a, reshape1_shape_tensor);
-    auto matmul = es::MatMulV2(reshape1, input_b);
+    es::EsTensorHolder matmul;
+    if (input_bias != nullptr) {
+      matmul = es::MatMulV2(reshape1, input_b, *input_bias);
+    } else {
+      matmul = es::MatMulV2(reshape1, input_b);
+    }
     auto reshape2 = es::Reshape(matmul, reshape2_shape_tensor);
 
+    std::vector<ge::Shape> input_shapes;
+    TensorDesc desc0;
+    TensorDesc desc1;
+    if (matched_node.GetInputDesc(0, desc0) != SUCCESS ||
+        matched_node.GetInputDesc(1, desc1) != SUCCESS) {
+      return nullptr;
+    }
+    input_shapes.emplace_back(desc0.GetShape());
+    input_shapes.emplace_back(desc1.GetShape());
+    if (input_bias != nullptr) {
+      if (!IsDynamicDim(n_size)) {
+        input_shapes.emplace_back(ge::Shape({n_size}));
+      } else {
+        input_shapes.emplace_back(ge::Shape({-1}));
+      }
+    }
+
     auto replace_graph = builder.BuildAndReset({reshape2});
-    if (!InferShapeAndCheckSupport(matched_node, *replace_graph)) {
+    if (!InferShapeAndCheckSupport(input_shapes, *replace_graph)) {
       std::cout << "InferShapeAndCheckSupport failed" << std::endl;
       return nullptr;
     }
@@ -266,17 +452,7 @@ class BatchMatmulFlattenPass : public PatternFusionPass {
     return replace_graph;
   }
 
-  bool InferShapeAndCheckSupport(const GNode &matched_node, const Graph &graph) {
-    std::vector<ge::Shape> input_shapes;
-    auto input_size = matched_node.GetInputsSize();
-    for (size_t i = 0; i < input_size; i++) {
-      TensorDesc tensor_desc;
-      if (matched_node.GetInputDesc(i, tensor_desc) != SUCCESS) {
-        return false;
-      }
-      input_shapes.emplace_back(tensor_desc.GetShape());
-    }
-
+  bool InferShapeAndCheckSupport(const std::vector<ge::Shape> &input_shapes, const Graph &graph) {
     if (GeUtils::InferShape(graph, input_shapes) != SUCCESS) {
       std::cout << "InferShape failed" << std::endl;
       return false;
