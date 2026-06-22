@@ -519,11 +519,13 @@ TEST_F(PlacedLowerResultUT, ResultGet_HbmToHost_DataDependent) {
  *
  * +--------------------->  result <---------+
  * |                          |              |
- * |                       CopyH2D           |
- * |                      /      |           |
- * |          CalcTensorSize     |           |
- * |              /    |         |           |
- * |  const(dtype)     shape   address   ordered_holders
+ * |                    LaunchH2DCopy        |
+ * |                    /    |      |        |
+ * |           AllocMemHbm   |   address     |
+ * |             /           |               |
+ * |  CalcCopyAllocSize  CalcTensorSize      |
+ * |              /          /   |           |
+ * |  const(dtype)      shape   ordered_holders
  * |                    |
  * +--------------------+
  */
@@ -549,15 +551,13 @@ TEST_F(PlacedLowerResultUT, ResultGet_HostToHbm) {
   auto result = plr.GetOutputResult(global_data, 0, {kOnDeviceHbm, bg::kMainStream}, false);
   EXPECT_EQ(result->shape, shape);
 
-  EXPECT_EQ(result->address->GetFastNode()->GetType(), "CopyH2D");
+  EXPECT_EQ(result->address->GetFastNode()->GetType(), "LaunchH2DCopy");
   FastNodeTopoChecker checker(result->address);
   std::vector<FastSrcNode> dependency_node;
+  dependency_node.emplace_back("AllocMemHbm", 0);
   dependency_node.emplace_back(streams[0]);
-  dependency_node.emplace_back("SelectL2Allocator", 0);
   dependency_node.emplace_back(address);
   dependency_node.emplace_back("CalcUnalignedTensorSizeFromStorage", 0);
-  dependency_node.emplace_back(shape);
-  dependency_node.emplace_back("Const", 0);  // DATA TYPE
   for (auto holder : order_holders) {
     dependency_node.emplace_back(holder->GetFastNode()->GetType(), -1);
   }
@@ -605,7 +605,7 @@ TEST_F(PlacedLowerResultUT, ResultGet_HostToHbmOnInit_Const) {
   ASSERT_NE(netoutput_node, nullptr);
   auto in_data_edge = netoutput_node->GetInDataEdgeByIndex(result->address->GetOutIndex());
   ASSERT_NE(in_data_edge->src, nullptr);
-  EXPECT_EQ(in_data_edge->src->GetType(), "CopyH2D");
+  EXPECT_EQ(in_data_edge->src->GetType(), "LaunchH2DCopy");
   EXPECT_EQ(in_data_edge->src_output, 0);
 
   in_data_edge = netoutput_node->GetInDataEdgeByIndex(result->shape->GetOutIndex());
@@ -613,16 +613,12 @@ TEST_F(PlacedLowerResultUT, ResultGet_HostToHbmOnInit_Const) {
   EXPECT_EQ(in_data_edge->src->GetType(), "SplitTensor");
   EXPECT_EQ(in_data_edge->src_output, 0);
 
-  auto copy_h2d_node = ge::ExecuteGraphUtils::FindFirstNodeMatchType(init_frame_->GetExecuteGraph().get(), "CopyH2D");
+  auto copy_h2d_node = ge::ExecuteGraphUtils::FindFirstNodeMatchType(init_frame_->GetExecuteGraph().get(), "LaunchH2DCopy");
   ASSERT_NE(copy_h2d_node, nullptr);
 
   EXPECT_EQ(FastNodeTopoChecker(copy_h2d_node)
-                .StrictConnectFrom({{"SplitRtStreams"},
-                                    {"CreateInitL2Allocator"},
-                                    HolderOnInit(shape_and_addr[1]),
-                                    {"CalcUnalignedTensorSizeFromStorage"},
-                                    HolderOnInit(shape_and_addr[0]),
-                                    {"Const"}}),
+                .StrictConnectFrom(
+                    {{"AllocMemHbm"}, {"SplitRtStreams"}, HolderOnInit(shape_and_addr[1]), {"CalcUnalignedTensorSizeFromStorage"}}),
             "success");
 }
 
@@ -797,15 +793,13 @@ TEST_F(PlacedLowerResultUT, ResultGet_HostToHbm_DataDependent) {
   PlacedLoweringResult plr(node, std::move(lower_result));
   auto result = plr.GetOutputResult(global_data, 0, {kOnDeviceHbm, bg::kMainStream}, true);
 
-  EXPECT_EQ(result->address->GetFastNode()->GetType(), "CopyH2D");
+  EXPECT_EQ(result->address->GetFastNode()->GetType(), "LaunchH2DCopy");
   FastNodeTopoChecker checker(result->address);
   std::vector<FastSrcNode> dependency_node;
+  dependency_node.emplace_back("AllocMemHbm", 0);
   dependency_node.emplace_back(streams[0]);
-  dependency_node.emplace_back("SelectL2Allocator");
   dependency_node.emplace_back(address);
   dependency_node.emplace_back("CalcUnalignedTensorSizeFromStorage");
-  dependency_node.emplace_back(shape);
-  dependency_node.emplace_back("Const");
   for (auto holder : order_holders) {
     dependency_node.emplace_back(holder->GetFastNode()->GetType(), -1);
   }

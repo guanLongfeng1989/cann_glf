@@ -123,4 +123,14 @@ TEST_F(KernelTagsUT, SplitLastWaitEventKernelsTaggedBySideEffect) {
   EXPECT_EQ(tags.GetByNode(&wait_node), ExecTaskType::LAUNCH);
   EXPECT_EQ(tags.GetByNode(&finalize_node), ExecTaskType::MEMORY);
 }
+
+TEST_F(KernelTagsUT, LaunchH2DCopyTaggedAsLaunch) {
+  KernelRunContextHolder context_holder;
+  auto node = BuildNode(1U, context_holder, "LaunchH2DCopy");
+
+  KernelTags tags;
+  tags.Reset(1U, 3U);
+
+  EXPECT_EQ(tags.GetByNode(&node), ExecTaskType::LAUNCH);
+}
 }  // namespace gert
