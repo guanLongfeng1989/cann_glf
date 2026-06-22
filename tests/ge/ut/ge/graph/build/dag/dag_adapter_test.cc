@@ -1412,8 +1412,9 @@ TEST_F(DAGAdapterProfilingPriorityTest, GEOptionsModeNotOne) {
   auto add_node = dag->FindNode("add1");
   ASSERT_NE(add_node, nullptr);
   const auto& cost = add_node->GetCost();
-  // profilingMode != "1"，不使用 profiling 数据，当前实现按 stream_id 规则置为 0.0
-  EXPECT_EQ(cost.execution_time, 0.0f);
+  // profilingMode != "1" 时不会使用 profiling 数据；当前图中 add1 的 GE 原始 stream_id 非 INVALID，
+  // 因此 execution_time 保持默认值 -1.0。
+  EXPECT_EQ(cost.execution_time, -1.0f);
   EXPECT_EQ(cost.cube_block_num, 0U);
   
   RemoveProfilingDir(option_path);
@@ -1506,8 +1507,9 @@ TEST_F(DAGAdapterProfilingPriorityTest, GEEnvModeNotTrue) {
   auto add_node = dag->FindNode("add1");
   ASSERT_NE(add_node, nullptr);
   const auto& cost = add_node->GetCost();
-  // GE_PROFILING_MODE != "true"，不使用 profiling 数据，当前实现按 stream_id 规则置为 0.0
-  EXPECT_EQ(cost.execution_time, 0.0f);
+  // GE_PROFILING_MODE != "true" 时不会使用 profiling 数据；当前图中 add1 的 GE 原始 stream_id 非 INVALID，
+  // 因此 execution_time 保持默认值 -1.0。
+  EXPECT_EQ(cost.execution_time, -1.0f);
   EXPECT_EQ(cost.cube_block_num, 0U);
   
   RemoveProfilingDir(env_path);

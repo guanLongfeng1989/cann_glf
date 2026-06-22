@@ -64,6 +64,20 @@ ge::ConstGraphPtr BuildStreamLabelControlGraph() {
 
 class DAGAdapterIntegrationTest : public testing::Test {
  protected:
+  void SetUp() override {
+    unsetenv("GE_PROFILING_MODE");
+    unsetenv("GE_PROFILING_OPTIONS");
+    unsetenv("MINIDAG_PROFILING_PATH");
+    ge::GetThreadLocalContext().SetGraphOption({{ge::SOC_VERSION, "Ascend910B1"}});
+  }
+
+  void TearDown() override {
+    unsetenv("GE_PROFILING_MODE");
+    unsetenv("GE_PROFILING_OPTIONS");
+    unsetenv("MINIDAG_PROFILING_PATH");
+    ge::GetThreadLocalContext().SetGraphOption({{ge::SOC_VERSION, "Ascend910B1"}});
+  }
+
   static void SetUpTestSuite() {
     std::map<std::string, std::string> options;
     options[ge::SOC_VERSION] = "Ascend910B1";
