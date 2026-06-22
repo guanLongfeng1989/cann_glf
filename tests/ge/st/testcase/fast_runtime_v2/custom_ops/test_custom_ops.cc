@@ -461,6 +461,7 @@ TEST_F(TestCustomNodeKernel, custom_op_malloc_read_only_dev_args_test) {
 
   auto ess = StartExecutorStatistician(model_executor);
   ess->Clear();
+  ExecutorTracerOn executor_tracer_on;  // 开启trace以验证内存事件
   ASSERT_EQ(model_executor->Execute({i3.value}, inputs.GetTensorList(), inputs.size(),
                                     reinterpret_cast<Tensor **>(outputs.GetAddrList()), outputs.size()),
             GRAPH_SUCCESS);

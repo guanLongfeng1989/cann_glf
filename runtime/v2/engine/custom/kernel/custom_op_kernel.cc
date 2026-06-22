@@ -128,7 +128,7 @@ static ge::graphStatus CreateCustomOpOutputs(const ge::FastNode *node, KernelCon
 
   auto *args_output = context->GetOutput(node_output_num + 1);
   GE_ASSERT_NOTNULL(args_output);
-  args_output->SetWithDefaultDeleter(args_handler);
+  args_output->SetWithDefaultDeleter(static_cast<ArgsHandler *>(args_handler));
 
   return ge::GRAPH_SUCCESS;
 }
@@ -161,7 +161,9 @@ static ge::graphStatus ExecuteCustomOpImpl(KernelContext *context) {
   auto stream_id = allocator->GetStreamId();
   
   const size_t node_output_num = eager_context->GetComputeNodeOutputNum();
-  auto *args_handler = context->GetOutputPointer<EagerArgsHandler>(node_output_num + 1);
+  auto *chain = context->GetOutput(node_output_num + 1);
+  GE_ASSERT_NOTNULL(chain);
+  auto *args_handler = static_cast<EagerArgsHandler *>(chain->GetValue<ArgsHandler *>());
   GE_ASSERT_NOTNULL(args_handler);
   args_handler->Initialize(allocator, stream_id);
   

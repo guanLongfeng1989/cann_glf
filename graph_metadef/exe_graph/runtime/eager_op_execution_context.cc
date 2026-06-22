@@ -131,8 +131,9 @@ const KernelArgs* EagerOpExecutionContext::MallocReadOnlyDevArgs(void *host_args
   auto output_start = GetAdditionalOutputStartIndex();
   GE_ASSERT_TRUE(output_start >= 0);
 
-  auto *handler = const_cast<ArgsHandler *>(GetOutputPointer<ArgsHandler>(
-      static_cast<size_t>(output_start) + static_cast<size_t>(AdditionalOutputIndex::kArgsHandler)));
+  auto *chain = GetOutput(static_cast<size_t>(output_start) + static_cast<size_t>(AdditionalOutputIndex::kArgsHandler));
+  GE_ASSERT_NOTNULL(chain);
+  auto *handler = chain->GetValue<ArgsHandler *>();
   GE_ASSERT_NOTNULL(handler);
 
   return handler->MallocReadOnlyDevArgs(host_args, args_size);
