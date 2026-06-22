@@ -73,7 +73,8 @@ const ge::char_t *const kRtsFftsPlusOpKernelName = "DNN_VM_RTS_FFTS_PLUS_OP_STOR
 const std::string kDumpStatusOpen = "on";
 
 // kernel types no need add dependency in InitOrderHoldersFromExeGraph
-const std::set<std::string> kKernelTypesNoNeedWait = {"SendEvents", "WaitEvents", "RecordEvent", "WaitEvent"};
+const std::set<std::string> kKernelTypesNoNeedWait = {"SendEvents", "WaitEvents", "RecordEvent", "WaitEvent",
+                                                       "LastSendEvents", "LastWaitEvent"};
 
 ge::Status CopyH2D(const void *host_addr, const ge::GeTensorDesc &td, const size_t builtin_tensor_data_size,
                    std::vector<void *> &allocated_mem, std::vector<uintptr_t> &dump_addrs) {
