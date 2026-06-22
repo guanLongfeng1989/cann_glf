@@ -208,11 +208,11 @@ HyperStatus LoweringEventSync(const ge::NodePtr &node, LowerResult &lower_result
 
   // lowering waitEvents
   std::vector<int64_t> recive_ids;
-  bg::ValueHolderPtr wait_event_holder = nullptr;
+  bg::WaitEventHolders wait_event_holders;
   (void)ge::AttrUtils::GetListInt(op_desc, ge::ATTR_NAME_RECV_EVENT_IDS, recive_ids);
   if (!recive_ids.empty()) {
-    wait_event_holder = bg::WaitEvents(logic_stream_id, recive_ids, global_data);
-    if (wait_event_holder == nullptr) {
+    wait_event_holders = bg::SplitWaitEvents(logic_stream_id, recive_ids, global_data);
+    if ((wait_event_holders.wait_holder == nullptr) || (wait_event_holders.apply_holder == nullptr)) {
       return HyperStatus::ErrorStatus("Failed to lowering wait event of node %s.", node->GetNamePtr());
     }
   }
@@ -230,11 +230,11 @@ HyperStatus LoweringEventSync(const ge::NodePtr &node, LowerResult &lower_result
 
   // add dependency from origin order holder to new order holder
   for (const auto &holder : lower_result.order_holders) {
-    if (wait_event_holder != nullptr) {
-      auto ret = bg::ValueHolder::AddDependency(wait_event_holder, holder);
+    if (wait_event_holders.apply_holder != nullptr) {
+      auto ret = bg::ValueHolder::AddDependency(wait_event_holders.apply_holder, holder);
       if (!ret.IsSuccess()) {
         GELOGW("add dependency for order holders from %s to %s not success, reason:%s",
-               bg::ValueHolderUtils::GetNodeNameBarePtr(wait_event_holder),
+               bg::ValueHolderUtils::GetNodeNameBarePtr(wait_event_holders.apply_holder),
                bg::ValueHolderUtils::GetNodeNameBarePtr(holder), ret.GetErrorMessage());
         // pre node may lowering inside init graph, return init node output as order holder
       }
@@ -250,8 +250,11 @@ HyperStatus LoweringEventSync(const ge::NodePtr &node, LowerResult &lower_result
     }
   }
   // make send/wait event as new order holder, replace all other holder
-  if (wait_event_holder != nullptr) {
-    lower_result.order_holders.emplace_back(wait_event_holder);
+  if (wait_event_holders.wait_holder != nullptr) {
+    lower_result.order_holders.emplace_back(wait_event_holders.wait_holder);
+  }
+  if (wait_event_holders.apply_holder != nullptr) {
+    lower_result.order_holders.emplace_back(wait_event_holders.apply_holder);
   }
   if (send_event_holders.record_holder != nullptr) {
     lower_result.order_holders.emplace_back(send_event_holders.record_holder);
