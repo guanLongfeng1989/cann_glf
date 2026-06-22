@@ -167,6 +167,7 @@ SaveAutofuseSoBin()
 ```
 
 SpaceRegistry SO 的文件名会嵌入编译主机的 OS 和 CPU 信息（如 `_linux_x86_64` 后缀），因为 tiling/infer shape 逻辑在主机端执行，需与编译环境匹配。
+ATC 会在 `GeGenerator::BuildModel()` 成功返回并确认模型为动态 shape 后，再校验 `--host_env_os` 和 `--host_env_cpu` 是否存在对应的 OPP 架构目录；静态 shape 模型不会因目标 host 架构目录缺失在参数预检查阶段提前失败。
 
 ### 3.4 序列化阶段：OpSoStore::Build
 
