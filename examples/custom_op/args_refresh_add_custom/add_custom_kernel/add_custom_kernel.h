@@ -10,7 +10,6 @@
 
 #pragma once
 #include <cstdint>
-#include "acl/acl_rt.h"
 
 // Kernel function name for runtime loading
 constexpr const char *kAddCustomKernelName = "add_custom";

@@ -23,7 +23,7 @@
  *
  * 性能收益：
  * - 避免每轮执行的 device 内存分配和 H2D 拷贝开销
- * - 在高频执行场景下可带来约 1.18x 加速
+ * - 在高频执行场景下可带来约 1.17x 加速
  */
 
 #include <algorithm>
@@ -255,24 +255,27 @@ REG_AUTO_MAPPING_OP(AddRefreshOp);
  * - ShapeInferOp: 提供 InferShape/InferDataType 接口
  *
  * 与 AddRefreshOp 的区别：
- * - 不实现 ArgsUpdater 接口
- * - 每次执行都重新分配 device 内存并拷贝 args
+ * - 不实现 ArgsUpdater 接口，未通过 MallocReadOnlyDevArgs 注册 args
+ * - GE 框架无法感知地址变化，会插入额外的 Identity 算子搬运数据，产生 MEMCPY_ASYNC 开销
  * - 无法享受地址刷新优化
  *
  * 用途：作为性能对比的 baseline
  */
 class AddNoRefreshOp : public EagerExecuteOp, public ShapeInferOp {
  public:
-  /**
-   * @brief 执行算子
-   *
-   * 执行流程：
-   * 1. 加载 kernel（首次执行时）
-   * 2. 获取输入输出张量
-   * 3. 计算 block 数量
-   * 4. 每次执行都重新分配 device 内存并拷贝 args
-   * 5. 使用 aclrtLaunchKernelV2 启动 kernel
-   */
+   /**
+    * @brief 执行算子（仅在模型加载时调用一次）
+    *
+    * 执行流程：
+    * 1. 加载 kernel（首次执行时）
+    * 2. 获取输入输出张量
+    * 3. 计算 block 数量
+    * 4. 分配 device 内存并拷贝 args
+    * 5. 使用 aclrtLaunchKernelV2 启动 kernel
+    *
+    * 注意：由于未注册 args，GE 框架在后续执行时会插入 Identity 算子搬运数据，
+    * 产生额外的 MEMCPY_ASYNC 开销，这是与 AddRefreshOp 的性能差异来源。
+    */
   graphStatus Execute(gert::EagerOpExecutionContext *ctx) override {
     // 加载 kernel（首次执行时编译并缓存）
     if (LoadKernel() != GRAPH_SUCCESS) {
@@ -300,7 +303,7 @@ class AddNoRefreshOp : public EagerExecuteOp, public ShapeInferOp {
     const uint32_t num_blocks = CalcNumBlocks(static_cast<uint32_t>(input_x->GetShapeSize()));
     AddArgs args = {input_x->GetAddr(), input_y->GetAddr(), const_cast<void *>(output_z->GetAddr())};
 
-    // 每次执行都重新分配 device 内存（无优化）
+    // 分配 device 内存（Execute 仅在加载时调用一次）
     void *dev_args = nullptr;
     aclError ret = aclrtMalloc(&dev_args, sizeof(args), ACL_MEM_MALLOC_HUGE_FIRST);
     if (ret != ACL_ERROR_NONE) {
@@ -308,7 +311,7 @@ class AddNoRefreshOp : public EagerExecuteOp, public ShapeInferOp {
       return GRAPH_FAILED;
     }
 
-    // 每次执行都完整拷贝 args 到 device（无优化）
+    // 拷贝 args 到 device（Execute 仅在加载时调用一次）
     ret = aclrtMemcpy(dev_args, sizeof(args), &args, sizeof(args), ACL_MEMCPY_HOST_TO_DEVICE);
     if (ret != ACL_ERROR_NONE) {
       LOG_ERROR("aclrtMemcpy failed, error: ", ret);

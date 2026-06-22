@@ -199,7 +199,7 @@ RTC 编译在首次执行时完成，后续执行直接复用已编译的 kernel
 
 ## 注意事项 / 限制
 
-- kernel 通过 RTC 在运行时编译，首次执行会有编译开销（约数百毫秒），后续执行直接复用。
+- kernel 通过 RTC 在运行时编译，首次执行会有编译开销，后续执行直接复用。
 - RTC 编译选项通过 `aclrtGetDeviceInfo` 动态获取 NPU 架构，自动适配不同芯片型号。
 - 性能对比结果受 NPU 型号、系统负载等因素影响，加速比仅供参考。
 - `session_run` 中 `ge.graphRunMode` 设置为 `1`（即 `PRIORITY_GRAPH` 模式），确保走在线执行链路。

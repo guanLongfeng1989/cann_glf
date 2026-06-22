@@ -163,7 +163,7 @@ bool VerifyResult(const std::vector<float> &host_x, const std::vector<float> &ho
   float max_error = 0.0f;
 
   // 逐元素计算误差
-  for (int i = 0; i < kNumElements; ++i) {
+  for (int64_t i = 0; i < kNumElements; ++i) {
     float expected = host_x[i] + host_y[i];
     float error = std::abs(host_z[i] - expected);
     max_error = std::max(max_error, error);
@@ -228,7 +228,7 @@ struct BenchmarkContext {
 
     std::mt19937 rng(42);
     std::uniform_real_distribution<float> dist(0.0f, 1.0f);
-    for (int i = 0; i < kNumElements; ++i) {
+    for (int64_t i = 0; i < kNumElements; ++i) {
       host_x[i] = dist(rng);
       host_y[i] = dist(rng);
     }
