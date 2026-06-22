@@ -311,7 +311,7 @@ Status CustomTaskInfo::Distribute() {
 
   args_handler_ = ge::ComGraphMakeUnique<SinkOpArgsHandler>(this);
   GE_ASSERT_NOTNULL(args_handler_);
-  std::vector<void*> additional_inputs = {sink_only_allocator_.get(), stream_, nullptr};
+  std::vector<void*> additional_inputs = {sink_only_allocator_.get(), stream_};
   std::vector<void*> additional_outputs = {&ws_vec_, args_handler_.get()};
 
   eager_context_holder_ = gert::KernelRunContextBuilder()

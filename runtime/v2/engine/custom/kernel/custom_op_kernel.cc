@@ -24,6 +24,12 @@
 namespace gert {
 namespace kernel {
 namespace {
+// 自定义算子特有的输入，从 AdditionalInputIndex::kNum 开始
+enum class CustomOpInput {
+  kFunc = static_cast<uint32_t>(EagerOpExecutionContext::AdditionalInputIndex::kNum),
+  kEnd
+};
+
 std::string PrintNodeType(const KernelContext *context) {
   std::stringstream ss;
   auto extend_context = reinterpret_cast<const ExtendedKernelContext *>(context);
@@ -128,7 +134,7 @@ static ge::graphStatus CreateCustomOpOutputs(const ge::FastNode *node, KernelCon
 }
 
 static ge::graphStatus CopyShapeFromTemplateTensors(KernelContext *context, size_t node_input_num, size_t node_output_num) {
-  const size_t template_tensor_start = node_input_num + static_cast<size_t>(EagerOpExecutionContext::AdditionalInputIndex::kNum);
+  const size_t template_tensor_start = node_input_num + static_cast<size_t>(CustomOpInput::kEnd);
   for (size_t index = 0; index < node_output_num; ++index) {
     auto template_tensor = context->GetInputPointer<Tensor>(template_tensor_start + index);
     auto output_tensor = context->GetOutputPointer<Tensor>(index);
@@ -160,7 +166,7 @@ static ge::graphStatus ExecuteCustomOpImpl(KernelContext *context) {
   args_handler->Initialize(allocator, stream_id);
   
   auto custom_op_ptr =
-      context->GetInputValue<ge::BaseCustomOp *>(node_input_num + static_cast<size_t>(EagerOpExecutionContext::AdditionalInputIndex::kCustomOpFunc));
+      context->GetInputValue<ge::BaseCustomOp *>(node_input_num + static_cast<size_t>(CustomOpInput::kFunc));
   GE_ASSERT_NOTNULL(custom_op_ptr);
   auto *eager_execute_op_ptr = dynamic_cast<ge::EagerExecuteOp *>(custom_op_ptr);
   if (eager_execute_op_ptr == nullptr) {

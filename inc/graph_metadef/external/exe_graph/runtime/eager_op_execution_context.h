@@ -124,7 +124,6 @@ public:
   enum class AdditionalInputIndex : uint32_t {
     kDeviceAllocator = 0,
     kStream,
-    kCustomOpFunc,   // Internal use: v2 custom op instance pointer (v1 placeholder nullptr)
     kNum
   };
 
