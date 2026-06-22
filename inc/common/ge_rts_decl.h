@@ -117,7 +117,6 @@ RTS_API rtError_t rtVectorCoreKernelLaunchWithHandle(void *hdl, const uint64_t t
 RTS_API rtError_t rtVectorCoreKernelLaunch(const void *stubFunc, uint32_t numBlocks, rtArgsEx_t *argsInfo,
     rtSmDesc_t *smDesc, rtStream_t stm, uint32_t flags, const rtTaskCfgInfo_t *cfgInfo);
 
-RTS_API rtError_t rtsGetThreadLastTaskId(uint32_t *taskId);
 
 RTS_API rtError_t rtGetSocVersion(char_t *ver, const uint32_t maxLen);
 
