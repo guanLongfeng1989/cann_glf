@@ -366,11 +366,64 @@ const std::string expected_header = R"(#include <iostream>
 #include "acl/acl_base.h"
 #include "exe_graph/runtime/tensor.h"
 #include "rt.h"
+#include "dlog_pub.h"
+#include <sys/syscall.h>
+#include <unistd.h>
+#include <cinttypes>
+
+// OM2 Logging Macros
+#define OM2_MODULE_NAME static_cast<int32_t>(GE)
+#define OM2_LOG_HEADER "OM2"
+
+static inline uint64_t Om2GetTid() {
+#ifdef __GNUC__
+  return static_cast<uint64_t>(syscall(__NR_gettid));
+#else
+  return static_cast<uint64_t>(GetCurrentThreadId());
+#endif
+}
+
+static inline bool Om2IsLogEnable(int32_t level) {
+  return CheckLogLevel(OM2_MODULE_NAME, level) == 1;
+}
+
+#define OM2_LOGD(fmt, ...) \
+  do { \
+    if (Om2IsLogEnable(DLOG_DEBUG)) { \
+      DlogRecord(OM2_MODULE_NAME, DLOG_DEBUG, "[%s:%d] %" PRIu64 " [%s] %s: " fmt, \
+                 DLOG_FILE_NAME, __LINE__, Om2GetTid(), OM2_LOG_HEADER, __FUNCTION__, ##__VA_ARGS__); \
+    } \
+  } while (false)
+
+#define OM2_LOGI(fmt, ...) \
+  do { \
+    if (Om2IsLogEnable(DLOG_INFO)) { \
+      DlogRecord(OM2_MODULE_NAME, DLOG_INFO, "[%s:%d] %" PRIu64 " [%s] %s: " fmt, \
+                 DLOG_FILE_NAME, __LINE__, Om2GetTid(), OM2_LOG_HEADER, __FUNCTION__, ##__VA_ARGS__); \
+    } \
+  } while (false)
+
+#define OM2_LOGW(fmt, ...) \
+  do { \
+    if (Om2IsLogEnable(DLOG_WARN)) { \
+      DlogRecord(OM2_MODULE_NAME, DLOG_WARN, "[%s:%d] %" PRIu64 " [%s] %s: " fmt, \
+                 DLOG_FILE_NAME, __LINE__, Om2GetTid(), OM2_LOG_HEADER, __FUNCTION__, ##__VA_ARGS__); \
+    } \
+  } while (false)
+
+#define OM2_LOGE(fmt, ...) \
+  do { \
+    if (Om2IsLogEnable(DLOG_ERROR)) { \
+      DlogRecord(OM2_MODULE_NAME, DLOG_ERROR, "[%s:%d] %" PRIu64 " [%s] %s: " fmt, \
+                 DLOG_FILE_NAME, __LINE__, Om2GetTid(), OM2_LOG_HEADER, __FUNCTION__, ##__VA_ARGS__); \
+    } \
+  } while (false)
 
 #define OM2_CHK_STATUS(expr, ...)            \
 do {                                       \
   const aclError _chk_status = (expr);     \
   if (_chk_status != ACL_SUCCESS) {        \
+    OM2_LOGE(__VA_ARGS__);                 \
     return _chk_status;                    \
   }                                        \
 } while (false)
@@ -378,6 +431,7 @@ do {                                       \
 #define OM2_CHK_NOTNULL(ptr, ...)            \
 do {                                       \
   if ((ptr) == nullptr) {                  \
+    OM2_LOGE(__VA_ARGS__);                 \
     return ACL_ERROR_FAILURE;              \
   }                                        \
 } while (false)
@@ -385,6 +439,7 @@ do {                                       \
 #define OM2_CHK_TRUE(expr, ...)              \
 do {                                       \
   if (!(expr)) {                           \
+    OM2_LOGE(__VA_ARGS__);                 \
     return ACL_ERROR_FAILURE;              \
   }                                        \
 } while (false)
@@ -393,6 +448,7 @@ do {                                       \
 do {                                       \
   const rtError_t _rt_err = (expr);        \
   if (_rt_err != RT_ERROR_NONE) {          \
+    OM2_LOGE(__VA_ARGS__);                 \
     return ACL_ERROR_FAILURE;              \
   }                                        \
 } while (false)
