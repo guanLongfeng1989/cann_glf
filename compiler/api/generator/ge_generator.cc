@@ -1130,7 +1130,6 @@ Status GeGenerator::BuildSingleOp(OpDescPtr &op_desc, const std::vector<GeTensor
   std::vector<GeTensor> data_inputs;
   RemoveConst(inputs, data_inputs);
   GE_CHK_STATUS_RET_NOLOG(impl_->BuildModel(graph, data_inputs, ge_root_model));
-  GE_CHK_STATUS_RET_NOLOG(impl_->CheckHostEnvOsAndCpuForUnknownShapeModel(ge_root_model));
   if (comp_graph != nullptr) {
     int64_t graph_stage_tmp = static_cast<int64_t>(GraphStage::GRAPH_STAGE_RESERVED);
     (void)AttrUtils::GetInt(comp_graph, kGraphDumpStage, graph_stage_tmp);
@@ -1139,6 +1138,7 @@ Status GeGenerator::BuildSingleOp(OpDescPtr &op_desc, const std::vector<GeTensor
       return SUCCESS;
     }
   }
+  GE_CHK_STATUS_RET_NOLOG(impl_->CheckHostEnvOsAndCpuForUnknownShapeModel(ge_root_model));
 
   std::map<std::string, GeAttrValue> op_attrs = op_desc_tmp->GetAllAttrs();
   GE_CHECK_NOTNULL(ge_root_model);
