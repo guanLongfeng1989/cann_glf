@@ -126,11 +126,17 @@ RETURN_STATEMENTS = {
     "OpCompileInfo& OpCompileInfo::": "    return *this;",
     "OpImplKernelRegistry::OpImplFunctions*": "    return nullptr;",
     "OpImplRegistry& OpImplRegistry::": "    static OpImplRegistry instance;\n    return instance;",
-    "DefaultOpImplSpaceRegistry& DefaultOpImplSpaceRegistry::": "    static DefaultOpImplSpaceRegistry instance;\n    return instance;",
-    "StreamMngFuncRegistry& StreamMngFuncRegistry::": "    static StreamMngFuncRegistry instance;\n    return instance;",
+    "DefaultOpImplSpaceRegistry& DefaultOpImplSpaceRegistry::": (
+        "    static DefaultOpImplSpaceRegistry instance;\n    return instance;"
+    ),
+    "StreamMngFuncRegistry& StreamMngFuncRegistry::": (
+        "    static StreamMngFuncRegistry instance;\n    return instance;"
+    ),
     "OpImplRegistryHolderManager&": "    static OpImplRegistryHolderManager instance;\n    return instance;",
     "HiddenInputFuncRegistry&": "    static HiddenInputFuncRegistry instance;\n    return instance;",
-    "CTilingDataClassFactory& CTilingDataClassFactory::GetInstance": "    static CTilingDataClassFactory instance;\n    return instance;",
+    "CTilingDataClassFactory& CTilingDataClassFactory::GetInstance": (
+        "    static CTilingDataClassFactory instance;\n    return instance;"
+    ),
     "FrameworkRegistry& FrameworkRegistry::": "    static FrameworkRegistry instance;\n    return instance;",
     "ScreenPrinter& ScreenPrinter::": "    static ScreenPrinter instance;\n    return instance;",
     "ErrorTracking& ErrorTracking::": "    static ErrorTracking instance;\n    return instance;",
@@ -141,10 +147,14 @@ RETURN_STATEMENTS = {
     "RuntimePluginLoader& RuntimePluginLoader::": "    static RuntimePluginLoader instance;\n    return instance;",
     "OpImplRegister& OpImplRegister": "    return PrivateAttrImpl(private_attr, ge::AnyValue());",
     "OpImplKernelRegistry::OpImplFunctions& OpImplRegistry::": "return types_to_impl_[op_type];",
-    "OpImplRegistry::PrivateAttrList& OpImplRegistry::": "    static OpImplRegistry::PrivateAttrList emptyPrivateAttr;\n"
-    "    return emptyPrivateAttr;",
-    "OpImplKernelRegistry::PrivateAttrList& OpImplSpaceRegistry::": "    static OpImplKernelRegistry::PrivateAttrList emptyPrivateAttr;\n"
-    "    return emptyPrivateAttr;",
+    "OpImplRegistry::PrivateAttrList& OpImplRegistry::": (
+        "    static OpImplRegistry::PrivateAttrList emptyPrivateAttr;\n"
+        "    return emptyPrivateAttr;"
+    ),
+    "OpImplKernelRegistry::PrivateAttrList& OpImplSpaceRegistry::": (
+        "    static OpImplKernelRegistry::PrivateAttrList emptyPrivateAttr;\n"
+        "    return emptyPrivateAttr;"
+    ),
     "std::map<OpImplRegistry::OpType, OpImplRegistry::OpImplFunctions>&": "    return types_to_impl_;",
     "OpImplRegister& OpImplRegister::": "    return *this;",
     "std::map<OpImplKernelRegistry::OpType, OpImplKernelRegistry::OpImplFunctions>&": "     return types_to_impl_;",
@@ -152,16 +162,25 @@ RETURN_STATEMENTS = {
     "StreamMngFunc": "    return nullptr;",
     "OpImplRegistryHolderPtr": "    return nullptr;",
     "GetHiddenAddr": "    return nullptr;",
-    "std::map<ge::AscendString, TuningTilingDefConstructor>&": "    static std::map<ge::AscendString, TuningTilingDefConstructor> instance;\n"
-    "    return instance;",
+    "std::map<ge::AscendString, TuningTilingDefConstructor>&": (
+        "    static std::map<ge::AscendString, "
+        "TuningTilingDefConstructor> instance;\n"
+        "    return instance;"
+    ),
     "std::shared_ptr<TuningTilingDef>": "    return nullptr;",
     "OpBankKeyConvertFun&": "    return convert_func_;",
     "OpBankParseFun&": "    return parse_func_;",
     "OpBankLoadFun&": "    return load_func_;",
-    "std::unordered_map<ge::AscendString, OpBankKeyFuncInfoV2>&": "    static std::unordered_map<ge::AscendString, OpBankKeyFuncInfoV2> op_func_mapV2;\n"
-    "    return op_func_mapV2;",
-    "std::unordered_map<ge::AscendString, OpBankKeyFuncInfo>&": "    static std::unordered_map<ge::AscendString, OpBankKeyFuncInfo> op_func_map;"
-    "    return op_func_map;",
+    "std::unordered_map<ge::AscendString, OpBankKeyFuncInfoV2>&": (
+        "    static std::unordered_map<ge::AscendString, "
+        "OpBankKeyFuncInfoV2> op_func_mapV2;\n"
+        "    return op_func_mapV2;"
+    ),
+    "std::unordered_map<ge::AscendString, OpBankKeyFuncInfo>&": (
+        "    static std::unordered_map<ge::AscendString, "
+        "OpBankKeyFuncInfo> op_func_map;"
+        "    return op_func_map;"
+    ),
     "OpBankLoadFunV2&": "    return load_funcV2_;",
     "OpBankParseFunV2&": "    return parse_funcV2_;",
     "OpBankKeyConvertFunV2&": "    return convert_funcV2_;",
@@ -171,11 +190,22 @@ RETURN_STATEMENTS = {
     "std::shared_ptr<TilingDef>": "    return nullptr;",
     "ByteBuffer&": "    return buf;",
     "ByteBuffer& OpRunInfo::": "    static ByteBuffer byte_buffer;\n    return byte_buffer;",
-    "std::unordered_map<std::string, OpTilingFunc>& OpTilingRegistryInterf::": "    static std::unordered_map<std::string, OpTilingFunc> interf;\n    return interf;",
-    "std::unordered_map<std::string, OpTilingFuncInfo>& OpTilingFuncRegistry::": "    static std::unordered_map<std::string, OpTilingFuncInfo> op_func_map;\n    return op_func_map;",
+    "std::unordered_map<std::string, OpTilingFunc>& OpTilingRegistryInterf::": (
+        "    static std::unordered_map<std::string, OpTilingFunc> interf;\n"
+        "    return interf;"
+    ),
+    "std::unordered_map<std::string, OpTilingFuncInfo>& OpTilingFuncRegistry::": (
+        "    static std::unordered_map<std::string, "
+        "OpTilingFuncInfo> op_func_map;\n"
+        "    return op_func_map;"
+    ),
     "void* OpRunInfo::": "    return nullptr;",
     "ge::AscendString& OpCompileInfo::": "  static ge::AscendString compile_info;\n  return compile_info;",
-    "std::unordered_map<std::string, OpTilingFuncV2>& OpTilingRegistryInterf_V2::": "    static std::unordered_map<std::string, OpTilingFuncV2> interf;\n    return interf;",
+    "std::unordered_map<std::string, OpTilingFuncV2>& OpTilingRegistryInterf_V2::": (
+        "    static std::unordered_map<std::string, "
+        "OpTilingFuncV2> interf;\n"
+        "    return interf;"
+    ),
     "OpTilingFunc& OpTilingFuncInfo::": "    return this->tiling_func_;",
     "OpTilingFuncV2& OpTilingFuncInfo::": "    return this->tiling_func_v2_;",
     "OpTilingFuncV3& OpTilingFuncInfo::": "    return this->tiling_func_v3_;",
@@ -195,7 +225,10 @@ RETURN_STATEMENTS = {
     "OpRegistrationData& OpRegistrationData::": "    return *this;",
     "Promote& Promote::": "    return *this;",
     "Promote& PromoteImpl::": "    return obj;",
-    "std::pair<GNodePtr, int32_t> GNode::": "    const std::pair<GNodePtr, int32_t> gnode_idx = {nullptr, 0xFF};\n    return gnode_idx;",
+    "std::pair<GNodePtr, int32_t> GNode::": (
+        "    const std::pair<GNodePtr, int32_t> gnode_idx = "
+        "{nullptr, 0xFF};\n    return gnode_idx;"
+    ),
     "std::vector<int64_t>& OpRunInfo::": "    static std::vector<int64_t> vec;\n    return vec;",
     "std::vector<const char *>": "    return {};",
     "std::vector<FieldInfo>": "    return {};",
@@ -208,7 +241,9 @@ RETURN_STATEMENTS = {
     "std::vector<ge::GeTensorDesc>": "    return {};",
     "std::vector<GNode>": "    return {};",
     "std::vector<GraphPtr>": "    return {};",
-    "std::vector<std::vector<ShapeAndType>>&": "    static std::vector<std::vector<ShapeAndType>> sat;\n    return sat;",
+    "std::vector<std::vector<ShapeAndType>>&": (
+        "    static std::vector<std::vector<ShapeAndType>> sat;\n    return sat;"
+    ),
     "std::vector<std::pair<int64_t, int64_t>>": "    return {};",
     "OpsProtoManager* OpsProtoManager::": "    static OpsProtoManager instance;\n    return &instance;",
     "Operator": "    return Operator();",
@@ -229,7 +264,10 @@ RETURN_STATEMENTS = {
     "CompileTimeTensorDesc*": "    return nullptr;",
     "RuntimeAttrs*": "    return nullptr;",
     "DeviceTilingContextBuilder& DeviceTilingContextBuilder::": "    return *this;",
-    "KernelContextHolder KernelRunContextBuilder::": "static KernelContextHolder default_holder;\n    return std::move(default_holder);",
+    "KernelContextHolder KernelRunContextBuilder::": (
+        "static KernelContextHolder default_holder;\n"
+        "    return std::move(default_holder);"
+    ),
     "ge::NodePtr KernelRunContextBuilder::": "    return nullptr;",
     "OpDescPtr": "    return nullptr;",
     "std::set<ge::AscendString>&": "    static std::set<ge::AscendString> as;\n    return as;",
@@ -261,7 +299,9 @@ RETURN_STATEMENTS = {
     "OpImplSpaceRegistryArray&": "    static OpImplSpaceRegistryArray space_registries;\n    return space_registries;",
     "ModelIoDesc*": "    return nullptr;",
     "OpLibRegistry& OpLibRegistry::": "    static OpLibRegistry instance;\n    return instance;",
-    "SmallVector<int64_t, kDefaultDimsNum>& GeShape::GetMutableDims": "    static SmallVector<int64_t, 8U> vec;\n    return vec;",
+    "SmallVector<int64_t, kDefaultDimsNum>& GeShape::GetMutableDims": (
+        "    static SmallVector<int64_t, 8U> vec;\n    return vec;"
+    ),
     "GeShape& GeShape::operator=": "    return *this;",
     "GeShape& GeTensorDesc::": "    static GeShape ge_shape;\n    return ge_shape;",
     "std::vector<uint32_t> GeTensorDesc::": "    return {};",
@@ -284,23 +324,45 @@ RETURN_STATEMENTS = {
     "ge::Placement Tensor::": "    return static_cast<Placement>(0);",
     "ge::Placement TensorImpl::": "    return static_cast<Placement>(0);",
     "GeTensor* TensorAdapter::": "    return nullptr;",
-    "HiddenInputsFuncRegistry& HiddenInputsFuncRegistry::GetInstance": "    static HiddenInputsFuncRegistry instance;\n    return instance;",
+    "HiddenInputsFuncRegistry& HiddenInputsFuncRegistry::GetInstance": (
+        "    static HiddenInputsFuncRegistry instance;\n    return instance;"
+    ),
     "GetHiddenAddrs HiddenInputsFuncRegistry::": "    return nullptr;",
     "FollowType& OpParamDef::": "    static FollowType value = FollowType::INVALID_TYPE;\n    return value;",
     "DependScope& OpParamDef::": "    static DependScope value = DependScope::INVALID_SCOPE;\n    return value;",
-    "gert::OpImplRegisterV2::TilingKernelFunc& OpAICoreDef::": "    static gert::OpImplRegisterV2::TilingKernelFunc func;\n    return func;",
-    "gert::OpImplRegisterV2::InferShapeKernelFunc& OpDef::": "    static gert::OpImplRegisterV2::InferShapeKernelFunc func;\n    return func;",
-    "gert::OpImplRegisterV2::InferShapeRangeKernelFunc& OpDef::": "    static gert::OpImplRegisterV2::InferShapeRangeKernelFunc func;\n    return func;",
-    "gert::OpImplRegisterV2::InferDataTypeKernelFunc& OpDef::": "    static gert::OpImplRegisterV2::InferDataTypeKernelFunc func;\n    return func;",
+    "gert::OpImplRegisterV2::TilingKernelFunc& OpAICoreDef::": (
+        "    static gert::OpImplRegisterV2::TilingKernelFunc func;\n    return func;"
+    ),
+    "gert::OpImplRegisterV2::InferShapeKernelFunc& OpDef::": (
+        "    static gert::OpImplRegisterV2::InferShapeKernelFunc "
+        "func;\n    return func;"
+    ),
+    "gert::OpImplRegisterV2::InferShapeRangeKernelFunc& OpDef::": (
+        "    static gert::OpImplRegisterV2::InferShapeRangeKernelFunc "
+        "func;\n    return func;"
+    ),
+    "gert::OpImplRegisterV2::InferDataTypeKernelFunc& OpDef::": (
+        "    static gert::OpImplRegisterV2::InferDataTypeKernelFunc "
+        "func;\n    return func;"
+    ),
     "std::vector<ge::AscendString>& OpDef::": "    static std::vector<ge::AscendString> vec;\n    return vec;",
     "std::map<ge::AscendString, OpDef::PortFollowInfo> OpDef::": "    return {};",
     "std::map<ge::AscendString, std::vector<std::pair<ge::AscendString, OpDef::PortStat>>> OpDef::": "    return {};",
-    "OpImplRegistry::OpImplFunctionsV2& OpImplRegistry::": "    static OpImplRegistry::OpImplFunctionsV2 func;\n    return func;",
+    "OpImplRegistry::OpImplFunctionsV2& OpImplRegistry::": (
+        "    static OpImplRegistry::OpImplFunctionsV2 func;\n    return func;"
+    ),
     "OpImplRegistry::OpImplFunctionsV2* OpImplRegistry::": "    return nullptr;",
-    "OpImplRegisterV2::PrivateAttrList& OpImplRegistry::": "    static OpImplRegisterV2::PrivateAttrList list;\n    return list;",
-    "std::map<OpImplRegisterV2::OpType, OpImplRegistry::OpImplFunctionsV2>& OpImplRegistry::": "    static std::map<OpImplRegisterV2::OpType, OpImplRegistry::OpImplFunctionsV2> m;\n    return m;",
+    "OpImplRegisterV2::PrivateAttrList& OpImplRegistry::": (
+        "    static OpImplRegisterV2::PrivateAttrList list;\n    return list;"
+    ),
+    "std::map<OpImplRegisterV2::OpType, OpImplRegistry::OpImplFunctionsV2>& OpImplRegistry::": (
+        "    static std::map<OpImplRegisterV2::OpType, "
+        "OpImplRegistry::OpImplFunctionsV2> m;\n    return m;"
+    ),
     "OpImplKernelRegistry::OpImplFunctionsV2* OpImplSpaceRegistry::": "    return nullptr;",
-    "OpImplRegisterV2::PrivateAttrList& OpImplSpaceRegistry::": "    static OpImplRegisterV2::PrivateAttrList list;\n    return list;",
+    "OpImplRegisterV2::PrivateAttrList& OpImplSpaceRegistry::": (
+        "    static OpImplRegisterV2::PrivateAttrList list;\n    return list;"
+    ),
     "OpLibRegister& OpLibRegister::": "    return *this;",
     "std::unordered_map<std::string, OoInfo> OptionRegistry::": "    return {};",
     "OpParamDef OpDef::": '    static OpParamDef param("test");\n    return param;',
@@ -427,7 +489,10 @@ pattern_comment_2_start = re.compile(r"^\s*/[*]")
 pattern_comment_2_end = re.compile(r"[*]/\s*$")
 # pattern visibility
 pattern_visibility = re.compile(
-    r"(FMK_FUNC_HOST_VISIBILITY|FMK_FUNC_DEV_VISIBILITY|VISIBILITY_EXPORT|PARSER_FUNC_VISIBILITY|ACL_FUNC_VISIBILITY|GE_FUNC_VISIBILITY|ASCEND_FUNC_VISIBILITY|GE_OBJECT_VISIBILITY|GE_FUNC_DEV_VISIBILITY|GE_FUNC_HOST_VISIBILITY|FUNC_VISIBILITY) *"
+    r"(FMK_FUNC_HOST_VISIBILITY|FMK_FUNC_DEV_VISIBILITY|VISIBILITY_EXPORT|"
+    r"PARSER_FUNC_VISIBILITY|ACL_FUNC_VISIBILITY|GE_FUNC_VISIBILITY|"
+    r"ASCEND_FUNC_VISIBILITY|GE_OBJECT_VISIBILITY|GE_FUNC_DEV_VISIBILITY|"
+    r"GE_FUNC_HOST_VISIBILITY|FUNC_VISIBILITY) *"
 )
 # pattern override
 pattern_override = re.compile(r" +override\b")
@@ -509,7 +574,7 @@ class H2CC(object):
         :param shared_includes_content:
         """
         self.input_file = input_file
-        file_dir = output_file[0 : output_file.rindex("/")]
+        file_dir = output_file[0:output_file.rindex("/")]
         if not os.path.exists(file_dir):
             os.makedirs(file_dir)
         self.output_file = output_file
@@ -817,7 +882,7 @@ class H2CC(object):
                 elif line[ii] == ">":
                     fit -= 1
                 if fit == 0:
-                    class_name += line[k + 1 : ii + 1]
+                    class_name += line[k + 1:ii + 1]
                     break
         logging.info("class_name[%s]", class_name)
         self.stack_class.append(class_name)
@@ -1120,7 +1185,7 @@ class H2CC(object):
                     return_type = all_items[start]
                 if return_type.startswith(("std::map", "std::set", "std::vector")):
                     # return_type = "std::map"
-                    return_type = return_type[0 : return_type.index("<")]
+                    return_type = return_type[0:return_type.index("<")]
                 if (
                     return_type.endswith("*")
                     or (
@@ -1164,7 +1229,7 @@ def collect_header_files(inc_file):
     for inc_dir in inc_dirs:
         if inc_file.find(inc_dir) != -1:
             include_str = '#include "{}"\n'.format(
-                inc_file[inc_file.index(inc_dir) + len(inc_dir) :]
+                inc_file[inc_file.index(inc_dir) + len(inc_dir):]
             )
             shared_includes_content.append(include_str)
             break
@@ -1212,7 +1277,7 @@ def generate_stub_file(inc_file, out_cc_dir):
     cc_file = re.sub(r"([^/]+)\.h$", r"stub_\1.cc", inc_file)
     h_2_cc = H2CC(
         inc_file,
-        out_cc_dir + cc_file[cc_file.rindex("/") + 1 :],
+        out_cc_dir + cc_file[cc_file.rindex("/") + 1:],
         shared_includes_content,
     )
     h_2_cc.h2cc()
