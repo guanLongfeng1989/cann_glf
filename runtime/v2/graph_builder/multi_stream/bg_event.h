@@ -30,6 +30,10 @@ struct EventInfo {
     return (src_logic_stream_id != kInValidStreamId) && (dst_logic_stream_id != kInValidStreamId);
   }
 };
+struct SendEventHolders {
+  ValueHolderPtr prepare_holder;
+  ValueHolderPtr record_holder;
+};
 /*
  *    Const(EventInfos)
  *       |
@@ -58,7 +62,9 @@ void LoweringLastResourceCleanEvents(const std::vector<EventInfo> &last_sync_eve
  *
  */
 ValueHolderPtr SendEvents(int64_t logic_stream_id, const std::vector<int64_t> &logic_event_ids,
-                          LoweringGlobalData &global_data);
+                           LoweringGlobalData &global_data);
+SendEventHolders SplitSendEvents(int64_t logic_stream_id, const std::vector<int64_t> &logic_event_ids,
+                                 LoweringGlobalData &global_data);
 /*
  *
  *
