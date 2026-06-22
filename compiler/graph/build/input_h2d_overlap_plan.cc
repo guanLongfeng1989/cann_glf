@@ -389,12 +389,15 @@ void MergeCopyGroup(InputH2DOverlapCopyGroup &current, InputH2DOverlapCopyGroup 
 }
 
 void MergeAdjacentCopyGroups(InputH2DOverlapCopyGroupPlan &group_plan) {
-  if (group_plan.groups.size() < 2U) {
+  const size_t before_group_count = group_plan.groups.size();
+  if (before_group_count < 2U) {
     return;
   }
+  const size_t before_wait_point_count = group_plan.WaitPointCount();
+  const size_t input_count = group_plan.InputCount();
 
   std::vector<InputH2DOverlapCopyGroup> merged_groups;
-  merged_groups.reserve(group_plan.groups.size());
+  merged_groups.reserve(before_group_count);
   for (auto &group : group_plan.groups) {
     if (merged_groups.empty() || !CanMergeCopyGroup(merged_groups.back(), group)) {
       merged_groups.emplace_back(std::move(group));
@@ -403,6 +406,12 @@ void MergeAdjacentCopyGroups(InputH2DOverlapCopyGroupPlan &group_plan) {
     MergeCopyGroup(merged_groups.back(), std::move(group));
   }
   group_plan.groups = std::move(merged_groups);
+  const size_t after_group_count = group_plan.groups.size();
+  if (after_group_count < before_group_count) {
+    GELOGI("[InputH2DOverlap] merge adjacent copy groups, group_count:%zu->%zu, input_count:%zu, "
+           "wait_point_count:%zu->%zu.",
+           before_group_count, after_group_count, input_count, before_wait_point_count, group_plan.WaitPointCount());
+  }
 }
 }  // namespace
 
