@@ -268,12 +268,19 @@ TEST_F(BgEventUT, SendEvents_OneEvent) {
   auto main_exe_graph = main_frame->GetExecuteGraph().get();
    // GE_DUMP(main_exe_graph, "send_event_main");
   EXPECT_EQ(ExeGraphSummaryChecker(main_exe_graph)
-                .DirectNodeTypesOnlyCareAbout(std::map<std::string, size_t>{
-                 {"Data", 3}, {"InnerData", 2}, {"SplitRtStreams", 1}, {"SelectL2Allocator", 1}, {"SendEvents", 1}}),
+                .DirectNodeTypesOnlyCareAbout(std::map<std::string, size_t>{{"Data", 3},
+                                                                             {"InnerData", 2},
+                                                                             {"SplitRtStreams", 1},
+                                                                             {"SelectL2Allocator", 1},
+                                                                             {"PrepareSendEventMemoryState", 1},
+                                                                             {"RecordEvent", 1}}),
             "success");
+  EXPECT_EQ(order_holder->GetFastNode()->GetType(), "RecordEvent");
   FastNodeTopoChecker checker(order_holder);
   // Const(logic_stream_id), GetRtStreamById, Const(event_ids), Data(gert events), Data(rt_events),SelectL2Allocator
-  EXPECT_EQ(checker.StrictConnectFrom(std::vector<FastSrcNode>({{"SplitRtStreams"}, {"Const"}, {"Data"}, {"Data"}, {"SelectL2Allocator"}}), true), "success");
+  EXPECT_EQ(checker.StrictConnectFrom(std::vector<FastSrcNode>(
+      {{"SplitRtStreams"}, {"Const"}, {"Data"}, {"Data"}, {"PrepareSendEventMemoryState", -1}}), true),
+      "success");
 }
 
 TEST_F(BgEventUT, SendEvents_MultiEvents) {
@@ -315,11 +322,15 @@ TEST_F(BgEventUT, SendEvents_MultiEvents) {
   // GE_DUMP(main_exe_graph, "send_event_main");
   EXPECT_EQ(ExeGraphSummaryChecker(main_exe_graph)
                 .DirectNodeTypesOnlyCareAbout(std::map<std::string, size_t>{
-                    {"Data", 3}, {"InnerData", 2}, {"SplitRtStreams", 1}, {"SelectL2Allocator", 1}, {"SendEvents", 1}}),
+                    {"Data", 3}, {"InnerData", 2}, {"SplitRtStreams", 1}, {"SelectL2Allocator", 1},
+                    {"PrepareSendEventMemoryState", 1}, {"RecordEvent", 1}}),
             "success");
+  EXPECT_EQ(order_holder->GetFastNode()->GetType(), "RecordEvent");
   FastNodeTopoChecker checker(order_holder);
   // Const(logic_stream_id), GetRtStreamById, Const(event_ids), Data(gert events), Data(rt_events),SelectL2Allocator
-  EXPECT_EQ(checker.StrictConnectFrom(std::vector<FastSrcNode>({{"SplitRtStreams"}, {"Const"}, {"Data"}, {"Data"}, {"SelectL2Allocator"}}), true), "success");
+  EXPECT_EQ(checker.StrictConnectFrom(std::vector<FastSrcNode>(
+      {{"SplitRtStreams"}, {"Const"}, {"Data"}, {"Data"}, {"PrepareSendEventMemoryState", -1}}), true),
+      "success");
 
   // check event_id_list const value is ok
   auto event_ids = order_holder->GetFastNode()->GetInDataEdgeByIndex(1)->src;
@@ -452,7 +463,8 @@ TEST_F(BgEventUT, LoweringFirstEventSync_ok) {
   // GE_DUMP(pcall_subgraph, "LoweringFirstEventSync_pcall_subgraph");
   EXPECT_EQ(ExeGraphSummaryChecker(pcall_subgraph)
                 .StrictDirectNodeTypes(std::map<std::string, size_t>{
-                    {"Const", 2}, {"InnerData", 6}, {"SendEvents", 1}, {"WaitEvents", 1}, {"InnerNetOutput", 1}}),
+                    {"Const", 2}, {"InnerData", 6}, {"PrepareSendEventMemoryState", 1}, {"RecordEvent", 1},
+                    {"WaitEvents", 1}, {"InnerNetOutput", 1}}),
             "success");
 }
 
@@ -539,7 +551,8 @@ TEST_F(BgEventUT, LoweringLastEventSync_ok) {
   ge::DumpGraph(pcall_subgraph, "LoweringLastEventSync_pcall");
   EXPECT_EQ(ExeGraphSummaryChecker(pcall_subgraph)
                 .StrictDirectNodeTypes(std::map<std::string, size_t>{
-                    {"Const", 3}, {"InnerData", 6}, {"SendEvents", 2}, {"WaitEvents", 1}, {"InnerNetOutput", 1}}),
+                    {"Const", 3}, {"InnerData", 6}, {"PrepareSendEventMemoryState", 2}, {"RecordEvent", 2},
+                    {"WaitEvents", 1}, {"InnerNetOutput", 1}}),
             "success");
 }
 }  // namespace bg
