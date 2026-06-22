@@ -37,6 +37,11 @@ PriorityQueue *CreatePriorityQueue(size_t capacity) {
   if (que != NULL) {
     que->cap = capacity;
     que->size = 0U;
+    if (memset_s(que->data, sizeof(PriorityQueueElementHead *) * (capacity + 1U), 0,
+      sizeof(PriorityQueueElementHead *) * (capacity + 1U)) != EOK) {
+      free(que);
+      return NULL;
+    }
   }
   return que;
 }
