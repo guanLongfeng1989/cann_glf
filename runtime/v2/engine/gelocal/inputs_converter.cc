@@ -77,10 +77,12 @@ const ge::GeTensor *GetWeightFromResourceCenter(const ge::NodePtr &node, gert::L
 
 void SetFeedDataPlacement(const ge::NodePtr &node, const bg::ValueHolderPtr &address, int32_t index) {
   bool is_host_tensor = false;
-  (void)ge::AttrUtils::GetBool(node->GetOpDesc(), ge::ATTR_NAME_HOST_TENSOR, is_host_tensor);
+  (void)ge::AttrUtils::GetBool(node->GetOpDesc(), ge::ATTR_NAME_HOST_TENSOR_AS_MODEL_INPUT, is_host_tensor);
   if (is_host_tensor) {
+    // Host Tensor 和经 Host CPU 调度传播命中的模型输入均保留在 Host 侧，Device 消费者按需触发 H2D。
     address->SetPlacement(kOnHost);
-    GELOGI("Data node [%s] index=%d, is host tensor, set placement onHost", node->GetNamePtr(), index);
+    GELOGI("Data node [%s] index=%d is host tensor or host model input, set placement onHost",
+           node->GetNamePtr(), index);
   } else if (IsInputPlacementOnDeviceHbm()) {
     address->SetPlacement(kOnDeviceHbm);
   } else {
