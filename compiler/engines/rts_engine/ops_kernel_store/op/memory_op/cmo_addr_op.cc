@@ -32,6 +32,8 @@ Status CmoAddrOp::Init() {
 }
 
 Status CmoAddrOp::Run(vector<TaskDef> &tasks) {
+  (void)AttrUtils::SetInt(op_desc_, ATTR_NAME_RTS_OP_IMPL_TYPE, RT_OP_IMPL_STARS);
+
   // Get rtCmoAddrTaskLaunch input of Op
   for (size_t index = 0; index < v_input_data_addr_.size(); index++) {
     int32_t cmoOpCode = RT_CMO_RESERVED;

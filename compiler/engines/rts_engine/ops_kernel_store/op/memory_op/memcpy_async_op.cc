@@ -120,6 +120,7 @@ Status MemcpyAsyncOp::Run(vector<TaskDef> &tasks) {
     }
     RTS_LOGI("MemcpyAsyncOp run, index:%zu, outSize:%" PRId64 ", inSize:%" PRId64, index, v_output_size_[index],
              inputSize);
+    (void)AttrUtils::SetInt(op_desc_, ATTR_NAME_RTS_OP_IMPL_TYPE, RT_OP_IMPL_TSCPU);
 
     rtMemcpyKind_t copyType = RT_MEMCPY_DEVICE_TO_DEVICE;
     int64_t kind;

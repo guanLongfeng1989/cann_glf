@@ -44,6 +44,11 @@ constexpr const char_t *kSocType[] = {
   "19"  // CHIP_ASCEND_350
 };
 
+enum RtOpImplType {
+  RT_OP_IMPL_STARS = 0U,
+  RT_OP_IMPL_TSCPU = 1U
+};
+
 inline bool IsStarsV2Series(const char_t *type) {
   if (type == nullptr) {
     return false;

@@ -42,6 +42,7 @@ Status LabelGotoExOp::Init() {
 }
 
 Status LabelGotoExOp::Run(vector<TaskDef> &tasks) {
+  (void)AttrUtils::SetInt(op_desc_, "_rt_memcpy_kind", RT_OP_IMPL_TSCPU);
   const uint32_t streamId = op_desc_->GetStreamId();
   TaskDef taskDef = {};
   taskDef.set_type(ACL_RT_MODEL_TASK_STREAM_LABEL_GOTO);
