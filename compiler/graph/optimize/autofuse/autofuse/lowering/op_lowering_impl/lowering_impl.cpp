@@ -823,7 +823,7 @@ graphStatus LowerStridedSlice(const NodePtr &node) {
   vector<int64_t> stride_list = {};
   LOWERING_WARN_RECORD_REASON(AutofuseUtils::GetListIntByInputOrAttr(node, begin_list, "begin", "begin") == GRAPH_SUCCESS,
                               node, "Failed to get begin.");
-  GELOGE("StridedSlice node %s begin_list size after get begin is %zu.", node->GetNamePtr(), begin_list.size());
+  GELOGE(FAILED, "StridedSlice node %s begin_list size after get begin is %zu.", node->GetNamePtr(), begin_list.size());
   GE_ASSERT(!begin_list.empty());
   LOWERING_WARN_RECORD_REASON(AutofuseUtils::GetListIntByInputOrAttr(node, stride_list, "strides", "strides") == GRAPH_SUCCESS,
                               node, "Failed to get strides.");
@@ -842,7 +842,7 @@ graphStatus LowerStridedSlice(const NodePtr &node) {
                               stride_list[stride_list_end_index]);
 
   for (size_t i = 0; i < begin_list.size(); ++i) {
-    GELOGE("StridedSlice node %s build begin index %zu of begin_list size %zu.", node->GetNamePtr(), i, begin_list.size());
+    GELOGE(FAILED, "StridedSlice node %s build begin index %zu of begin_list size %zu.", node->GetNamePtr(), i, begin_list.size());
     LOWERING_WARN_RECORD_REASON(stride_list[i] >= 0, node,
       "The value stride is %ld, it must be greater than or equal to zero.",	stride_list[i]);
     index_input.start_indexes.push_back(begin_list[i] >= 0 ? Symbol(begin_list[i]) : Symbol(begin_list[i]) + x_dims[i]);
