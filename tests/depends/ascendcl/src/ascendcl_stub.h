@@ -117,6 +117,9 @@ public:
   virtual aclError aclrtGetPhyDevIdByLogicDevId(const int32_t logicDevId, int32_t *const phyDevId);
   virtual aclError aclrtMemcpyBatch(void **dsts, size_t *destMax, void **srcs, size_t *sizes, size_t numBatches,
                                     aclrtMemcpyBatchAttr *attrs, size_t *attrsIndexex, size_t numAttrs, size_t *failIndex);
+  virtual aclError aclrtMemcpyBatchAsync(void **dsts, size_t *destMax, void **srcs, size_t *sizes,
+                                         size_t numBatches, aclrtMemcpyBatchAttr *attrs, size_t *attrsIndexex,
+                                         size_t numAttrs, size_t *failIndex, aclrtStream stream);
   virtual aclError aclrtCheckArchCompatibility(const char *socVersion, int32_t *canCompatible);
   virtual aclError aclrtSetStreamFailureMode(aclrtStream stream, uint64_t mode);
   virtual aclError aclrtSetStreamAttribute(aclrtStream stream, aclrtStreamAttr attr, aclrtStreamAttrValue *value);

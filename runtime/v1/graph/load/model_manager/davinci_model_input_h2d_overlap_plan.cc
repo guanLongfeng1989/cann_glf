@@ -17,6 +17,7 @@
 #include <set>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "base/err_mgr.h"
 #include "common/checker.h"
@@ -68,6 +69,15 @@ struct InputH2DOverlapPointerAttrSummary {
   uint32_t first_success_page_size = 0U;
   uint32_t first_success_location_id = 0U;
   int32_t first_fail_ret = 0;
+};
+
+struct InputH2DOverlapBatchCopyParam {
+  std::vector<void *> dsts;
+  std::vector<size_t> dst_sizes;
+  std::vector<void *> srcs;
+  std::vector<size_t> src_sizes;
+  std::vector<aclrtMemcpyBatchAttr> attrs;
+  std::vector<size_t> attr_indexes;
 };
 
 void UpdateInputH2DOverlapPointerAttrSummary(const void *const data, const uint32_t input_index,
@@ -195,6 +205,18 @@ bool CheckPlannedInputSize(const uint32_t model_id, const uint64_t user_size, co
   return true;
 }
 
+aclrtMemcpyBatchAttr BuildInputH2DOverlapBatchAttr(const int32_t device_id) {
+  aclrtMemcpyBatchAttr attr;
+  attr.srcLoc.type = ACL_MEM_LOCATION_TYPE_HOST;
+  attr.srcLoc.id = 0U;
+  attr.dstLoc.type = ACL_MEM_LOCATION_TYPE_DEVICE;
+  attr.dstLoc.id = static_cast<uint32_t>(device_id);
+  for (auto &reserved : attr.rsv) {
+    reserved = 0;
+  }
+  return attr;
+}
+
 template <typename GetSize, typename GetPlacement, typename GetData>
 Status GetPlannedTensorInputBuffer(const uint32_t model_id, const uint32_t input_index, const size_t tensor_count,
                                    const GetSize &get_size, const GetPlacement &get_placement,
@@ -226,7 +248,11 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
   GE_CHECK_NOTNULL(copy_stream);
 
   const auto launch_begin = SteadyClock::now();
+  size_t input_count = 0U;
   size_t copy_call_count = 0U;
+  size_t single_copy_call_count = 0U;
+  size_t batch_copy_call_count = 0U;
+  size_t batch_copy_item_count = 0U;
   size_t record_event_count = 0U;
   uint64_t planned_bytes = 0U;
   uint64_t copy_bytes = 0U;
@@ -237,8 +263,13 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
   uint64_t max_memcpy_async_bytes = 0U;
   InputH2DOverlapPointerAttrSummary src_attr_summary;
 
+  bool has_batch_copy = false;
   for (const auto &group : groups) {
+    if (group.inputs.size() > 1U) {
+      has_batch_copy = true;
+    }
     for (const auto &item : group.inputs) {
+      ++input_count;
       void *data = nullptr;
       uint64_t buffer_length = 0U;
       uint32_t buffer_placement = kPlaceHostData;
@@ -255,7 +286,28 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
     }
   }
 
+  int32_t cur_device_id = 0;
+  if (has_batch_copy) {
+    const auto get_device_ret = aclrtGetDevice(&cur_device_id);
+    if (get_device_ret != ACL_SUCCESS) {
+      GELOGE(RT_FAILED, "[Get][Device] failed before planned H2D batch copy, ret:%d, model_id:%u.",
+             get_device_ret, model_id);
+      return RT_ERROR_TO_GE_STATUS(get_device_ret);
+    }
+  }
+
   for (const auto &group : groups) {
+    InputH2DOverlapBatchCopyParam batch_param;
+    if (group.inputs.size() > 1U) {
+      batch_param.dsts.reserve(group.inputs.size());
+      batch_param.dst_sizes.reserve(group.inputs.size());
+      batch_param.srcs.reserve(group.inputs.size());
+      batch_param.src_sizes.reserve(group.inputs.size());
+      batch_param.attrs.emplace_back(BuildInputH2DOverlapBatchAttr(cur_device_id));
+      batch_param.attr_indexes.emplace_back(0U);
+    }
+    uint64_t group_copy_bytes = 0U;
+    uint32_t group_first_input = kInvalidInputH2DOverlapAllocationId;
     for (const auto &item : group.inputs) {
       void *data = nullptr;
       uint64_t buffer_length = 0U;
@@ -273,27 +325,73 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
                                         item.allocation_offset);
       const uint64_t src_len = buffer_length > item.size ? item.size : buffer_length;
       UpdateInputH2DOverlapPointerAttrSummary(data, item.input_index, model_id, src_attr_summary);
-      const auto copy_begin = SteadyClock::now();
-      const auto copy_ret = aclrtMemcpyAsync(dst_addr, item.size, data, src_len,
-                                             ACL_MEMCPY_HOST_TO_DEVICE, copy_stream);
-      const uint64_t copy_us = GetElapsedUs(copy_begin, SteadyClock::now());
-      ++copy_call_count;
       planned_bytes += item.size;
       copy_bytes += src_len;
+      group_copy_bytes += src_len;
+      if (group_first_input == kInvalidInputH2DOverlapAllocationId) {
+        group_first_input = item.input_index;
+      }
+      if (group.inputs.size() == 1U) {
+        const auto copy_begin = SteadyClock::now();
+        const auto copy_ret = aclrtMemcpyAsync(dst_addr, item.size, data, src_len,
+                                               ACL_MEMCPY_HOST_TO_DEVICE, copy_stream);
+        const uint64_t copy_us = GetElapsedUs(copy_begin, SteadyClock::now());
+        ++copy_call_count;
+        ++single_copy_call_count;
+        host_memcpy_async_us += copy_us;
+        if (copy_us > max_memcpy_async_us) {
+          max_memcpy_async_us = copy_us;
+          max_memcpy_async_input = item.input_index;
+          max_memcpy_async_bytes = src_len;
+        }
+        GELOGD("[InputH2DOverlap] aclrtMemcpyAsync input:%u, src:%p, dst:%p, dst_max:%" PRIu64
+               ", copy_bytes:%" PRIu64 ", allocation:%u, offset:%" PRIu64 ", copy_stream_id:%u, "
+               "copy_stream:%p, host_us:%" PRIu64 ", model_id:%u.",
+               item.input_index, data, dst_addr, item.size, src_len, item.allocation_id, item.allocation_offset,
+               copy_stream_id, copy_stream, copy_us, model_id);
+        if (copy_ret != ACL_SUCCESS) {
+          GELOGE(RT_FAILED, "[Launch][InputH2DOverlap] H2D failed, input:%u, ret:%d, host_us:%" PRIu64
+                 ", model_id:%u.", item.input_index, copy_ret, copy_us, model_id);
+          return RT_ERROR_TO_GE_STATUS(copy_ret);
+        }
+        continue;
+      }
+      batch_param.dsts.emplace_back(dst_addr);
+      batch_param.dst_sizes.emplace_back(static_cast<size_t>(item.size));
+      batch_param.srcs.emplace_back(data);
+      batch_param.src_sizes.emplace_back(static_cast<size_t>(src_len));
+      GELOGD("[InputH2DOverlap] prepare aclrtMemcpyBatchAsync item input:%u, src:%p, dst:%p, dst_max:%" PRIu64
+             ", copy_bytes:%" PRIu64 ", allocation:%u, offset:%" PRIu64 ", copy_stream_id:%u, "
+             "copy_stream:%p, model_id:%u.",
+             item.input_index, data, dst_addr, item.size, src_len, item.allocation_id, item.allocation_offset,
+             copy_stream_id, copy_stream, model_id);
+    }
+    if (!batch_param.dsts.empty()) {
+      size_t fail_index = std::numeric_limits<size_t>::max();
+      const auto copy_begin = SteadyClock::now();
+      const auto copy_ret = aclrtMemcpyBatchAsync(batch_param.dsts.data(), batch_param.dst_sizes.data(),
+                                                  batch_param.srcs.data(), batch_param.src_sizes.data(),
+                                                  batch_param.srcs.size(), batch_param.attrs.data(),
+                                                  batch_param.attr_indexes.data(), batch_param.attrs.size(),
+                                                  &fail_index, copy_stream);
+      const uint64_t copy_us = GetElapsedUs(copy_begin, SteadyClock::now());
+      ++copy_call_count;
+      ++batch_copy_call_count;
+      batch_copy_item_count += batch_param.srcs.size();
       host_memcpy_async_us += copy_us;
       if (copy_us > max_memcpy_async_us) {
         max_memcpy_async_us = copy_us;
-        max_memcpy_async_input = item.input_index;
-        max_memcpy_async_bytes = src_len;
+        max_memcpy_async_input = group_first_input;
+        max_memcpy_async_bytes = group_copy_bytes;
       }
-      GELOGD("[InputH2DOverlap] aclrtMemcpyAsync input:%u, src:%p, dst:%p, dst_max:%" PRIu64
-             ", copy_bytes:%" PRIu64 ", allocation:%u, offset:%" PRIu64 ", copy_stream_id:%u, "
-             "copy_stream:%p, host_us:%" PRIu64 ", model_id:%u.",
-             item.input_index, data, dst_addr, item.size, src_len, item.allocation_id, item.allocation_offset,
-             copy_stream_id, copy_stream, copy_us, model_id);
+      GELOGD("[InputH2DOverlap] aclrtMemcpyBatchAsync item_count:%zu, copy_bytes:%" PRIu64
+             ", first_input:%u, copy_stream_id:%u, copy_stream:%p, host_us:%" PRIu64 ", model_id:%u.",
+             batch_param.srcs.size(), group_copy_bytes, group_first_input, copy_stream_id, copy_stream, copy_us,
+             model_id);
       if (copy_ret != ACL_SUCCESS) {
-        GELOGE(RT_FAILED, "[Launch][InputH2DOverlap] H2D failed, input:%u, ret:%d, host_us:%" PRIu64
-               ", model_id:%u.", item.input_index, copy_ret, copy_us, model_id);
+        GELOGE(RT_FAILED, "[Launch][InputH2DOverlap] batch H2D failed, item_count:%zu, first_input:%u, "
+               "ret:%d, fail_index:%zu, host_us:%" PRIu64 ", model_id:%u.",
+               batch_param.srcs.size(), group_first_input, copy_ret, fail_index, copy_us, model_id);
         return RT_ERROR_TO_GE_STATUS(copy_ret);
       }
     }
@@ -318,7 +416,8 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
   }
   const uint64_t launch_us = GetElapsedUs(launch_begin, SteadyClock::now());
   GELOGI("[InputH2DOverlap] launch planned H2D summary, model_id:%u, copy_stream_id:%u, copy_stream:%p, "
-         "group_count:%zu, copy_call_count:%zu, planned_bytes:%" PRIu64 ", copy_bytes:%" PRIu64
+         "group_count:%zu, input_count:%zu, copy_call_count:%zu, single_copy_call_count:%zu, "
+         "batch_copy_call_count:%zu, batch_copy_item_count:%zu, planned_bytes:%" PRIu64 ", copy_bytes:%" PRIu64
          ", record_event_count:%zu, host_launch_us:%" PRIu64 ", host_memcpy_async_us:%" PRIu64
          ", host_record_event_us:%" PRIu64 ", max_memcpy_async_us:%" PRIu64 ", max_input:%u, "
          "max_copy_bytes:%" PRIu64 ", src_attr_query_count:%zu, src_attr_fail_count:%zu, "
@@ -326,9 +425,10 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
          "src_attr_device_count:%zu, src_attr_other_count:%zu, src_attr_first_type:%u, "
          "src_attr_first_page_size:%u, src_attr_first_location_id:%u, src_attr_first_fail_ret:%d, "
          "host_src_attr_us:%" PRIu64 ".",
-         model_id, copy_stream_id, copy_stream, groups.size(), copy_call_count, planned_bytes, copy_bytes,
-         record_event_count, launch_us, host_memcpy_async_us, host_record_event_us, max_memcpy_async_us,
-         max_memcpy_async_input, max_memcpy_async_bytes, src_attr_summary.query_count, src_attr_summary.fail_count,
+         model_id, copy_stream_id, copy_stream, groups.size(), input_count, copy_call_count, single_copy_call_count,
+         batch_copy_call_count, batch_copy_item_count, planned_bytes, copy_bytes, record_event_count, launch_us,
+         host_memcpy_async_us, host_record_event_us, max_memcpy_async_us, max_memcpy_async_input,
+         max_memcpy_async_bytes, src_attr_summary.query_count, src_attr_summary.fail_count,
          src_attr_summary.unregistered_count, src_attr_summary.host_count, src_attr_summary.host_numa_count,
          src_attr_summary.device_count, src_attr_summary.other_count, src_attr_summary.first_success_type,
          src_attr_summary.first_success_page_size, src_attr_summary.first_success_location_id,
