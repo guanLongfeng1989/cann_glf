@@ -13,13 +13,19 @@
 #include "graph/utils/graph_dump_utils.h"
 #include "kernel/memory/memory_kernel.h"
 #include "graph/utils/op_desc_utils_ex.h"
+#include "register/kernel_registry.h"
+#include "core/executor/multi_thread_topological/executor/schedule/producer/producers/kernel_tags/critical_section_config.h"
 namespace gert {
 namespace bg {
 namespace {
 bool IsLaunchTargetNode(const ge::FastNode *const node) {
   const auto &node_type = node->GetTypePtr();
   // ExecuteOpFunc inner use allocator, so skip, in case workspace addr same with output addr
-  return IsExecuteOplaunchNode(node_type);
+  if (IsExecuteOplaunchNode(node_type)) {
+    return true;
+  }
+  const auto kernel_info = KernelRegistry::GetInstance().FindKernelInfo(node_type);
+  return (kernel_info != nullptr) && (kernel_info->critical_section == kKernelLaunch);
 }
 bool IsFreeTargetNode(const ge::FastNode *const node) {
   const auto &node_type = node->GetTypePtr();
