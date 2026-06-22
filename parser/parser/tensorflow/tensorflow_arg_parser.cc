@@ -12,6 +12,7 @@
 #include "framework/common/debug/ge_log.h"
 #include "framework/omg/parser/parser_inner_ctx.h"
 #include "graph/compute_graph.h"
+#include "graph/debug/ge_attr_define.h"
 #include "graph/ge_tensor.h"
 #include "parser/common/op_parser_factory.h"
 #include "parser/tensorflow/tensorflow_op_parser.h"
@@ -51,6 +52,15 @@ Status ParseParams(const Message *op_src, ArgOpOperator *const op) {
   domi::tensorflow::AttrValue index_attr_value;
   if (TensorFlowUtil::FindAttrValue(node, ATTR_NAME_INDEX, index_attr_value)) {
     op->Index(index_attr_value.i());
+  }
+
+  // 在线 TF 编译中 Placeholder 可能作为 FunctionDef 边界输入转换为 _Arg；
+  // _Arg 最终按 Data 节点建图，需要保留 Host 输入标签供 Host CPU shape 调度识别锚点。
+  GELOGD("debugfs run_mode = %d", GetParserContext().run_mode);
+  if (GetParserContext().run_mode == ONLY_PRE_CHECK) {
+    (void)op->Attr(ATTR_NAME_HOST_TENSOR, true);
+    GELOGD("Set attr %s to _Arg node %s in tensorflow online parser.",
+           ATTR_NAME_HOST_TENSOR.c_str(), node->name().c_str());
   }
 
   GELOGI("In _ArgOp trans success.op name : %s.", node->name().c_str());
