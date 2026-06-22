@@ -162,10 +162,15 @@ Status ProgramGenerator::GenerateKernelRegSource(Om2CodePrinter &code_printer) {
 
 Status ProgramGenerator::GenerateLoadAndRunSource(Om2CodePrinter &code_printer) {
   LoadAndRunFileCodeGenerator load_and_run_handler(ast_);
+  GELOGD("[OM2][LoadAndRun] Step 1: BuildAnonymousNamespaceItems start, task_count=%zu", task_code_builder_list_.size());
   auto anonymous_items = load_and_run_handler.BuildAnonymousNamespaceItems(codegen_model_, task_code_builder_list_);
+  GELOGD("[OM2][LoadAndRun] Step 1: BuildAnonymousNamespaceItems done, items_count=%zu", anonymous_items.size());
   (void)anonymous_items.insert(anonymous_items.begin(), ast_.StablePart(StablePartId::kLoadAndRunDumpHelpers,
                                                                   StablePartPlacement::kNamespace));
+  GELOGD("[OM2][LoadAndRun] Step 2: BuildOpDefTable start");
   anonymous_items.push_back(load_and_run_handler.BuildOpDefTable(codegen_model_, task_code_builder_list_));
+  GELOGD("[OM2][LoadAndRun] Step 2: BuildOpDefTable done");
+  GELOGD("[OM2][LoadAndRun] Step 3: Build AST tree start");
   auto *translation_unit = ast_.File({
       ast_.Include(codegen_model_.model_name + "_interface.h"),
       ast_.Space(),
@@ -178,6 +183,8 @@ Status ProgramGenerator::GenerateLoadAndRunSource(Om2CodePrinter &code_printer) 
       }),
       ast_.StablePart(StablePartId::kLoadAndRunExternalApis),
   });
+  GELOGD("[OM2][LoadAndRun] Step 3: Build AST tree done");
+  GELOGD("[OM2][LoadAndRun] Step 4: EmitFile start");
   GE_ASSERT_SUCCESS(EmitFile(GeneratedFileIndex::kLoadingAndRunningFile, translation_unit, code_printer));
   GELOGD("[OM2] Load and run source file code is generated.");
   return SUCCESS;

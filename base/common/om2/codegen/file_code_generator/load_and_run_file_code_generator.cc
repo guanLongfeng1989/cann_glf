@@ -17,6 +17,7 @@
 #include <unordered_set>
 
 #include "common/om2/codegen/task_code_builder/task_code_builder.h"
+#include "framework/common/debug/ge_log.h"
 #include "graph/debug/ge_attr_define.h"
 #include "common/om2/codegen/om2_codegen_utils.h"
 
@@ -60,13 +61,21 @@ std::vector<DeclNode *> LoadAndRunFileCodeGenerator::BuildAnonymousNamespaceItem
   std::vector<DeclNode *> items;
   std::unordered_set<std::type_index> helper_types;
   std::map<uint32_t, std::string> type_to_func_name;
+  GELOGD("[OM2][LoadAndRun] BuildCommonHelperFunctions start");
   GE_ASSERT_SUCCESS(const_cast<LoadAndRunFileCodeGenerator *>(this)->BuildCommonHelperFunctions(items));
-  for (const auto &task_code_builder : task_code_builders) {
+  GELOGD("[OM2][LoadAndRun] BuildCommonHelperFunctions done, items=%zu", items.size());
+  for (size_t i = 0; i < task_code_builders.size(); ++i) {
+    const auto &task_code_builder = task_code_builders[i];
     GE_ASSERT_NOTNULL(task_code_builder);
     if (!helper_types.insert(std::type_index(typeid(*task_code_builder))).second) {
+      GELOGD("[OM2][LoadAndRun] task[%zu] type=%s skipped (duplicate type)",
+             i, task_code_builder->GetFuncName().c_str());
       continue;
     }
+    GELOGD("[OM2][LoadAndRun] task[%zu] RenderDistHelper start, func=%s",
+           i, task_code_builder->GetFuncName().c_str());
     GE_ASSERT_SUCCESS(task_code_builder->RenderDistHelper(items));
+    GELOGD("[OM2][LoadAndRun] task[%zu] RenderDistHelper done", i);
     const auto it = GetDispatchFuncNameMap().find(task_code_builder->GetFuncName());
     if (it != GetDispatchFuncNameMap().end()) {
       for (const uint32_t dispatch_type : it->second) {
@@ -74,7 +83,9 @@ std::vector<DeclNode *> LoadAndRunFileCodeGenerator::BuildAnonymousNamespaceItem
       }
     }
   }
+  GELOGD("[OM2][LoadAndRun] BuildDispatchOp start, dispatch_map_size=%zu", type_to_func_name.size());
   GE_ASSERT_SUCCESS(BuildDispatchOp(items, type_to_func_name));
+  GELOGD("[OM2][LoadAndRun] BuildDispatchOp done, total_items=%zu", items.size());
   return items;
 }
 
