@@ -240,7 +240,7 @@ void LogInputH2DOverlapPlanSummary(const InputH2DOverlapOption option,
                                    const std::string &graph_name) {
   const uint64_t planned_total_bytes = GetInputH2DOverlapPlannedTotalBytes(group_plan);
   const uint64_t non_first_group_bytes = GetInputH2DOverlapNonFirstGroupBytes(group_plan);
-  const size_t copy_stream_enqueue_count = group_plan.InputCount() + group_plan.WaitPointCount();
+  const size_t copy_stream_enqueue_count = group_plan.groups.size() + group_plan.WaitPointCount();
   GELOGD("[InputH2DOverlap] plan admitted graph:%s, mode:%s, group_count:%zu, input_count:%zu, "
          "wait_point_count:%zu, planned_total_bytes:%" PRIu64 ", non_first_group_bytes:%" PRIu64
          ", copy_stream_enqueue_count:%zu.",
@@ -263,7 +263,7 @@ Status CheckInputH2DOverlapHardwareLimit(const InputH2DOverlapCopyGroupPlan &gro
                                          const std::string &graph_name,
                                          bool &admitted) {
   admitted = false;
-  const size_t copy_stream_enqueue_count = group_plan.InputCount() + group_plan.WaitPointCount();
+  const size_t copy_stream_enqueue_count = group_plan.groups.size() + group_plan.WaitPointCount();
   uint32_t max_normal_stream_count = 0U;
   uint32_t max_normal_task_count = 0U;
   GE_CHK_STATUS_RET(stream_allocator.GetMaxStreamAndTask(false, max_normal_stream_count, max_normal_task_count),

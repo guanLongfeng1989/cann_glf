@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cinttypes>
 #include <deque>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <unordered_set>
@@ -289,6 +290,17 @@ uint32_t GetFirstInputIndex(const InputH2DOverlapCopyGroup &group) {
   return first_input_index;
 }
 
+uint64_t GetCopyGroupBytes(const InputH2DOverlapCopyGroup &group) {
+  uint64_t group_bytes = 0U;
+  for (const auto &input : group.inputs) {
+    if (group_bytes > (std::numeric_limits<uint64_t>::max() - input.size)) {
+      return std::numeric_limits<uint64_t>::max();
+    }
+    group_bytes += input.size;
+  }
+  return group_bytes;
+}
+
 bool IsCopyGroupBefore(const InputH2DOverlapCopyGroup &lhs, const InputH2DOverlapCopyGroup &rhs) {
   const auto lhs_earliest_topo_index = GetEarliestConsumerTopoIndex(lhs);
   const auto rhs_earliest_topo_index = GetEarliestConsumerTopoIndex(rhs);
@@ -336,6 +348,61 @@ Status AddInputToCopyGroup(const InputH2DOverlapCandidateInput &input,
   group.wait_points = input.wait_points;
   group_plan.groups.emplace_back(std::move(group));
   return SUCCESS;
+}
+
+bool IsSingleStreamCopyGroup(const InputH2DOverlapCopyGroup &group) {
+  return group.wait_points.size() == 1U;
+}
+
+bool IsSameLogicalStreamGroup(const InputH2DOverlapCopyGroup &lhs, const InputH2DOverlapCopyGroup &rhs) {
+  return IsSingleStreamCopyGroup(lhs) && IsSingleStreamCopyGroup(rhs) &&
+         (lhs.wait_points[0].logical_stream_id == rhs.wait_points[0].logical_stream_id);
+}
+
+bool IsMergeTopoSpanAllowed(const InputH2DOverlapCopyGroup &lhs, const InputH2DOverlapCopyGroup &rhs) {
+  const auto lhs_topo = GetEarliestConsumerTopoIndex(lhs);
+  const auto rhs_topo = GetEarliestConsumerTopoIndex(rhs);
+  if ((lhs_topo == kInvalidTopoIndex) || (rhs_topo == kInvalidTopoIndex)) {
+    return false;
+  }
+  return (rhs_topo >= lhs_topo) && ((rhs_topo - lhs_topo) <= kInputH2DOverlapMaxMergedGroupTopoSpan);
+}
+
+bool CanMergeCopyGroup(const InputH2DOverlapCopyGroup &current, const InputH2DOverlapCopyGroup &next) {
+  if (!IsSameLogicalStreamGroup(current, next) || !IsMergeTopoSpanAllowed(current, next)) {
+    return false;
+  }
+  if ((current.inputs.size() + next.inputs.size()) > kInputH2DOverlapMaxMergedGroupInputCount) {
+    return false;
+  }
+  const uint64_t current_bytes = GetCopyGroupBytes(current);
+  const uint64_t next_bytes = GetCopyGroupBytes(next);
+  if (current_bytes > (std::numeric_limits<uint64_t>::max() - next_bytes)) {
+    return false;
+  }
+  return (current_bytes + next_bytes) <= kInputH2DOverlapMaxMergedGroupBytes;
+}
+
+void MergeCopyGroup(InputH2DOverlapCopyGroup &current, InputH2DOverlapCopyGroup &&next) {
+  current.inputs.insert(current.inputs.end(), std::make_move_iterator(next.inputs.begin()),
+                        std::make_move_iterator(next.inputs.end()));
+}
+
+void MergeAdjacentCopyGroups(InputH2DOverlapCopyGroupPlan &group_plan) {
+  if (group_plan.groups.size() < 2U) {
+    return;
+  }
+
+  std::vector<InputH2DOverlapCopyGroup> merged_groups;
+  merged_groups.reserve(group_plan.groups.size());
+  for (auto &group : group_plan.groups) {
+    if (merged_groups.empty() || !CanMergeCopyGroup(merged_groups.back(), group)) {
+      merged_groups.emplace_back(std::move(group));
+      continue;
+    }
+    MergeCopyGroup(merged_groups.back(), std::move(group));
+  }
+  group_plan.groups = std::move(merged_groups);
 }
 }  // namespace
 
@@ -476,6 +543,7 @@ Status SelectInputs(const InputH2DOverlapCandidatePlan &plan,
                       "[Add][InputH2DOverlapCopyGroup] failed.");
   }
   std::stable_sort(group_plan.groups.begin(), group_plan.groups.end(), IsCopyGroupBefore);
+  MergeAdjacentCopyGroups(group_plan);
   return SUCCESS;
 }
 
