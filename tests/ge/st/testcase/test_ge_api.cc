@@ -2012,4 +2012,19 @@ TEST_F(GeApiTest, api_not_init_failed) {
   }
   ReInitGe();
 }
+
+TEST_F(GeApiTest, LoadGraph_NotCompiled_Failed) {
+  // LoadGraph requires the graph to be compiled first. Calling it on an added-but-uncompiled graph hits
+  // CheckCompiledFlag(expect=true) mismatch and fails. The error is now reported once via the user-facing
+  // "call LoadGraph" interface instead of an internal "verify the graph status" step.
+  std::map<std::string, std::string> str_options;
+  EXPECT_EQ(GEInitialize(str_options), SUCCESS);
+  std::map<AscendString, AscendString> options;
+  Session session(options);
+  GraphId graph_id = 1;
+  const auto compute_graph = MakeShared<ComputeGraph>("test_graph");
+  EXPECT_EQ(session.AddGraph(graph_id, GraphUtilsEx::CreateGraphFromComputeGraph(compute_graph)), SUCCESS);
+  EXPECT_NE(session.LoadGraph(graph_id, options, nullptr), SUCCESS);
+  ReInitGe();
+}
 }  // namespace ge

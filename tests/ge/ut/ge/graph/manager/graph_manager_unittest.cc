@@ -5436,4 +5436,15 @@ TEST_F(UtestGraphManagerTest, set_default_hccl_options_with_hcom_grouplist) {
   (void)std::remove(logic_topo_config.c_str());
   (void)std::remove(hccl_sub_comm_config.c_str());
 }
+
+TEST_F(UtestGraphManagerTest, test_get_graph_node_not_exist) {
+  // GetGraphNode is the single report point for the graph-not-found case: it reports E10062 with a
+  // user-facing functional description (no internal interface name) and returns GE_GRAPH_GRAPH_NOT_EXIST,
+  // so wrappers such as RemoveGraph/BuildGraph no longer report the same root cause again.
+  GraphId graph_id = 1;
+  GraphManager graph_manager;
+  GraphNodePtr graph_node = nullptr;
+  EXPECT_EQ(graph_manager.GetGraphNode(graph_id, graph_node), ge::GE_GRAPH_GRAPH_NOT_EXIST);
+  EXPECT_EQ(graph_node, nullptr);
+}
 } // namespace ge
