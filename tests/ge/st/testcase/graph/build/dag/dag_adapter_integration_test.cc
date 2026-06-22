@@ -538,6 +538,7 @@ TEST_F(DAGAdapterIntegrationTest, FromGEGraph_WithProfilingOptions_AutoBuildPath
   
   std::map<std::string, std::string> options;
   options[ge::SOC_VERSION] = "Ascend910B1";
+  options[OPTION_EXEC_PROFILING_MODE] = "1";
   options[OPTION_EXEC_PROFILING_OPTIONS] = "{\"output\":\"" + base_path + "\"}";
   ge::GetThreadLocalContext().SetGraphOption(options);
 
