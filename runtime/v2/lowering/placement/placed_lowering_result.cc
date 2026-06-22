@@ -195,15 +195,15 @@ ge::graphStatus MakeSureAtDevice(const ge::Node *node, LoweringGlobalData &globa
     const OutputLowerResult &src, bg::ValueHolderPtr &allocator, OutputLowerResult &dst) {
   auto dt_holder = bg::ValueHolder::CreateConst(&data_type, sizeof(data_type));
   auto tensor_size = GetTensorSize(global_data, data_type, src, dt_holder);
-  std::vector<bg::ValueHolderPtr> copy_inputs{global_data.GetStream(), allocator};
+  const int64_t stream_id = node->GetOpDescBarePtr()->GetStreamId();
+  auto copy_alloc_size = bg::ValueHolder::CreateSingleDataOutput("CalcCopyAllocSize", {tensor_size});
+  auto alloc_address = bg::DevMemValueHolder::CreateSingleDataOutput("AllocMemHbm", {allocator, copy_alloc_size},
+                                                                     stream_id);
+  GE_ASSERT_NOTNULL(alloc_address);
+  alloc_address->SetPlacement(allocator->GetPlacement());
 
-  copy_inputs.emplace_back(src.address);
-  copy_inputs.emplace_back(tensor_size);
-  copy_inputs.emplace_back(src.shape);
-  copy_inputs.emplace_back(dt_holder);
-
-  const auto &output_addr = bg::DevMemValueHolder::CreateSingleDataOutput("MakeSureTensorAtDevice", copy_inputs,
-                                                                          node->GetOpDescBarePtr()->GetStreamId());
+  const auto &output_addr = bg::DevMemValueHolder::CreateSingleDataOutput(
+      "LaunchH2DCopy", {alloc_address, global_data.GetStream(), src.address, tensor_size}, stream_id);
   GE_ASSERT_NOTNULL(output_addr);
   GE_ASSERT_NOTNULL(bg::ValueHolder::CreateVoidGuarder("FreeMemory", output_addr, {}));
 

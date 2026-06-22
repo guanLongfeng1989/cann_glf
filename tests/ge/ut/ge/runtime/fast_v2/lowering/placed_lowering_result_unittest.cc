@@ -970,14 +970,12 @@ TEST_F(PlacedLowerResultUT, ResultGet_PlacementEndToHbm) {
   PlacedLoweringResult plr(node, std::move(lower_result));
   auto result = plr.GetOutputResult(global_data, 0, {kOnDeviceHbm, bg::kMainStream}, false);
 
-  EXPECT_EQ(result->address->GetFastNode()->GetType(), "MakeSureTensorAtDevice");
+  EXPECT_EQ(result->address->GetFastNode()->GetType(), "LaunchH2DCopy");
   FastNodeTopoChecker checker(result->address);
-  EXPECT_EQ(checker.StrictConnectFrom(std::vector<FastSrcNode>({{"SplitRtStreams", 0},
-                                                            {{"SelectL2Allocator"}, 0},
+  EXPECT_EQ(checker.StrictConnectFrom(std::vector<FastSrcNode>({{"AllocMemHbm", 0},
+                                                            {"SplitRtStreams", 0},
                                                             {"Data", 0},
-                                                            {"CalcTensorSizeFromStorage", 0},
-                                                            {"Data", 0},
-                                                            {"Const", 0}}),
+                                                            {"CalcTensorSizeFromStorage", 0}}),
                                       true),
             "success");
 }
