@@ -97,7 +97,6 @@ const std::set<std::string> kOm2UnsupportedOptions = {
     ge::OPTION_HOST_ENV_OS,
     ge::OPTION_HOST_ENV_CPU,
     ge::ir_option::VIRTUAL_TYPE,
-    ge::ir_option::ENABLE_SMALL_CHANNEL,
     ge::ir_option::ENABLE_COMPRESS_WEIGHT,
     ge::ir_option::COMPRESS_WEIGHT_CONF,
     ge::ir_option::TUNE_DEVICE_IDS,
