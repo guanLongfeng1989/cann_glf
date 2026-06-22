@@ -34,6 +34,10 @@ struct SendEventHolders {
   ValueHolderPtr prepare_holder;
   ValueHolderPtr record_holder;
 };
+struct WaitEventHolders {
+  ValueHolderPtr wait_holder;
+  ValueHolderPtr apply_holder;
+};
 /*
  *    Const(EventInfos)
  *       |
@@ -76,7 +80,9 @@ SendEventHolders SplitSendEvents(int64_t logic_stream_id, const std::vector<int6
  *
  */
 ValueHolderPtr WaitEvents(int64_t logic_stream_id, const std::vector<int64_t> &logic_event_ids,
-                          LoweringGlobalData &global_data);
+                           LoweringGlobalData &global_data);
+WaitEventHolders SplitWaitEvents(int64_t logic_stream_id, const std::vector<int64_t> &logic_event_ids,
+                                 LoweringGlobalData &global_data);
 
 HyperStatus LoweringAccessMemCrossStream(const ge::NodePtr &curr_compute_node,
                                          std::vector<bg::DevMemValueHolderPtr> &input_addrs);
