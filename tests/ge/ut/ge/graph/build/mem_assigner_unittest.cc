@@ -3874,7 +3874,7 @@ TEST_F(UtestMemoryAssignerTest, ReAssignContinuousMemoryFail) {
   MemoryAssigner memory_assigner(graph);
   map<uint64_t, size_t> mem_offset;
   size_t zero_memory_size = 0U;
-  EXPECT_EQ(memory_assigner.AssignMemory(mem_offset, zero_memory_size), GRAPH_SUCCESS);
+  EXPECT_EQ(memory_assigner.AssignMemory(mem_offset, zero_memory_size), FAILED);
 }
 
 /*

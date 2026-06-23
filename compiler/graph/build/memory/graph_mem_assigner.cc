@@ -2394,6 +2394,16 @@ Status GraphMemoryAssigner::OffsetValidCheck() const {
       }
     }
 
+    std::vector<int64_t> output_list = node->GetOpDesc()->GetOutputOffset();
+    for (auto output : output_list) {
+      if (output == ge::kInvalidOffset) {
+        std::string error = "Invalid output offset" + FmtToStr(ge::kInvalidOffset) +
+                            + " in node" + FmtToStr(node->GetName());
+        GE_ERRORLOG_AND_ERRORMSG(FAILED, error.c_str());
+        return FAILED;
+      }
+    }
+
     std::vector<int64_t> workspace_list = node->GetOpDesc()->GetWorkspace();
     for (auto workspace : workspace_list) {
       if (workspace == ge::kInvalidOffset) {
@@ -2415,21 +2425,16 @@ Status GraphMemoryAssigner::UpdateSubgraphNodeOutputOffset() const {
   const SymbolToAnchors &symbol_to_anchors = mem_assigner_->GetSymbolToAnchors();
   for (const ge::NodePtr &node : compute_graph_->GetAllNodes()) {
     GE_CHECK_NOTNULL(node->GetOpDesc());
+    if (node->GetOpDescBarePtr()->GetSubgraphInstanceNames().empty()) {
+      continue;
+    }
     bool need_update_output = false;
     std::vector<int64_t> output_list = node->GetOpDesc()->GetOutputOffset();
     for (uint32_t i = 0; i < output_list.size(); ++i) {
-      if (output_list[i] == ge::kInvalidOffset) {
-        std::string error = "Invalid output offset" + FmtToStr(ge::kInvalidOffset) +
-                            + " in node" + FmtToStr(node->GetName());
-        GE_ERRORLOG_AND_ERRORMSG(FAILED, error.c_str());
-        return FAILED;
-      }
-      if (!node->GetOpDescBarePtr()->GetSubgraphInstanceNames().empty()) {
-        auto symbol_offset = GetSymbolOutputOffset(anchor_to_symbol, symbol_to_anchors, node, i);
-        if (symbol_offset != ge::kInvalidOffset && output_list[i] != symbol_offset) {
-          output_list[i] = symbol_offset;
-          need_update_output = true;
-        }
+      auto symbol_offset = GetSymbolOutputOffset(anchor_to_symbol, symbol_to_anchors, node, i);
+      if (symbol_offset != ge::kInvalidOffset && output_list[i] != symbol_offset) {
+        output_list[i] = symbol_offset;
+        need_update_output = true;
       }
     }
     if (need_update_output) {
