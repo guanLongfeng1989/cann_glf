@@ -31,16 +31,31 @@ int main(int argc, char *argv[]) {
   }
 
   bool ok = true;
+  h2d_overlap_sample::IterationStats stats(options);
   for (uint32_t i = 0U; (i < options.iterations) && ok; ++i) {
-    std::cout << "RunGraph iteration " << i << "\n";
+    if (h2d_overlap_sample::ShouldPrintIteration(options)) {
+      std::cout << "RunGraph iteration " << i << "\n";
+    }
+    const uint64_t begin_us = h2d_overlap_sample::GetCurrentTimeUs();
     ok = h2d_overlap_sample::CheckGeStatus(
         session.RunGraph(h2d_overlap_sample::kGraphId, resources.MutableInputs(),
                          resources.MutableOutputs()),
         "GeSession::RunGraph");
+    const uint64_t elapsed_us = h2d_overlap_sample::GetCurrentTimeUs() - begin_us;
     if (ok) {
+      stats.Record(i, elapsed_us);
+    }
+    if (ok && h2d_overlap_sample::ShouldVerifyEveryIteration(options)) {
       ok = resources.VerifyDeviceOutput("RunGraph output",
                                         h2d_overlap_sample::GraphKind::kDefault);
     }
+  }
+  if (ok && !h2d_overlap_sample::ShouldVerifyEveryIteration(options)) {
+    ok = resources.VerifyDeviceOutput("RunGraph output",
+                                      h2d_overlap_sample::GraphKind::kDefault);
+  }
+  if (ok) {
+    stats.PrintSummary("RunGraph");
   }
   if (!h2d_overlap_sample::RemoveGraph(session)) {
     ok = false;
