@@ -135,7 +135,6 @@ const std::unordered_set<std::string> kOm2UnsuppotedFlag = {
     "json",
     "virtual_type",
     "op_name_map",
-    "enable_small_channel",
     "quant_dumpable",
     "ac_parallel_enable",
     "tiling_schedule_optimize",
