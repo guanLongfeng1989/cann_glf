@@ -97,7 +97,6 @@ bool IsInputDataDependencyByOpInferDepends(const ge::OpDescPtr &op_desc, const s
   return std::find(op_infer_depends.cbegin(), op_infer_depends.cend(), input_name) != op_infer_depends.cend();
 }
 
-
 bool IsSupportInfer(const ge::OpDescPtr &op_desc) {
   size_t idx = 0;
   if (!op_desc->GetSubgraphInstanceNames().empty()) {
