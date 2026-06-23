@@ -36,22 +36,34 @@ int main(int argc, char *argv[]) {
   }
 
   bool ok = true;
+  h2d_overlap_sample_v1::IterationStats stats(options);
   for (uint32_t i = 0U; (i < options.iterations) && ok; ++i) {
-    std::cout << "V1 RunGraphAsync iteration " << i << "\n";
+    const bool print_iteration = h2d_overlap_sample_v1::ShouldPrintIteration(options);
+    if (print_iteration) {
+      std::cout << "V1 RunGraphAsync iteration " << i << "\n";
+    }
     auto done = std::make_shared<std::promise<ge::Status>>();
     std::future<ge::Status> future = done->get_future();
     auto callback_called = std::make_shared<std::atomic_bool>(false);
+    const bool verify_now =
+        h2d_overlap_sample_v1::ShouldVerifyEveryIteration(options) || ((i + 1U) == options.iterations);
+    const uint64_t begin_us = h2d_overlap_sample_v1::GetCurrentTimeUs();
+    uint64_t elapsed_us = 0U;
     const ge::Status ret = session.RunGraphAsync(
         h2d_overlap_sample_v1::kGraphId, resources.MutableInputs(),
-        [&resources, done, callback_called, i](ge::Status status, std::vector<ge::Tensor> &outputs) {
-          std::cout << "V1 RunGraphAsync callback iteration=" << i << ", status=" << status
-                    << ", output_count=" << outputs.size() << "\n";
+        [&resources, &elapsed_us, done, callback_called, i, print_iteration, verify_now, begin_us](
+            ge::Status status, std::vector<ge::Tensor> &outputs) {
+          if (print_iteration) {
+            std::cout << "V1 RunGraphAsync callback iteration=" << i << ", status=" << status
+                      << ", output_count=" << outputs.size() << "\n";
+          }
           bool expected = false;
           if (!callback_called->compare_exchange_strong(expected, true)) {
             std::cerr << "V1 RunGraphAsync callback is called more than once\n";
             return;
           }
-          if ((status == ge::SUCCESS) &&
+          elapsed_us = h2d_overlap_sample_v1::GetCurrentTimeUs() - begin_us;
+          if (verify_now && (status == ge::SUCCESS) &&
               !resources.VerifyHostOutputs(outputs, "V1 RunGraphAsync output",
                                            h2d_overlap_sample_v1::GraphKind::kDefault)) {
             done->set_value(ge::FAILED);
@@ -70,6 +82,12 @@ int main(int argc, char *argv[]) {
         ok = h2d_overlap_sample_v1::CheckGeStatus(future.get(), "V1 RunGraphAsync callback");
       }
     }
+    if (ok) {
+      stats.Record(i, elapsed_us);
+    }
+  }
+  if (ok) {
+    stats.PrintSummary("V1 RunGraphAsync");
   }
 
   if (!h2d_overlap_sample_v1::RemoveGraph(session)) {
