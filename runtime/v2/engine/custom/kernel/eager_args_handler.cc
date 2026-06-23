@@ -29,10 +29,10 @@ const KernelArgs* EagerArgsHandler::MallocReadOnlyDevArgs(void *host_args, size_
 
   auto *block = allocator_->Malloc(args_size);
   GE_ASSERT_NOTNULL(block);
-  allocated_blocks_.push_back(block);
 
   auto ret = aclrtMemcpy(block->GetAddr(), args_size, host_args, args_size, ACL_MEMCPY_HOST_TO_DEVICE);
   GE_ASSERT_RT_OK(ret);
+  allocated_blocks_.push_back(block);
 
   KernelArgs args;
   args.args_data = block->GetAddr();

@@ -128,7 +128,8 @@ static ge::graphStatus CreateCustomOpOutputs(const ge::FastNode *node, KernelCon
   auto *args_handler = new (std::nothrow) EagerArgsHandler();
   GE_ASSERT_NOTNULL(args_handler);
 
-  auto *args_output = context->GetOutput(node_output_num + 1);
+  auto *args_output = context->GetOutput(node_output_num +
+      static_cast<size_t>(EagerOpExecutionContext::AdditionalOutputIndex::kArgsHandler));
   GE_ASSERT_NOTNULL(args_output);
   args_output->SetWithDefaultDeleter(static_cast<ArgsHandler *>(args_handler));
 

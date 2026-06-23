@@ -129,7 +129,7 @@ public:
 
   enum class AdditionalOutputIndex : uint32_t {
     kWorkSpace = 0,
-    kArgsHandler,    // Moved from input to output
+    kArgsHandler,
     kNum
   };
 
