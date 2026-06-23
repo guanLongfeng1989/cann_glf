@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <set>
 #include <vector>
 
@@ -29,6 +30,7 @@ class Tensor;
 
 namespace ge {
 class GeModel;
+class InputH2DOverlapSyncCopyWorker;
 class GeTensor;
 class NamedAttrs;
 struct MemAllocation;
@@ -55,6 +57,13 @@ struct InputH2DOverlapCopyGroup {
 
 class InputH2DOverlapRuntimePlan {
  public:
+  InputH2DOverlapRuntimePlan();
+  ~InputH2DOverlapRuntimePlan();
+  InputH2DOverlapRuntimePlan(InputH2DOverlapRuntimePlan &&other) noexcept;
+  InputH2DOverlapRuntimePlan &operator=(InputH2DOverlapRuntimePlan &&other) noexcept;
+  InputH2DOverlapRuntimePlan(const InputH2DOverlapRuntimePlan &) = delete;
+  InputH2DOverlapRuntimePlan &operator=(const InputH2DOverlapRuntimePlan &) = delete;
+
   Status LoadInputIndexes(const GeModel *ge_model, uint32_t model_id);
 
   Status Init(const GeModel *ge_model, const domi::ModelTaskDef &model_task_def,
@@ -89,6 +98,7 @@ class InputH2DOverlapRuntimePlan {
   uint32_t copy_stream_id_ = 0U;
   std::vector<InputH2DOverlapCopyGroup> groups_;
   std::set<uint32_t> input_indexes_;
+  mutable std::unique_ptr<InputH2DOverlapSyncCopyWorker> sync_copy_worker_;
 };
 
 }  // namespace ge
