@@ -457,6 +457,12 @@ streams_to_executor_: map<aclrtStream, unique_ptr<ModelV2Executor>>
 
 这与昇腾 Stream 的设计理念一致——Stream 是设备端操作的有序队列，不同 Stream 之间可以并行。
 
+### 4.6 多线程内存回收与 Launch 提交时序
+
+RT2 多线程拓扑执行器会将内存类 Kernel 与 Launch 类 Kernel 分发到不同 worker group。内存池在分配失败后会同步 stream 并回收缓存；由于 `rtStreamSynchronize` 只能等待已经提交到 stream 的任务，内存回收前必须先保证同一调度批次中的 Launch 类任务已经完成提交。
+
+调度器通过 Launch 提交水位线解决该时序问题：每批任务投递前统计已经就绪的 Launch 任务数量，任务执行时携带对应水位线；Launch Kernel 函数返回后递增提交计数；`CachingMemAllocator` 和 `L2MemPool` 在执行 stream 同步前先等待水位线达成，再进入原有同步与回收流程。这样既不改变单线程/非 RT2 多线程路径，也避免多线程下尚未提交的异步 Launch 任务遗漏在同步范围之外。
+
 ---
 
 ## 5. Hybrid 执行：动态 Shape 的解决方案
