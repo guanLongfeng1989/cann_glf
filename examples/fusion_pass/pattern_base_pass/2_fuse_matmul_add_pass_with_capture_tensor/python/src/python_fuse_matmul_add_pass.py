@@ -117,13 +117,12 @@ class PythonFuseMatMulAndAddCaptureTensorPass(PatternFusionPass):
         except RuntimeError:
             pass
         r_a, r_b, r_c = inputs[:3]
-        builder = r_a.get_owner_builder()
         return GEMM(
             r_a,
             r_b,
             r_c,
-            builder.create_scalar_float(1.0),
-            builder.create_scalar_float(1.0),
+            1.0,
+            1.0,
             transpose_a=transpose_a,
             transpose_b=transpose_b,
         )

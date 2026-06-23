@@ -80,8 +80,7 @@ class PythonFuseMatMulAndAddPass(PatternFusionPass):
         print("Define replacement for FuseMatMulAndAddPass")
         _require_es_apis()
         r_a, r_b, r_c = inputs[:3]
-        builder = r_a.get_owner_builder()
-        return GEMM(r_a, r_b, r_c, builder.create_scalar_float(1.0), builder.create_scalar_float(1.0))
+        return GEMM(r_a, r_b, r_c, 1.0, 1.0)
 
 
 if __name__ == "__main__":
