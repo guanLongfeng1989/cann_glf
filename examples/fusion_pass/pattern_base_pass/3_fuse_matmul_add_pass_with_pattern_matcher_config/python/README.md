@@ -7,8 +7,8 @@
 - 在构造函数中启用：
   - `PatternMatcherConfigBuilder().enable_const_value_match()`
   - `PatternMatcherConfigBuilder().enable_ir_attr_match()`
-- `patterns()` 定义 `MatMul(x, y, transpose_x1=False, transpose_x2=False) + Add(Const)` 拓扑。
-- `replacement()` 定义 `GEMM(x, y, Const, alpha=1, beta=1)`。
+- `@pattern` 方法定义 `MatMul(x, y, transpose_x1=False, transpose_x2=False) + Add(Const)` 拓扑，通过 `inputs[0].get_owner_builder()` 获取框架的 `GraphBuilder` 并创建 shape=[2,2] 的 Const 张量。
+- 表达式 `replacement(self, inputs)` 定义 `GEMM(x, y, Const, alpha=1, beta=1)`，通过 `inputs[0].get_owner_builder()` 获取框架的 `GraphBuilder` 并创建 Const 和 scalar 张量。
 - 注册阶段为 `PassStage.BEFORE_INFER_SHAPE`。
 
 ## 目录结构

@@ -11,14 +11,13 @@
 # ----------------------------------------------------------------------------
 """Python PatternFusionPass aligned with C++ FuseMatMulAndAddPass (capture tensor sample)."""
 from __future__ import annotations
-from ge.es.graph_builder import GraphBuilder
 from ge.graph.types import DataType
 from ge.graph.node import Node
 from ge.passes import (
     PassStage,
     PatternFusionPass,
     create_pattern,
-    create_replacement,
+    pattern,
     register_fusion_pass,
 )
 
@@ -64,22 +63,29 @@ def _require_es_apis() -> None:
 )
 class PythonFuseMatMulAndAddCaptureTensorPass(PatternFusionPass):
 
-    def patterns(self):
+    @pattern
+    def matmul_add(self, inputs):
         print("Define pattern for FuseMatMulAndAddPass in capture tensor sample")
         _require_es_apis()
-        pattern_builder0 = GraphBuilder("pattern0")
-        a0, b0, c0 = pattern_builder0.create_inputs(3)
-        matmul0 = MatMul(a0, b0)
-        add0 = Add(matmul0, c0)
-        pat0 = create_pattern(pattern_builder0.build_and_reset([add0]))
-        pat0.capture_tensor(matmul0).capture_tensor(add0)
-        pattern_builder1 = GraphBuilder("pattern1")
-        a1, b1, c1 = pattern_builder1.create_inputs(3)
-        matmul1 = BatchMatMulV2(a1, b1)
-        add1 = Add(matmul1, c1)
-        pat1 = create_pattern(pattern_builder1.build_and_reset([add1]))
-        pat1.capture_tensor(matmul1).capture_tensor(add1)
-        return [pat0, pat1]
+        a, b, c = inputs[:3]
+        builder = a.get_owner_builder()
+        matmul = MatMul(a, b)
+        add = Add(matmul, c)
+        pat = create_pattern(builder.build_and_reset([add]))
+        pat.capture_tensor(matmul).capture_tensor(add)
+        return pat
+
+    @pattern
+    def batch_matmul_add(self, inputs):
+        print("Define pattern for FuseMatMulAndAddPass in capture tensor sample")
+        _require_es_apis()
+        a, b, c = inputs[:3]
+        builder = a.get_owner_builder()
+        matmul = BatchMatMulV2(a, b)
+        add = Add(matmul, c)
+        pat = create_pattern(builder.build_and_reset([add]))
+        pat.capture_tensor(matmul).capture_tensor(add)
+        return pat
 
     def meet_requirements(self, match_result):
         print("Define MeetRequirements for FuseMatMulAndAddPass in capture tensor sample")
@@ -95,7 +101,7 @@ class PythonFuseMatMulAndAddCaptureTensorPass(PatternFusionPass):
             return False
         return True
 
-    def replacement(self, match_result):
+    def replacement(self, inputs, match_result):
         print("Define replacement for FuseMatMulAndAddPass in capture tensor sample")
         _require_es_apis()
         matmul_io = match_result.get_captured_tensor(_K_MATMUL_CAPTURE_IDX)
@@ -110,20 +116,17 @@ class PythonFuseMatMulAndAddCaptureTensorPass(PatternFusionPass):
             transpose_b = bool(mnode.get_attr("transpose_x2"))
         except RuntimeError:
             pass
-        replace_builder = GraphBuilder("replacement")
-        r_a, r_b, r_c = replace_builder.create_inputs(3)
-        alpha_const = replace_builder.create_scalar_float(1.0)
-        beta_const = replace_builder.create_scalar_float(1.0)
-        gemm = GEMM(
+        r_a, r_b, r_c = inputs[:3]
+        builder = r_a.get_owner_builder()
+        return GEMM(
             r_a,
             r_b,
             r_c,
-            alpha_const,
-            beta_const,
+            builder.create_scalar_float(1.0),
+            builder.create_scalar_float(1.0),
             transpose_a=transpose_a,
             transpose_b=transpose_b,
         )
-        return create_replacement(replace_builder.build_and_reset([gemm]))
 
 
 if __name__ == "__main__":
