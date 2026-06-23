@@ -11,6 +11,7 @@
 #include "common/om2/codegen/file_code_generator/load_and_run_file_code_generator.h"
 
 #include <iomanip>
+#include <set>
 #include <sstream>
 #include <map>
 #include <typeindex>
@@ -137,30 +138,38 @@ Status LoadAndRunFileCodeGenerator::BuildRunBodyImpl(std::vector<BodyItem> &body
   auto exe_stream = ast_.Var("aclrtStream &", "exe_stream");
   auto body_item = is_async ? ast_.Str("RunAsync begin") : ast_.Str("Run begin");
   body.push_back(ast_.Call("OM2_LOGI", {body_item}));
-  body.push_back(ast_.If((input_count != "om2::INPUT_NUM") || (output_count != "om2::OUTPUT_NUM"),
-                         {
-                             ast_.Return("ACL_ERROR_FAILURE"),
-                         }));
-  uint32_t input_data_index = 0U;
-  uint32_t output_data_index = 0U;
+  body.push_back(ast_.If((input_count != "om2::INPUT_NUM") || (output_count != "om2::OUTPUT_NUM"), {
+      ast_.Return("ACL_ERROR_FAILURE"),
+  }));
+  std::set<uint32_t> declared_input_indices;
+  std::set<uint32_t> declared_output_indices;
   for (const auto &entry : codegen_model.model_io.entries) {
     std::string tensor_var_name = "";
     std::string addr_var_name = "";
+    bool should_declare_tensor = false;
     if (entry.is_input) {
-      tensor_var_name = "input_data_" + std::to_string(input_data_index) + "_tensor";
-      addr_var_name = "dev_input" + std::to_string(input_data_index) + "_ptr";
-      input_data_index++;
+      tensor_var_name = "input_data_" + std::to_string(entry.index) + "_tensor";
+      addr_var_name = "dev_input" + std::to_string(entry.index) + "_ptr";
+      should_declare_tensor = declared_input_indices.insert(entry.index).second;
     } else {
-      tensor_var_name = "output_data_" + std::to_string(output_data_index) + "_tensor";
-      addr_var_name = "dev_output" + std::to_string(output_data_index) + "_ptr";
-      output_data_index++;
+      tensor_var_name = "output_data_" + std::to_string(entry.index) + "_tensor";
+      addr_var_name = "dev_output" + std::to_string(entry.index) + "_ptr";
+      should_declare_tensor = declared_output_indices.insert(entry.index).second;
     }
     auto tensor = ast_.Var("auto", tensor_var_name);
-    body.push_back(ast_.VarDecl(
-        tensor, ast_.ReinterpretCast("gert::Tensor *", (entry.is_input ? input_data : output_data)[entry.index])));
+    if (should_declare_tensor) {
+      body.push_back(ast_.VarDecl(tensor, ast_.ReinterpretCast("gert::Tensor *",
+                                                               (entry.is_input ? input_data : output_data)[entry.index])));
+    }
     if (entry.is_addr_refreshable) {
-      body.push_back(ChkStatus(args_table_.Attr("UpdateHostArgs")(
-          entry.update_host_args_index, ast_.ReinterpretCast("uintptr_t", tensor.Arrow("GetAddr")()))));
+      // Temporary OM2 workaround: expand model output refresh entries for no-task continuous-input nodes.
+      // This handles Concat/PhonyConcat outputs that reuse multiple input buffers until model-IO refresh
+      // metadata can describe segmented output aliases directly.
+      ExprRef addr_expr = ast_.ReinterpretCast("uintptr_t", tensor.Arrow("GetAddr")());
+      if (entry.addr_offset != 0) {
+        addr_expr = addr_expr + entry.addr_offset;
+      }
+      body.push_back(ChkStatus(args_table_.Attr("UpdateHostArgs")(entry.update_host_args_index, addr_expr)));
     } else {
       auto dev_addr = ast_.Var("auto", addr_var_name);
       body.push_back(ast_.VarDecl(dev_addr, GetAddr(ast_.Var("void *", "total_dev_mem_ptr_"), entry.memory_offset)));
