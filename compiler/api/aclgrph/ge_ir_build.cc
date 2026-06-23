@@ -455,6 +455,8 @@ static graphStatus aclgrphBuildInitializeImpl(std::map<std::string, std::string>
   GE_ASSERT_GRAPH_SUCCESS(OpLibRegistry::GetInstance().PreProcessForCustomOp());
   LoadOpsProto();
   GE_ASSERT_SUCCESS(GePythonRuntimeManager::Instance().EnsureReady());
+  GE_DISMISSABLE_GUARD(release_python_runtime,
+                       ([]() { (void)GePythonRuntimeManager::Instance().ShutdownProcess(); }));
   GE_ASSERT_SUCCESS(fusion::LoadPassPlugins());
 
   std::shared_ptr<ge::GELib> instance_ptr = ge::GELib::GetInstance();
@@ -472,6 +474,7 @@ static graphStatus aclgrphBuildInitializeImpl(std::map<std::string, std::string>
   GELOGW("gelib has been initialized!");
   Status ret = static_cast<uint32_t>(error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE));
   GE_ASSERT_SUCCESS(ret, "ErrorManager init failed!");
+  GE_DISMISS_GUARD(release_python_runtime);
   return GRAPH_SUCCESS;
 }
 

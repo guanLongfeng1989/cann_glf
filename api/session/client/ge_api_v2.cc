@@ -269,6 +269,8 @@ static Status GEInitializeImpl(const std::map<std::string, std::string> &options
     return FAILED;
   }
   GE_ASSERT_SUCCESS(GePythonRuntimeManager::Instance().EnsureReady());
+  GE_DISMISSABLE_GUARD(release_python_runtime,
+                       ([]() { (void)GePythonRuntimeManager::Instance().ShutdownProcess(); }));
   GE_ASSERT_SUCCESS(fusion::LoadPassPlugins());
 
   ge::GetContext().Init();
@@ -322,6 +324,7 @@ static Status GEInitializeImpl(const std::map<std::string, std::string> &options
   if (!g_ge_initialized) {
     g_ge_initialized = true;
   }
+  GE_DISMISS_GUARD(release_python_runtime);
 
   GELOGT(TRACE_STOP, "GEInitialize finished");
   GE_TIMESTAMP_EVENT_END(GEInitializeAll, "GEInitialize::All");

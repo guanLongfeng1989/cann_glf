@@ -1415,9 +1415,9 @@ Status GenerateInfershapeJson() {
   Status ret = ge_generator.Initialize(options, domi::GetContext());
   if (ret != SUCCESS) {
     DOMI_LOGE("GeGenerator initialize failed!");
-    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
     return FAILED;
   }
+  GE_MAKE_GUARD(release_python_runtime, []() { (void)GePythonRuntimeManager::Instance().ShutdownProcess(); });
 
   Graph graph;
   std::map<std::string, std::string> atc_params;
@@ -1429,7 +1429,6 @@ Status GenerateInfershapeJson() {
   if (ret != SUCCESS) {
     DOMI_LOGE("ATC Parse graph FAILED");
     (void)ge_generator.Finalize();
-    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
     return FAILED;
   }
 
@@ -1437,17 +1436,14 @@ Status GenerateInfershapeJson() {
   if (ret != SUCCESS) {
     DOMI_LOGE("ATC GenerateInfershapeJson failed");
     (void)ge_generator.Finalize();
-    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
     return FAILED;
   }
   if (DumpInfershapeJson(graph, FLAGS_json.c_str()) != SUCCESS) {
     DOMI_LOGE("ATC DumpInfershapeJson failed");
     (void)ge_generator.Finalize();
-    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
     return FAILED;
   }
   (void)ge_generator.Finalize();
-  (void)GePythonRuntimeManager::Instance().ShutdownProcess();
   return SUCCESS;
 }
 
@@ -1636,12 +1632,18 @@ Status GenerateModel(std::map<std::string, std::string> &options, const std::str
   GeGenerator ge_generator;
   Status ret = SUCCESS;
   std::shared_ptr<GELib> instance_ptr = GELib::GetInstance();
+  bool release_python_runtime = false;
+  GE_DISMISSABLE_GUARD(release_python_runtime_guard, ([&release_python_runtime]() {
+    if (release_python_runtime) {
+      (void)GePythonRuntimeManager::Instance().ShutdownProcess();
+    }
+  }));
   if (instance_ptr == nullptr || !instance_ptr->InitFlag()) {
     GE_ASSERT_SUCCESS(GePythonRuntimeManager::Instance().EnsureReady());
+    release_python_runtime = true;
     ret = GELib::Initialize(options);
     if (ret != SUCCESS) {
       DOMI_LOGE("GE initialize failed!");
-      (void)GePythonRuntimeManager::Instance().ShutdownProcess();
       return FAILED;
     }
   }
@@ -1649,7 +1651,6 @@ Status GenerateModel(std::map<std::string, std::string> &options, const std::str
   if (ret != SUCCESS) {
     DOMI_LOGE("GeGenerator initialize failed!");
     (void)GELib::GetInstance()->Finalize();
-    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
     return FAILED;
   }
   const std::function<void()> callback = [&ge_generator]() {
@@ -1658,6 +1659,7 @@ Status GenerateModel(std::map<std::string, std::string> &options, const std::str
     (void)GePythonRuntimeManager::Instance().ShutdownProcess();
   };
   GE_MAKE_GUARD(release, callback);
+  release_python_runtime = false;
   GELOGD("Current input is single graph to generate model.");
   return GenerateModelBySingleGraph(ge_generator, output, options);
 }
@@ -1765,10 +1767,10 @@ Status GenerateSingleOp(const std::string& json_file_path) {
   PrintOptionMap(options, "single op option");
 
   GE_ASSERT_SUCCESS(GePythonRuntimeManager::Instance().EnsureReady());
+  GE_MAKE_GUARD(release_python_runtime, []() { (void)GePythonRuntimeManager::Instance().ShutdownProcess(); });
   auto ret = GELib::Initialize(options);
   if (ret != SUCCESS) {
     DOMI_LOGE("GE initialize failed!");
-    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
     return FAILED;
   }
 
@@ -1777,7 +1779,6 @@ Status GenerateSingleOp(const std::string& json_file_path) {
   if (ret != SUCCESS) {
     DOMI_LOGE("GeGenerator initialize failed!");
     (void)GELib::GetInstance()->Finalize();
-    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
     return FAILED;
   }
 
@@ -1786,14 +1787,12 @@ Status GenerateSingleOp(const std::string& json_file_path) {
     DOMI_LOGE("parse single op json file failed");
     (void)generator.Finalize();
     (void)GELib::GetInstance()->Finalize();
-    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
     return FAILED;
   }
 
   ret = BuildSingleOpModels(generator, build_params);
   (void)generator.Finalize();
   (void)GELib::GetInstance()->Finalize();
-  (void)GePythonRuntimeManager::Instance().ShutdownProcess();
   return ret;
 }
 
