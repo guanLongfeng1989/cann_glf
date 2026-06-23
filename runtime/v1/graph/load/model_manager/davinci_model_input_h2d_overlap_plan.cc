@@ -294,6 +294,7 @@ class InputH2DOverlapSyncCopyWorker {
       return SUCCESS;
     }
     device_id_ = device_id;
+    model_id_ = model_id;
     worker_ = std::thread([this]() { WorkerLoop(); });
     started_ = true;
     GELOGI("[InputH2DOverlap] start sync copy worker, model_id:%u, device_id:%u.", model_id, device_id_);
@@ -327,6 +328,7 @@ class InputH2DOverlapSyncCopyWorker {
   }
 
   void WorkerLoop() {
+    GELOGI("[InputH2DOverlap] sync copy worker thread start, model_id:%u, device_id:%u.", model_id_, device_id_);
     if (ModelUtils::SetDevice(device_id_) != SUCCESS) {
       const std::lock_guard<std::mutex> lk(mutex_);
       status_ = RT_FAILED;
@@ -353,11 +355,123 @@ class InputH2DOverlapSyncCopyWorker {
       }
     }
     (void)ModelUtils::ResetDevice(device_id_);
+    GELOGI("[InputH2DOverlap] sync copy worker thread exit, model_id:%u, device_id:%u.", model_id_, device_id_);
+  }
+
+  void UpdateMemcpyStats(const uint64_t copy_us, const uint32_t input_index, const uint64_t copy_bytes,
+                         uint64_t &memcpy_sync_us, uint64_t &max_memcpy_sync_us,
+                         uint32_t &max_input, uint64_t &max_copy_bytes) const {
+    memcpy_sync_us += copy_us;
+    if (copy_us > max_memcpy_sync_us) {
+      max_memcpy_sync_us = copy_us;
+      max_input = input_index;
+      max_copy_bytes = copy_bytes;
+    }
+  }
+
+  Status CopySingleInput(const InputH2DOverlapCopyRequest &request, const InputH2DOverlapCopyRequestItem &item,
+                         size_t &copy_call_count, size_t &single_copy_call_count,
+                         uint64_t &memcpy_sync_us, uint64_t &max_memcpy_sync_us,
+                         uint32_t &max_input, uint64_t &max_copy_bytes) const {
+    const auto copy_begin = SteadyClock::now();
+    const auto copy_ret = aclrtMemcpy(item.dst, item.dst_size, item.src, item.copy_size,
+                                      ACL_MEMCPY_HOST_TO_DEVICE);
+    const uint64_t copy_us = GetElapsedUs(copy_begin, SteadyClock::now());
+    ++copy_call_count;
+    ++single_copy_call_count;
+    UpdateMemcpyStats(copy_us, item.input_index, item.copy_size, memcpy_sync_us,
+                      max_memcpy_sync_us, max_input, max_copy_bytes);
+    if (copy_ret != ACL_SUCCESS) {
+      GELOGE(RT_FAILED, "[InputH2DOverlap] sync worker H2D failed, model_id:%u, request_id:%" PRIu64
+             ", input:%u, ret:%d, host_us:%" PRIu64 ".",
+             request.model_id, request.request_id, item.input_index, copy_ret, copy_us);
+      return RT_ERROR_TO_GE_STATUS(copy_ret);
+    }
+    return SUCCESS;
+  }
+
+  Status CopyGroupInputsOneByOne(const InputH2DOverlapCopyRequest &request,
+                                 const InputH2DOverlapCopyRequestGroup &group,
+                                 size_t &copy_call_count, size_t &single_copy_call_count,
+                                 uint64_t &memcpy_sync_us, uint64_t &max_memcpy_sync_us,
+                                 uint32_t &max_input, uint64_t &max_copy_bytes) const {
+    for (const auto &item : group.inputs) {
+      GE_CHK_STATUS_RET(CopySingleInput(request, item, copy_call_count, single_copy_call_count,
+                                        memcpy_sync_us, max_memcpy_sync_us, max_input, max_copy_bytes),
+                        "[Copy][InputH2DOverlapSingleInput] failed, model_id:%u, request_id:%" PRIu64
+                        ", input:%u.",
+                        request.model_id, request.request_id, item.input_index);
+    }
+    return SUCCESS;
+  }
+
+  Status CopyGroupInputsByBatch(const InputH2DOverlapCopyRequest &request,
+                                const InputH2DOverlapCopyRequestGroup &group,
+                                size_t &copy_call_count, size_t &single_copy_call_count,
+                                size_t &batch_copy_call_count, size_t &batch_copy_item_count,
+                                uint64_t &memcpy_sync_us, uint64_t &max_memcpy_sync_us,
+                                uint32_t &max_input, uint64_t &max_copy_bytes) const {
+    if (group.inputs.size() <= 1U) {
+      return CopyGroupInputsOneByOne(request, group, copy_call_count, single_copy_call_count,
+                                    memcpy_sync_us, max_memcpy_sync_us, max_input, max_copy_bytes);
+    }
+
+    InputH2DOverlapBatchCopyParam batch_param;
+    batch_param.dsts.reserve(group.inputs.size());
+    batch_param.dst_sizes.reserve(group.inputs.size());
+    batch_param.srcs.reserve(group.inputs.size());
+    batch_param.src_sizes.reserve(group.inputs.size());
+    batch_param.attrs.emplace_back(BuildInputH2DOverlapBatchAttr(static_cast<int32_t>(device_id_)));
+    batch_param.attr_indexes.emplace_back(0U);
+    uint64_t group_copy_bytes = 0U;
+    uint32_t group_first_input = kInvalidInputH2DOverlapAllocationId;
+    for (const auto &item : group.inputs) {
+      batch_param.dsts.emplace_back(item.dst);
+      batch_param.dst_sizes.emplace_back(static_cast<size_t>(item.dst_size));
+      batch_param.srcs.emplace_back(item.src);
+      batch_param.src_sizes.emplace_back(static_cast<size_t>(item.copy_size));
+      group_copy_bytes += item.copy_size;
+      if (group_first_input == kInvalidInputH2DOverlapAllocationId) {
+        group_first_input = item.input_index;
+      }
+    }
+
+    size_t fail_index = std::numeric_limits<size_t>::max();
+    const auto copy_begin = SteadyClock::now();
+    const auto copy_ret = aclrtMemcpyBatch(batch_param.dsts.data(), batch_param.dst_sizes.data(),
+                                           batch_param.srcs.data(), batch_param.src_sizes.data(),
+                                           batch_param.srcs.size(), batch_param.attrs.data(),
+                                           batch_param.attr_indexes.data(), batch_param.attrs.size(), &fail_index);
+    const uint64_t copy_us = GetElapsedUs(copy_begin, SteadyClock::now());
+    if (copy_ret == ACL_ERROR_RT_FEATURE_NOT_SUPPORT) {
+      GELOGW("[InputH2DOverlap] sync worker batch H2D is not supported, fallback to single copy, model_id:%u, "
+             "request_id:%" PRIu64 ", item_count:%zu, host_us:%" PRIu64 ".",
+             request.model_id, request.request_id, batch_param.srcs.size(), copy_us);
+      return CopyGroupInputsOneByOne(request, group, copy_call_count, single_copy_call_count,
+                                    memcpy_sync_us, max_memcpy_sync_us, max_input, max_copy_bytes);
+    }
+
+    ++copy_call_count;
+    ++batch_copy_call_count;
+    batch_copy_item_count += batch_param.srcs.size();
+    UpdateMemcpyStats(copy_us, group_first_input, group_copy_bytes, memcpy_sync_us,
+                      max_memcpy_sync_us, max_input, max_copy_bytes);
+    if (copy_ret != ACL_SUCCESS) {
+      GELOGE(RT_FAILED, "[InputH2DOverlap] sync worker batch H2D failed, model_id:%u, request_id:%" PRIu64
+             ", item_count:%zu, first_input:%u, ret:%d, fail_index:%zu, host_us:%" PRIu64 ".",
+             request.model_id, request.request_id, batch_param.srcs.size(), group_first_input, copy_ret, fail_index,
+             copy_us);
+      return RT_ERROR_TO_GE_STATUS(copy_ret);
+    }
+    return SUCCESS;
   }
 
   Status Process(const InputH2DOverlapCopyRequest &request) {
     const auto begin = SteadyClock::now();
     size_t copy_call_count = 0U;
+    size_t single_copy_call_count = 0U;
+    size_t batch_copy_call_count = 0U;
+    size_t batch_copy_item_count = 0U;
     size_t record_event_count = 0U;
     uint64_t memcpy_sync_us = 0U;
     uint64_t record_event_us = 0U;
@@ -365,25 +479,11 @@ class InputH2DOverlapSyncCopyWorker {
     uint32_t max_input = kInvalidInputH2DOverlapAllocationId;
     uint64_t max_copy_bytes = 0U;
     for (const auto &group : request.groups) {
-      for (const auto &item : group.inputs) {
-        const auto copy_begin = SteadyClock::now();
-        const auto copy_ret = aclrtMemcpy(item.dst, item.dst_size, item.src, item.copy_size,
-                                          ACL_MEMCPY_HOST_TO_DEVICE);
-        const uint64_t copy_us = GetElapsedUs(copy_begin, SteadyClock::now());
-        ++copy_call_count;
-        memcpy_sync_us += copy_us;
-        if (copy_us > max_memcpy_sync_us) {
-          max_memcpy_sync_us = copy_us;
-          max_input = item.input_index;
-          max_copy_bytes = item.copy_size;
-        }
-        if (copy_ret != ACL_SUCCESS) {
-          GELOGE(RT_FAILED, "[InputH2DOverlap] sync worker H2D failed, model_id:%u, request_id:%" PRIu64
-                 ", input:%u, ret:%d, host_us:%" PRIu64 ".",
-                 request.model_id, request.request_id, item.input_index, copy_ret, copy_us);
-          return RT_ERROR_TO_GE_STATUS(copy_ret);
-        }
-      }
+      GE_CHK_STATUS_RET(CopyGroupInputsByBatch(request, group, copy_call_count, single_copy_call_count,
+                                               batch_copy_call_count, batch_copy_item_count, memcpy_sync_us,
+                                               max_memcpy_sync_us, max_input, max_copy_bytes),
+                        "[Copy][InputH2DOverlapGroupInputs] failed, model_id:%u, request_id:%" PRIu64 ".",
+                        request.model_id, request.request_id);
       for (const auto &wait_point : group.wait_points) {
         const auto record_begin = SteadyClock::now();
         const auto record_ret = aclrtRecordEvent(request.event_list[wait_point.event_id], request.copy_stream);
@@ -403,18 +503,21 @@ class InputH2DOverlapSyncCopyWorker {
       const std::lock_guard<std::mutex> lk(mutex_);
       last_done_request_id_ = request.request_id;
     }
-    GELOGI("[InputH2DOverlap] sync worker launch summary, model_id:%u, request_id:%" PRIu64
+    GELOGD("[InputH2DOverlap] sync worker launch summary, model_id:%u, request_id:%" PRIu64
            ", copy_stream_id:%u, group_count:%zu, input_count:%zu, copy_call_count:%zu, "
+           "single_copy_call_count:%zu, batch_copy_call_count:%zu, batch_copy_item_count:%zu, "
            "planned_bytes:%" PRIu64 ", copy_bytes:%" PRIu64 ", record_event_count:%zu, "
            "host_launch_us:%" PRIu64 ", host_memcpy_sync_us:%" PRIu64
            ", host_record_event_us:%" PRIu64 ", max_memcpy_sync_us:%" PRIu64
            ", max_input:%u, max_copy_bytes:%" PRIu64 ".",
            request.model_id, request.request_id, request.copy_stream_id, request.groups.size(), request.input_count,
-           copy_call_count, request.planned_bytes, request.copy_bytes, record_event_count, launch_us, memcpy_sync_us,
-           record_event_us, max_memcpy_sync_us, max_input, max_copy_bytes);
+           copy_call_count, single_copy_call_count, batch_copy_call_count, batch_copy_item_count,
+           request.planned_bytes, request.copy_bytes, record_event_count, launch_us, memcpy_sync_us, record_event_us,
+           max_memcpy_sync_us, max_input, max_copy_bytes);
     return SUCCESS;
   }
 
+  uint32_t model_id_ = 0U;
   uint32_t device_id_ = 0U;
   bool started_ = false;
   bool stop_ = false;
@@ -650,7 +753,7 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
     GE_CHK_STATUS_RET(sync_copy_worker->Submit(std::move(sync_request)),
                       "[Submit][InputH2DOverlapSyncWorker] failed, model_id:%u.", model_id);
     const uint64_t submit_us = GetElapsedUs(submit_begin, SteadyClock::now());
-    GELOGI("[InputH2DOverlap] launch planned H2D summary, mode:sync_worker, model_id:%u, copy_stream_id:%u, "
+    GELOGD("[InputH2DOverlap] launch planned H2D summary, mode:sync_worker, model_id:%u, copy_stream_id:%u, "
            "copy_stream:%p, group_count:%zu, input_count:%zu, copy_call_count:%zu, single_copy_call_count:%zu, "
            "batch_copy_call_count:%zu, batch_copy_item_count:%zu, planned_bytes:%" PRIu64
            ", copy_bytes:%" PRIu64 ", record_event_count:%zu, host_launch_us:%" PRIu64
@@ -671,7 +774,7 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
            src_attr_summary.first_fail_ret, src_attr_summary.host_query_us);
     return SUCCESS;
   }
-  GELOGI("[InputH2DOverlap] launch planned H2D summary, model_id:%u, copy_stream_id:%u, copy_stream:%p, "
+  GELOGD("[InputH2DOverlap] launch planned H2D summary, model_id:%u, copy_stream_id:%u, copy_stream:%p, "
          "group_count:%zu, input_count:%zu, copy_call_count:%zu, single_copy_call_count:%zu, "
          "batch_copy_call_count:%zu, batch_copy_item_count:%zu, planned_bytes:%" PRIu64 ", copy_bytes:%" PRIu64
          ", record_event_count:%zu, host_launch_us:%" PRIu64 ", host_memcpy_async_us:%" PRIu64

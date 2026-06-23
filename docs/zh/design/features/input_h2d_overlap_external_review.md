@@ -40,7 +40,7 @@
 | --- | --- | --- | --- |
 | 全下沉 | 编译期把 H2D copy 表达为模型内 copy task；加载时随模型 task 下发；执行期只刷新本轮输入地址并调用 `rtModelExecute`。 | 最接近 Task Sink 语义，H2D task 和 compute task 都由模型流调度，host 主线程不逐个下发 H2D API。 | 现有 GE/runtime 的可刷新 memcpy task 只支持 D2D 地址刷新，无法完成每轮 host src 的 H2D 二级地址刷新；需要 runtime 提供 H2D refreshable memcpy task。 |
 | 执行期单线程下发 | 执行线程先在内部 copy stream 调 `aclrtMemcpyAsync`/batch copy 和 record event，再调用 `rtModelExecute`。 | 不依赖新增 runtime task 类型；page-locked host 输入下可以形成 copy stream 与 compute stream 的流水。 | 普通 `malloc/new` pageable host 输入会让 async H2D 在 RTS API 层退化为 stream sync + sync copy，执行线程被阻塞，难以形成流水。 |
-| 执行期双线程 | 加载期创建常驻 H2D worker；执行期主线程提交模型执行，worker 线程负责 H2D copy 和 record event，模型内 wait 保证依赖。 | 对 pageable host 输入，H2D API 即使同步阻塞也主要阻塞 worker，有机会让主线程与模型执行并行。 | 增加线程生命周期、错误回传、event 顺序和输入生命周期管理复杂度；当前仅作为穿刺验证路径，正式化前需要补齐错误语义和性能验证。 |
+| 执行期双线程 | 加载期创建常驻 H2D worker；执行期主线程提交模型执行，worker 线程按 copy group 负责同步 H2D copy 和 record event，模型内 wait 保证依赖。 | 对 pageable host 输入，H2D API 即使同步阻塞也主要阻塞 worker，有机会让主线程与模型执行并行；多输入 group 可使用同步 `aclrtMemcpyBatch` 降低 API 次数。 | 增加线程生命周期、错误回传、event 顺序和输入生命周期管理复杂度；当前仅作为穿刺验证路径，正式化前需要补齐错误语义和性能验证。 |
 
 当前正式性能路径优先按第二种方案收敛，并要求 planned host 输入来自 page-locked host 内存。第三种方案用于验证 pageable host 场景下 host API 并发是否能改善端到端耗时；第一种方案依赖 runtime 补齐 H2D 可刷新模型 task 能力。
 
@@ -131,14 +131,14 @@ sequenceDiagram
 
 收益来自后续 copy group 的 H2D 与前序 compute 并行。它不是让多个 H2D 互相并行，也不是把多个输入合成一段连续 memcpy；多输入 group 通过 batch API 一次入队多个 copy item。
 
-sync worker 穿刺路径保持相同的模型内 wait 依赖，但 H2D API 在 worker 线程执行，主要用于验证 pageable host 输入下 host API 并发是否有效。
+sync worker 穿刺路径保持相同的模型内 wait 依赖，但 H2D API 在 worker 线程执行；单输入 group 调同步 `aclrtMemcpy`，多输入 group 调同步 `aclrtMemcpyBatch`，主要用于验证 pageable host 输入下 host API 并发是否有效。
 
 ## 功能需求
 
 | 需求 | 设计 | 边界 |
 | --- | --- | --- |
 | 输入依赖分析 | 从模型输入向后追踪，找到真正读取该输入 device 数据的 first consumer；同一 stream 只保留最早 wait point。 | 若编译期追踪不到会读取该输入 device 数据的具体模型 task，或不能把 `EventWait` 插到该 task 之前，该输入不进入 plan。 |
-| 分批 H2D 调度 | 按 first consumer 时机划分 copy group；正式 direct async 路径在内部 copy stream 上按 group 顺序入队。 | group 是同步单位和 H2D API 调用单位；单输入 group 调一次 `aclrtMemcpyAsync`，多输入 group 调一次 `aclrtMemcpyBatchAsync`，batch item 与输入一一对应。 |
+| 分批 H2D 调度 | 按 first consumer 时机划分 copy group；正式 direct async 路径在内部 copy stream 上按 group 顺序入队。 | group 是同步单位和 H2D API 调用单位；direct async 路径单输入 group 调 `aclrtMemcpyAsync`、多输入 group 调 `aclrtMemcpyBatchAsync`；sync worker 穿刺路径单输入 group 调同步 `aclrtMemcpy`、多输入 group 调同步 `aclrtMemcpyBatch`。 |
 | 局部等待 | 在 first consumer 前插入 `EventWait`，让未消费该输入的前序计算先执行。 | 不同 compute stream 使用独立 event，避免 event reset 互相影响。 |
 
 ## 非功能需求
@@ -234,7 +234,7 @@ ge.compile.inputH2DOverlap=1
 
 ACL 同步/异步模型执行入口最终也会进入 `NnExecute`，按同步或异步完成边界处理。
 
-sync worker 穿刺路径下，主线程提交 worker 请求后触发模型执行，模型内 `EventWait` 保证消费前等待 H2D 完成；host 输入生命周期仍按上表的用户可见完成边界要求。
+sync worker 穿刺路径下，主线程提交 worker 请求后触发模型执行，worker 按 group 完成同步 H2D 后 record event，模型内 `EventWait` 保证消费前等待 H2D 完成；host 输入生命周期仍按上表的用户可见完成边界要求。
 
 ### 接口检查项
 
@@ -309,7 +309,7 @@ Execute:
   rtModelExecute
 ```
 
-sync worker 穿刺路径在 Execute 阶段把 planned H2D 请求提交给 worker，worker 完成 H2D 后 record event，模型内 wait task 负责依赖同步。
+sync worker 穿刺路径在 Execute 阶段把 planned H2D 请求提交给 worker，worker 按 copy group 执行同步 `aclrtMemcpy` 或同步 `aclrtMemcpyBatch`，完成 H2D 后 record event，模型内 wait task 负责依赖同步。
 
 ### 对子模块的修改
 
@@ -346,7 +346,7 @@ sync worker 穿刺路径在 Execute 阶段把 planned H2D 请求提交给 worker
 | --- | --- | --- |
 | 资源生命周期管理 | 是 | copy stream/event 随 `DavinciModel` 资源创建和释放。 |
 | 新线程 | 条件涉及 | 正式单线程路径不新增线程；双线程穿刺方案会新增加载期常驻 H2D worker，需独立评估生命周期和错误回传。 |
-| 高频日志 | 是 | 执行期不按 input 打 INFO；编译期只在 plan 准入时打印摘要。 |
+| 高频日志 | 是 | 执行期不按 input 打 INFO；每轮 planned H2D summary 使用 DEBUG；编译期只在 plan 准入时打印摘要。 |
 | 数值安全 | 是 | plan 字段解析需校验范围和溢出。 |
 
 # 兼容性检查
