@@ -52,6 +52,13 @@
 
 5. **流连续性保证**：流分配完成后，会刷新流ID，确保流ID从0开始连续分配。任何可能修改节点 stream_id 的 Pass（包括迁移节点到新流、重排流ID等）都可能导致某些 stream_id 上不再有算子而产生空洞。因此，流ID连续性刷新必须在**所有可能修改 stream_id 的 Pass 之后**执行，作为逻辑流分配阶段的最后一步，才能正确消除空洞，避免运行时为空洞的 stream_id 额外申请物理流造成资源浪费
 
+6. **MiniDAG 合并策略约束**：
+   - `LoadBalance`、`MainStream`、`WeightedLoadBalance` 属于同一级逻辑流合并策略，由 `ge.autoMultistreamParallelMode` 选择
+   - `WeightedLoadBalance` 策略只从 `DAGNode::NodeCost` 读取耗时与资源信息，不直接读取外部 JSON 文件
+   - `NodeCost.execution_time < 0` 表示耗时缺失，合并时按 0 处理；`cube_block_num` 映射为 AIC core 使用量，`vec_block_num` 映射为 AIV core 使用量
+   - 运行配置 `ge.autoMultistreamParallelMode=WeightedLoadBalance[:N]` 控制策略选择和最大物理流数；加权控核开关由环境变量 `MINIDAG_ENABLE_CORE_CONTROL` 控制，默认关闭，仅设置为 `1` 时开启
+   - 加权合并仍必须保持图结构不变、topo id 稳定和最终 stream id 连续
+
 **静态shape物理流拆分**
 
 由于物理流承载的task数量是有限的，所以要对同一个逻辑流上的task计算数量并且做流拆分，这个阶段产生的stream和event总数就是在执行时申请的数量。该阶段以整图粒度做处理。
@@ -168,4 +175,3 @@
    - 动态图需要考虑多batch场景的影响
 
 ---
-
