@@ -34,6 +34,25 @@ constexpr const char *kPyIsInitializedSymbol = "Py_IsInitialized";
 constexpr const char *kPyGetVersionSymbol = "Py_GetVersion";
 constexpr const char *kPythonRuntimeProbeScript =
     " -c \"import sys; print('cp%d%d' % sys.version_info[:2]); print(sys.version.split()[0])\" 2>/dev/null";
+constexpr const char *kLibpythonProbeScript =
+    " -c \"import os, sysconfig\n"
+    "version = sysconfig.get_config_var('VERSION') or ''\n"
+    "libdir = sysconfig.get_config_var('LIBDIR') or ''\n"
+    "candidates = [sysconfig.get_config_var('LDLIBRARY'), sysconfig.get_config_var('INSTSONAME'), "
+    "sysconfig.get_config_var('LIBRARY')]\n"
+    "candidates.extend([('libpython%s.so.1.0' % version) if version else '', "
+    "('libpython%s.so' % version) if version else ''])\n"
+    "seen = []\n"
+    "for item in candidates:\n"
+    "    if item and item not in seen:\n"
+    "        seen.append(item)\n"
+    "for item in seen:\n"
+    "    if '.so' not in item:\n"
+    "        continue\n"
+    "    path = os.path.join(libdir, item) if libdir else ''\n"
+    "    if path and os.path.exists(path):\n"
+    "        print(path)\n"
+    "        break\" 2>/dev/null";
 
 using python_pass_artifact::BuildPrebuiltBridgeLibraryCandidates;
 using python_pass_artifact::ParsePythonTag;
@@ -60,6 +79,29 @@ PythonRuntimeKey ResolveLoadedPythonRuntimeKey() {
   return runtime_key;
 }
 
+std::mutex &GetRetainedLibpythonMutex() {
+  static std::mutex mutex;
+  return mutex;
+}
+
+void *&GetRetainedLibpythonHandle() {
+  static void *handle = nullptr;
+  return handle;
+}
+
+bool RetainLibpythonHandleForProcess(void *handle) {
+  if (handle == nullptr) {
+    return false;
+  }
+  std::lock_guard<std::mutex> lock(GetRetainedLibpythonMutex());
+  void *&retained_handle = GetRetainedLibpythonHandle();
+  if (retained_handle != nullptr) {
+    return false;
+  }
+  retained_handle = handle;
+  return true;
+}
+
 bool ReadCommandOutput(const std::string &command, std::string &output) {
   FILE *fp = popen(command.c_str(), "r");
   if (fp == nullptr) {
@@ -71,6 +113,23 @@ bool ReadCommandOutput(const std::string &command, std::string &output) {
   }
   const auto ret = pclose(fp);
   return (ret == 0) && (!output.empty());
+}
+
+std::string ResolveLibpythonPathFromCommand(const std::string &python_command) {
+  if (python_command.empty()) {
+    return "";
+  }
+  std::string output;
+  if (!ReadCommandOutput(python_command + kLibpythonProbeScript, output)) {
+    GELOGW("Run python command for libpython path failed: %s.", output.c_str());
+    return "";
+  }
+  const auto libpython_path = loader_helper::FirstLine(output);
+  if (libpython_path.empty()) {
+    return "";
+  }
+  const auto real_path = RealPath(libpython_path.c_str());
+  return real_path.empty() ? libpython_path : real_path;
 }
 
 bool ProbePythonRuntimeFromCommand(const char *python_command, PythonRuntimeKey &runtime_key) {
@@ -90,23 +149,57 @@ bool ProbePythonRuntimeFromCommand(const char *python_command, PythonRuntimeKey 
   return true;
 }
 
+bool LoadLibpythonAfterProbe(const PythonRuntimeKey &runtime_key) {
+  return loader_helper::LoadLibpythonAfterProbe(
+      runtime_key,
+      loader_helper::LibpythonLoadDependencies{
+          &ResolveLibpythonPathFromCommand,
+          &dlopen,
+          &dlclose,
+          &dlerror,
+          &ResolveLoadedPythonRuntimeKey,
+          &RetainLibpythonHandleForProcess,
+          RTLD_NOW | RTLD_GLOBAL,
+      });
+}
+
 fallback_codegen::FallbackCodegenDependencies BuildFallbackCodegenDependencies() {
   return fallback_codegen::FallbackCodegenDependencies{
       &ReadCommandOutput,
       &ProbePythonRuntimeFromCommand,
+      &LoadLibpythonAfterProbe,
   };
 }
 
-PythonRuntimeKey ResolveTargetPythonRuntimeKey() {
-  auto runtime_key = ResolveLoadedPythonRuntimeKey();
+Status ResolveTargetPythonRuntimeKey(PythonRuntimeKey &runtime_key) {
+  runtime_key = ResolveLoadedPythonRuntimeKey();
   if (!runtime_key.python_tag.empty()) {
-    return runtime_key;
+    return SUCCESS;
   }
-  PythonRuntimeKey probed_key;
-  if (ProbePythonRuntimeFromCommand("python3", probed_key) || ProbePythonRuntimeFromCommand("python", probed_key)) {
-    return probed_key;
+
+  bool has_probed_candidate = false;
+  for (const char *candidate : {"python3", "python"}) {
+    PythonRuntimeKey probed_key;
+    if (!ProbePythonRuntimeFromCommand(candidate, probed_key)) {
+      continue;
+    }
+    has_probed_candidate = true;
+    if (!LoadLibpythonAfterProbe(probed_key)) {
+      GELOGW("Prepare probed python runtime failed, runtime key[%s].", probed_key.ToString().c_str());
+      continue;
+    }
+
+    runtime_key = probed_key;
+    runtime_key.has_python_symbols = true;
+    return SUCCESS;
   }
-  return runtime_key;
+
+  if (!has_probed_candidate) {
+    GELOGE(FAILED, "Resolve target python runtime failed, no loaded Py_* symbols and no python command available.");
+    return FAILED;
+  }
+  GELOGE(FAILED, "Resolve target python runtime failed, all probed python commands cannot prepare libpython.");
+  return FAILED;
 }
 
 std::string GetLoaderLibraryPath() {
@@ -198,7 +291,11 @@ class PythonFusionPassBridgeLoader {
       return SUCCESS;
     }
 
-    const auto runtime_key = ResolveTargetPythonRuntimeKey();
+    PythonRuntimeKey runtime_key;
+    const auto resolve_ret = ResolveTargetPythonRuntimeKey(runtime_key);
+    if (resolve_ret != SUCCESS) {
+      return resolve_ret;
+    }
     GELOGI("Python pass runtime key before loading bridge: %s.", runtime_key.ToString().c_str());
     const auto loader_library_path = GetLoaderLibraryPath();
     const auto deps = BuildBridgeLoadDependencies();

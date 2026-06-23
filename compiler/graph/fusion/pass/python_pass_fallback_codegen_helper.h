@@ -24,6 +24,7 @@ namespace python_pass_fallback_codegen {
 
 using ProbePythonRuntimeFn = bool (*)(const char *python_command,
                                       python_pass_artifact::PythonRuntimeKey &runtime_key);
+using LoadPythonRuntimeFn = bool (*)(const python_pass_artifact::PythonRuntimeKey &runtime_key);
 
 constexpr const char *kPyGILStateEnsureSymbol = "PyGILState_Ensure";
 constexpr const char *kPyGILStateReleaseSymbol = "PyGILState_Release";
@@ -138,6 +139,7 @@ struct FallbackCodegenDependencies {
 
   ReadCommandOutputFn read_command_output{nullptr};
   ProbePythonRuntimeFn probe_runtime{nullptr};
+  LoadPythonRuntimeFn load_python_runtime{nullptr};
 };
 
 inline std::string FetchLineByPrefix(const std::string &content, const std::string &prefix) {
@@ -171,7 +173,8 @@ inline bool IsRuntimeKeyCompatible(const python_pass_artifact::PythonRuntimeKey 
 }
 
 inline std::string ResolveCompatiblePythonCommand(const python_pass_artifact::PythonRuntimeKey &expected_key,
-                                                  ProbePythonRuntimeFn probe) {
+                                                  const FallbackCodegenDependencies &deps) {
+  const auto probe = deps.probe_runtime;
   if (probe == nullptr) {
     return "";
   }
@@ -182,6 +185,18 @@ inline std::string ResolveCompatiblePythonCommand(const python_pass_artifact::Py
     }
     if (!IsRuntimeKeyCompatible(expected_key, probed_key)) {
       continue;
+    }
+    if (!expected_key.has_python_symbols) {
+      if (deps.load_python_runtime == nullptr) {
+        GELOGE(FAILED, "Load python runtime failed after probing command[%s], load callback is null.",
+               probed_key.python_command.c_str());
+        return "";
+      }
+      if (!deps.load_python_runtime(probed_key)) {
+        GELOGW("Load python runtime failed after probing command[%s], runtime key[%s], try next candidate.",
+               probed_key.python_command.c_str(), probed_key.ToString().c_str());
+        continue;
+      }
     }
     return probed_key.python_command;
   }
@@ -235,7 +250,7 @@ inline bool RunFallbackCodegenViaSubprocess(const python_pass_artifact::PythonRu
   }
   std::string python_command = runtime_key.python_command;
   if (python_command.empty()) {
-    python_command = ResolveCompatiblePythonCommand(runtime_key, deps.probe_runtime);
+    python_command = ResolveCompatiblePythonCommand(runtime_key, deps);
   }
   if (python_command.empty()) {
     GELOGE(FAILED, "Python pass fallback codegen failed, no python command for runtime key[%s].",
