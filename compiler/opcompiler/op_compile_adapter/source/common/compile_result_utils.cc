@@ -182,7 +182,6 @@ bool CompileResultUtils::SetKernelBinBySo(const CompileResultPtr &compileRetPtr)
     auto handle = mmDlopen(libPath.c_str(), static_cast<int32_t>(openFlag));
     if (handle == nullptr) {
         const char_t *error = mmDlerror();
-        TE_ERRLOG("[Invoke][DlOpen] failed. path = %s, error = %s", libPath.c_str(), error != nullptr ? error : "");
         std::string nativeLibPath = libPath;
         size_t so_pos = nativeLibPath.rfind(".so");
         if (so_pos != std::string::npos) {
