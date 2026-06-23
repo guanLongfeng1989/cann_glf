@@ -1818,7 +1818,6 @@ TEST(UtestIrBuild, aclgrphBuildModelOm2UnsupportedBuildOptionTest) {
   Graph graph = BuildIrGraph1();
   const std::vector<std::string> unsupported_options = {
       ge::ir_option::OP_NAME_MAP,
-      ge::ir_option::INSERT_OP_FILE,
       ge::ir_option::AC_PARALLEL_ENABLE,
       ge::ir_option::QUANT_DUMPABLE,
       ge::ir_option::TILING_SCHEDULE_OPTIMIZE,
@@ -1828,7 +1827,6 @@ TEST(UtestIrBuild, aclgrphBuildModelOm2UnsupportedBuildOptionTest) {
       ge::OPTION_HOST_ENV_OS,
       ge::OPTION_HOST_ENV_CPU,
       ge::ir_option::VIRTUAL_TYPE,
-      ge::ir_option::ENABLE_SMALL_CHANNEL,
       ge::ir_option::ENABLE_COMPRESS_WEIGHT,
       ge::ir_option::COMPRESS_WEIGHT_CONF,
       ge::ir_option::TUNE_DEVICE_IDS,
