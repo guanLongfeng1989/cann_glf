@@ -1192,4 +1192,46 @@ TEST_F(DAGAdapterIntegrationTest, Profiling_MinidagOverridesGEEnv) {
   rmdir(env_path.c_str());
 }
 
+/**
+ * 用例描述：测试 profiling CSV 中 MIX_AIV 任务类型在集成路径下被正确解析
+ * 预置条件：
+ *   1. Fake AIcoreEngine 及 Add 算子信息
+ * 测试步骤：
+ *   1. 创建一条 MIX_AIV profiling 记录
+ *   2. 设置 MINIDAG_PROFILING_PATH 指向该 CSV
+ *   3. 将 GE 图转换为 MiniDAG 图
+ * 预期结果：
+ *   1. 转换成功
+ *   2. add1 节点的 cube/vec block 数按 MIX_AIV 规则解析
+ */
+TEST_F(DAGAdapterIntegrationTest, FromGEGraph_WithMixAivProfiling_UsesParsedCoreCounts) {
+  const char *profiling_path = "/tmp/test_minidag_profiling_mix_aiv.csv";
+  std::ofstream file(profiling_path);
+  file << "Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
+       << "add1,MIX_AIV,180.0,10,6\n";
+  file.close();
+
+  setenv("MINIDAG_PROFILING_PATH", profiling_path, 1);
+
+  auto compute_graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
+  ASSERT_NE(compute_graph, nullptr);
+  auto ge_graph = ToConstGraphPtr(compute_graph);
+  ASSERT_NE(ge_graph, nullptr);
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+  ASSERT_NE(dag, nullptr);
+
+  auto add_node = dag->FindNode("add1");
+  ASSERT_NE(add_node, nullptr);
+  const auto &cost = add_node->GetCost();
+  EXPECT_EQ(cost.execution_time, 180.0f);
+  EXPECT_EQ(cost.cube_block_num, 6U);
+  EXPECT_EQ(cost.vec_block_num, 10U);
+
+  unsetenv("MINIDAG_PROFILING_PATH");
+  std::remove(profiling_path);
+}
+
 }  // namespace ge
