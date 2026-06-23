@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
 #include <cstring>
+#include "securec.h"
 #include "engine/custom/kernel/eager_args_handler.h"
 #include "graph_metadef/depends/faker/allocator_faker.h"
 
