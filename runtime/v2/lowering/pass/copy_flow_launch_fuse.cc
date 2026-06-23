@@ -196,41 +196,6 @@ ge::graphStatus FindCopyNodes(ge::FastNode *const kernel_launch_node, std::vecto
   return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AddInputDesc(const ge::OpDescPtr &op_desc, const std::vector<CopyNode> &copy_nodes) {
-  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(ge::GeTensorDesc()));  // CopyFlowLaunchInputs::kInputsNum
-  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(ge::GeTensorDesc()));  // CopyFlowLaunchInputs::kInputsIndex
-  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(ge::GeTensorDesc()));  // CopyFlowLaunchInputs::kRtArg from Tiling
-
-  // CopyFlowLaunchInputs::kStream, CopyFlowLaunchInputs::kAllocator from MakeSureTensorAtDevice
-  const auto src_op_desc = copy_nodes[0].copy_node->GetOpDescBarePtr();
-  GE_ASSERT_NOTNULL(src_op_desc);
-  const auto input_addr_start = static_cast<int32_t>(kernel::MakeSureTensorAtDeviceInputs::kAddrAndLengthStart);
-  for (int32_t i = 0; i < input_addr_start; ++i) {
-    auto in_data_edge = copy_nodes[0].copy_node->GetInDataEdgeByIndex(i);
-    GE_ASSERT_NOTNULL(in_data_edge);
-    GE_ASSERT_SUCCESS(op_desc->AddInputDesc(src_op_desc->GetInputDesc(in_data_edge->dst_input)));
-  }
-
-  // CopyFlowLaunchInputs::kAddrAndLengthStart
-  for (const auto &proc_node : copy_nodes) {
-    auto copy_node = proc_node.copy_node;
-    const auto copy_op_desc = copy_node->GetOpDescBarePtr();
-    GE_ASSERT_NOTNULL(copy_op_desc);
-    const uint32_t copy_node_in_data_size = copy_node->GetDataInNum();
-    if (copy_node_in_data_size < static_cast<uint32_t>(input_addr_start)) {
-      GELOGE(ge::GRAPH_FAILED, "node name %s, input data num is %u, less than %u", copy_node->GetName().c_str(),
-             copy_node_in_data_size, static_cast<uint32_t>(kernel::MakeSureTensorAtDeviceInputs::kAddrAndLengthStart));
-      return ge::GRAPH_FAILED;
-    }
-    for (uint32_t i = input_addr_start; i < copy_node_in_data_size; ++i) {
-      auto in_data_edge = copy_node->GetInDataEdgeByIndex(static_cast<int32_t>(i));
-      GE_ASSERT_NOTNULL(in_data_edge);
-      GE_ASSERT_SUCCESS(op_desc->AddInputDesc(copy_op_desc->GetInputDesc(in_data_edge->dst_input)));
-    }
-  }
-  return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus AddCalcAllocSizesInputDesc(const ge::OpDescPtr &op_desc, const std::vector<CopyNode> &copy_nodes) {
   GE_ASSERT_SUCCESS(op_desc->AddInputDesc(ge::GeTensorDesc()));  // CalcCopyFlowAllocSizesInputs::kInputsNum
   GE_ASSERT_SUCCESS(op_desc->AddInputDesc(ge::GeTensorDesc()));  // CalcCopyFlowAllocSizesInputs::kRtArg from Tiling
@@ -310,24 +275,6 @@ ge::graphStatus AddOutputDesc(const ge::OpDescPtr &op_desc, const std::vector<Co
     }
   }
   return ge::GRAPH_SUCCESS;
-}
-ge::FastNode *CreateCopyFlowLaunchNode(ge::ExecuteGraph *const graph, const std::vector<CopyNode> &copy_nodes) {
-  size_t input_addr_start = static_cast<size_t>(kernel::MakeSureTensorAtDeviceInputs::kAddrAndLengthStart);
-  const size_t in_data_size = copy_nodes[0].copy_node->GetDataInNum();
-  if (in_data_size < static_cast<uint32_t>(input_addr_start)) {
-    GELOGE(ge::GRAPH_FAILED, "copy node name %s, input data size is %u, less than %u",
-           copy_nodes[0].copy_node->GetNamePtr(), in_data_size, static_cast<uint32_t>(input_addr_start));
-    return nullptr;
-  }
-
-  // a copy node may have multiple launch node consumer
-  // copy flow launch node should flow launch node, so name it by launch node name
-  std::string fused_node_name = "CopyFlowLaunch_To_" + copy_nodes[0].consumer_launch_node->GetName();
-  auto dst_op_desc = ge::MakeShared<ge::OpDesc>(fused_node_name, kernel::kCopyFlowLaunch);
-  GE_ASSERT_NOTNULL(dst_op_desc);
-  GE_ASSERT_SUCCESS(AddInputDesc(dst_op_desc, copy_nodes));
-  GE_ASSERT_SUCCESS(AddOutputDesc(dst_op_desc, copy_nodes));
-  return graph->AddNode(dst_op_desc);
 }
 
 SplitCopyFlowLaunchNodes CreateSplitCopyFlowLaunchNodes(ge::ExecuteGraph *const graph,
@@ -608,30 +555,6 @@ ge::graphStatus AddSplitConstInputNode(ge::ExecuteGraph *const graph, ge::FastNo
   GE_ASSERT_NOTNULL(host_inputs_index_node);
   GE_ASSERT_NOTNULL(graph->AddEdge(host_inputs_index_node, 0, update_launch_node,
                                    static_cast<int32_t>(kernel::UpdateLaunchArgsAndCopyInputs::kInputsIndex)));
-  return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus AddConstInputNode(ge::ExecuteGraph *const graph, ge::FastNode *const copy_flow_launch_node,
-                                  std::vector<std::vector<int32_t>> &host_inputs_addr_index) {
-  size_t host_inputs_num = host_inputs_addr_index.size();
-  GELOGD("host inputs num %zu", host_inputs_num);
-  std::string host_inputs_num_name = "Const_" + copy_flow_launch_node->GetName() + "_Num";
-  auto host_inputs_num_node =
-      CreateConstNode(graph, host_inputs_num_name, &host_inputs_num, sizeof(host_inputs_num), false);
-  GE_ASSERT_NOTNULL(host_inputs_num_node);
-
-  std::string host_inputs_index_name = "Const_" + copy_flow_launch_node->GetName() + "_Index";
-  size_t cvv_total_size = 0U;
-  auto holder = GetContinuousVector2DByVector2D(host_inputs_addr_index, cvv_total_size);
-  GE_ASSERT_NOTNULL(holder);
-  auto host_inputs_index_node = CreateConstNode(graph, host_inputs_index_name, holder.get(), cvv_total_size, true);
-  GE_ASSERT_NOTNULL(host_inputs_index_node);
-
-  GE_ASSERT_NOTNULL(graph->AddEdge(host_inputs_num_node, 0, copy_flow_launch_node,
-                                   static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kInputsNum)));
-
-  GE_ASSERT_NOTNULL(graph->AddEdge(host_inputs_index_node, 0, copy_flow_launch_node,
-                                   static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kInputsIndex)));
   return ge::GRAPH_SUCCESS;
 }
 
