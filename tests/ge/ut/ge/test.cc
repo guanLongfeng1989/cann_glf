@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include "common/debug/log.h"
+#include "common/python_runtime/ge_python_runtime_manager.h"
 #include "ge_graph_dsl/assert/check_utils.h"
 #include "faker/space_registry_faker.h"
 #include "graph/ge_local_context.h"
@@ -21,9 +22,19 @@
 using namespace std;
 using namespace ge;
 
+namespace {
+class GePythonRuntimeShutdownEnvironment final : public testing::Environment {
+ public:
+  void TearDown() override {
+    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
+  }
+};
+}  // namespace
+
 int main(int argc, char **argv) {
   // init the logging
   testing::InitGoogleTest(&argc, argv);
+  testing::AddGlobalTestEnvironment(new GePythonRuntimeShutdownEnvironment());
   setenv("GE_PROFILING_TO_STD_OUT", "1", true);
   GetThreadLocalContext().GetOo().Initialize({}, OptionRegistry::GetInstance().GetRegisteredOptTable());
   DirEnv::GetInstance().InitDir();
