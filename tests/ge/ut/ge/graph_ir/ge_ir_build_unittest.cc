@@ -128,7 +128,7 @@ class ScopedUnsetLdPreload {
 };
 
 template <typename Options>
-static ge::graphStatus AclgrphBuildInitializeWithoutLdPreload(const Options &options) {
+static ge::graphStatus AclgrphBuildInitializeWithoutLdPreload(Options &options) {
   ScopedUnsetLdPreload guard;
   return ge::aclgrphBuildInitialize(options);
 }
