@@ -65,10 +65,10 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     -Wl,--as-needed
 )
 
-# 运行时查找 es so 的路径：同时支持 es_output 目录（构建产物）与随融合 pass so 同目录查找（迁移安装场景）
+# 运行时查找 es so 的路径：$ORIGIN 随融合 pass so 同目录查找（迁移安装场景），es_output 目录用于构建场景
 set_target_properties(${PROJECT_NAME} PROPERTIES
-    INSTALL_RPATH "${CMAKE_CURRENT_BINARY_DIR}/es_output/lib64;$ORIGIN"
-    INSTALL_RPATH_USE_LINK_PATH TRUE
+    INSTALL_RPATH "$ORIGIN:${CMAKE_CURRENT_BINARY_DIR}/es_output/lib64"
+    BUILD_RPATH "$ORIGIN:${CMAKE_CURRENT_BINARY_DIR}/es_output/lib64"
 )
 
 install(TARGETS ${PROJECT_NAME}
