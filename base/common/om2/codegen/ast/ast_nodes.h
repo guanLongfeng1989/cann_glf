@@ -929,6 +929,18 @@ class CommentStmt final : public Stmt {
   StringRef text_;
 };
 
+class RawStmt final : public Stmt {
+ public:
+  static RawStmt *Create(AstContext &ctx, const std::string &text);
+  explicit RawStmt(StringRef text) : Stmt(), text_(text) {}
+  Status Accept(CodeEmitter &emitter, std::string &output) const override final;
+
+  StringRef GetText() const { return text_; }
+
+ private:
+  StringRef text_;
+};
+
 class BlankLineStmt final : public Stmt {
  public:
   using Stmt::Stmt;
