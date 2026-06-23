@@ -185,7 +185,8 @@ FusingNode::FusingNode(const NodePtr &node)
       max_order_(0),
       id_(0),
       node_(node),
-      fusion_nodes_size_(0U) {
+      fusion_nodes_size_(0U),
+      read_writes_dirty_(true) {
 }
 
 void FusingNode::UpdateOrder() {
@@ -197,9 +198,7 @@ void FusingNode::UpdateOrder() {
 }
 
 Status FusingNode::Init() {
-  GE_ASSERT_SUCCESS(GetReadsByNode(node_, read_writes_));
-  GE_ASSERT_SUCCESS(GetWritesByNode(node_, read_writes_));
-  return SUCCESS;
+  return EnsureReadWritesUpdated();
 }
 
 void FusingNode::MergeNode(const FusingNodePtr &node) {
@@ -245,6 +244,11 @@ Status FusingNode::Fuse(const FusingNodePtr &node1, const FusingNodePtr &node2, 
       GE_ASSERT_NOTNULL(peer_in_anchor);
       const auto peer_node = peer_in_anchor->GetOwnerNodeBarePtr();
       GE_ASSERT_NOTNULL(peer_node);
+      const auto peer_op_desc = peer_node->GetOpDesc();
+      GE_ASSERT_NOTNULL(peer_op_desc);
+      if (!AutofuseUtils::IsAutoFuseNode(peer_op_desc)) {
+        continue;
+      }
       const auto it = fusing_nodes.find(peer_node);
       if (it != fusing_nodes.end()) {
         // 把自己和自己的祖先加入输出节点的祖先里
@@ -252,7 +256,7 @@ Status FusingNode::Fuse(const FusingNodePtr &node1, const FusingNodePtr &node2, 
         ancestors.insert(node_);
         ancestors.insert(ancestors_.begin(), ancestors_.end());
         GELOGD("Add %s to %s's ancestors.", GetNamePtr(), it->second->GetNamePtr());
-        it->second->UpdateReadsAndWrites();
+        it->second->MarkReadWritesDirty();
       } else {
         GELOGE(FAILED, "node:%s find FusingNode by:%s failed", node_->GetNamePtr(), peer_node->GetNamePtr());
         return FAILED;
@@ -267,7 +271,27 @@ Status FusingNode::UpdateReadsAndWrites() {
   read_writes_.clear();
   GE_ASSERT_SUCCESS(GetReadsByNode(node_, read_writes_));
   GE_ASSERT_SUCCESS(GetWritesByNode(node_, read_writes_));
+  read_writes_dirty_ = false;
   return SUCCESS;
+}
+
+Status FusingNode::EnsureReadWritesUpdated() const {
+  if (!read_writes_dirty_) {
+    return SUCCESS;
+  }
+  GELOGD("Lazy updating reads and writes for node: %s.", GetNamePtr());
+  read_writes_.clear();
+  GE_ASSERT_SUCCESS(GetReadsByNode(node_, read_writes_));
+  GE_ASSERT_SUCCESS(GetWritesByNode(node_, read_writes_));
+  read_writes_dirty_ = false;
+  return SUCCESS;
+}
+
+const std::set<MemoryBuffer> *FusingNode::GetUpdatedReadWrites() const {
+  if (EnsureReadWritesUpdated() != SUCCESS) {
+    return nullptr;
+  }
+  return &GetReadWrites();
 }
 
 void FusingNode::PrintOriginalNodes() {
@@ -284,12 +308,16 @@ void FusingNode::PrintOriginalNodes() {
 }
 
 Expression ScoreFusion::ScoreFusionMemory(const FusingNode &node1, const FusingNode &node2) {
-  const auto &node1_memory_buffers = node1.GetReadWrites();
+  const auto node1_memory_buffers = node1.GetUpdatedReadWrites();
+  const auto node2_memory_buffers = node2.GetUpdatedReadWrites();
+  if ((node1_memory_buffers == nullptr) || (node2_memory_buffers == nullptr)) {
+    return kSymbolZero;
+  }
   Expression reduced_memory = kSymbolZero;
   // 读写相同的内存，融合后就是可减少的搬运内存
-  for (const auto &memory_buffer : node2.GetReadWrites()) {
-    const auto it = node1_memory_buffers.find(memory_buffer);
-    if (it != node1_memory_buffers.end()) {
+  for (const auto &memory_buffer : *node2_memory_buffers) {
+    const auto it = node1_memory_buffers->find(memory_buffer);
+    if (it != node1_memory_buffers->end()) {
       // 减少首次的+运算，提升性能
       reduced_memory = (BackendUtils::IsEqZero(reduced_memory)) ? memory_buffer.size : (reduced_memory + memory_buffer.size);
     }
@@ -541,7 +569,9 @@ NodePairList FusionStrategySolver::GetPossibleFusions(const uint32_t round, cons
   // 先按照读写相同内存把节点进行分组
   std::map<const MemoryBuffer*, std::vector < FusingNodePtr>, decltype(&CompareBuffer)> buffer_grouping(&CompareBuffer);
   for (const auto &node : nodes) {
-    for (const auto &buf : node->GetReadWrites()) {
+    const auto read_writes = node->GetUpdatedReadWrites();
+    GE_ASSERT_NOTNULL(read_writes);
+    for (const auto &buf : *read_writes) {
       buffer_grouping[&buf].emplace_back(node);
     }
   }
