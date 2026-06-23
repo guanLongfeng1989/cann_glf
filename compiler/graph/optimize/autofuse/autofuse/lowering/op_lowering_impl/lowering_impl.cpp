@@ -814,6 +814,19 @@ graphStatus LowerStridedSlice(const NodePtr &node) {
   std::vector<ge::Expression> x_dims;
   LOWERING_WARN_RECORD_REASON(loop::GetBufferShape(x_anchor, x_dims) == GRAPH_SUCCESS, node, "Failed to get 0th-input symbol shape");
   GE_ASSERT(!x_dims.empty());
+
+  std::string x_dims_str;
+  for (size_t i = 0U; i < x_dims.size(); ++i) {
+    auto expr_char_ptr = x_dims[i].Str();
+    if (expr_char_ptr != nullptr) {
+      x_dims_str += "dim[" + std::to_string(i) + "]:" + expr_char_ptr.get() + " ";
+    } else {
+      x_dims_str += "dim[" + std::to_string(i) + "]:[null] ";
+    }
+  }
+  GELOGI("StridedSlice node %s x_dims shape expressions: [%s]", node->GetNamePtr(), x_dims_str.c_str());
+  GELOGI("StridedSlice node %s x_dims shape expressions-1: [%s]", node->GetNamePtr(), ToString(x_dims));
+
   bool is_redundant_node = IsRedundantNode(node, x_dims);
   if (is_redundant_node) {
     LOWERING_WARN_RECORD_REASON(ConvertToDirectLoad(node) == GRAPH_SUCCESS, node, "Failed to convert to direct load when this node is redundant.");
@@ -823,10 +836,13 @@ graphStatus LowerStridedSlice(const NodePtr &node) {
   vector<int64_t> stride_list = {};
   LOWERING_WARN_RECORD_REASON(AutofuseUtils::GetListIntByInputOrAttr(node, begin_list, "begin", "begin") == GRAPH_SUCCESS,
                               node, "Failed to get begin.");
+  GELOGI("StridedSlice node %s begin_list size after get begin is %zu.", node->GetNamePtr(), begin_list.size());
   GE_ASSERT(!begin_list.empty());
   LOWERING_WARN_RECORD_REASON(AutofuseUtils::GetListIntByInputOrAttr(node, stride_list, "strides", "strides") == GRAPH_SUCCESS,
                               node, "Failed to get strides.");
   GE_ASSERT(!stride_list.empty());
+  // todo 对begin_list和stride_list 根据x_dims进行下截断
+
   StridedSliceMaskAttr mask_attr;
   StrdedSliceIndexInputs index_input;
   GE_ASSERT_TRUE(AttrUtils::GetInt(node->GetOpDesc(), "begin_mask", mask_attr.begin_mask));
@@ -841,6 +857,7 @@ graphStatus LowerStridedSlice(const NodePtr &node) {
                               stride_list[stride_list_end_index]);
 
   for (size_t i = 0; i < begin_list.size(); ++i) {
+    GELOGI("StridedSlice node %s build begin index %zu of begin_list size %zu.", node->GetNamePtr(), i, begin_list.size());
     LOWERING_WARN_RECORD_REASON(stride_list[i] >= 0, node,
       "The value stride is %ld, it must be greater than or equal to zero.",	stride_list[i]);
     index_input.start_indexes.push_back(begin_list[i] >= 0 ? Symbol(begin_list[i]) : Symbol(begin_list[i]) + x_dims[i]);
