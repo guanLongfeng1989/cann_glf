@@ -802,7 +802,20 @@ class GFlagUtils {
     }
     return ge::SUCCESS;
   }
-  
+
+  static Status CheckPrecisionRelatedFlags() {
+    GE_ASSERT_SUCCESS(CheckIsWeightClipParamValid(FLAGS_is_weight_clip), "[Check][is_weight_clip]failed!");
+    GE_ASSERT_SUCCESS(CheckPrecisionModeParamValid(FLAGS_precision_mode), "[Check][PrecisionMode]failed!");
+    GE_ASSERT_SUCCESS(CheckPrecisionModeV2ParamValid(FLAGS_precision_mode_v2), "[Check][PrecisionModeV2]failed!");
+    GE_ASSERT_SUCCESS(CheckPrecisionModeV2Conflict(FLAGS_precision_mode, FLAGS_precision_mode_v2),
+                      "[Check][PrecisionModeV2Conflict]failed!");
+    if (CheckModifyMixlistParamValid(FLAGS_precision_mode, FLAGS_precision_mode_v2,
+                                     FLAGS_modify_mixlist) != SUCCESS) {
+      return FAILED;
+    }
+    return SUCCESS;
+  }
+
   static Status CheckFlags() {
     const bool is_mode_om = ((FLAGS_mode == static_cast<int32_t>(RunMode::GEN_OM_MODEL)) ||
                              (FLAGS_mode == static_cast<int32_t>(RunMode::GEN_EXE_OM_FOR_NANO)) ||
@@ -851,15 +864,7 @@ class GFlagUtils {
       GELOGE(FAILED, "[Check][op_precision_mode] %s not found", FLAGS_op_precision_mode.c_str());
       return FAILED;
     }
-    GE_ASSERT_SUCCESS(CheckIsWeightClipParamValid(FLAGS_is_weight_clip), "[Check][is_weight_clip]failed!");
-    GE_ASSERT_SUCCESS(CheckPrecisionModeParamValid(FLAGS_precision_mode), "[Check][PrecisionMode]failed!");
-    GE_ASSERT_SUCCESS(CheckPrecisionModeV2ParamValid(FLAGS_precision_mode_v2), "[Check][PrecisionModeV2]failed!");
-    GE_ASSERT_SUCCESS(CheckPrecisionModeV2Conflict(FLAGS_precision_mode, FLAGS_precision_mode_v2),
-                      "[Check][PrecisionModeV2Conflict]failed!");
-    if (CheckModifyMixlistParamValid(FLAGS_precision_mode, FLAGS_precision_mode_v2,
-                                     FLAGS_modify_mixlist) != SUCCESS) {
-      return FAILED;
-    }
+    GE_ASSERT_SUCCESS(CheckPrecisionRelatedFlags());
 
     if (CheckAndTransferInputShapeToRange(FLAGS_input_shape, FLAGS_input_shape_range,
         FLAGS_dynamic_batch_size, FLAGS_dynamic_image_size, FLAGS_dynamic_dims) != SUCCESS) {
@@ -1718,15 +1723,7 @@ Status CheckSingleOpOptions() {
     return FAILED;
   }
 
-  GE_ASSERT_SUCCESS(CheckIsWeightClipParamValid(FLAGS_is_weight_clip), "[Check][is_weight_clip]failed!");
-  GE_ASSERT_SUCCESS(CheckPrecisionModeParamValid(FLAGS_precision_mode), "[Check][PrecisionMode]failed!");
-  GE_ASSERT_SUCCESS(CheckPrecisionModeV2ParamValid(FLAGS_precision_mode_v2), "[Check][PrecisionModeV2]failed!");
-  GE_ASSERT_SUCCESS(CheckPrecisionModeV2Conflict(FLAGS_precision_mode, FLAGS_precision_mode_v2),
-                    "[Check][PrecisionModeV2Conflict]failed!");
-  if (CheckModifyMixlistParamValid(FLAGS_precision_mode, FLAGS_precision_mode_v2,
-                                   FLAGS_modify_mixlist) != SUCCESS) {
-    return FAILED;
-  }
+  GE_ASSERT_SUCCESS(GFlagUtils::CheckPrecisionRelatedFlags());
   GE_ASSERT_SUCCESS(CheckAllowHF32ParamValid(FLAGS_allow_hf32), "[Check][AllowHF32]failed!");
   return SUCCESS;
 }
