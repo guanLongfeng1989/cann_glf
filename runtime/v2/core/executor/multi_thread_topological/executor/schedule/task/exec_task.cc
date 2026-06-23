@@ -12,6 +12,7 @@
 #include "exe_graph/runtime/extended_kernel_context.h"
 #include "common/checker.h"
 #include "core/executor_error_code.h"
+#include "core/executor/multi_thread_topological/executor/schedule/scheduler/task_scheduler.h"
 #include "core/priority_queue.h"
 namespace gert {
 namespace {
@@ -60,17 +61,23 @@ void ExecTask::SubIndegree() {
   }
 }
 
-bool ExecTask::IsReady() {
+bool ExecTask::IsReady() const {
   auto current = indegree_.load(std::memory_order_relaxed);
   return current == 0U;
 }
 
 ge::Status ExecTask::Execute() {
+  TaskScheduler::SetCurrentScheduler(scheduler_);
+  TaskScheduler::SetCurrentLaunchSubmittedWaterline(launch_submitted_waterline_);
+  bool launch_submitted = false;
   for (auto &node : task_node_list_) {
     while (true) {
       if ((force_quit_ != nullptr) && *force_quit_) {
         GELOGD("kernel %s is forced quit",
                reinterpret_cast<const ExtendedKernelContext *>(&node->context)->GetKernelName());
+        indegree_.store(indegree_backup_);
+        TaskScheduler::SetCurrentScheduler(nullptr);
+        TaskScheduler::SetCurrentLaunchSubmittedWaterline(0U);
         return ge::FAILED;
       }
       if (IsReady()) {
@@ -78,26 +85,40 @@ ge::Status ExecTask::Execute() {
       }
     }
     kernel_ret_ = node->func(&node->context);
-    for (auto watcher_task: watcher_tasks_) {
-      watcher_task->SubIndegree();
+    if ((type_ == ExecTaskType::LAUNCH) && !launch_submitted && (scheduler_ != nullptr)) {
+      scheduler_->OnLaunchTaskSubmitted();
+      launch_submitted = true;
     }
     indegree_.store(indegree_backup_);
     if ((kernel_ret_ != kStatusSuccess) && (kernel_ret_ != ge::END_OF_SEQUENCE)) {
       GELOGE(ge::FAILED, "kernel exec failed, kernel name: %s, kernel type: %s",
              reinterpret_cast<const ExtendedKernelContext *>(&node->context)->GetKernelName(),
              reinterpret_cast<const ExtendedKernelContext *>(&node->context)->GetKernelType());
+      TaskScheduler::SetCurrentScheduler(nullptr);
+      TaskScheduler::SetCurrentLaunchSubmittedWaterline(0U);
       return ge::FAILED;
     }
+    for (auto watcher_task: watcher_tasks_) {
+      watcher_task->SubIndegree();
+    }
   }
+  TaskScheduler::SetCurrentScheduler(nullptr);
+  TaskScheduler::SetCurrentLaunchSubmittedWaterline(0U);
   return ge::SUCCESS;
 }
 
 ge::Status ExecTask::Execute(int sub_graph_type, ExecutorSubscriber *es) {
+  TaskScheduler::SetCurrentScheduler(scheduler_);
+  TaskScheduler::SetCurrentLaunchSubmittedWaterline(launch_submitted_waterline_);
+  bool launch_submitted = false;
   for (auto &node : task_node_list_) {
     while (true) {
       if ((force_quit_ != nullptr) && *force_quit_) {
         GELOGD("kernel %s is forced quit",
                reinterpret_cast<const ExtendedKernelContext *>(&node->context)->GetKernelName());
+        indegree_.store(indegree_backup_);
+        TaskScheduler::SetCurrentScheduler(nullptr);
+        TaskScheduler::SetCurrentLaunchSubmittedWaterline(0U);
         return ge::FAILED;
       }
       if (IsReady()) {
@@ -106,18 +127,26 @@ ge::Status ExecTask::Execute(int sub_graph_type, ExecutorSubscriber *es) {
     }
     es->callback(sub_graph_type, es->arg, kExecuteStart, node, kStatusSuccess);
     kernel_ret_ = node->func(&node->context);
-    es->callback(sub_graph_type, es->arg, kExecuteEnd, node, kernel_ret_);
-    for (auto watcher_task: watcher_tasks_) {
-      watcher_task->SubIndegree();
+    if ((type_ == ExecTaskType::LAUNCH) && !launch_submitted && (scheduler_ != nullptr)) {
+      scheduler_->OnLaunchTaskSubmitted();
+      launch_submitted = true;
     }
+    es->callback(sub_graph_type, es->arg, kExecuteEnd, node, kernel_ret_);
     indegree_.store(indegree_backup_);
     if ((kernel_ret_ != kStatusSuccess) && (kernel_ret_ != ge::END_OF_SEQUENCE)) {
       GELOGE(ge::FAILED, "kernel exec failed, kernel name: %s, kernel type: %s",
              reinterpret_cast<const ExtendedKernelContext *>(&node->context)->GetKernelName(),
              reinterpret_cast<const ExtendedKernelContext *>(&node->context)->GetKernelType());
+      TaskScheduler::SetCurrentScheduler(nullptr);
+      TaskScheduler::SetCurrentLaunchSubmittedWaterline(0U);
       return ge::FAILED;
     }
+    for (auto watcher_task: watcher_tasks_) {
+      watcher_task->SubIndegree();
+    }
   }
+  TaskScheduler::SetCurrentScheduler(nullptr);
+  TaskScheduler::SetCurrentLaunchSubmittedWaterline(0U);
   return ge::SUCCESS;
 }
 
@@ -134,6 +163,8 @@ const char *ExecTaskType_ToString(ExecTaskType type) {
       return "normal";
     case ExecTaskType::MEMORY:
       return "memory";
+    case ExecTaskType::LAUNCH:
+      return "launch";
     default:
       break;
   }

@@ -14,6 +14,7 @@
 #include "base/err_msg.h"
 #include "caching_mem_allocator.h"
 
+#include "core/executor/multi_thread_topological/executor/schedule/scheduler/task_scheduler.h"
 #include "runtime/rt.h"
 
 #include "framework/common/debug/ge_log.h"
@@ -136,7 +137,19 @@ ge::Status CachingMemAllocator::Finalize(bool no_log) {
   return memory_pool_->Finalize(no_log);
 }
 
+ge::Status CachingMemAllocator::WaitLaunchSubmitted() const {
+  if (launch_submitted_waiter_ != nullptr) {
+    return launch_submitted_waiter_(1U);
+  }
+  auto scheduler = TaskScheduler::GetCurrentScheduler();
+  if (scheduler == nullptr) {
+    return ge::SUCCESS;
+  }
+  return scheduler->WaitLaunchSubmitted(TaskScheduler::GetCurrentLaunchSubmittedWaterline());
+}
+
 ge::Status CachingMemAllocator::Synchronize() const {
+  GE_ASSERT_SUCCESS(WaitLaunchSubmitted());
   // call aclrtSynchronizeStream
   GE_ASSERT_SUCCESS(DoRtStreamSyncWithTimeout(stream_));
   return ge::SUCCESS;
