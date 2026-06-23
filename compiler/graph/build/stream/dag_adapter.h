@@ -12,10 +12,14 @@
 #define GE_GRAPH_BUILD_STREAM_DAG_ADAPTER_H_
 
 #include <memory>
+#include <string>
+#include <unordered_map>
 
 #include "graph/build/dag/dag_graph.h"
+#include "graph/build/dag/dag_profiling_parser.h"
 #include "external/register/register_custom_pass.h"
 #include "common/ge_common/ge_types.h"
+#include "graph/node.h"
 
 namespace ge {
 class DAGAdapter {
@@ -31,6 +35,13 @@ class DAGAdapter {
 
  private:
   static graphStatus ConvertNodes(const ConstGraphPtr &ge_graph, minidag::DAGGraph &dag);
+  static std::string ResolveProfilingPath();
+  static void LoadProfilingData(const std::string &profiling_path,
+                                std::unordered_map<std::string, minidag::ProfilingData> &profiles);
+  static minidag::NodeCost BuildNodeCost(const std::string &node_name,
+                                         const NodePtr &node,
+                                         const OpDescPtr &op_desc,
+                                         const std::unordered_map<std::string, minidag::ProfilingData> &profiles);
   static graphStatus ConvertEdges(const ConstGraphPtr &ge_graph, minidag::DAGGraph &dag);
   static graphStatus ConvertDataEdgesForNode(
       const GNode &gnode,
