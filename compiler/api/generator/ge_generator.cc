@@ -431,7 +431,9 @@ class GeGenerator::Impl {
   Status SaveParams(GeModelPtr &ge_model, const std::string &type, const std::map<std::string, GeAttrValue> &attrs,
                     const std::vector<GeTensor> &inputs, const std::vector<GeTensor> &outputs);
 
-  Status CheckHostEnvOsAndCpuForUnknownShapeModel(const GeRootModelPtr &ge_root_model) const;
+  Status CheckHostEnvOsAndCpuForUnknownShapeModel(
+      const GeRootModelPtr &ge_root_model,
+      OfflineModelFormat om_format = OfflineModelFormat::OM_FORMAT_DEFAULT) const;
   Status GenerateInfershapeGraph(const Graph &graph);
 
   OmgContext &omg_context_;
@@ -630,7 +632,8 @@ void GeGenerator::Impl::SetHostEnvOsCpuInfo(const GeRootModelPtr &ge_root_model,
   return;
 }
 
-Status GeGenerator::Impl::CheckHostEnvOsAndCpuForUnknownShapeModel(const GeRootModelPtr &ge_root_model) const {
+Status GeGenerator::Impl::CheckHostEnvOsAndCpuForUnknownShapeModel(
+    const GeRootModelPtr &ge_root_model, OfflineModelFormat om_format) const {
   bool is_unknown_shape = false;
   GE_ASSERT_SUCCESS(ge_root_model->CheckIsUnknownShape(is_unknown_shape),
                     "root model(id:%u) CheckIsUnknownShape failed", ge_root_model->GetModelId());
@@ -642,8 +645,13 @@ Status GeGenerator::Impl::CheckHostEnvOsAndCpuForUnknownShapeModel(const GeRootM
   (void)GetThreadLocalContext().GetOption(OPTION_HOST_ENV_OS, host_env_os);
   (void)GetThreadLocalContext().GetOption(OPTION_HOST_ENV_CPU, host_env_cpu);
   SetDefaultHostEnvOsAndHostEnvCpu(host_env_os, host_env_cpu);
-  GE_ASSERT_SUCCESS(CheckHostEnvOsAndHostEnvCpuValid(host_env_os, host_env_cpu),
-                    "Check host env os/cpu failed, model id:%u.", ge_root_model->GetModelId());
+  const Status ret = (om_format == OfflineModelFormat::OM_FORMAT_OM2)
+                         ? CheckOm2HostEnvValid(host_env_os, host_env_cpu)
+                         : CheckHostEnvOsAndHostEnvCpuValid(host_env_os, host_env_cpu);
+  if (ret != SUCCESS) {
+    GELOGE(ret, "[Check][HostEnvOsCpu] failed, model id:%u.", ge_root_model->GetModelId());
+    return ret;
+  }
   return SUCCESS;
 }
 
@@ -712,7 +720,7 @@ Status GeGenerator::GenerateModel(const Graph &graph, const std::string &file_na
   GE_CHECK_NOTNULL(ge_root_model);
   // Move weight files from "./tmp_weight" to "om_path + /weight" before generate om file
   if (is_offline) {
-    ret = impl_->CheckHostEnvOsAndCpuForUnknownShapeModel(ge_root_model);
+    ret = impl_->CheckHostEnvOsAndCpuForUnknownShapeModel(ge_root_model, om_format);
     if (ret != SUCCESS) {
       GELOGE(ret, "[Check][HostEnvOsCpu] failed, ret:%u.", ret);
       if (impl_->graph_manager_.Finalize() != SUCCESS) {
