@@ -17,7 +17,7 @@
 #include "acl/acl_rt.h"
 #include "registry/op_impl_space_registry_v2.h"
 #include "framework/runtime/rt_session.h"
-#include "framework/runtime/dump/model_dump_manager.h"
+#include "framework/runtime/dump/dfx_interface.h"
 #include "framework/common/framework_types_internal.h"
 #include "runtime/om2_model_executor.h"
 #include "common/checker.h"
@@ -40,6 +40,7 @@ namespace {
 constexpr size_t kMaxErrorStringLen = 128U;
 constexpr size_t FILE_MAGIC_HEADER_SIZE = 4U;
 constexpr uint8_t OM2_MAGIC[] = {0x50, 0x4B, 0x03, 0x04};
+constexpr char kOm2DfxSoName[] = "libom2_dfx.so";
 
 using Om2ModelHandle = void *;
 using CreateFunc = ge::graphStatus (*)(Om2ModelHandle *, rtModel_t *, const char **, const void **, size_t *, int,
@@ -509,6 +510,39 @@ class Om2ModelExecutor::Impl {
 
  public:
 
+  ge::Status TryLoadDfxSharedObject(const Om2ModelLoadArg &load_arg) {
+    CloseDfxSharedObject();
+    model_id_ = load_arg.model_id;
+    const uint32_t open_flag = static_cast<uint32_t>(MMPA_RTLD_NOW) | static_cast<uint32_t>(MMPA_RTLD_GLOBAL);
+    dfx_so_handle_ = mmDlopen(kOm2DfxSoName, open_flag);
+    if (dfx_so_handle_ == nullptr) {
+      const char_t *error = mmDlerror();
+      error = (error == nullptr) ? "" : error;
+      GELOGI("[OM2][Dfx] DFX so is not loaded, path=%s, error=%s. DFX is disabled.", kOm2DfxSoName, error);
+      return ge::SUCCESS;
+    }
+
+    create_dfx_context_ = reinterpret_cast<ge::dump::CreateDfxContextFunc>(mmDlsym(dfx_so_handle_, "CreateDfxContext"));
+    destroy_dfx_context_ = reinterpret_cast<ge::dump::DestroyDfxContextFunc>(mmDlsym(dfx_so_handle_, "DestroyDfxContext"));
+    if ((create_dfx_context_ == nullptr) || (destroy_dfx_context_ == nullptr)) {
+      GELOGW("[OM2][Dfx] DFX symbols are incomplete. DFX is disabled.");
+      CloseDfxSharedObject();
+      return ge::SUCCESS;
+    }
+
+    ge::dump::Om2DfxCreateOptions options{};
+    options.model_id = load_arg.model_id;
+    options.need_clear_dfx_cache = load_arg.need_clear_dfx_cache ? 1U : 0U;
+    const int32_t ret = create_dfx_context_(ge::dump::OM2_DFX_CONTEXT_VERSION, &options, &dfx_context_);
+    if ((ret != ge::SUCCESS) || (dfx_context_ == nullptr)) {
+      GELOGW("[OM2][Dfx] Create DFX context failed, ret=%d. DFX is disabled.", ret);
+      CloseDfxSharedObject();
+      return ge::SUCCESS;
+    }
+    GELOGI("[OM2][Dfx] DFX so loaded success, model_id=%u.", model_id_);
+    return ge::SUCCESS;
+  }
+
   ge::Status LoadSharedObject() {
     GELOGI("[OM2] Begin loading so file %s", run_model_info_.so_file.c_str());
     GE_ASSERT_TRUE(!run_model_info_.so_file.empty());
@@ -562,7 +596,7 @@ class Om2ModelExecutor::Impl {
                                                   bin_files.data(), bin_data.data(),
                                                   bin_sizes.data(), static_cast<int>(bin_data.size()),
                                                   constants.empty() ? nullptr : constants.data(), work_ptr,
-                                                  &session_id_, load_arg.model_id, dump_manager_.get()));
+                                                  &session_id_, load_arg.model_id, dfx_context_));
     return ge::GRAPH_SUCCESS;
   }
 
@@ -583,53 +617,48 @@ class Om2ModelExecutor::Impl {
     return ge::GRAPH_SUCCESS;
   }
 
-  ge::Status CreateDumpManager(const Om2ModelLoadArg &load_arg) {
-    model_id_ = load_arg.model_id;
-    dump_manager_ = std::unique_ptr<ge::dump::ModelDumpManager>(
-        new (std::nothrow) ge::dump::ModelDumpManager(load_arg.model_id));
-    GE_ASSERT_TRUE(dump_manager_ != nullptr);
-    dump_manager_->SetClearDfxCacheFlagAfterLoad(load_arg.need_clear_dfx_cache);
-    return ge::SUCCESS;
-  }
-
   ge::Status InitModelDumpInfo(const Om2ModelLoadArg &load_arg) {
     GE_ASSERT_NOTNULL(run_model_info_.rt_model_handle);
-    GE_ASSERT_TRUE(dump_manager_ != nullptr);
-    ge::dump::ModelDumpInfo model_dump_info{};
-    model_dump_info.model_id = load_arg.model_id;
-    model_dump_info.model_name = run_model_info_.model_name.c_str();
-    model_dump_info.root_graph_name = run_model_info_.root_graph_name.c_str();
-    model_dump_info.device_id = static_cast<uint32_t>(load_arg.device_id);
-    model_dump_info.rt_model_handle = run_model_info_.rt_model_handle;
-    model_dump_info.step_id_addr = 0U;
-    model_dump_info.loop_cond_addr = 0U;
-    model_dump_info.iterations_per_loop_addr = 0U;
+    if ((dfx_context_ == nullptr) || (dfx_context_->set_model_info == nullptr)) {
+      return ge::SUCCESS;
+    }
+    ge::dump::ModelDfxInfo model_dfx_info{};
+    model_dfx_info.model_id = load_arg.model_id;
+    model_dfx_info.model_name = run_model_info_.model_name.c_str();
+    model_dfx_info.root_graph_name = run_model_info_.root_graph_name.c_str();
+    model_dfx_info.device_id = static_cast<uint32_t>(load_arg.device_id);
+    model_dfx_info.rt_model_handle = run_model_info_.rt_model_handle;
+    model_dfx_info.step_id_addr = 0U;
+    model_dfx_info.loop_cond_addr = 0U;
+    model_dfx_info.iterations_per_loop_addr = 0U;
     GELOGI("[OM2][Dump] Set model dump info: model_id=%u, model_name=%s, root_graph_name=%s, device_id=%u, "
            "rt_model_handle=%p, step_id_addr=%" PRIu64 ", loop_cond_addr=%" PRIu64
            ", iterations_per_loop_addr=%" PRIu64 ".",
-           model_dump_info.model_id, model_dump_info.model_name, model_dump_info.root_graph_name,
-           model_dump_info.device_id, model_dump_info.rt_model_handle, model_dump_info.step_id_addr,
-           model_dump_info.loop_cond_addr, model_dump_info.iterations_per_loop_addr);
-    GE_ASSERT_SUCCESS(dump_manager_->SetModelDumpInfo(model_dump_info));
-    GELOGI("[OM2][Dump] Set model dump info success, model_id=%u.", model_dump_info.model_id);
+           model_dfx_info.model_id, model_dfx_info.model_name, model_dfx_info.root_graph_name,
+           model_dfx_info.device_id, model_dfx_info.rt_model_handle, model_dfx_info.step_id_addr,
+           model_dfx_info.loop_cond_addr, model_dfx_info.iterations_per_loop_addr);
+    const ge::Status ret = static_cast<ge::Status>(dfx_context_->set_model_info(dfx_context_->manager,
+                                                                                &model_dfx_info));
+    GE_ASSERT_SUCCESS(ret);
+    GELOGI("[OM2][Dump] Set model dump info success, model_id=%u.", model_dfx_info.model_id);
     return ge::SUCCESS;
   }
 
   void ReportModelLoadBegin() const {
-    if (dump_manager_ == nullptr) {
+    if ((dfx_context_ == nullptr) || (dfx_context_->report_model_load_begin == nullptr)) {
       return;
     }
-    const ge::Status ret = dump_manager_->ReportModelLoadBegin();
+    const ge::Status ret = static_cast<ge::Status>(dfx_context_->report_model_load_begin(dfx_context_->manager));
     if (ret != ge::SUCCESS) {
       GELOGW("[OM2][Profiling] Report model load begin failed, model_id=%u, ret=%u.", model_id_, ret);
     }
   }
 
   void ReportModelLoadEnd() const {
-    if (dump_manager_ == nullptr) {
+    if ((dfx_context_ == nullptr) || (dfx_context_->report_model_load_end == nullptr)) {
       return;
     }
-    const ge::Status ret = dump_manager_->ReportModelLoadEnd();
+    const ge::Status ret = static_cast<ge::Status>(dfx_context_->report_model_load_end(dfx_context_->manager));
     if (ret != ge::SUCCESS) {
       GELOGW("[OM2][Profiling] Report model load end failed, model_id=%u, ret=%u.", model_id_, ret);
     }
@@ -643,10 +672,12 @@ class Om2ModelExecutor::Impl {
   }
 
   ge::Status DispatchDumpInfo() {
-    GE_ASSERT_TRUE(dump_manager_ != nullptr);
+    if ((dfx_context_ == nullptr) || (dfx_context_->dispatch_dfx_info == nullptr)) {
+      return ge::SUCCESS;
+    }
     GELOGI("[OM2][Dump] Dispatch dump info begin, model_id=%u, model_name=%s, root_graph_name=%s.",
            model_id_, run_model_info_.model_name.c_str(), run_model_info_.root_graph_name.c_str());
-    GE_ASSERT_SUCCESS(dump_manager_->DispatchDumpInfo());
+    GE_ASSERT_SUCCESS(static_cast<ge::Status>(dfx_context_->dispatch_dfx_info(dfx_context_->manager)));
     GELOGI("[OM2][Dump] Dispatch dump info success, model_id=%u, model_name=%s, root_graph_name=%s.",
            model_id_, run_model_info_.model_name.c_str(), run_model_info_.root_graph_name.c_str());
     return ge::SUCCESS;
@@ -730,9 +761,11 @@ class Om2ModelExecutor::Impl {
       GELOGD("[OM2][Get][OpDescInfo] Device id not match, input=%u, model=%d.", device_id, device_id_);
       return ge::FAILED;
     }
-    GE_ASSERT_NOTNULL(dump_manager_);
-    return dump_manager_->GetOpDescInfo(ge::OpDescInfoId(task_id, stream_id, static_cast<int32_t>(device_id)),
-                                        op_desc_info) ? ge::SUCCESS : ge::FAILED;
+    if ((dfx_context_ == nullptr) || (dfx_context_->get_op_desc_info == nullptr)) {
+      return ge::FAILED;
+    }
+    const ge::OpDescInfoId op_id(task_id, stream_id, static_cast<int32_t>(device_id));
+    return static_cast<ge::Status>(dfx_context_->get_op_desc_info(dfx_context_->manager, &op_id, &op_desc_info));
   }
 
   ge::Status SetDynamicSize(const std::vector<uint64_t> &batch_num, const int32_t dynamic_type) {
@@ -796,9 +829,6 @@ class Om2ModelExecutor::Impl {
   }
 
   void Cleanup() {
-    if (dump_manager_ != nullptr) {
-      dump_manager_.reset();
-    }
     if (run_model_info_.destroy_func != nullptr && run_model_info_.model_handle != nullptr) {
       const auto destroy_ret = run_model_info_.destroy_func(&run_model_info_.model_handle);
       if (destroy_ret != ge::GRAPH_SUCCESS) {
@@ -807,6 +837,7 @@ class Om2ModelExecutor::Impl {
     } else {
       GELOGI("[OM2] Destroy func not found or model not created, so file: %s", run_model_info_.so_file.c_str());
     }
+    CloseDfxContext();
     if (run_model_info_.so_handle != nullptr) {
       if (mmDlclose(run_model_info_.so_handle) != 0) {
         const char_t *error = mmDlerror();
@@ -815,6 +846,7 @@ class Om2ModelExecutor::Impl {
       }
       run_model_info_.so_handle = nullptr;
     }
+    CloseDfxSharedObject();
     CloseMemFd(run_model_info_.so_fd);
     ReleaseOwnedMemory();
     // Currently only the non-shared OM2 path is supported, so the executor releases session-level managers here.
@@ -935,9 +967,33 @@ class Om2ModelExecutor::Impl {
     owned_buffers_.clear();
   }
 
+  void CloseDfxContext() {
+    if ((destroy_dfx_context_ != nullptr) && (dfx_context_ != nullptr)) {
+      destroy_dfx_context_(dfx_context_);
+    }
+    dfx_context_ = nullptr;
+  }
+
+  void CloseDfxSharedObject() {
+    CloseDfxContext();
+    create_dfx_context_ = nullptr;
+    destroy_dfx_context_ = nullptr;
+    if (dfx_so_handle_ != nullptr) {
+      if (mmDlclose(dfx_so_handle_) != 0) {
+        const char_t *error = mmDlerror();
+        error = (error == nullptr) ? "" : error;
+        GELOGI("[OM2][Dfx][Dlclose] path=%s, error=%s", kOm2DfxSoName, error);
+      }
+      dfx_so_handle_ = nullptr;
+    }
+  }
+
   RunModelInfo run_model_info_;
   ModelMetaInfo model_meta_info_;
-  std::unique_ptr<ge::dump::ModelDumpManager> dump_manager_;
+  void *dfx_so_handle_ = nullptr;
+  ge::dump::CreateDfxContextFunc create_dfx_context_ = nullptr;
+  ge::dump::DestroyDfxContextFunc destroy_dfx_context_ = nullptr;
+  ge::dump::DfxContext *dfx_context_ = nullptr;
   std::vector<void *> owned_buffers_;
   uint32_t model_id_ = 0U;
   int32_t device_id_ = -1;
@@ -963,9 +1019,9 @@ ge::Status Om2ModelExecutor::Load(ge::ModelData &model_data, const Om2ModelLoadA
   std::vector<KernelBinInfo> kernel_bin_info;
   GE_CHK_STATUS_RET(impl_->ParseModel(model_data, weight_buf, constants_json, kernel_bin_info),
                     "[OM2][Load] Parse model failed.");
+  GE_ASSERT_SUCCESS(impl_->TryLoadDfxSharedObject(load_arg));
   GE_ASSERT_SUCCESS(impl_->LoadSharedObject());
   GE_ASSERT_SUCCESS(impl_->ResolveSymbols());
-  GE_ASSERT_SUCCESS(impl_->CreateDumpManager(load_arg));
   GE_ASSERT_SUCCESS(impl_->CreateAndLoadModel(model_data, weight_buf, kernel_bin_info, constants_json, load_arg,
                                               session_id));
   return ge::SUCCESS;

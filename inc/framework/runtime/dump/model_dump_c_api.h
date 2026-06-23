@@ -130,7 +130,7 @@ struct Om2TaskInfo {
 /**
  * @brief 在 OM2 算子任务 launch 前执行 DFX 预处理。
  * @param model_id 输入，模型 ID。当前预留，接口内部暂不使用。
- * @param instance_handle 输入，ModelDumpManager 实例指针，不允许为空。
+ * @param instance_handle 输入，DFX 上下文指针，为空表示 DFX 未使能。
  * @param task_info 输入，算子任务 dump 信息指针，不允许为空。
  * @param extended_attrs 输入，预留扩展属性指针，当前必须为空指针。
  * @param extended_attrs_size 输入，预留扩展属性大小，单位为字节，当前必须为 0。
@@ -145,7 +145,7 @@ int32_t OM2_C_API_EXPORT ReportDfxTaskPreprocess(uint32_t model_id,
 /**
  * @brief 在 OM2 算子任务 launch 后保存 DFX 任务信息。
  * @param model_id 输入，模型 ID。当前预留，接口内部暂不使用。
- * @param instance_handle 输入，ModelDumpManager 实例指针，不允许为空。
+ * @param instance_handle 输入，DFX 上下文指针，为空表示 DFX 未使能。
  * @param task_info 输入，算子任务 dump 信息指针，不允许为空。
  * @param extended_attrs 输入，预留扩展属性指针，当前必须为空指针。
  * @param extended_attrs_size 输入，预留扩展属性大小，单位为字节，当前必须为 0。
@@ -160,7 +160,7 @@ int32_t OM2_C_API_EXPORT ReportDfxTaskPostprocess(uint32_t model_id,
 /**
  * @brief 查询指定算子是否需要 Data Dump。
  * @param model_id 输入，模型 ID。当前预留，接口内部暂不使用。
- * @param instance_handle 输入，ModelDumpManager 实例指针，不允许为空。
+ * @param instance_handle 输入，DFX 上下文指针，为空表示 DFX 未使能。
  * @param op_name 输入，算子名称。
  * @param is_data_dump 输出，该算子是否需要 Data Dump，0 表示不需要，1 表示需要。
  * @return 返回 0 表示成功，返回其他值表示失败。
