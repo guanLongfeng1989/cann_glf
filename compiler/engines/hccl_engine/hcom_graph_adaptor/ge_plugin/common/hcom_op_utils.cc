@@ -393,7 +393,8 @@ HcclResult HcomOpUtils::GetReduceScatterVCountsDispl(ge::Node &node, std::vector
     recvCount.clear();
     return HCCL_SUCCESS;
   }
-
+  CHK_PRT_RET(vInputVec.size() != V_INPUT_VEC_SIZE, HCCL_ERROR("Get ReduceScatterV input info from Operator invalid."),	 
+               HCCL_E_PARA);
   auto recvCountTensor = vInputVec[0U].get();
   auto sendCountsTensor = vInputVec[1U].get();
   auto sendDisplsTensor = vInputVec[2U].get();
