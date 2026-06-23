@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <array>
+#include <functional>
 #include <memory>
 #include <unordered_map>
 #include "rt_external_mem.h"
@@ -68,6 +69,10 @@ struct CachingMemAllocator : public ge::Allocator, public MemSynchronizer {
     stream_ = stream;
   }
 
+  void SetLaunchSubmittedWaiter(std::function<ge::Status(size_t)> waiter) {
+    launch_submitted_waiter_ = std::move(waiter);
+  }
+
   DeviceId GetDeviceId() const {
     return rts_mem_allocator_.GetDeviceId();
   }
@@ -82,12 +87,14 @@ struct CachingMemAllocator : public ge::Allocator, public MemSynchronizer {
   void RecallMemBlocks(size_t start_queue_index = 0);
   ge::Status TryExtendCache(size_t queue_index);
   ge::MemBlock *AllocateWithTryRecycle(size_t size);
+  ge::Status WaitLaunchSubmitted() const;
 
  private:
   RtsFirstLevelPool rts_mem_allocator_;
   SpanAllocatorImp span_allocator_;
   std::unique_ptr<MemoryPool> memory_pool_;
   aclrtStream stream_ = nullptr;
+  std::function<ge::Status(size_t)> launch_submitted_waiter_;
 };
 }  // namespace memory
 }  // namespace gert

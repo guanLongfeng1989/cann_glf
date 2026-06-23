@@ -11,10 +11,16 @@
 #include "kernel/memory/l2_mem_pool.h"
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
+#include "depends/runtime/src/runtime_stub.h"
 #include "stub/gert_runtime_stub.h"
 #include "checker/memory_profiling_log_matcher.h"
 namespace gert {
 namespace memory {
+class MockStreamSync : public ge::RuntimeStub {
+ public:
+  MOCK_METHOD2(rtStreamSynchronizeWithTimeout, int32_t(rtStream_t stm, int32_t timeout));
+};
+
 class MockL1Allocator : public ge::Allocator {
  public:
   MOCK_METHOD(ge::MemBlock *, Malloc, (size_t size));
@@ -111,6 +117,28 @@ TEST_F(L2MemPoolUT, Check_Free_Log_Success) {
   l2_mem_pool.reset(nullptr);
   ASSERT_TRUE(runtime_stub.GetSlogStub().FindInfoLogRegex(kPoolShrink, {{1, "0x2000"}}) >= 0);
   runtime_stub.Clear();
+}
+
+TEST_F(L2MemPoolUT, Synchronize_WaitLaunchSubmittedBeforeStreamSync) {
+  std::vector<std::string> call_order;
+  auto runtime_stub = std::make_shared<MockStreamSync>();
+  ge::RuntimeStub::SetInstance(runtime_stub);
+  EXPECT_CALL(*runtime_stub, rtStreamSynchronizeWithTimeout)
+      .WillOnce(testing::Invoke([&call_order](rtStream_t, int32_t) -> int {
+        call_order.emplace_back("stream_sync");
+        return 0;
+      }));
+
+  L2MemPool l2_mem_pool{&l1_allocator_, reinterpret_cast<rtStream_t>(0x20240622)};
+  l2_mem_pool.SetLaunchSubmittedWaiter([&call_order](size_t launch_submitted_waterline) -> ge::Status {
+    EXPECT_EQ(launch_submitted_waterline, 1U);
+    call_order.emplace_back("wait_launch_submitted");
+    return ge::SUCCESS;
+  });
+
+  EXPECT_EQ(l2_mem_pool.Synchronize(), ge::SUCCESS);
+  EXPECT_EQ(call_order, std::vector<std::string>({"wait_launch_submitted", "stream_sync"}));
+  ge::RuntimeStub::Reset();
 }
 }  // namespace memory
 }  // namespace gert
