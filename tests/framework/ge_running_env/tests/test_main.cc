@@ -13,6 +13,7 @@
 #include "common/debug/log.h"
 #include "ge/ge_api.h"
 #include "ge_running_env/ge_running_env_faker.h"
+#include "ge_running_env/scoped_unset_ld_preload.h"
 
 using namespace std;
 using namespace ge;
@@ -21,6 +22,7 @@ int main(int argc, char **argv) {
   map<AscendString, AscendString> options;
   options.insert({AscendString("ge.exec.opWaitTimeout"), AscendString("11")});
   options.insert({AscendString("ge.exec.opExecuteTimeout"), AscendString("11")});
+  ScopedUnsetLdPreload guard;
   ge::GEInitialize(options);
   GeRunningEnvFaker::BackupEnv();
   testing::InitGoogleTest(&argc, argv);
