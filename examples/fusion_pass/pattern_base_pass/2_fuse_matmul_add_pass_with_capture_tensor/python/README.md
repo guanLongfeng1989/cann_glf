@@ -6,7 +6,9 @@
 - **Pattern 1**：`BatchMatMulV2(a, b)` → `Add(..., c)`，同上三输入拓扑及相同 `Pattern.capture_tensor` 顺序
 - **MeetRequirements**：对匹配到的 **Add** 的两路输入通过 `get_input_desc(index)` 读取 TensorDesc 并做 **FP32（`DT_FLOAT`）** 校验；不满足时打印 `Only support Add inputs are fp32` 并返回 `False`（与 C++ 行为一致）
 - **Replacement**：`GEMM(r_a, r_b, r_c, alpha=1, beta=1, transpose_a, transpose_b)`（标量 `1.0` 对齐 C++ `CreateScalar(1)`）；`transpose_a` / `transpose_b` 由匹配到的 MatMul / BatchMatMul 节点属性推导（优先 `transpose_x1` / `transpose_x2`，`BatchMatMulV2` 可回退 `adj_x1` / `adj_x2`）
-- 继承 **`PatternFusionPass`**，实现 `patterns()` / `meet_requirements()` / `replacement()`；阶段为 **`BeforeInferShape`**
+- 继承 **`PatternFusionPass`**，使用 `@pattern` 方法声明 pattern、表达式 `replacement(self, inputs, match_result)` 声明替换图；阶段为 **`BeforeInferShape`**
+- `replacement` 方法通过 `inputs[0].get_owner_builder()` 获取框架的 `GraphBuilder`，复用框架自动创建的图输入，并通过 `match_result` 读取匹配节点属性
+- `@pattern` 方法通过 `inputs[0].get_owner_builder()` 获取框架的 `GraphBuilder`，复用框架自动创建的图输入，并手动 `capture_tensor` 中间张量（MatMul 输出）
 
 未启用 `enable_const_value_match()` 等额外 matcher 配置，与 C++ 默认匹配行为一致。
 
