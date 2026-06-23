@@ -12,9 +12,11 @@
 #include "common/helper/om2/zip_archive_writer.h"
 #include "common/helper/om2/json_file.h"
 #include "framework/runtime/om2_model_executor.h"
+#include "generator/ge_generator.h"
 #include "ge/ge_ir_build.h"
 #include "api/aclgrph/option_utils.h"
 #include "api/atc/main_impl.h"
+#include "api/gelib/gelib.h"
 #include "file_utils.h"
 #include "runtime/om2/zip_archive_reader.h"
 #include <gtest/gtest.h>
@@ -35,6 +37,7 @@
 #include "graph/ge_global_options.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/utils/file_utils.h"
+#include "graph/utils/graph_utils_ex.h"
 #include "graph_metadef/depends/checker/tensor_check_utils.h"
 
 #include "graph/ge_local_context.h"
@@ -2313,6 +2316,31 @@ TEST_F(Om2St, HostEnvValidation_CoversOm2Directions) {
   EXPECT_EQ(CheckOm2HostEnvValid("", ""), SUCCESS);
   EXPECT_EQ(CheckOm2HostEnvValid("linux", "arm64"), SUCCESS);
   EXPECT_EQ(CheckOm2HostEnvValid("linux", "riscv64"), PARAM_INVALID);
+}
+
+TEST_F(Om2St, GenerateOfflineModel_DynamicOm2InvalidHostEnv_ReturnsParamInvalid) {
+  const std::map<std::string, std::string> options = {
+      {std::string(OPTION_HOST_ENV_OS), "linux"},
+      {std::string(OPTION_HOST_ENV_CPU), "riscv64"}};
+  ASSERT_EQ(GELib::Initialize(options), SUCCESS);
+  GeGenerator generator;
+  GE_MAKE_GUARD(finalize, [&generator]() {
+    (void)generator.Finalize();
+    if (GELib::GetInstance() != nullptr) {
+      (void)GELib::GetInstance()->Finalize();
+    }
+  });
+  ASSERT_EQ(generator.Initialize(options), SUCCESS);
+  ScopedGraphOptions guard(options);
+
+  auto compute_graph = gert::ShareGraph::AicoreStaticGraph();
+  ASSERT_NE(compute_graph, nullptr);
+  compute_graph->SetGraphUnknownFlag(true);
+  Graph graph = GraphUtilsEx::CreateGraphFromComputeGraph(compute_graph);
+  std::vector<GeTensor> inputs;
+  const std::string output_file = PathUtils::Join({test_work_dir, "dynamic_invalid_host_env.om2"});
+  EXPECT_EQ(generator.GenerateOfflineModel(graph, output_file, inputs, OfflineModelFormat::OM_FORMAT_OM2),
+            PARAM_INVALID);
 }
 
 TEST_F(Om2St, HostEnvNonArmTarget_DoesNotInjectCrossCompiler) {
