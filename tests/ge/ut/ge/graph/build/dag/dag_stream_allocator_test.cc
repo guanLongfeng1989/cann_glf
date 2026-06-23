@@ -9,11 +9,42 @@
  */
 
 #include <gtest/gtest.h>
+#include <cstdlib>
+#include <string>
+
 #include "graph/build/dag/dag_graph.h"
 #include "graph/build/dag/dag_stream_allocator.h"
+#include "graph/build/dag/dag_weighted_stream_merger.h"
 
 namespace minidag {
 namespace test {
+namespace {
+constexpr char kEnableCoreControlEnv[] = "MINIDAG_ENABLE_CORE_CONTROL";
+
+class EnvGuard {
+ public:
+  explicit EnvGuard(const char *name) : name_(name) {
+    const auto old_value = std::getenv(name_);
+    if (old_value != nullptr) {
+      has_old_value_ = true;
+      old_value_ = old_value;
+    }
+  }
+
+  ~EnvGuard() {
+    if (has_old_value_) {
+      (void)setenv(name_, old_value_.c_str(), 1);
+    } else {
+      (void)unsetenv(name_);
+    }
+  }
+
+ private:
+  const char *name_;
+  bool has_old_value_ = false;
+  std::string old_value_;
+};
+}  // namespace
 
 class DagStreamAllocatorTest : public testing::Test {
  protected:
@@ -22,6 +53,11 @@ class DagStreamAllocatorTest : public testing::Test {
   }
   std::shared_ptr<DAGGraph> graph_;
 };
+
+TEST(WeightedStreamMergeOptionsTest, CoreControlDisabledByDefault) {
+  WeightedStreamMergeOptions options;
+  EXPECT_FALSE(options.enable_core_control);
+}
 
 TEST_F(DagStreamAllocatorTest, ByPathCover_LinearGraph_ReturnsOneStream) {
   auto n1 = graph_->AddNode("n1", "Op1");
@@ -158,6 +194,73 @@ TEST_F(DagStreamAllocatorTest, ByPathCover_EdgeToNodeOutsideGraph_AbortWithoutAs
 
   EXPECT_EQ(config.required_streams, 0);
   EXPECT_EQ(n1->GetStreamId(), INVALID_STREAM_ID);
+}
+
+TEST_F(DagStreamAllocatorTest, ByPathCover_WeightedLoadBalanceStrategy_UsesNodeCostWithoutJson) {
+  EnvGuard env_guard(kEnableCoreControlEnv);
+  (void)unsetenv(kEnableCoreControlEnv);
+
+  auto n1 = graph_->AddNode("n1", "Op1");
+  auto n2 = graph_->AddNode("n2", "Op2");
+  auto n3 = graph_->AddNode("n3", "Op3");
+  auto n4 = graph_->AddNode("n4", "Op4");
+  ASSERT_EQ(graph_->AddEdge(n1, 0, n2, 0), graphStatus::SUCCESS);
+  ASSERT_EQ(graph_->AddEdge(n1, 0, n3, 0), graphStatus::SUCCESS);
+  ASSERT_EQ(graph_->AddEdge(n2, 0, n4, 0), graphStatus::SUCCESS);
+  ASSERT_EQ(graph_->AddEdge(n3, 0, n4, 0), graphStatus::SUCCESS);
+
+  NodeCost cost;
+  cost.execution_time = 10.0f;
+  cost.cube_block_num = 4;
+  cost.vec_block_num = 8;
+  n1->SetCost(cost);
+  n2->SetCost(cost);
+  n3->SetCost(cost);
+  n4->SetCost(cost);
+
+  StreamAllocConfig config{1, 0, 3};
+  config.merge_strategy = StreamMergeStrategy::kWeightedLoadBalance;
+  DagStreamAllocator::ByPathCover(*graph_, config);
+
+  EXPECT_GE(config.required_streams, 1);
+  EXPECT_LE(config.required_streams, 2);
+  EXPECT_GE(n1->GetStreamId(), 3);
+  EXPECT_GE(n2->GetStreamId(), 3);
+  EXPECT_GE(n3->GetStreamId(), 3);
+  EXPECT_GE(n4->GetStreamId(), 3);
+  EXPECT_LE(n1->GetStreamId(), 4);
+  EXPECT_LE(n2->GetStreamId(), 4);
+  EXPECT_LE(n3->GetStreamId(), 4);
+  EXPECT_LE(n4->GetStreamId(), 4);
+}
+
+TEST_F(DagStreamAllocatorTest, ByPathCover_WeightedLoadBalanceCoreControlEnvEnabled) {
+  EnvGuard env_guard(kEnableCoreControlEnv);
+  ASSERT_EQ(setenv(kEnableCoreControlEnv, "1", 1), 0);
+
+  auto n1 = graph_->AddNode("n1", "Op1");
+  auto n2 = graph_->AddNode("n2", "Op2");
+  auto n3 = graph_->AddNode("n3", "Op3");
+  ASSERT_EQ(graph_->AddEdge(n1, 0, n3, 0), graphStatus::SUCCESS);
+  ASSERT_EQ(graph_->AddEdge(n2, 0, n3, 0), graphStatus::SUCCESS);
+
+  NodeCost cost;
+  cost.execution_time = 10.0f;
+  cost.cube_block_num = 32;
+  cost.vec_block_num = 64;
+  n1->SetCost(cost);
+  n2->SetCost(cost);
+  n3->SetCost(cost);
+
+  StreamAllocConfig config{1, 0, 0};
+  config.merge_strategy = StreamMergeStrategy::kWeightedLoadBalance;
+  DagStreamAllocator::ByPathCover(*graph_, config);
+
+  EXPECT_GE(config.required_streams, 1);
+  EXPECT_LE(config.required_streams, 2);
+  EXPECT_NE(n1->GetStreamId(), INVALID_STREAM_ID);
+  EXPECT_NE(n2->GetStreamId(), INVALID_STREAM_ID);
+  EXPECT_NE(n3->GetStreamId(), INVALID_STREAM_ID);
 }
 
 }  // namespace test
