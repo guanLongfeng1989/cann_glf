@@ -36,6 +36,7 @@ struct SampleOptions {
   bool use_host_input_indexes = false;
   std::string profiling_output = "./profiling";
   uint32_t iterations = 1U;
+  uint32_t warmup_iterations = 0U;
 };
 
 void PrintCommonUsage(const char *program);
@@ -44,6 +45,24 @@ void PrintSampleSummary(const std::string &mode, const SampleOptions &options);
 
 bool CheckGeStatus(ge::Status status, const std::string &api);
 bool CheckAclStatus(aclError status, const std::string &api);
+uint64_t GetCurrentTimeUs();
+bool ShouldPrintIteration(const SampleOptions &options);
+bool ShouldVerifyEveryIteration(const SampleOptions &options);
+
+class IterationStats {
+ public:
+  explicit IterationStats(const SampleOptions &options);
+
+  void Record(uint32_t iteration, uint64_t elapsed_us);
+  void PrintSummary(const std::string &mode) const;
+
+ private:
+  uint32_t warmup_iterations_ = 0U;
+  uint32_t measured_iterations_ = 0U;
+  uint64_t total_us_ = 0U;
+  uint64_t min_us_ = 0U;
+  uint64_t max_us_ = 0U;
+};
 
 class RuntimeGuard {
  public:
