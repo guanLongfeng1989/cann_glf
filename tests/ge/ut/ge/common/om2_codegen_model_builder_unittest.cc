@@ -849,6 +849,136 @@ class CustomEndGraphTaskCodeBuilder : public EndGraphTaskCodeBuilder {
   }
 };
 
+// Creates a graph: data0 -> add0 -> ConcatD(NoTask) -> NetOutput
+//                         data1 -> add1 -^
+// ConcatD has _no_task, _output_reuse_input, _nopadding_continuous_input attributes.
+// add0 output offset = 1024, add1 output offset = 1536 (contiguous, no padding).
+// ConcatD input offsets = {1024, 1536}, NetOutput input offset = {1024}.
+GeRootModelPtr CreateGeRootModelWithNoTaskConcatOutput() {
+  auto graph = std::make_shared<ComputeGraph>("g1");
+  GeTensorDesc tensor_desc(GeShape({1, 32}), FORMAT_ND, DT_FLOAT);
+
+  auto data0_desc = std::make_shared<OpDesc>("data0", DATA);
+  (void)data0_desc->AddOutputDesc(tensor_desc);
+  auto data0 = graph->AddNode(data0_desc);
+
+  auto data1_desc = std::make_shared<OpDesc>("data1", DATA);
+  (void)data1_desc->AddOutputDesc(tensor_desc);
+  auto data1 = graph->AddNode(data1_desc);
+
+  auto add0_desc = std::make_shared<OpDesc>("add0", "Add");
+  (void)add0_desc->AddInputDesc("x", tensor_desc);
+  (void)add0_desc->AddOutputDesc("y", tensor_desc);
+  add0_desc->AppendIrInput("x", kIrInputRequired);
+  add0_desc->AppendIrOutput("y", kIrOutputRequired);
+  auto add0 = graph->AddNode(add0_desc);
+
+  auto add1_desc = std::make_shared<OpDesc>("add1", "Add");
+  (void)add1_desc->AddInputDesc("x", tensor_desc);
+  (void)add1_desc->AddOutputDesc("y", tensor_desc);
+  add1_desc->AppendIrInput("x", kIrInputRequired);
+  add1_desc->AppendIrOutput("y", kIrOutputRequired);
+  auto add1 = graph->AddNode(add1_desc);
+
+  auto concat_desc = std::make_shared<OpDesc>("concat_notask", "ConcatD");
+  (void)concat_desc->AddInputDesc("x0", tensor_desc);
+  (void)concat_desc->AddInputDesc("x1", tensor_desc);
+  GeTensorDesc out_tensor_desc(GeShape({1, 64}), FORMAT_ND, DT_FLOAT);
+  (void)concat_desc->AddOutputDesc("y", out_tensor_desc);
+  (void)AttrUtils::SetBool(concat_desc, ATTR_NAME_NOTASK, true);
+  (void)AttrUtils::SetBool(concat_desc, ATTR_NAME_OUTPUT_REUSE_INPUT, true);
+  (void)AttrUtils::SetBool(concat_desc, ATTR_NAME_NOPADDING_CONTINUOUS_INPUT, true);
+  auto concat = graph->AddNode(concat_desc);
+
+  auto netoutput_desc = std::make_shared<OpDesc>("netoutput", NETOUTPUT);
+  (void)netoutput_desc->AddInputDesc(tensor_desc);
+  auto netoutput = graph->AddNode(netoutput_desc);
+
+  if ((data0 == nullptr) || (data1 == nullptr) || (add0 == nullptr) ||
+      (add1 == nullptr) || (concat == nullptr) || (netoutput == nullptr)) {
+    return nullptr;
+  }
+  GraphUtils::AddEdge(data0->GetOutDataAnchor(0), add0->GetInDataAnchor(0));
+  GraphUtils::AddEdge(data1->GetOutDataAnchor(0), add1->GetInDataAnchor(0));
+  GraphUtils::AddEdge(add0->GetOutDataAnchor(0), concat->GetInDataAnchor(0));
+  GraphUtils::AddEdge(add1->GetOutDataAnchor(0), concat->GetInDataAnchor(1));
+  GraphUtils::AddEdge(concat->GetOutDataAnchor(0), netoutput->GetInDataAnchor(0));
+  graph->TopologicalSorting();
+
+  gert::GeModelBuilder builder(graph);
+  auto ge_root_model =
+      builder.AddTaskDef("add0", gert::AiCoreTaskDefFaker("add0_stub").ArgsFormat("{i_instance0*}{o_instance0*}"))
+             .AddTaskDef("add1", gert::AiCoreTaskDefFaker("add1_stub").ArgsFormat("{i_instance0*}{o_instance0*}"))
+             .FakeTbeBin({"Add"})
+             .BuildGeRootModel();
+  auto &compute_graph = ge_root_model->GetRootGraph();
+  compute_graph->SetGraphUnknownFlag(false);
+
+  for (const auto &node : compute_graph->GetDirectNode()) {
+    auto op_desc = node->GetOpDesc();
+    if (op_desc == nullptr) {
+      return nullptr;
+    }
+    if (op_desc->GetType() == DATA) {
+      if (op_desc->GetName() == "data0") {
+        op_desc->SetOutputOffset({512});
+      } else {
+        op_desc->SetOutputOffset({768});
+      }
+    } else if (op_desc->GetType() == "Add") {
+      if (op_desc->GetName() == "add0") {
+        op_desc->SetInputOffset({512});
+        op_desc->SetOutputOffset({1024});
+      } else {
+        op_desc->SetInputOffset({768});
+        op_desc->SetOutputOffset({1536});
+      }
+    } else if (op_desc->GetType() == "ConcatD") {
+      op_desc->SetInputOffset({1024, 1536});
+      op_desc->SetOutputOffset({1024});
+    } else if (op_desc->GetType() == NETOUTPUT) {
+      op_desc->SetInputOffset({1024});
+    }
+  }
+
+  const auto ge_model = ge_root_model->GetSubgraphInstanceNameToModel().begin()->second;
+  std::vector<uint64_t> weights_value(64, 1024);
+  const size_t weight_size = weights_value.size() * sizeof(uint64_t);
+  ge_model->SetWeight(Buffer::CopyFrom(reinterpret_cast<uint8_t *>(weights_value.data()), weight_size));
+  (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_MEMORY_SIZE, 4096);
+  (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_WEIGHT_SIZE, weight_size);
+  (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_STREAM_NUM, 1);
+  return ge_root_model;
+}
+
+// Creates a graph: data0 -> add0 -> ConcatD(NoTask, negative offset) -> NetOutput
+// The second concat input offset (800) is less than the first (1024), causing negative addr_offset.
+GeRootModelPtr CreateGeRootModelWithNoTaskConcatNegativeOffset() {
+  auto ge_root_model = CreateGeRootModelWithNoTaskConcatOutput();
+  if (ge_root_model == nullptr) {
+    return nullptr;
+  }
+  const auto &name_to_ge_model = ge_root_model->GetSubgraphInstanceNameToModel();
+  if (name_to_ge_model.empty()) {
+    return nullptr;
+  }
+  const auto ge_model = name_to_ge_model.begin()->second;
+  const auto compute_graph = ge_model->GetGraph();
+  if (compute_graph == nullptr) {
+    return nullptr;
+  }
+  for (const auto &node : compute_graph->GetDirectNode()) {
+    auto op_desc = node->GetOpDesc();
+    if ((op_desc == nullptr) || (op_desc->GetType() != "ConcatD")) {
+      continue;
+    }
+    // Second input offset (800) is less than the base (NetOutput input offset 1024), causing negative addr_offset.
+    op_desc->SetInputOffset({1024, 800});
+    break;
+  }
+  return ge_root_model;
+}
+
 Status BuildCodegenModel(const GeRootModelPtr &ge_root_model, Om2CodegenModel &doc,
                      std::vector<TaskCodeBuilderPtr> *task_generators_out = nullptr,
                      Om2ConstMetas *const_metas_out = nullptr) {
@@ -1673,5 +1803,48 @@ TEST_F(Om2CodegenModelBuilderUt, BuildKernelRegistry_TFAicpu_DuplicateOpType_Ok)
   // Two TF AiCPU tasks with same op_type "Add" should only register once + TF session
   ASSERT_EQ(doc.kernel_registry.binaries.size(), 2U);
   EXPECT_EQ(doc.kernel_registry.func_handle_indices.count("Add"), 1U);
+}
+
+TEST_F(Om2CodegenModelBuilderUt, BuildModelIo_NoTaskConcat_ExpandOk) {
+  GeRootModelPtr ge_root_model = CreateGeRootModelWithNoTaskConcatOutput();
+  ASSERT_NE(ge_root_model, nullptr);
+  Om2CodegenModel doc;
+  ASSERT_EQ(BuildCodegenModel(ge_root_model, doc), SUCCESS);
+
+  // 2 inputs + 2 expanded output entries (from 1 model output connected to NoTask ConcatD with 2 inputs)
+  ASSERT_EQ(doc.model_io.entries.size(), 4U);
+  EXPECT_EQ(doc.model_io.input_count, 2U);
+  EXPECT_EQ(doc.model_io.output_count, 1U);  // Real model output count, not expanded
+
+  // Input entries (data0 offset=512, data1 offset=768)
+  EXPECT_EQ(doc.model_io.entries[0].is_input, true);
+  EXPECT_EQ(doc.model_io.entries[0].memory_offset, 512);
+  EXPECT_EQ(doc.model_io.entries[0].addr_offset, 0);
+
+  EXPECT_EQ(doc.model_io.entries[1].is_input, true);
+  EXPECT_EQ(doc.model_io.entries[1].memory_offset, 768);
+  EXPECT_EQ(doc.model_io.entries[1].addr_offset, 0);
+
+  // Output entry 0: add0's output (offset=1024, addr_offset=0 relative to base 1024)
+  EXPECT_EQ(doc.model_io.entries[2].is_input, false);
+  EXPECT_EQ(doc.model_io.entries[2].index, 0U);
+  EXPECT_EQ(doc.model_io.entries[2].memory_offset, 1024);
+  EXPECT_EQ(doc.model_io.entries[2].addr_offset, 0);
+
+  // Output entry 1: add1's output (offset=1536, addr_offset=512 relative to base 1024)
+  EXPECT_EQ(doc.model_io.entries[3].is_input, false);
+  EXPECT_EQ(doc.model_io.entries[3].index, 0U);
+  EXPECT_EQ(doc.model_io.entries[3].memory_offset, 1536);
+  EXPECT_EQ(doc.model_io.entries[3].addr_offset, 512);
+
+  // host_args_offsets size must match entries size
+  ASSERT_EQ(doc.args_table.host_args_offsets.size(), doc.model_io.entries.size());
+}
+
+TEST_F(Om2CodegenModelBuilderUt, BuildModelIo_NoTaskConcat_NegativeOffset_Fail) {
+  GeRootModelPtr ge_root_model = CreateGeRootModelWithNoTaskConcatNegativeOffset();
+  ASSERT_NE(ge_root_model, nullptr);
+  Om2CodegenModel doc;
+  ASSERT_EQ(BuildCodegenModel(ge_root_model, doc), PARAM_INVALID);
 }
 }  // namespace ge
