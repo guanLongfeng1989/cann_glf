@@ -14,18 +14,34 @@
 #include "common/om2/codegen/task_code_builder/task_code_builder.h"
 
 namespace ge {
+struct MemcpyAsyncBuildData {
+  std::vector<OpArgDesc> ordered_args;
+  uint64_t dst_max{0U}, count{0U};
+  uint32_t kind{0U}, stream_id{0U}, args_table_idx{0U};
+  bool io_refresh{false};
+};
+
 class MemcpyAsyncTaskCodeBuilder : public TaskCodeBuilder {
+  static constexpr const char *kDispatchFuncName = "DispatchMemcpyAsync";
+  static constexpr uint32_t kDispatchType = 16U;
+
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
+  std::string GetFuncName() const override;
   Status Contribute(TaskSemanticContributeContext &context) override;
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
+  Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
+  Status AssembleBuildData();
+  MemcpyAsyncBuildData build_data_;
   void ResolveInternalIndex(TaskSemanticContributeContext &context);
   void CheckIoRefresh(TaskSemanticContributeContext &context);
   void SetupIoAddrRefresh(TaskSemanticContributeContext &context);
+  DeclNode *RenderMemcpyAsyncDistribute();
+  BodyItem RenderIoRefreshDispatch(const VarRef &op, const VarRef &ctx);
+  BodyItem RenderDirectDispatch(const VarRef &op, const VarRef &ctx);
 
   AddrSemantic input_addr_node_;
   AddrSemantic output_addr_node_;
@@ -37,6 +53,7 @@ class MemcpyAsyncTaskCodeBuilder : public TaskCodeBuilder {
   bool io_refresh_{false};
   std::optional<ArgsTableEntrySemantic> entry_;
 };
+
 }  // namespace ge
 
 #endif  // AIR_CXX_BASE_COMMON_OM2_CODEGEN_TASK_CODE_BUILDER_RTS_MEMCPY_ASYNC_TASK_CODE_BUILDER_H_
