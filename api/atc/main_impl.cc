@@ -41,6 +41,7 @@
 #include "graph/utils/tensor_adapter.h"
 #include "api/gelib/gelib.h"
 #include "api/aclgrph/option_utils.h"
+#include "common/python_runtime/ge_python_runtime_manager.h"
 #include "mmpa/mmpa_api.h"
 #include "common/single_op_parser.h"
 #include "parser/common/op_registration_tbe.h"
@@ -801,7 +802,20 @@ class GFlagUtils {
     }
     return ge::SUCCESS;
   }
-  
+
+  static Status CheckPrecisionRelatedFlags() {
+    GE_ASSERT_SUCCESS(CheckIsWeightClipParamValid(FLAGS_is_weight_clip), "[Check][is_weight_clip]failed!");
+    GE_ASSERT_SUCCESS(CheckPrecisionModeParamValid(FLAGS_precision_mode), "[Check][PrecisionMode]failed!");
+    GE_ASSERT_SUCCESS(CheckPrecisionModeV2ParamValid(FLAGS_precision_mode_v2), "[Check][PrecisionModeV2]failed!");
+    GE_ASSERT_SUCCESS(CheckPrecisionModeV2Conflict(FLAGS_precision_mode, FLAGS_precision_mode_v2),
+                      "[Check][PrecisionModeV2Conflict]failed!");
+    if (CheckModifyMixlistParamValid(FLAGS_precision_mode, FLAGS_precision_mode_v2,
+                                     FLAGS_modify_mixlist) != SUCCESS) {
+      return FAILED;
+    }
+    return SUCCESS;
+  }
+
   static Status CheckFlags() {
     const bool is_mode_om = ((FLAGS_mode == static_cast<int32_t>(RunMode::GEN_OM_MODEL)) ||
                              (FLAGS_mode == static_cast<int32_t>(RunMode::GEN_EXE_OM_FOR_NANO)) ||
@@ -850,15 +864,7 @@ class GFlagUtils {
       GELOGE(FAILED, "[Check][op_precision_mode] %s not found", FLAGS_op_precision_mode.c_str());
       return FAILED;
     }
-    GE_ASSERT_SUCCESS(CheckIsWeightClipParamValid(FLAGS_is_weight_clip), "[Check][is_weight_clip]failed!");
-    GE_ASSERT_SUCCESS(CheckPrecisionModeParamValid(FLAGS_precision_mode), "[Check][PrecisionMode]failed!");
-    GE_ASSERT_SUCCESS(CheckPrecisionModeV2ParamValid(FLAGS_precision_mode_v2), "[Check][PrecisionModeV2]failed!");
-    GE_ASSERT_SUCCESS(CheckPrecisionModeV2Conflict(FLAGS_precision_mode, FLAGS_precision_mode_v2),
-                      "[Check][PrecisionModeV2Conflict]failed!");
-    if (CheckModifyMixlistParamValid(FLAGS_precision_mode, FLAGS_precision_mode_v2,
-                                     FLAGS_modify_mixlist) != SUCCESS) {
-      return FAILED;
-    }
+    GE_ASSERT_SUCCESS(CheckPrecisionRelatedFlags());
 
     if (CheckAndTransferInputShapeToRange(FLAGS_input_shape, FLAGS_input_shape_range,
         FLAGS_dynamic_batch_size, FLAGS_dynamic_image_size, FLAGS_dynamic_dims) != SUCCESS) {
@@ -1403,6 +1409,7 @@ Status GenerateInfershapeJson() {
   Status ret = ge_generator.Initialize(options, domi::GetContext());
   if (ret != SUCCESS) {
     DOMI_LOGE("GeGenerator initialize failed!");
+    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
     return FAILED;
   }
 
@@ -1416,6 +1423,7 @@ Status GenerateInfershapeJson() {
   if (ret != SUCCESS) {
     DOMI_LOGE("ATC Parse graph FAILED");
     (void)ge_generator.Finalize();
+    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
     return FAILED;
   }
 
@@ -1423,14 +1431,17 @@ Status GenerateInfershapeJson() {
   if (ret != SUCCESS) {
     DOMI_LOGE("ATC GenerateInfershapeJson failed");
     (void)ge_generator.Finalize();
+    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
     return FAILED;
   }
   if (DumpInfershapeJson(graph, FLAGS_json.c_str()) != SUCCESS) {
     DOMI_LOGE("ATC DumpInfershapeJson failed");
     (void)ge_generator.Finalize();
+    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
     return FAILED;
   }
   (void)ge_generator.Finalize();
+  (void)GePythonRuntimeManager::Instance().ShutdownProcess();
   return SUCCESS;
 }
 
@@ -1620,9 +1631,11 @@ Status GenerateModel(std::map<std::string, std::string> &options, const std::str
   Status ret = SUCCESS;
   std::shared_ptr<GELib> instance_ptr = GELib::GetInstance();
   if (instance_ptr == nullptr || !instance_ptr->InitFlag()) {
+    GE_ASSERT_SUCCESS(GePythonRuntimeManager::Instance().EnsureReady());
     ret = GELib::Initialize(options);
     if (ret != SUCCESS) {
       DOMI_LOGE("GE initialize failed!");
+      (void)GePythonRuntimeManager::Instance().ShutdownProcess();
       return FAILED;
     }
   }
@@ -1630,11 +1643,13 @@ Status GenerateModel(std::map<std::string, std::string> &options, const std::str
   if (ret != SUCCESS) {
     DOMI_LOGE("GeGenerator initialize failed!");
     (void)GELib::GetInstance()->Finalize();
+    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
     return FAILED;
   }
   const std::function<void()> callback = [&ge_generator]() {
     (void)ge_generator.Finalize();
     (void)GELib::GetInstance()->Finalize();
+    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
   };
   GE_MAKE_GUARD(release, callback);
   GELOGD("Current input is single graph to generate model.");
@@ -1685,7 +1700,7 @@ static void SetEnvForSingleOp(std::map<std::string, std::string> &options) {
   SetOptionNameMap(options);
 }
 
-Status GenerateSingleOp(const std::string& json_file_path) {
+Status CheckSingleOpOptions() {
   if ((!GFlagUtils::IsRequiredParameterExists("--output", FLAGS_output)) ||
       (!GFlagUtils::IsRequiredParameterExists("--soc_version", FLAGS_soc_version))) {
     return FAILED;
@@ -1708,45 +1723,13 @@ Status GenerateSingleOp(const std::string& json_file_path) {
     return FAILED;
   }
 
-  GE_ASSERT_SUCCESS(CheckIsWeightClipParamValid(FLAGS_is_weight_clip), "[Check][is_weight_clip]failed!");
-  GE_ASSERT_SUCCESS(CheckPrecisionModeParamValid(FLAGS_precision_mode), "[Check][PrecisionMode]failed!");
-  GE_ASSERT_SUCCESS(CheckPrecisionModeV2ParamValid(FLAGS_precision_mode_v2), "[Check][PrecisionModeV2]failed!");
-  GE_ASSERT_SUCCESS(CheckPrecisionModeV2Conflict(FLAGS_precision_mode, FLAGS_precision_mode_v2),
-                    "[Check][PrecisionModeV2Conflict]failed!");
-  if (CheckModifyMixlistParamValid(FLAGS_precision_mode, FLAGS_precision_mode_v2,
-                                   FLAGS_modify_mixlist) != SUCCESS) {
-    return FAILED;
-  }
+  GE_ASSERT_SUCCESS(GFlagUtils::CheckPrecisionRelatedFlags());
   GE_ASSERT_SUCCESS(CheckAllowHF32ParamValid(FLAGS_allow_hf32), "[Check][AllowHF32]failed!");
-  GE_ASSERT_GRAPH_SUCCESS(OpLibRegistry::GetInstance().PreProcessForCustomOp());
-  std::map<std::string, std::string> options;
-  // need to be changed when ge.ini plan is done
-  SetEnvForSingleOp(options);
-  // print single op option map
-  PrintOptionMap(options, "single op option");
+  return SUCCESS;
+}
 
-  auto ret = GELib::Initialize(options);
-  if (ret != SUCCESS) {
-    DOMI_LOGE("GE initialize failed!");
-    return FAILED;
-  }
-
-  GeGenerator generator;
-  ret = generator.Initialize(options, domi::GetContext());
-  if (ret != SUCCESS) {
-    DOMI_LOGE("GeGenerator initialize failed!");
-    (void)GELib::GetInstance()->Finalize();
-    return FAILED;
-  }
-
-  std::vector<SingleOpBuildParam> build_params;
-  if (SingleOpParser::ParseSingleOpList(json_file_path, build_params) != SUCCESS) {
-    DOMI_LOGE("parse single op json file failed");
-    (void)generator.Finalize();
-    (void)GELib::GetInstance()->Finalize();
-    return FAILED;
-  }
-
+Status BuildSingleOpModels(GeGenerator &generator, std::vector<SingleOpBuildParam> &build_params) {
+  Status ret = SUCCESS;
   int32_t index = 0;
   for (auto &param : build_params) {
     std::string output_path;
@@ -1763,9 +1746,48 @@ Status GenerateSingleOp(const std::string& json_file_path) {
     }
     index += 1;
   }
+  return ret;
+}
 
+Status GenerateSingleOp(const std::string& json_file_path) {
+  GE_ASSERT_SUCCESS(CheckSingleOpOptions());
+  GE_ASSERT_GRAPH_SUCCESS(OpLibRegistry::GetInstance().PreProcessForCustomOp());
+  std::map<std::string, std::string> options;
+  // need to be changed when ge.ini plan is done
+  SetEnvForSingleOp(options);
+  // print single op option map
+  PrintOptionMap(options, "single op option");
+
+  GE_ASSERT_SUCCESS(GePythonRuntimeManager::Instance().EnsureReady());
+  auto ret = GELib::Initialize(options);
+  if (ret != SUCCESS) {
+    DOMI_LOGE("GE initialize failed!");
+    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
+    return FAILED;
+  }
+
+  GeGenerator generator;
+  ret = generator.Initialize(options, domi::GetContext());
+  if (ret != SUCCESS) {
+    DOMI_LOGE("GeGenerator initialize failed!");
+    (void)GELib::GetInstance()->Finalize();
+    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
+    return FAILED;
+  }
+
+  std::vector<SingleOpBuildParam> build_params;
+  if (SingleOpParser::ParseSingleOpList(json_file_path, build_params) != SUCCESS) {
+    DOMI_LOGE("parse single op json file failed");
+    (void)generator.Finalize();
+    (void)GELib::GetInstance()->Finalize();
+    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
+    return FAILED;
+  }
+
+  ret = BuildSingleOpModels(generator, build_params);
   (void)generator.Finalize();
   (void)GELib::GetInstance()->Finalize();
+  (void)GePythonRuntimeManager::Instance().ShutdownProcess();
   return ret;
 }
 
