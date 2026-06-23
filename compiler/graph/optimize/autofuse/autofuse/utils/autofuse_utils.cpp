@@ -30,6 +30,8 @@
 #include "graph/ascendc_ir/utils/asc_graph_utils.h"
 #include "ascend_graph_code_dumper.h"
 #include "graph/ge_context.h"
+#include "graph/ge_local_context.h"
+#include "external/ge_common/ge_common_api_types.h"
 #include "post_process/post_process_util.h"
 
 namespace ge {
@@ -37,6 +39,8 @@ namespace {
 const std::string kComputeGraph = "compute_graph";
 const std::string kOutputSymbolShape = "output_symbol_shape";
 const std::string kSymbolSourceInfo = "symbol_source_info";
+const std::string kHostEnvOs = "host_env_os";
+const std::string kHostEnvCpu = "host_env_cpu";
 const int64_t kDynamicType = 2;
 // dump graph related
 constexpr int32_t kBaseOfIntegerValue = 10;
@@ -620,6 +624,18 @@ Status AutofuseUtils::SerializeAndPackComputeGraph(const ComputeGraphPtr &comput
   json_obj[kComputeGraph] = compute_graph_str;
   json_obj[kOutputSymbolShape] = output_attr_array.dump();
   json_obj[kSymbolSourceInfo] = symbol_info.dump();
+  std::string host_env_os;
+  std::string host_env_cpu;
+  GetThreadLocalContext().GetOption(OPTION_HOST_ENV_OS, host_env_os);
+  GetThreadLocalContext().GetOption(OPTION_HOST_ENV_CPU, host_env_cpu);
+  GELOGI("[AFOFFLINE-01] SerializeAndPackComputeGraph inject host_env, os=%s, cpu=%s.",
+         host_env_os.c_str(), host_env_cpu.c_str());
+  if (!host_env_os.empty()) {
+    json_obj[kHostEnvOs] = host_env_os;
+  }
+  if (!host_env_cpu.empty()) {
+    json_obj[kHostEnvCpu] = host_env_cpu;
+  }
   output = json_obj.dump();
   return SUCCESS;
 }
