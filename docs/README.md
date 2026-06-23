@@ -3,6 +3,7 @@
 ## 目录结构
 
 ```tree
+├── build.md                    # Build from Source (English)
 └── zh
     ├── api/                    # API参考文档
     ├── contributions/          # 开发规范与指南
