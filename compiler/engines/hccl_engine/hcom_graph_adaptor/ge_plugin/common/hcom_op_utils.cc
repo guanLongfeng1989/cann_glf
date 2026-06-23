@@ -414,6 +414,16 @@ HcclResult HcomOpUtils::GetAllGatherVCountsDispl(ge::Node &node, std::vector<int
   std::vector<ge::ConstGeTensorPtr> vInputVec;
   const auto &op_desc = ge::OpDescUtils::GetOpDescFromOperator(op);
   ge::AttrUtils::GetListTensor(op_desc, "vInputVec", vInputVec);
+  
+  // 带V算子在传空tensor的时候，vInputVec的size为0
+  if (vInputVec.size() == 0U) {
+    HCCL_WARNING("[%s] Get AllGatherV input info skipped, for vInputVec's size[%zu] != expected size[%u].",
+                __func__, vInputVec.size(), V_INPUT_VEC_SIZE);
+    sendCount.clear();
+    recvCounts.clear();
+    recvDispls.clear();
+    return HCCL_SUCCESS;
+  }
 
   CHK_PRT_RET(vInputVec.size() != V_INPUT_VEC_SIZE, HCCL_ERROR("Get AllGatherV input info from Operator invalid."),
               HCCL_E_PARA);
