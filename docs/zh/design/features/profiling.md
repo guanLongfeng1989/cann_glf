@@ -159,8 +159,6 @@ runtime/v1/common/profiling/profiling_init.cc: ProfilingInit::Instance().Init(op
 
 `ProfilingInit::InitProfOptions` 方法采用优先级策略：首先从 GE options 中查找 `ge.exec.profilingMode` 和 `ge.exec.profilingOptions`；如果 options 未配置（profilingMode 不为 "1"），则回退到读取环境变量 `MM_ENV_PROFILING_MODE` 和 `MM_ENV_PROFILING_OPTIONS`；如果环境变量也未设置或值不为 "true"，则直接返回 SUCCESS（表示未开启 profiling）。解析完成后调用 `ParseOptions` 提取 JSON 中的 training_trace、fp_point、bp_point 等字段，最后通过 `ProfilingProperties::Instance().SetExecuteProfiling(true)` 设置全局状态。
 
-在 `compiler/graph/build/stream/dag_adapter.cc` 的 MiniDAG 适配路径中，节点开销构建沿用相同的优先级语义：先解析 GE options，再回退到 `GE_PROFILING_MODE`/`GE_PROFILING_OPTIONS`，最后由 `MINIDAG_PROFILING_PATH` 进行最高优先级覆盖。实现上允许将“profiling 路径解析”“profiling 数据加载”“节点 cost 构建”拆分为独立辅助函数，以降低单函数复杂度；但这些内部重构不得改变优先级顺序、异常回退行为以及 `block_dim` 兜底规则。
-
 ### 4.2 编译期 Profiling 任务插入
 
 在图编译阶段，`ProfilingTaskUtils` 负责在计算图中插入 ProfilerTrace 任务。这些任务会在 Device 端执行时产生时间戳，用于训练轨迹分析。
