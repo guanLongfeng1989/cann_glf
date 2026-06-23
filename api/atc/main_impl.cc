@@ -36,6 +36,7 @@
 #include "parser/common/op_registration_tbe.h"
 #include "framework/common/helper/model_helper.h"
 #include "graph/utils/op_type_utils.h"
+#include "graph_metadef/graph/operator_factory_impl.h"
 #include "nlohmann/json.hpp"
 #include "graph_metadef/graph/utils/file_utils.h"
 #include "register/optimization_option_registry.h"
@@ -2147,6 +2148,8 @@ int32_t main_impl(int32_t argc, char* argv[]) {
       ret = FAILED;
       break;
     }
+    //备份并清空算子原型注册信息map
+ 	  OperatorFactoryImpl::BackupAndClearRegInfoOnce();
     if (!FLAGS_singleop.empty()) {
       ret = CheckAndRunSingleOp();
       break;
