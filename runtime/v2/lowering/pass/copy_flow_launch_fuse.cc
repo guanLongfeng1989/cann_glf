@@ -611,30 +611,6 @@ ge::graphStatus AddSplitConstInputNode(ge::ExecuteGraph *const graph, ge::FastNo
   return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AddConstInputNode(ge::ExecuteGraph *const graph, ge::FastNode *const copy_flow_launch_node,
-                                  std::vector<std::vector<int32_t>> &host_inputs_addr_index) {
-  size_t host_inputs_num = host_inputs_addr_index.size();
-  GELOGD("host inputs num %zu", host_inputs_num);
-  std::string host_inputs_num_name = "Const_" + copy_flow_launch_node->GetName() + "_Num";
-  auto host_inputs_num_node =
-      CreateConstNode(graph, host_inputs_num_name, &host_inputs_num, sizeof(host_inputs_num), false);
-  GE_ASSERT_NOTNULL(host_inputs_num_node);
-
-  std::string host_inputs_index_name = "Const_" + copy_flow_launch_node->GetName() + "_Index";
-  size_t cvv_total_size = 0U;
-  auto holder = GetContinuousVector2DByVector2D(host_inputs_addr_index, cvv_total_size);
-  GE_ASSERT_NOTNULL(holder);
-  auto host_inputs_index_node = CreateConstNode(graph, host_inputs_index_name, holder.get(), cvv_total_size, true);
-  GE_ASSERT_NOTNULL(host_inputs_index_node);
-
-  GE_ASSERT_NOTNULL(graph->AddEdge(host_inputs_num_node, 0, copy_flow_launch_node,
-                                   static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kInputsNum)));
-
-  GE_ASSERT_NOTNULL(graph->AddEdge(host_inputs_index_node, 0, copy_flow_launch_node,
-                                   static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kInputsIndex)));
-  return ge::GRAPH_SUCCESS;
-}
-
 // all out ctrl edge of copy_node will copy to copy_flow_launch_node
 // copy_flow_launch_node follow position of launch
 // RedundanceCtrl from copy_node to launch_node will cause circle in graph.
