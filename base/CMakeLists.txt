@@ -84,6 +84,7 @@ set(SRC_BASE_LIST
     "common/plugin/op_tiling_manager.cc"
     "common/ge_inner_error_codes.cc"
     "common/helper/model_helper.cc"
+    "common/helper/custom_op_registry_builder.cc"
     "common/helper/custom_op_so_loader.cc"
     "common/helper/model_custom_kernels_helper.cc"
     "common/helper/pre_model_helper.cc"
@@ -557,22 +558,12 @@ list(TRANSFORM STUB_HEADER_LIST
     OUTPUT_VARIABLE STUB_SRC_LIST
 )
 
-if(NOT BUILD_PKG_COMPONENT)
-    # TODO:待整包下线后删除
-    add_custom_command(
-        OUTPUT ${STUB_SRC_LIST}
-        COMMAND echo "Generating ge_common_stub files."
-                && ${HI_PYTHON} ${METADEF_DIR}/tests/stub/gen_stubapi.py ${CMAKE_CURRENT_BINARY_DIR} ${STUB_HEADER_LIST}
-                && echo "Generating stub files end."
-    )
-else()
-    add_custom_command(
-        OUTPUT ${STUB_SRC_LIST}
-        COMMAND echo "Generating ge_common_stub files."
-                && ${HI_PYTHON} ${GE_METADEF_DIR}/../tests/graph_metadef/stub/gen_stubapi.py ${CMAKE_CURRENT_BINARY_DIR} ${STUB_HEADER_LIST}
-                && echo "Generating stub files end."
-    )
-endif()
+add_custom_command(
+    OUTPUT ${STUB_SRC_LIST}
+    COMMAND echo "Generating ge_common_stub files."
+            && ${HI_PYTHON} ${GE_METADEF_DIR}/../tests/graph_metadef/stub/gen_stubapi.py ${CMAKE_CURRENT_BINARY_DIR} ${STUB_HEADER_LIST}
+            && echo "Generating stub files end."
+)
 
 add_custom_target(stub_ge_common DEPENDS ${STUB_SRC_LIST})
 

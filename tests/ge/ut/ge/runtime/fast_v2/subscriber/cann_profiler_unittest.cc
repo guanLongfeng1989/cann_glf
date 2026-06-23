@@ -100,8 +100,8 @@ void TestReportNodeBasicInfo() {
   auto context = KernelRunContextFaker()
                      .NodeName("test1")
                      .NodeType("test1")
-                     .KernelType("LaunchKernelV2")
-                     .KernelName("LaunchKernelV2")
+                     .KernelType("LaunchKernelWithHandle")
+                     .KernelName("LaunchKernelWithHandle")
                      .KernelIONum(3, 1)
                      .Build();
 
@@ -201,7 +201,7 @@ TEST_F(CannProfilerUT, InitCannDevice_Ok) {
   auto inputs = FakeTensors({2048}, 2);
 
   rtStream_t stream;
-  ASSERT_EQ(rtStreamCreate(&stream, static_cast<int32_t>(RT_STREAM_PRIORITY_DEFAULT)), RT_ERROR_NONE);
+  ASSERT_EQ(aclrtCreateStreamWithConfig(&stream, static_cast<uint32_t>(RT_STREAM_PRIORITY_DEFAULT), 0), RT_ERROR_NONE);
   auto i3 = FakeValue<uint64_t>(reinterpret_cast<uint64_t>(stream));
 
   ASSERT_EQ(executor->Execute({i3.value}, inputs.GetTensorList(), inputs.size(), outputs.GetTensorList(),
@@ -209,7 +209,7 @@ TEST_F(CannProfilerUT, InitCannDevice_Ok) {
             ge::GRAPH_SUCCESS);
   ASSERT_EQ(executor->UnLoad(), ge::GRAPH_SUCCESS);
   ge::diagnoseSwitch::EnableProfiling({ProfilingType::kDevice});
-  rtStreamDestroy(stream);
+  aclrtDestroyStream(stream);
 }
 
 TEST_F(CannProfilerUT, NotInitCannHost_Ok_DisableProfiling) {
@@ -350,7 +350,7 @@ TEST_F(CannProfilerUT, InitProfiler_InitTaskAndTensorInfoOk_WithEmptyComputeNode
   auto execution_data = reinterpret_cast<const ExecutionData *>(executor->GetExeGraphExecutor(kMainExeGraph)->GetExecutionData());
   for (size_t i=0UL; i<execution_data->base_ed.node_num; ++i) {
     std::string kernel_type = reinterpret_cast<const KernelExtendInfo *>(execution_data->base_ed.nodes[i]->context.kernel_extend_info)->GetKernelType();
-    if (kernel_type == "LaunchKernelV2") {
+    if (kernel_type == "LaunchKernelWithHandle") {
       const_cast<KernelRunContext *>(&execution_data->base_ed.nodes[i]->context)->compute_node_info = nullptr;
     }
   }
@@ -1064,7 +1064,7 @@ TEST_F(CannProfilerUT, InitProfiler_Aiv_SetEngineType) {
   auto dfx_extend_info = std::unique_ptr<uint8_t[]>(new (std::nothrow) uint8_t[100]);
   *const_cast<uint32_t *>(reinterpret_cast<DfxExtendInfo *>(dfx_extend_info.get())->GetTaskTypeAddr()) =
       static_cast<uint32_t>(MSPROF_GE_TASK_TYPE_AIV);
-  profiler.SetEngineType(node_id, "LaunchKernelV2", reinterpret_cast<DfxExtendInfo *>(dfx_extend_info.get()));
+  profiler.SetEngineType(node_id, "LaunchKernelWithHandle", reinterpret_cast<DfxExtendInfo *>(dfx_extend_info.get()));
   EXPECT_EQ(profiler.prof_extend_infos_[node_id].engine_type, static_cast<uint32_t>(MSPROF_GE_TASK_TYPE_AIV));
 }
 

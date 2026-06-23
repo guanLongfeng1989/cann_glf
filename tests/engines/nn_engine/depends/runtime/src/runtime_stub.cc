@@ -17,6 +17,7 @@
 #include "runtime_stub.h"
 #include "runtime/rt.h"
 #include "runtime/rt_preload_task.h"
+#include "acl/acl_rt.h"
 
 extern std::string g_runtime_stub_mock;
 std::string g_runtime_stub_mock = "";
@@ -504,7 +505,6 @@ rtError_t rtKernelLaunchWithFlagV2(const void *stubFunc, uint32_t blockDim, rtAr
   return ge::RuntimeStub::GetInstance()->rtKernelLaunchWithFlagV2(
       stubFunc, blockDim, argsInfo, smDesc, stm, flags, cfgInfo);
 }
-
 rtError_t rtKernelGetAddrAndPrefCntV2(void *handle, const uint64_t tilingKey, const void *const stubFunc,
                                       const uint32_t flag, rtKernelDetailInfo_t *kernelInfo) {
   return ge::RuntimeStub::GetInstance()->rtKernelGetAddrAndPrefCntV2(handle, tilingKey, stubFunc, flag, kernelInfo);
@@ -1044,6 +1044,27 @@ RTS_API rtError_t rtGetElfOffset(void * const elfData, const uint32_t elfLen, ui
   (void)elfLen;
   (void)offset;
   return 0;
+}
+
+aclError aclrtCreateContext(aclrtContext *context, int32_t deviceId) {
+  (void)context;
+  (void)deviceId;
+  return ACL_SUCCESS;
+}
+
+aclError aclrtDestroyContext(aclrtContext context) {
+  (void)context;
+  return ACL_SUCCESS;
+}
+
+aclError aclrtSetCurrentContext(aclrtContext context) {
+  (void)context;
+  return ACL_SUCCESS;
+}
+
+aclError aclrtGetCurrentContext(aclrtContext *context) {
+  (void)context;
+  return ACL_SUCCESS;
 }
 }
 #ifdef __cplusplus
