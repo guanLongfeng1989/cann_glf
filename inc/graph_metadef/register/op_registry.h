@@ -50,30 +50,32 @@ class FMK_FUNC_HOST_VISIBILITY FMK_FUNC_DEV_VISIBILITY OpRegistry {
 
   bool Register(const OpRegistrationData &reg_data);
 
-  domi::ImplyType GetImplyType(const std::string &op_type);
+  domi::ImplyType GetImplyType(const std::string &op_type, domi::FrameworkType fmk_type);
 
   void GetOpTypeByImplyType(std::vector<std::string> &vec_op_type, const domi::ImplyType imply_type) const;
 
-  domi::ParseParamFunc GetParseParamFunc(const std::string &op_type, const std::string &ori_type);
+  domi::ParseParamFunc GetParseParamFunc(const std::string &op_type, domi::FrameworkType fmk_type);
 
-  domi::ParseParamByOpFunc GetParseParamByOperatorFunc(const std::string &ori_type);
+  domi::ParseParamByOpFunc GetParseParamByOperatorFunc(const std::string &ori_type, domi::FrameworkType fmk_type);
 
-  domi::FusionParseParamFunc GetFusionParseParamFunc(const std::string &op_type, const std::string &ori_type);
+  domi::FusionParseParamFunc GetFusionParseParamFunc(const std::string &op_type, domi::FrameworkType fmk_type);
 
   domi::FusionParseParamByOpFunc GetFusionParseParamByOpFunc(const std::string &op_type,
-                                                             const std::string &ori_type);
+                                                              domi::FrameworkType fmk_type);
 
-  domi::ParseSubgraphFunc GetParseSubgraphPostFunc(const std::string &op_type);
+  domi::ParseSubgraphFunc GetParseSubgraphPostFunc(const std::string &op_type, domi::FrameworkType fmk_type);
 
-  Status GetParseSubgraphPostFunc(const std::string &op_type, domi::ParseSubgraphFuncV2 &parse_subgraph_func);
+  Status GetParseSubgraphPostFunc(const std::string &op_type, domi::FrameworkType fmk_type,
+                                  domi::ParseSubgraphFuncV2 &parse_subgraph_func);
 
-  domi::ImplyType GetImplyTypeByOriOpType(const std::string &ori_optype);
+  domi::ImplyType GetImplyTypeByOriOpType(const std::string &ori_optype, domi::FrameworkType fmk_type);
 
-  const std::vector<RemoveInputConfigure> &GetRemoveInputConfigure(const std::string &ori_optype) const;
+  const std::vector<RemoveInputConfigure> &GetRemoveInputConfigure(const std::string &ori_optype,
+                                                                    domi::FrameworkType fmk_type) const;
 
   bool GetOmTypeByOriOpType(const std::string &ori_optype, std::string &om_type);
 
-  ParseOpToGraphFunc GetParseOpToGraphFunc(const std::string &op_type, const std::string &ori_type);
+  ParseOpToGraphFunc GetParseOpToGraphFunc(const std::string &op_type, domi::FrameworkType fmk_type);
 
  private:
   std::unordered_map<std::string, domi::ImplyType> op_run_mode_map_;

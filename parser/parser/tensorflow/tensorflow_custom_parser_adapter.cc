@@ -28,7 +28,7 @@ Status TensorFlowCustomParserAdapter::ParseParams(const Message *op_src, ge::OpD
   GE_CHECK_NOTNULL(op_dest);
 
   ParseParamFunc custom_op_parser = domi::OpRegistry::Instance()->GetParseParamFunc(
-      op_dest->GetType(), node_src->op());
+      op_dest->GetType(), domi::TENSORFLOW);
   if (custom_op_parser == nullptr) {
     REPORT_INNER_ERR_MSG("E19999", "No ParseParamFunc of node:%s exist in OpRegistry", node_src->name().c_str());
     GELOGE(FAILED, "No ParseParamFunc of node:%s exist in OpRegistry", node_src->name().c_str());
@@ -48,7 +48,7 @@ Status TensorFlowCustomParserAdapter::ParseParams(const Operator &op_src, ge::Op
   GE_CHECK_NOTNULL(op_dest);
 
   ParseParamByOpFunc custom_op_parser = domi::OpRegistry::Instance()->GetParseParamByOperatorFunc(
-      ParserUtils::GetOperatorType(op_src));
+      ParserUtils::GetOperatorType(op_src), domi::TENSORFLOW);
   if (custom_op_parser == nullptr) {
     REPORT_INNER_ERR_MSG("E19999", "No ParseParamByOperatorFunc of node:%s exist in OpRegistry",
                       ParserUtils::GetOperatorName(op_src).c_str());
