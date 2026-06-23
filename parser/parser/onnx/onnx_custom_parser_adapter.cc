@@ -29,7 +29,7 @@ Status OnnxCustomParserAdapter::ParseParams(const Message *op_src, ge::Operator 
   GELOGI("Onnx op node name = %s, op type= %s, parse params.", node_src->name().c_str(), node_src->op_type().c_str());
 
   ParseParamFunc custom_op_parser =
-      domi::OpRegistry::Instance()->GetParseParamFunc(ParserUtils::GetOperatorType(op_dest), node_src->op_type());
+      domi::OpRegistry::Instance()->GetParseParamFunc(ParserUtils::GetOperatorType(op_dest), domi::ONNX);
   GE_CHECK_NOTNULL(custom_op_parser);
   if (custom_op_parser(op_src, op_dest) != SUCCESS) {
     GELOGE(FAILED, "[Invoke][Custom_Op_Parser] Custom parser params failed.");
@@ -40,7 +40,7 @@ Status OnnxCustomParserAdapter::ParseParams(const Message *op_src, ge::Operator 
 
 Status OnnxCustomParserAdapter::ParseParams(const Operator &op_src, Operator &op_dest) const {
   ParseParamByOpFunc custom_op_parser = domi::OpRegistry::Instance()->GetParseParamByOperatorFunc(
-      ParserUtils::GetOperatorType(op_src));
+      ParserUtils::GetOperatorType(op_src), domi::ONNX);
   GE_CHECK_NOTNULL(custom_op_parser);
 
   if (custom_op_parser(op_src, op_dest) != SUCCESS) {

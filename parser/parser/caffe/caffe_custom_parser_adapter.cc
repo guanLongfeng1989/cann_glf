@@ -43,7 +43,7 @@ Status CaffeCustomParserAdapter::ParseParams(const Message *op_src, ge::OpDescPt
   GELOGD("Caffe layer name = %s, layer type= %s, parse params", layer->name().c_str(), layer->type().c_str());
   GE_CHECK_NOTNULL(op_dest);
 
-  ParseParamFunc customOpParser = domi::OpRegistry::Instance()->GetParseParamFunc(op_dest->GetType(), layer->type());
+  ParseParamFunc customOpParser = domi::OpRegistry::Instance()->GetParseParamFunc(op_dest->GetType(), domi::CAFFE);
   GE_CHECK_NOTNULL(customOpParser);
 
   op_dest->SetName(layer->name());
@@ -60,7 +60,7 @@ Status CaffeCustomParserAdapter::ParseParams(const Operator &op_src, const ge::O
   GE_CHECK_NOTNULL(op_dest);
 
   ParseParamByOpFunc custom_op_parser = domi::OpRegistry::Instance()->GetParseParamByOperatorFunc(
-      ParserUtils::GetOperatorType(op_src));
+      ParserUtils::GetOperatorType(op_src), domi::CAFFE);
   GE_CHECK_NOTNULL(custom_op_parser);
 
   op_dest->SetName(ParserUtils::GetOperatorName(op_src));

@@ -22,6 +22,7 @@
 #include "graph/utils/node_adapter.h"
 #include "graph/utils/op_desc_utils.h"
 #include "register/op_registry.h"
+#include "graph/utils/type_utils_inner.h"
 #include "base/err_msg.h"
 
 namespace ge {
@@ -39,22 +40,22 @@ bool HasOneNonDataNode(const ComputeGraphPtr &graph) {
 }
 }
 
-Status ParserUtils::ExpandOneToManyGraph(const Graph &graph, OutputMapping &output_mapping) {
+Status ParserUtils::ExpandOneToManyGraph(const Graph &graph, OutputMapping &output_mapping, domi::FrameworkType fmk_type) {
   GELOGD("Begin to run ParserUtils::ExpandOneToManyGraph.");
   for (const auto &ge_node : graph.GetDirectNode()) {
     NodePtr node = NodeAdapter::GNode2Node(ge_node);
     GE_CHECK_NOTNULL(node);
-    std::string ori_type;
-    (void)AttrUtils::GetStr(node->GetOpDesc(), ATTR_NAME_FRAMEWORK_ORIGINAL_TYPE, ori_type);
     domi::ParseOpToGraphFunc parse_op_to_graph_func =
-        domi::OpRegistry::Instance()->GetParseOpToGraphFunc(node->GetType(), ori_type);
+        domi::OpRegistry::Instance()->GetParseOpToGraphFunc(node->GetType(), fmk_type);
     if (parse_op_to_graph_func == nullptr) {
-      GELOGD("node:%s type:%s ori type:%s has no parse_op_to_graph_func.",
-             node->GetName().c_str(), node->GetType().c_str(), ori_type.c_str());
+      GELOGD("node:%s type:%s fmk type:%s has no parse_op_to_graph_func.",
+             node->GetName().c_str(), node->GetType().c_str(),
+             ge::TypeUtilsInner::FmkTypeToSerialString(fmk_type).c_str());
       continue;
     }
-    GELOGI("node:%s type:%s ori type:%s has registered one to many parser func.",
-           node->GetName().c_str(), node->GetType().c_str(), ori_type.c_str());
+    GELOGI("node:%s type:%s fmk type:%s has registered one to many parser func.",
+           node->GetName().c_str(), node->GetType().c_str(),
+           ge::TypeUtilsInner::FmkTypeToSerialString(fmk_type).c_str());
     Graph subgraph("one_to_many_graph");
     Operator op = OpDescUtils::CreateOperatorFromNode(node);
     Status ret = parse_op_to_graph_func(op, subgraph);

@@ -823,12 +823,12 @@ TEST_F(UtestRegister, OpRegistryImplyTypeTest) {
   OpRegistry *opReg = OpRegistry::Instance();
   opReg->Register(opRegData);
 
-  domi::ImplyType implType = opReg->GetImplyTypeByOriOpType(std::string("Add"));
+  domi::ImplyType implType = opReg->GetImplyTypeByOriOpType(std::string("Add"), domi::FRAMEWORK_RESERVED);
   EXPECT_EQ(implType, domi::ImplyType::CUSTOM);
 
-  implType = opReg->GetImplyType(std::string("OmOptype"));
+  implType = opReg->GetImplyType(std::string("OmOptype"), domi::FRAMEWORK_RESERVED);
   EXPECT_EQ(implType, domi::ImplyType::CUSTOM);
-  implType = opReg->GetImplyType(std::string("strOmOptype"));
+  implType = opReg->GetImplyType(std::string("strOmOptype"), domi::FRAMEWORK_RESERVED);
   EXPECT_EQ(implType, domi::ImplyType::BUILDIN);
 
   vector<std::string> vecOpType;
@@ -864,11 +864,11 @@ TEST_F(UtestRegister, DelInputWithTest) {
   ASSERT_EQ(retBool, true);
 
   std::vector<RemoveInputConfigure> rmConfigVec;
-  rmConfigVec = opReg->GetRemoveInputConfigure(std::string("Add"));
+  rmConfigVec = opReg->GetRemoveInputConfigure(std::string("Add"), domi::CAFFE);
   EXPECT_EQ(rmConfigVec.empty(), true);
-  rmConfigVec = opReg->GetRemoveInputConfigure(std::string("Mul"));
+  rmConfigVec = opReg->GetRemoveInputConfigure(std::string("Mul"), domi::CAFFE);
   EXPECT_EQ(rmConfigVec.empty(), true);
-  rmConfigVec = opReg->GetRemoveInputConfigure(std::string("Mul666"));
+  rmConfigVec = opReg->GetRemoveInputConfigure(std::string("Mul666"), domi::CAFFE);
   EXPECT_EQ(rmConfigVec.empty(), true);
 }
 
@@ -916,8 +916,8 @@ TEST_F(UtestRegister, ParseParamFuncTest) {
   OpRegistry *opReg = OpRegistry::Instance();
   opReg->Register(opRegData);
 
-  EXPECT_EQ(opReg->GetParseParamFunc(std::string("OmOptype1"), std::string("Sub")), nullptr);
-  EXPECT_EQ(opReg->GetParseParamFunc(std::string("OmOptype"), std::string("Sub")), nullptr);
+  EXPECT_EQ(opReg->GetParseParamFunc(std::string("OmOptype1"), domi::CAFFE), nullptr);
+  EXPECT_EQ(opReg->GetParseParamFunc(std::string("OmOptype"), domi::CAFFE), nullptr);
 }
 
 TEST_F(UtestRegister, FusionParseParamFuncTest) {
@@ -932,8 +932,8 @@ TEST_F(UtestRegister, FusionParseParamFuncTest) {
   OpRegistry *opReg = OpRegistry::Instance();
   opReg->Register(opRegData);
 
-  EXPECT_EQ(opReg->GetFusionParseParamFunc(std::string("OmOptype"), std::string("Sub")), nullptr);
-  EXPECT_EQ(opReg->GetFusionParseParamFunc(std::string("OmOptype1"), std::string("Sub")), nullptr);
+  EXPECT_EQ(opReg->GetFusionParseParamFunc(std::string("OmOptype"), domi::CAFFE), nullptr);
+  EXPECT_EQ(opReg->GetFusionParseParamFunc(std::string("OmOptype1"), domi::CAFFE), nullptr);
 }
 
 TEST_F(UtestRegister, GetParseOpToGraphFuncTest) {
@@ -949,8 +949,8 @@ TEST_F(UtestRegister, GetParseOpToGraphFuncTest) {
   opReg->Register(opRegData);
   std::string om_type;
 
-  EXPECT_EQ(opReg->GetParseOpToGraphFunc(std::string("OmOptype"), std::string("Add")), nullptr);
-  EXPECT_EQ(opReg->GetParseOpToGraphFunc(std::string("OmOptype"), std::string("Mul")), nullptr);
+  EXPECT_EQ(opReg->GetParseOpToGraphFunc(std::string("OmOptype"), domi::CAFFE), nullptr);
+  EXPECT_EQ(opReg->GetParseOpToGraphFunc(std::string("OmOptype"), domi::CAFFE), nullptr);
 }
 
 TEST_F(UtestRegister, ParseParamByOperatorFuncTest) {
@@ -965,8 +965,8 @@ TEST_F(UtestRegister, ParseParamByOperatorFuncTest) {
   OpRegistry *opReg = OpRegistry::Instance();
   opReg->Register(opRegData);
 
-  EXPECT_EQ(opReg->GetParseParamByOperatorFunc(std::string("int")), nullptr);
-  EXPECT_EQ(opReg->GetParseParamByOperatorFunc(std::string("Add")), nullptr);
+  EXPECT_EQ(opReg->GetParseParamByOperatorFunc(std::string("int"), domi::CAFFE), nullptr);
+  EXPECT_EQ(opReg->GetParseParamByOperatorFunc(std::string("Add"), domi::CAFFE), nullptr);
 }
 
 TEST_F(UtestRegister, FusionParseParamByOpFuncTest) {
@@ -984,8 +984,8 @@ TEST_F(UtestRegister, FusionParseParamByOpFuncTest) {
   OpRegistry *opReg = OpRegistry::Instance();
   opReg->Register(opRegData);
 
-  EXPECT_EQ(opReg->GetFusionParseParamByOpFunc(std::string("strOmOptype"), std::string("Add")), nullptr);
-  EXPECT_EQ(opReg->GetFusionParseParamByOpFunc(std::string("OmOptype"), std::string("Add")), nullptr);
+  EXPECT_EQ(opReg->GetFusionParseParamByOpFunc(std::string("strOmOptype"), domi::CAFFE), nullptr);
+  EXPECT_EQ(opReg->GetFusionParseParamByOpFunc(std::string("OmOptype"), domi::CAFFE), nullptr);
 }
 
 TEST_F(UtestRegister, ParseSubgraphPostFnTest) {
@@ -1006,12 +1006,12 @@ TEST_F(UtestRegister, ParseSubgraphPostFnTest) {
   OpRegistry *opReg = OpRegistry::Instance();
   opReg->Register(opRegData);
 
-  EXPECT_EQ(opReg->GetParseSubgraphPostFunc(std::string("strOmOptype")), nullptr);
-  EXPECT_EQ(opReg->GetParseSubgraphPostFunc(std::string("OmOptype")), nullptr);
+  EXPECT_EQ(opReg->GetParseSubgraphPostFunc(std::string("strOmOptype"), domi::FRAMEWORK_RESERVED), nullptr);
+  EXPECT_EQ(opReg->GetParseSubgraphPostFunc(std::string("OmOptype"), domi::FRAMEWORK_RESERVED), nullptr);
 
   domi::ParseSubgraphFuncV2 parse_subgraph_func;
-  EXPECT_EQ(opReg->GetParseSubgraphPostFunc(std::string("OmOptype"), parse_subgraph_func), domi::SUCCESS);
-  EXPECT_EQ(opReg->GetParseSubgraphPostFunc(std::string("strOmOptype"), parse_subgraph_func), domi::FAILED);
+  EXPECT_EQ(opReg->GetParseSubgraphPostFunc(std::string("OmOptype"), domi::FRAMEWORK_RESERVED, parse_subgraph_func), domi::SUCCESS);
+  EXPECT_EQ(opReg->GetParseSubgraphPostFunc(std::string("strOmOptype"), domi::FRAMEWORK_RESERVED, parse_subgraph_func), domi::FAILED);
 }
 
 TEST_F(UtestRegister, optiling_py_interface) {
