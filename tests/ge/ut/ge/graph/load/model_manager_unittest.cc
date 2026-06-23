@@ -44,6 +44,7 @@
 #include "stub/gert_runtime_stub.h"
 #include "depends/ascendcl/src/ascendcl_stub.h"
 #include "register/optimization_option_registry.h"
+#include "graph/custom_op_factory.h"
 
 using namespace std;
 using namespace testing;
@@ -118,6 +119,7 @@ static GeRootModelPtr ConstructGeRootModel(
   ge::ComputeGraphPtr graph = std::make_shared<ge::ComputeGraph>("graph");
   GeRootModelPtr ge_root_model = std::make_shared<GeRootModel>();
   EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
+  ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
   GeModelPtr ge_model = std::make_shared<GeModel>();
   ge_root_model->subgraph_instance_name_to_model_["graph"] = ge_model;
   ge_model->SetGraph(graph);
@@ -515,7 +517,7 @@ TEST_F(UtestModelManagerModelManager, test_launch_kernel_cust_aicpu) {
   EXPECT_EQ(mm.LaunchKernelCustAicpuSo("empty_cust_aicpu"), SUCCESS);
 
   // deleteCustOp after Launch will deleted.
-  uintptr_t resource_id = 1;    // for rtCtxGetCurrent stub
+  uintptr_t resource_id = 1;    // for aclrtGetCurrentContext stub
   std::vector<char> kernel_bin(256);
   auto &cust_resource_001 = mm.cust_aicpu_so_[resource_id];
   auto tbe_kernel = std::shared_ptr<OpKernelBin>(new OpKernelBin("deleteCustOp", std::move(kernel_bin)));
@@ -530,7 +532,7 @@ TEST_F(UtestModelManagerModelManager, test_launch_kernel_cust_aicpu) {
 TEST_F(UtestModelManagerModelManager, test_cust_aicpu_repeated_launch) {
   ModelManager mm;
   // deleteCustOp after Launch will deleted.
-  uintptr_t resource_id = 1;    // for rtCtxGetCurrent stub
+  uintptr_t resource_id = 1;    // for aclrtGetCurrentContext stub
   std::vector<char> kernel_bin(256);
   auto &cust_resource_001 = mm.cust_aicpu_so_[resource_id];
   auto tbe_kernel = std::shared_ptr<OpKernelBin>(new OpKernelBin("op", std::move(kernel_bin)));
@@ -606,7 +608,7 @@ TEST_F(UtestModelManagerModelManager, test_launch_custom_aicpu_platform_infos_fr
   EXPECT_NE(cust_platform_infos_addr_2_4_1, cust_platform_infos_addr_4_8_1);
   EXPECT_NE(cust_platform_infos_addr_4_8_1, cust_platform_infos_addr_global_0);
 
-  uintptr_t resource_id = 1;    // for rtCtxGetCurrent stub.
+  uintptr_t resource_id = 1;    // for aclrtGetCurrentContext stub.
   std::string so_name = "b.so";
   std::vector<char> kernel_bin(256);
   auto &cust_resource_001 = mm.cust_aicpu_so_[resource_id];
@@ -725,7 +727,7 @@ TEST_F(UtestModelManagerModelManager, test_launch_custom_aicpu_platform_infos_fr
   EXPECT_NE(cust_platform_infos_addr_2_4_1, cust_platform_infos_addr_4_8_1);
   EXPECT_NE(cust_platform_infos_addr_4_8_1, cust_platform_infos_addr_global_0);
 
-  uintptr_t resource_id = 1;    // for rtCtxGetCurrent stub.
+  uintptr_t resource_id = 1;    // for aclrtGetCurrentContext stub.
   std::string so_name = "b.so";
   std::vector<char> kernel_bin(256);
   auto &cust_resource_001 = mm.cust_aicpu_so_[resource_id];
@@ -851,6 +853,7 @@ TEST_F(UtestModelManagerModelManager, test_load_model_online) {
   ComputeGraphPtr graph = std::make_shared<ComputeGraph>("test");
   GeRootModelPtr ge_root_model = make_shared<GeRootModel>();
   EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
+  ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
   GraphNodePtr graph_node = MakeShared<GraphNode>(0);
 
   ge::ProfilingProperties::Instance().SetSubscribeInfo(0, model_id, true);
@@ -890,6 +893,7 @@ TEST_F(UtestModelManagerModelManager, AutoDumpDebugJsonOnline_DumpGeGraphEnabled
   ComputeGraphPtr graph = std::make_shared<ComputeGraph>("test_auto_dump_online");
   GeRootModelPtr ge_root_model = make_shared<GeRootModel>();
   ASSERT_EQ(ge_root_model->Initialize(graph), SUCCESS);
+  ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
 
   GeModelPtr ge_model = MakeShared<GeModel>();
   ge_model->SetGraph(graph);
@@ -1265,7 +1269,7 @@ TEST_F(UtestModelManagerModelManager, DestroyAicpuSessionMultiDeviceSuccess) {
   ModelManager mm;
   GetContext().SetCtxDeviceId(0);
   mm.sess_id_to_device_ids_[0] = {0};
-  g_runtime_stub_mock = "rtCtxGetCurrent";
+  g_runtime_stub_mock = "aclrtGetCurrentContext";
   mm.DestroyAicpuSession(0, false);
   EXPECT_EQ(mm.sess_id_to_device_ids_.size(), 0);
   g_runtime_stub_mock = "";
@@ -1287,7 +1291,7 @@ TEST_F(UtestModelManagerModelManager, DestroyAicpuSessionWithSocketClosed) {
   ModelManager mm;
   GetContext().SetCtxDeviceId(0);
   mm.sess_id_to_device_ids_[0] = {0};
-  g_runtime_stub_mock = "rtCtxGetCurrent";
+  g_runtime_stub_mock = "aclrtGetCurrentContext";
   mm.SetSocketCloseStatus(true);
   mm.DestroyAicpuSession(0, false);
   EXPECT_NE(mm.sess_id_to_device_ids_.size(), 0);
@@ -1298,7 +1302,7 @@ TEST_F(UtestModelManagerModelManager, DestroyAicpuSessionWithSingleDevice) {
   ModelManager mm;
   GetContext().SetCtxDeviceId(0);
   mm.sess_id_to_device_ids_[0] = {0};
-  g_runtime_stub_mock = "rtCtxGetCurrent";
+  g_runtime_stub_mock = "aclrtGetCurrentContext";
   mm.DestroyAicpuSession(0, true, 1);
   EXPECT_NE(mm.sess_id_to_device_ids_.size(), 0);
   g_runtime_stub_mock = "";

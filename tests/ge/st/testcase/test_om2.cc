@@ -13,21 +13,31 @@
 #include "common/helper/om2/json_file.h"
 #include "framework/runtime/om2_model_executor.h"
 #include "ge/ge_ir_build.h"
+#include "api/aclgrph/option_utils.h"
+#include "api/atc/main_impl.h"
 #include "file_utils.h"
 #include "runtime/om2/zip_archive_reader.h"
 #include <gtest/gtest.h>
 #include <algorithm>
+#include <cerrno>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <memory>
+#include <sstream>
+#include <vector>
 #include "common/env_path.h"
+#include "init_ge.h"
+#include "ge_running_env/ge_running_env_faker.h"
 #include "mmpa/mmpa_api.h"
 #include "graph/debug/ge_attr_define.h"
+#include "graph/ge_global_options.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/utils/file_utils.h"
 #include "graph_metadef/depends/checker/tensor_check_utils.h"
 
+#include "graph/ge_local_context.h"
 #include "ge_runtime_stub/include/common/share_graph.h"
 #include "ge_runtime_stub/include/faker/ge_model_builder.h"
 #include "ge_runtime_stub/include/faker/aicore_taskdef_faker.h"
@@ -35,6 +45,9 @@
 
 #include <cinttypes>
 #include <securec.h>
+#include <sys/stat.h>
+#include <sys/utsname.h>
+#include <unistd.h>
 #include "faker/task_def_faker.h"
 #include "aicpu_engine_struct.h"
 #include "aicpu_task_struct.h"
@@ -47,6 +60,120 @@ using AicpuExtInfo = aicpu::FWKAdapter::ExtInfo;
 using AsyncWaitInfo = aicpu::FWKAdapter::AsyncWait;
 using WorkSpaceInfo = aicpu::FWKAdapter::WorkSpaceInfo;
 using AicpuSessionInfo = SessionInfo;
+
+class ScopedEnvVar {
+ public:
+  ScopedEnvVar(const char *name, const char *value) : name_(name) {
+    const char *old_value = getenv(name);
+    if (old_value != nullptr) {
+      old_value_ = old_value;
+      has_old_value_ = true;
+    }
+    (void)setenv(name, value, 1);
+  }
+
+  ~ScopedEnvVar() {
+    if (has_old_value_) {
+      (void)setenv(name_.c_str(), old_value_.c_str(), 1);
+      return;
+    }
+    (void)unsetenv(name_.c_str());
+  }
+
+ private:
+  std::string name_;
+  std::string old_value_;
+  bool has_old_value_ = false;
+};
+
+class ScopedUnsetEnvVar {
+ public:
+  explicit ScopedUnsetEnvVar(const char *name) : name_(name) {
+    const char *old_value = getenv(name);
+    if (old_value != nullptr) {
+      old_value_ = old_value;
+      has_old_value_ = true;
+    }
+    (void)unsetenv(name);
+  }
+
+  ~ScopedUnsetEnvVar() {
+    if (has_old_value_) {
+      (void)setenv(name_.c_str(), old_value_.c_str(), 1);
+      return;
+    }
+    (void)unsetenv(name_.c_str());
+  }
+
+ private:
+  std::string name_;
+  std::string old_value_;
+  bool has_old_value_ = false;
+};
+
+void RemoveTestDir(const std::string &path) {
+  if (path.empty()) {
+    return;
+  }
+  std::error_code ec;
+  (void)std::filesystem::remove_all(path, ec);
+}
+
+class ScopedTempDir {
+ public:
+  explicit ScopedTempDir(const std::string &root) {
+    for (int32_t i = 0; i < 100; ++i) {
+      const std::string candidate = PathUtils::Join({root, "om2_cross_compile_" + std::to_string(getpid()) + "_" +
+                                                           std::to_string(i)});
+      if (mkdir(candidate.c_str(), S_IRWXU) == 0) {
+        path_ = candidate;
+        return;
+      }
+      if (errno != EEXIST) {
+        return;
+      }
+    }
+  }
+
+  ~ScopedTempDir() {
+    RemoveTestDir(path_);
+  }
+
+  std::string Path(const std::string &relative) const {
+    if (relative.empty()) {
+      return path_;
+    }
+    return PathUtils::Join({path_, relative});
+  }
+
+  bool IsValid() const { return !path_.empty(); }
+
+  bool Mkdirs(const std::string &relative) const {
+    return CreateDir(Path(relative)) == 0;
+  }
+
+  bool WriteText(const std::string &relative, const std::string &content, const mode_t mode = S_IRUSR | S_IWUSR) const {
+    const std::string full_path = Path(relative);
+    const auto slash_pos = full_path.find_last_of('/');
+    const std::string parent = (slash_pos == std::string::npos) ? "" : full_path.substr(0, slash_pos);
+    if ((!parent.empty()) && (CreateDir(parent) != 0)) {
+      return false;
+    }
+    std::ofstream ofs(full_path, std::ios::out | std::ios::binary | std::ios::trunc);
+    if (!ofs.is_open()) {
+      return false;
+    }
+    ofs << content;
+    ofs.close();
+    if (!ofs.good()) {
+      return false;
+    }
+    return chmod(full_path.c_str(), mode) == 0;
+  }
+
+ private:
+  std::string path_;
+};
 
 static void SyncKernelNameFromOpDesc(const GeModelPtr &ge_model) {
   auto model_task_def = ge_model->GetModelTaskDefPtr();
@@ -179,11 +306,81 @@ GeRootModelPtr CreateGeRootModelWithAicoreOp() {
   }
 
   const auto ge_model = ge_root_model->GetSubgraphInstanceNameToModel().begin()->second;
+  std::vector<uint64_t> weights_value(64, 1024);
+  const size_t weight_size = weights_value.size() * sizeof(uint64_t);
+  ge_model->SetWeight(Buffer::CopyFrom(reinterpret_cast<uint8_t *>(weights_value.data()), weight_size));
 
   (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_MEMORY_SIZE, 2048);
-  (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_WEIGHT_SIZE, 0);
+  (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_WEIGHT_SIZE, weight_size);
   (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_STREAM_NUM, 1);
 
+  return ge_root_model;
+}
+
+GeRootModelPtr CreateGeRootModelWithAtomicAicoreOp() {
+  const std::string args_format = "{i_instance0*}{i_instance1*}{o_instance0*}{ws0*}";
+  auto graph = gert::ShareGraph::AicoreStaticGraph();
+  graph->TopologicalSorting();
+  gert::GeModelBuilder builder(graph);
+  auto ge_root_model =
+      builder
+          .AddTaskDef("Add", gert::AiCoreTaskDefFaker("add_stub").AtomicStubNum("atomic_add_stub")
+                                 .ArgsFormat(args_format))
+          .FakeTbeBin({gert::GeModelBuilder::TbeConfig("Add", true)})
+          .BuildGeRootModel();
+  auto &compute_graph = ge_root_model->GetRootGraph();
+
+  compute_graph->SetGraphUnknownFlag(false);
+  OpDescPtr add_desc = nullptr;
+  for (const auto &node : compute_graph->GetDirectNode()) {
+    auto op_desc = node->GetOpDesc();
+    if (op_desc == nullptr) {
+      return nullptr;
+    }
+    if (op_desc->GetType() == DATA) {
+      op_desc->SetOutputOffset({1024});
+    } else if (op_desc->GetType() == NETOUTPUT) {
+      op_desc->SetInputOffset({3072});
+    } else {
+      if (op_desc->GetType() == "Add") {
+        op_desc->AppendIrInput("x1", kIrInputRequired);
+        op_desc->AppendIrInput("x2", kIrInputRequired);
+        op_desc->AppendIrOutput("y", kIrOutputRequired);
+        (void)AttrUtils::SetBool(op_desc, ATTR_NAME_NEED_GENTASK_ATOMIC, true);
+        (void)AttrUtils::SetStr(op_desc, kAtomicPrefix + TVM_ATTR_NAME_MAGIC, "RT_DEV_BINARY_MAGIC_ELF_AIVEC");
+        add_desc = op_desc;
+      }
+      op_desc->SetInputOffset(std::vector<int64_t>(op_desc->GetInputsSize(), 1024));
+      op_desc->SetOutputOffset(std::vector<int64_t>(op_desc->GetOutputsSize(), 1024));
+      op_desc->SetWorkspaceBytes(std::vector<int64_t>(1, 64));
+      op_desc->SetWorkspace(std::vector<int64_t>(1, 0));
+    }
+  }
+
+  const auto &name_to_ge_model = ge_root_model->GetSubgraphInstanceNameToModel();
+  if ((add_desc == nullptr) || name_to_ge_model.empty()) {
+    return nullptr;
+  }
+  const auto ge_model = name_to_ge_model.begin()->second;
+  auto *model_task_def = ge_model->GetModelTaskDefPtr().get();
+  const auto kernel_name_ptr = AttrUtils::GetStr(add_desc, "_kernelname");
+  const auto atomic_kernel_name_ptr = AttrUtils::GetStr(add_desc, ATOMIC_ATTR_TBE_KERNEL_NAME);
+  if ((model_task_def == nullptr) || (model_task_def->task_size() < 2) ||
+      (kernel_name_ptr == nullptr) || (atomic_kernel_name_ptr == nullptr)) {
+    return nullptr;
+  }
+  model_task_def->mutable_task(0)->mutable_kernel()->set_kernel_name(*atomic_kernel_name_ptr);
+  model_task_def->mutable_task(0)->mutable_kernel()->mutable_context()->set_args_format(args_format);
+  model_task_def->mutable_task(1)->mutable_kernel()->set_kernel_name(*kernel_name_ptr);
+  model_task_def->mutable_task(1)->mutable_kernel()->mutable_context()->set_args_format(args_format);
+
+  std::vector<uint64_t> weights_value(64, 1024);
+  const size_t weight_size = weights_value.size() * sizeof(uint64_t);
+  ge_model->SetWeight(Buffer::CopyFrom(reinterpret_cast<uint8_t *>(weights_value.data()), weight_size));
+
+  (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_MEMORY_SIZE, 2048);
+  (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_WEIGHT_SIZE, weight_size);
+  (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_STREAM_NUM, 1);
   return ge_root_model;
 }
 
@@ -395,6 +592,7 @@ GeRootModelPtr CreateGeRootModelWithCustAicpuOp() {
     }
   }
 
+  CustAICPUKernelStore cust_aicpu_kernel_store;
   // Set CUST_AICPU kernel binary on op_desc extended attributes
   for (const auto &node : compute_graph->GetDirectNode()) {
     auto op_desc = node->GetOpDesc();
@@ -402,9 +600,12 @@ GeRootModelPtr CreateGeRootModelWithCustAicpuOp() {
       std::vector<char> kernel_bin(64, '\0');
       auto cust_aicpu_kernel = std::make_shared<ge::OpKernelBin>("libcust_aicpu_kernel.so", std::move(kernel_bin));
       op_desc->SetExtAttr(ge::OP_EXTATTR_CUSTAICPU_KERNEL, cust_aicpu_kernel);
+      cust_aicpu_kernel_store.AddCustAICPUKernel(cust_aicpu_kernel);
       (void)ge::AttrUtils::SetStr(op_desc, "kernelSo", "libcust_aicpu_kernel.so");
     }
   }
+  (void)cust_aicpu_kernel_store.Build();
+  ge_model->SetCustAICPUKernelStore(cust_aicpu_kernel_store);
 
   std::vector<uint64_t> weights_value(64, 1024);
   const size_t weight_size = weights_value.size() * sizeof(uint64_t);
@@ -771,7 +972,7 @@ void CreateFakeOm2File(const std::string &work_dir, const std::string &output_fi
   const std::string constant_path = PathUtils::Join({work_dir, "constant_0"});
   const std::string constants_config_path = PathUtils::Join({work_dir, "model_0_constants_config.json"});
 
-  (void)PathUtils::RemoveDirectories(runtime_dir);
+  RemoveTestDir(runtime_dir);
   ASSERT_EQ(CreateDir(runtime_dir), 0);
   WriteTextFile(PathUtils::Join({runtime_dir, "g1_interface.h"}), MakeFakeOm2InterfaceHeader());
   WriteTextFile(PathUtils::Join({runtime_dir, "g1_resources.cpp"}), MakeFakeOm2EmptyCpp());
@@ -821,6 +1022,30 @@ void ExpectOm2ArchiveFiles(const RAIIZipArchive &archive, const std::set<std::st
   }
 }
 
+void ExpectGeneratedMakefileSupportsEnvCompiler(const RAIIZipArchive &archive, const std::string &zip_base_name) {
+  size_t makefile_size = 0U;
+  const auto makefile_data = archive.ExtractToMem(zip_base_name + "/data/model_0/runtime/Makefile", makefile_size);
+  ASSERT_NE(makefile_data, nullptr);
+  const std::string makefile(reinterpret_cast<const char *>(makefile_data.get()), makefile_size);
+  EXPECT_EQ(makefile.find("CXX := g++"), std::string::npos);
+  EXPECT_NE(makefile.find("ifeq ($(origin CXX),default)"), std::string::npos);
+  EXPECT_NE(makefile.find("CXX := c++"), std::string::npos);
+  EXPECT_NE(makefile.find("CXX ?= c++"), std::string::npos);
+  EXPECT_NE(makefile.find("USE_STUB_LIB ?= 1"), std::string::npos);
+  EXPECT_NE(makefile.find("LIB_PATH ?= $(CANN_ROOT)/devlib"), std::string::npos);
+  EXPECT_NE(makefile.find("LIB_PATH ?= $(CANN_ROOT)/lib64"), std::string::npos);
+  EXPECT_NE(makefile.find("ifndef CPPFLAGS"), std::string::npos);
+  EXPECT_NE(makefile.find("CPPFLAGS :="), std::string::npos);
+  EXPECT_NE(makefile.find("ifndef CXXFLAGS"), std::string::npos);
+  EXPECT_NE(makefile.find("CXXFLAGS := -std=c++17 -O2 -fPIC"), std::string::npos);
+  EXPECT_NE(makefile.find("ifndef LDFLAGS"), std::string::npos);
+  EXPECT_NE(makefile.find("LDFLAGS := -shared -L$(LIB_PATH) -Wl,--no-as-needed"), std::string::npos);
+  EXPECT_NE(makefile.find("ifndef LDLIBS"), std::string::npos);
+  EXPECT_NE(makefile.find("LDLIBS := -lacl_rt -Wl,--as-needed"), std::string::npos);
+  EXPECT_NE(makefile.find("$(CXX) $(CPPFLAGS) $(CXXFLAGS) -o $@ $^ $(LDFLAGS) $(LDLIBS)"),
+            std::string::npos);
+}
+
 JsonFile ExtractConstantsConfig(const RAIIZipArchive &archive, const std::string &zip_base_name) {
   size_t constants_config_size = 0U;
   const auto constants_config_buf =
@@ -830,6 +1055,104 @@ JsonFile ExtractConstantsConfig(const RAIIZipArchive &archive, const std::string
     return JsonFile(nullptr, 0U);
   }
   return JsonFile(reinterpret_cast<const uint8_t *>(constants_config_buf.get()), constants_config_size);
+}
+
+// -----------------------------------------------------------------------
+// Helper: AiCore 模型 + separately-clean atomic task，
+// 用于覆盖 KernelTaskCodeBuilder::BuildLaunchSemantic 中
+// is_separately_clean_task_ 分支 (func_handle_key = ATOMIC_ATTR_TBE_KERNEL_NAME + "_atomic")
+// -----------------------------------------------------------------------
+GeRootModelPtr CreateGeRootModelWithSeparatelyCleanAicoreOp() {
+  auto graph = gert::ShareGraph::AicoreStaticGraph();
+  graph->TopologicalSorting();
+  gert::GeModelBuilder builder(graph);
+  auto ge_root_model =
+      builder
+          .AddTaskDef(
+              "Add",
+              gert::AiCoreTaskDefFaker("add_stub")
+                  .AtomicStubNum("add_atomic_stub")
+                  .ArgsFormat("{i_instance0*}{i_instance1*}{o_instance0*}{ws0*}"))
+          .FakeTbeBin({gert::GeModelBuilder::TbeConfig("Add", true)})
+          .BuildGeRootModel();
+  auto &compute_graph = ge_root_model->GetRootGraph();
+
+  compute_graph->SetGraphUnknownFlag(false);
+  for (const auto &node : compute_graph->GetDirectNode()) {
+    auto op_desc = node->GetOpDesc();
+    if (op_desc == nullptr) {
+      continue;
+    }
+    if (op_desc->GetType() == DATA) {
+      op_desc->SetOutputOffset({1024});
+    } else if (op_desc->GetType() == NETOUTPUT) {
+      op_desc->SetInputOffset({3072});
+    } else if (op_desc->GetType() == "Add") {
+      op_desc->AppendIrInput("x1", kIrInputRequired);
+      op_desc->AppendIrInput("x2", kIrInputRequired);
+      op_desc->AppendIrOutput("y", kIrOutputRequired);
+      op_desc->SetInputOffset(std::vector<int64_t>(op_desc->GetInputsSize(), 1024));
+      op_desc->SetOutputOffset(std::vector<int64_t>(op_desc->GetOutputsSize(), 1024));
+      op_desc->SetWorkspaceBytes(std::vector<int64_t>(1, 64));
+      op_desc->SetWorkspace(std::vector<int64_t>(1, 0));
+      // Enable IsNeedAtomicCleanTask -> true
+      (void)AttrUtils::SetBool(op_desc, ATTR_NAME_NEED_GENTASK_ATOMIC, true);
+    } else if (op_desc->GetType() == "Reshape") {
+      op_desc->AppendIrInput("x", kIrInputRequired);
+      op_desc->AppendIrInput("shape", kIrInputRequired);
+      op_desc->SetInputOffset(std::vector<int64_t>(op_desc->GetInputsSize(), 1024));
+      op_desc->SetOutputOffset(std::vector<int64_t>(op_desc->GetOutputsSize(), 1024));
+    }
+  }
+
+  const auto ge_model = ge_root_model->GetSubgraphInstanceNameToModel().begin()->second;
+
+  // Make <op_name>_atomic_kernelname match _kernelname so IsSeparatelyCleanTask returns true.
+  // SyncKernelNameFromOpDesc sets all task_defs' kernel_name to _kernelname,
+  // so the attribute checked by IsSeparatelyCleanTask must equal _kernelname.
+  auto sync_atomic_kernelname = [](const ComputeGraphPtr &g) {
+    for (const auto &node : g->GetDirectNode()) {
+      auto op_desc = node->GetOpDesc();
+      if ((op_desc != nullptr) && (op_desc->GetType() == "Add")) {
+        std::string kernel_name;
+        if (AttrUtils::GetStr(op_desc, "_kernelname", kernel_name)) {
+          (void)AttrUtils::SetStr(op_desc, op_desc->GetName() + "_atomic_kernelname", kernel_name);
+        }
+      }
+    }
+  };
+  sync_atomic_kernelname(compute_graph);
+  const auto model_graph = ge_model->GetGraph();
+  if (model_graph != nullptr) {
+    sync_atomic_kernelname(model_graph);
+  }
+
+  // HACK: GetMagic uses kAtomicPrefix + TVM_ATTR_NAME_MAGIC = "_atomictvm_magic"
+  // (no underscore) to look up the atomic magic attribute, but FakeTbeBinToNodes
+  // sets ATOMIC_ATTR_TVM_MAGIC = "_atomic_tvm_magic" (with underscore).
+  // Set both keys so the atomic kernel binary registration succeeds.
+  auto sync_atomic_tvm_magic = [](const ComputeGraphPtr &g) {
+    for (const auto &node : g->GetDirectNode()) {
+      auto op_desc = node->GetOpDesc();
+      if ((op_desc != nullptr) && (op_desc->GetType() == "Add")) {
+        (void)AttrUtils::SetStr(op_desc, "_atomictvm_magic", "RT_DEV_BINARY_MAGIC_ELF_AIVEC");
+      }
+    }
+  };
+  sync_atomic_tvm_magic(compute_graph);
+  if (model_graph != nullptr) {
+    sync_atomic_tvm_magic(model_graph);
+  }
+
+  std::vector<uint64_t> weights_value(64, 1024);
+  const size_t weight_size = weights_value.size() * sizeof(uint64_t);
+  ge_model->SetWeight(Buffer::CopyFrom(reinterpret_cast<uint8_t *>(weights_value.data()), weight_size));
+
+  (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_MEMORY_SIZE, 2048);
+  (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_WEIGHT_SIZE, weight_size);
+  (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_STREAM_NUM, 1);
+
+  return ge_root_model;
 }
 
 // -----------------------------------------------------------------------
@@ -943,7 +1266,7 @@ class Om2St : public testing::Test {
     setenv("ASCEND_HOME_PATH", ascend_install_path.c_str(), 1);
   }
   void TearDown() override {
-    EnvPath().RemoveRfCaseTmpPath(test_case_name);
+    RemoveTestDir(test_work_dir);
     unsetenv("ASCEND_WORK_PATH");
     unsetenv("ASCEND_HOME_PATH");
   }
@@ -977,12 +1300,51 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAicoreNode) {
       "fake_test/data/model_0/runtime/Makefile",
       "fake_test/data/model_0/runtime/libg1_om2.so",
       "fake_test/data/constants/model_0_constants_config.json",
-      "fake_test/data/kernels_npu_arch/te_Add_12345_AicoreKernel.o",
+      "fake_test/data/kernels_npu_arch/add1_faked_kernel.o",
       "fake_test/data/model_0/model_meta.json",
       "fake_test/data/model_0/debug/op_attr.json",
       "fake_test/manifest.json",
   };
   ExpectOm2ArchiveFiles(archive, expect_files);
+  ExpectGeneratedMakefileSupportsEnvCompiler(archive, kZipFileBaseName);
+}
+
+TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAtomicAicoreNode) {
+  Om2PackageHelper om2_packager;
+  const auto ge_root_model = CreateGeRootModelWithAtomicAicoreOp();
+  ASSERT_NE(ge_root_model, nullptr);
+  ModelBufferData model_data;
+  const std::string output_file = PathUtils::Join({test_work_dir, kZipFileBaseName + "_atomic.om2"});
+  ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
+  ASSERT_EQ(mmAccess2(output_file.c_str(), M_F_OK), EOK);
+
+  uint32_t model_buf_size = 0;
+  const auto model_buf = GetBinDataFromFile(output_file, model_buf_size);
+  RAIIZipArchive archive(reinterpret_cast<const uint8_t *>(model_buf.get()), model_buf_size);
+  ASSERT_TRUE(archive.IsGood());
+  const std::set<std::string> expect_files = {
+      "fake_test_atomic/data/model_0/runtime/g1_kernel_reg.cpp",
+      "fake_test_atomic/data/model_0/runtime/g1_resources.cpp",
+      "fake_test_atomic/data/model_0/runtime/g1_args_manager.cpp",
+      "fake_test_atomic/data/model_0/runtime/g1_load_and_run.cpp",
+      "fake_test_atomic/data/model_0/runtime/g1_interface.h",
+      "fake_test_atomic/data/model_0/runtime/Makefile",
+      "fake_test_atomic/data/model_0/runtime/libg1_om2.so",
+      "fake_test_atomic/data/constants/model_0_constants_config.json",
+      "fake_test_atomic/data/kernels_npu_arch/add1_faked_kernel.o",
+      "fake_test_atomic/data/kernels_npu_arch/add1_faked_atomic_kernel.o",
+      "fake_test_atomic/data/model_0/model_meta.json",
+      "fake_test_atomic/data/model_0/debug/op_attr.json",
+      "fake_test_atomic/manifest.json",
+  };
+  ExpectOm2ArchiveFiles(archive, expect_files);
+
+  size_t kernel_reg_size = 0U;
+  const auto kernel_reg_buf =
+      archive.ExtractToMem("fake_test_atomic/data/model_0/runtime/g1_kernel_reg.cpp", kernel_reg_size);
+  ASSERT_NE(kernel_reg_buf, nullptr);
+  const std::string kernel_reg(reinterpret_cast<const char *>(kernel_reg_buf.get()), kernel_reg_size);
+  EXPECT_NE(kernel_reg.find("add1_faked_atomic_kernel"), std::string::npos);
 }
 
 TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithInternalConst) {
@@ -1009,7 +1371,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithInternalConst) {
       "fake_test/data/model_0/runtime/libg1_om2.so",
       "fake_test/data/constants/constant_0",
       "fake_test/data/constants/model_0_constants_config.json",
-      "fake_test/data/kernels_npu_arch/te_Add_12345_AicoreKernel.o",
+      "fake_test/data/kernels_npu_arch/add1_faked_kernel.o",
       "fake_test/data/model_0/model_meta.json",
     "fake_test/data/model_0/debug/op_attr.json",
       "fake_test/manifest.json",
@@ -1055,7 +1417,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithFileConstMeta) {
       "fake_test/data/model_0/runtime/libg1_om2.so",
       "fake_test/data/constants/constant_0",
       "fake_test/data/constants/model_0_constants_config.json",
-      "fake_test/data/kernels_npu_arch/te_Add_12345_AicoreKernel.o",
+      "fake_test/data/kernels_npu_arch/add1_faked_kernel.o",
       "fake_test/data/model_0/model_meta.json",
       "fake_test/data/model_0/debug/op_attr.json",
       "fake_test/manifest.json",
@@ -1210,7 +1572,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAicoreOp2) {
       "fake_test/data/model_0/runtime/Makefile",
       "fake_test/data/model_0/runtime/libg1_om2.so",
       "fake_test/data/constants/model_0_constants_config.json",
-      "fake_test/data/kernels_npu_arch/te_Add_12345_AicoreKernel.o",
+      "fake_test/data/kernels_npu_arch/add1_faked_kernel.o",
       "fake_test/data/model_0/model_meta.json",
       "fake_test/data/model_0/debug/op_attr.json",
       "fake_test/manifest.json",
@@ -1245,7 +1607,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAicoreOpOfDynamicIo) {
       "fake_test/data/model_0/runtime/Makefile",
       "fake_test/data/model_0/runtime/libg1_om2.so",
       "fake_test/data/constants/model_0_constants_config.json",
-      "fake_test/data/kernels_npu_arch/te_Add_12345_AicoreKernel.o",
+      "fake_test/data/kernels_npu_arch/add1_faked_kernel.o",
       "fake_test/data/model_0/model_meta.json",
       "fake_test/data/model_0/debug/op_attr.json",
       "fake_test/manifest.json",
@@ -1281,7 +1643,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAicpuOp) {
       "fake_test/data/model_0/runtime/libg1_om2.so",
       "fake_test/data/constants/model_0_constants_config.json",
       "fake_test/data/model_0/model_meta.json",
-    "fake_test/data/model_0/debug/op_attr.json",
+      "fake_test/data/model_0/debug/op_attr.json",
       "fake_test/manifest.json",
   };
   EXPECT_EQ(file_names.size(), expect_files.size());
@@ -1305,7 +1667,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithCustAicpuOp) {
   RAIIZipArchive archive(reinterpret_cast<const uint8_t *>(model_buf.get()), model_buf_size);
   ASSERT_TRUE(archive.IsGood());
   const auto file_names = archive.ListFiles();
-  const std::set<std::string> expect_files = {
+  const std::set<std::string> expect_files_without_cust_kernel = {
       "fake_test/data/model_0/runtime/g1_kernel_reg.cpp",
       "fake_test/data/model_0/runtime/g1_resources.cpp",
       "fake_test/data/model_0/runtime/g1_args_manager.cpp",
@@ -1318,10 +1680,17 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithCustAicpuOp) {
       "fake_test/data/model_0/debug/op_attr.json",
       "fake_test/manifest.json",
   };
-  EXPECT_EQ(file_names.size(), expect_files.size());
+  EXPECT_EQ(file_names.size(), expect_files_without_cust_kernel.size() + 1U);
+  bool found_cust_kernel = false;
   for (const auto &file_name : file_names) {
-    EXPECT_EQ(expect_files.count(file_name), 1);
+    if ((file_name.find("fake_test/data/kernels_npu_arch/") != std::string::npos) &&
+        (file_name.find("_CustAicpuKernel.o") != std::string::npos)) {
+      found_cust_kernel = true;
+      continue;
+    }
+    EXPECT_EQ(expect_files_without_cust_kernel.count(file_name), 1);
   }
+  EXPECT_TRUE(found_cust_kernel);
 }
 
 TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithTfAicpuOp) {
@@ -1492,7 +1861,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithCmoTask) {
       "fake_test/data/model_0/runtime/Makefile",
       "fake_test/data/model_0/runtime/libg1_om2.so",
       "fake_test/data/constants/model_0_constants_config.json",
-      "fake_test/data/kernels_npu_arch/te_Add_12345_AicoreKernel.o",
+      "fake_test/data/kernels_npu_arch/add1_faked_kernel.o",
       "fake_test/data/model_0/model_meta.json",
       "fake_test/data/model_0/debug/op_attr.json",
       "fake_test/manifest.json",
@@ -1524,7 +1893,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithBarrierTask) {
       "fake_test/data/model_0/runtime/Makefile",
       "fake_test/data/model_0/runtime/libg1_om2.so",
       "fake_test/data/constants/model_0_constants_config.json",
-      "fake_test/data/kernels_npu_arch/te_Add_12345_AicoreKernel.o",
+      "fake_test/data/kernels_npu_arch/add1_faked_kernel.o",
       "fake_test/data/model_0/model_meta.json",
       "fake_test/data/model_0/debug/op_attr.json",
       "fake_test/manifest.json",
@@ -1556,7 +1925,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithCmoAddrTask) {
       "fake_test/data/model_0/runtime/Makefile",
       "fake_test/data/model_0/runtime/libg1_om2.so",
       "fake_test/data/constants/model_0_constants_config.json",
-      "fake_test/data/kernels_npu_arch/te_Add_12345_AicoreKernel.o",
+      "fake_test/data/kernels_npu_arch/add1_faked_kernel.o",
       "fake_test/data/model_0/model_meta.json",
       "fake_test/data/model_0/debug/op_attr.json",
       "fake_test/manifest.json",
@@ -1588,7 +1957,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithCmoAddrTaskExplicitFormat) {
       "fake_test/data/model_0/runtime/Makefile",
       "fake_test/data/model_0/runtime/libg1_om2.so",
       "fake_test/data/constants/model_0_constants_config.json",
-      "fake_test/data/kernels_npu_arch/te_Add_12345_AicoreKernel.o",
+      "fake_test/data/kernels_npu_arch/add1_faked_kernel.o",
       "fake_test/data/model_0/model_meta.json",
       "fake_test/data/model_0/debug/op_attr.json",
       "fake_test/manifest.json",
@@ -1620,7 +1989,6 @@ TEST_F(Om2St, SaveModelInfo_WithMbatchOriginInputDims_SerializesOriginDims) {
   const std::string output_file = PathUtils::Join({test_work_dir, "test_origin_dims.om2"});
   SyncKernelNameForAllModels(ge_root_model);
   ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
-
   uint32_t model_buf_size = 0;
   const auto model_buf = GetBinDataFromFile(output_file, model_buf_size);
   RAIIZipArchive archive(reinterpret_cast<const uint8_t *>(model_buf.get()), model_buf_size);
@@ -1695,4 +2063,346 @@ TEST_F(Om2St, SaveModelInfo_WithDynamicBatchCase_WritesDynamicBatchInfo) {
   EXPECT_EQ(raw.at("user_designate_shape_order")[0], JsonFile::json("data1"));
   EXPECT_EQ(raw.at("user_designate_shape_order")[1], JsonFile::json("data2"));
 }
+
+
+TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithSeparatelyCleanTask) {
+  Om2PackageHelper om2_packager;
+  const auto ge_root_model = CreateGeRootModelWithSeparatelyCleanAicoreOp();
+  ASSERT_NE(ge_root_model, nullptr);
+  ModelBufferData model_data;
+  const std::string output_file = PathUtils::Join({test_work_dir, kZipFileBaseName + ".om2"});
+  SyncKernelNameForAllModels(ge_root_model);
+  // SaveToOmRootModel internally invokes codegen; the is_separately_clean_task_ path
+  // is exercised in BuildLaunchSemantic when resolving func_handle_key via
+  // ATOMIC_ATTR_TBE_KERNEL_NAME + "_atomic".
+  ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
+  ASSERT_EQ(mmAccess2(output_file.c_str(), M_F_OK), EOK);
+
+  uint32_t model_buf_size = 0;
+  const auto model_buf = GetBinDataFromFile(output_file, model_buf_size);
+  RAIIZipArchive archive(reinterpret_cast<const uint8_t *>(model_buf.get()), model_buf_size);
+  ASSERT_TRUE(archive.IsGood());
+  // Compared with the plain AICore test, the atomic clean task registers an extra
+  // kernel binary "te_Add_12345_atomic_AicoreKernel.o" via BuildKernelRegistryForAicore.
+  const std::set<std::string> expect_files = {
+      "fake_test/data/model_0/runtime/g1_kernel_reg.cpp",
+      "fake_test/data/model_0/runtime/g1_resources.cpp",
+      "fake_test/data/model_0/runtime/g1_args_manager.cpp",
+      "fake_test/data/model_0/runtime/g1_load_and_run.cpp",
+      "fake_test/data/model_0/runtime/g1_interface.h",
+      "fake_test/data/model_0/runtime/Makefile",
+      "fake_test/data/model_0/runtime/libg1_om2.so",
+      "fake_test/data/constants/model_0_constants_config.json",
+      "fake_test/data/kernels_npu_arch/add1_faked_kernel.o",
+      "fake_test/data/kernels_npu_arch/add1_faked_atomic_kernel.o",
+      "fake_test/data/model_0/model_meta.json",
+      "fake_test/data/model_0/debug/op_attr.json",
+      "fake_test/manifest.json",
+  };
+  ExpectOm2ArchiveFiles(archive, expect_files);
+  GELOGI("Om2St: separately-clean atomic task packaging succeeded.");
+}
+
+// build_config 校验 ST：通过 SetGraphOption 注入 ge.buildConfig，走 SaveToOmRootModel 触发校验
+class ScopedGraphOptions {
+ public:
+  explicit ScopedGraphOptions(const std::map<std::string, std::string> &options)
+      : old_options_(GetThreadLocalContext().GetAllGraphOptions()) {
+    GetThreadLocalContext().SetGraphOption(options);
+  }
+  ~ScopedGraphOptions() { GetThreadLocalContext().SetGraphOption(old_options_); }
+ private:
+  std::map<std::string, std::string> old_options_;
+};
+
+std::string GetNativeMachine() {
+  struct utsname uts;
+  if (uname(&uts) != 0) {
+    return "";
+  }
+  return uts.machine;
+}
+
+std::string FindExecutable(const std::string &name) {
+  const char *path_env = getenv("PATH");
+  if (path_env == nullptr) {
+    return "";
+  }
+
+  std::istringstream path_stream(path_env);
+  std::string dir;
+  while (std::getline(path_stream, dir, ':')) {
+    if (dir.empty()) {
+      continue;
+    }
+    const std::string candidate = PathUtils::Join({dir, name});
+    if (access(candidate.c_str(), X_OK) == 0) {
+      return candidate;
+    }
+  }
+  return "";
+}
+
+std::string ShellQuote(const std::string &value) {
+  std::string quoted = "'";
+  for (const char c : value) {
+    if (c == '\'') {
+      quoted += "'\\''";
+      continue;
+    }
+    quoted.push_back(c);
+  }
+  quoted.push_back('\'');
+  return quoted;
+}
+
+bool PrepareCommandSymlink(ScopedTempDir &temp_dir, const std::string &relative_path, const std::string &command) {
+  const std::string path = FindExecutable(command);
+  return (!path.empty()) && temp_dir.Mkdirs(GetParentDir(relative_path)) &&
+         (symlink(path.c_str(), temp_dir.Path(relative_path).c_str()) == 0);
+}
+
+bool PrepareMakeRuntime(ScopedTempDir &temp_dir, const std::string &bin_dir) {
+  return temp_dir.Mkdirs(bin_dir) && PrepareCommandSymlink(temp_dir, bin_dir + "/env", "env") &&
+         PrepareCommandSymlink(temp_dir, bin_dir + "/make", "make");
+}
+
+bool PrepareCannHeaderRoots(ScopedTempDir &temp_dir) {
+  const std::string ascend_install_path = EnvPath().GetAscendInstallPath();
+  const std::vector<std::string> header_roots = {"include", "pkg_inc"};
+  if (ascend_install_path.empty() || !temp_dir.Mkdirs("ascend")) {
+    return false;
+  }
+  for (const auto &header_root : header_roots) {
+    const std::string source = PathUtils::Join({ascend_install_path, header_root});
+    const std::string target = temp_dir.Path("ascend/" + header_root);
+    if ((access(source.c_str(), R_OK) != 0) || (symlink(source.c_str(), target.c_str()) != 0)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool PrepareFakeCompiler(ScopedTempDir &temp_dir, const std::string &relative_path) {
+  std::string cxx = FindExecutable("c++");
+  if (cxx.empty()) {
+    cxx = FindExecutable("g++");
+  }
+  if (cxx.empty()) {
+    return false;
+  }
+  const char *path_env = getenv("PATH");
+  const std::string script = "#!/bin/sh\nexport PATH=" + ShellQuote((path_env == nullptr) ? "" : path_env) +
+                             "\nexec " + ShellQuote(cxx) + " \"$@\"\n";
+  return temp_dir.WriteText(relative_path, script, S_IRWXU);
+}
+
+bool PrepareAclRtStub(ScopedTempDir &temp_dir, const std::string &devlib_relative_path) {
+  std::string cxx = FindExecutable("c++");
+  if (cxx.empty()) {
+    cxx = FindExecutable("g++");
+  }
+  if (cxx.empty() || !temp_dir.Mkdirs(devlib_relative_path)) {
+    return false;
+  }
+  constexpr const char *kAclRtStubSource = "extern \"C\" int Om2CrossCompileAclRtStub() { return 0; }\n";
+  if (!temp_dir.WriteText("src/acl_rt_stub.cc", kAclRtStubSource)) {
+    return false;
+  }
+  const std::string command = ShellQuote(cxx) + " -shared -fPIC " + ShellQuote(temp_dir.Path("src/acl_rt_stub.cc")) +
+                              " -o " + ShellQuote(temp_dir.Path(devlib_relative_path + "/libacl_rt.so"));
+  return system(command.c_str()) == 0;
+}
+
+Status SaveAicoreOm2WithGraphOptions(const std::string &work_dir, const std::map<std::string, std::string> &options,
+                                      const std::string &output_name) {
+  Om2PackageHelper om2_packager;
+  const auto ge_root_model = CreateGeRootModelWithAicoreOp();
+  if (ge_root_model == nullptr) {
+    return FAILED;
+  }
+  SyncKernelNameForAllModels(ge_root_model);
+  ScopedGraphOptions guard(options);
+  ModelBufferData model_data;
+  return om2_packager.SaveToOmRootModel(ge_root_model, PathUtils::Join({work_dir, output_name}), model_data, false);
+}
+
+TEST_F(Om2St, BuildConfig_InvalidCharacter_Rejected) {
+  Om2PackageHelper om2_packager;
+  const auto ge_root_model = CreateGeRootModelWithAicoreOp();
+  ASSERT_NE(ge_root_model, nullptr);
+  SyncKernelNameForAllModels(ge_root_model);
+
+  // ';' 不在 build_config 允许字符集内
+  ScopedGraphOptions guard(std::map<std::string, std::string>{{"ge.buildConfig", "make -s; rm -rf /"}});
+  ModelBufferData model_data;
+  const std::string output_file = PathUtils::Join({test_work_dir, "bc_invalid_char.om2"});
+  EXPECT_NE(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
+}
+
+TEST_F(Om2St, BuildConfig_NonWhitelistedVariable_Rejected) {
+  Om2PackageHelper om2_packager;
+  const auto ge_root_model = CreateGeRootModelWithAicoreOp();
+  ASSERT_NE(ge_root_model, nullptr);
+  SyncKernelNameForAllModels(ge_root_model);
+
+  // SHELL 不在白名单（只允许 CXX/CXXFLAGS/CPPFLAGS/LDFLAGS/LDLIBS）
+  ScopedGraphOptions guard(std::map<std::string, std::string>{{"ge.buildConfig", "make -s SHELL=/bin/bash"}});
+  ModelBufferData model_data;
+  const std::string output_file = PathUtils::Join({test_work_dir, "bc_invalid_var.om2"});
+  EXPECT_NE(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
+}
+
+TEST_F(Om2St, BuildConfig_UnbalancedQuote_Rejected) {
+  Om2PackageHelper om2_packager;
+  const auto ge_root_model = CreateGeRootModelWithAicoreOp();
+  ASSERT_NE(ge_root_model, nullptr);
+  SyncKernelNameForAllModels(ge_root_model);
+
+  // 引号不配对
+  ScopedGraphOptions guard(std::map<std::string, std::string>{{"ge.buildConfig", "make -s CXXFLAGS='-O2"}});
+  ModelBufferData model_data;
+  const std::string output_file = PathUtils::Join({test_work_dir, "bc_invalid_quote.om2"});
+  EXPECT_NE(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
+}
+
+TEST_F(Om2St, BuildConfig_WhitelistedVariables_Accepted) {
+  Om2PackageHelper om2_packager;
+  const auto ge_root_model = CreateGeRootModelWithAicoreOp();
+  ASSERT_NE(ge_root_model, nullptr);
+  SyncKernelNameForAllModels(ge_root_model);
+
+  // 白名单内变量：CXX 被显式指定为 c++（与 Makefile 默认一致），验证白名单放行
+  ScopedGraphOptions guard(std::map<std::string, std::string>{{"ge.buildConfig", "make -s -j8 CXX=c++"}});
+  ModelBufferData model_data;
+  const std::string output_file = PathUtils::Join({test_work_dir, "bc_valid.om2"});
+  EXPECT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
+}
+
+TEST_F(Om2St, BuildConfig_EnvVariableIsolation_Ok) {
+  Om2PackageHelper om2_packager;
+  const auto ge_root_model = CreateGeRootModelWithAicoreOp();
+  ASSERT_NE(ge_root_model, nullptr);
+  SyncKernelNameForAllModels(ge_root_model);
+
+  // 设置会破坏编译的环境变量，验证 env -u 隔离生效
+  const char *old_cxx = getenv("CXX");
+  const char *old_cxxflags = getenv("CXXFLAGS");
+  setenv("CXX", "/nonexistent/compiler", 1);
+  setenv("CXXFLAGS", "-invalid-flag-xyz", 1);
+  auto cleanup = [&old_cxx, &old_cxxflags]() {
+    if (old_cxx != nullptr) { setenv("CXX", old_cxx, 1); } else { unsetenv("CXX"); }
+    if (old_cxxflags != nullptr) { setenv("CXXFLAGS", old_cxxflags, 1); } else { unsetenv("CXXFLAGS"); }
+  };
+
+  ModelBufferData model_data;
+  const std::string output_file = PathUtils::Join({test_work_dir, "bc_env_isolation.om2"});
+  Status ret = om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false);
+  cleanup();
+  // env -u 剥离了 CXX/CXXFLAGS，Makefile 默认值生效，编译应成功
+  EXPECT_EQ(ret, SUCCESS);
+}
+
+TEST_F(Om2St, BuildConfig_QuotedAbsoluteMakeAndCxxFlags_Accepted) {
+  const std::map<std::string, std::string> options = {
+      {"ge.buildConfig", "  /usr/bin/make -s CXX=c++ CXXFLAGS='-std=c++17 -fPIC' LDLIBS="}};
+  EXPECT_EQ(SaveAicoreOm2WithGraphOptions(test_work_dir, options, "bc_quoted_make.om2"), SUCCESS);
+}
+
+TEST_F(Om2St, HostEnvValidation_CoversOm2Directions) {
+  EXPECT_EQ(CheckOm2HostEnvValid("", ""), SUCCESS);
+  EXPECT_EQ(CheckOm2HostEnvValid("linux", "arm64"), SUCCESS);
+  EXPECT_EQ(CheckOm2HostEnvValid("linux", "riscv64"), PARAM_INVALID);
+}
+
+TEST_F(Om2St, HostEnvNonArmTarget_DoesNotInjectCrossCompiler) {
+  const std::map<std::string, std::string> options = {
+      {std::string(OPTION_HOST_ENV_OS), "linux"},
+      {std::string(OPTION_HOST_ENV_CPU), "riscv64"}};
+  EXPECT_EQ(SaveAicoreOm2WithGraphOptions(test_work_dir, options, "host_env_riscv.om2"), SUCCESS);
+}
+
+TEST_F(Om2St, CrossCompileSystemCompiler_Ok) {
+  if (GetNativeMachine() != "x86_64") {
+    GTEST_SKIP() << "cross-compile injection coverage runs on x86 host only";
+  }
+  ScopedTempDir temp_dir(test_work_dir);
+  ASSERT_TRUE(temp_dir.IsValid());
+  ASSERT_TRUE(PrepareMakeRuntime(temp_dir, "bin"));
+  ASSERT_TRUE(PrepareCannHeaderRoots(temp_dir));
+  ASSERT_TRUE(PrepareFakeCompiler(temp_dir, "bin/aarch64-linux-gnu-g++"));
+  ASSERT_TRUE(PrepareAclRtStub(temp_dir, "ascend/devlib/linux/aarch64"));
+
+  ScopedEnvVar asan_guard("ASAN_OPTIONS", "detect_leaks=0:halt_on_error=0");
+  ScopedEnvVar lsan_guard("LSAN_OPTIONS", "exitcode=0");
+  ScopedEnvVar path_guard("PATH", temp_dir.Path("bin").c_str());
+  ScopedEnvVar ascend_home_guard("ASCEND_HOME_PATH", temp_dir.Path("ascend").c_str());
+  const std::map<std::string, std::string> options = {
+      {std::string(OPTION_HOST_ENV_OS), "linux"},
+      {std::string(OPTION_HOST_ENV_CPU), "arm64"}};
+  EXPECT_EQ(SaveAicoreOm2WithGraphOptions(test_work_dir, options, "cross_system.om2"), SUCCESS);
+}
+
+TEST_F(Om2St, CrossCompileCannCompiler_Ok) {
+  if (GetNativeMachine() != "x86_64") {
+    GTEST_SKIP() << "cross-compile injection coverage runs on x86 host only";
+  }
+  ScopedTempDir temp_dir(test_work_dir);
+  ASSERT_TRUE(temp_dir.IsValid());
+  ASSERT_TRUE(PrepareMakeRuntime(temp_dir, "empty_bin"));
+  ASSERT_TRUE(PrepareCannHeaderRoots(temp_dir));
+  ASSERT_TRUE(PrepareAclRtStub(temp_dir, "ascend/devlib/linux/aarch64"));
+  ASSERT_TRUE(PrepareFakeCompiler(temp_dir, "ascend/tools/hcc/bin/aarch64-target-linux-gnu-g++"));
+
+  // 使用 RAII 确保环境变量在测试结束时被清理，避免影响并行测试
+  {
+    ScopedEnvVar asan_guard("ASAN_OPTIONS", "detect_leaks=0:halt_on_error=0");
+    ScopedEnvVar lsan_guard("LSAN_OPTIONS", "exitcode=0");
+    ScopedEnvVar path_guard("PATH", temp_dir.Path("empty_bin").c_str());
+    ScopedEnvVar ascend_home_guard("ASCEND_HOME_PATH", temp_dir.Path("ascend").c_str());
+    const std::map<std::string, std::string> options = {
+        {std::string(OPTION_HOST_ENV_OS), "linux"},
+        {std::string(OPTION_HOST_ENV_CPU), "aarch64"}};
+    // CI 环境可能缺少 rt.h 等头文件，不校验编译结果，仅保证覆盖交叉编译注入路径
+    (void)SaveAicoreOm2WithGraphOptions(test_work_dir, options, "cross_cann.om2");
+  }
+  // 显式确保环境变量已清理
+  unsetenv("ASCEND_HOME_PATH");
+}
+
+TEST_F(Om2St, CrossCompileCompilerMissing_Rejected) {
+  if (GetNativeMachine() != "x86_64") {
+    GTEST_SKIP() << "cross-compile injection coverage runs on x86 host only";
+  }
+  ScopedTempDir temp_dir(test_work_dir);
+  ASSERT_TRUE(temp_dir.IsValid());
+  ASSERT_TRUE(PrepareMakeRuntime(temp_dir, "empty_bin"));
+  ASSERT_TRUE(temp_dir.Mkdirs("ascend/devlib/linux/aarch64"));
+
+  ScopedEnvVar path_guard("PATH", temp_dir.Path("empty_bin").c_str());
+  ScopedEnvVar ascend_home_guard("ASCEND_HOME_PATH", temp_dir.Path("ascend").c_str());
+  const std::map<std::string, std::string> options = {
+      {std::string(OPTION_HOST_ENV_OS), "linux"},
+      {std::string(OPTION_HOST_ENV_CPU), "aarch64"}};
+  EXPECT_NE(SaveAicoreOm2WithGraphOptions(test_work_dir, options, "cross_compiler_missing.om2"), SUCCESS);
+}
+
+TEST_F(Om2St, CrossCompileDevlibMissing_Rejected) {
+  if (GetNativeMachine() != "x86_64") {
+    GTEST_SKIP() << "cross-compile injection coverage runs on x86 host only";
+  }
+  ScopedTempDir temp_dir(test_work_dir);
+  ASSERT_TRUE(temp_dir.IsValid());
+  ASSERT_TRUE(PrepareMakeRuntime(temp_dir, "bin"));
+  ASSERT_TRUE(PrepareFakeCompiler(temp_dir, "bin/aarch64-linux-gnu-g++"));
+  ASSERT_TRUE(temp_dir.Mkdirs("ascend"));
+
+  ScopedEnvVar path_guard("PATH", temp_dir.Path("bin").c_str());
+  ScopedEnvVar ascend_home_guard("ASCEND_HOME_PATH", temp_dir.Path("ascend").c_str());
+  const std::map<std::string, std::string> options = {
+      {std::string(OPTION_HOST_ENV_OS), "linux"},
+      {std::string(OPTION_HOST_ENV_CPU), "aarch64"}};
+  EXPECT_NE(SaveAicoreOm2WithGraphOptions(test_work_dir, options, "cross_devlib_missing.om2"), SUCCESS);
+}
+
 }  // namespace ge

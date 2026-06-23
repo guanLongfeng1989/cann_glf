@@ -14,7 +14,6 @@
 #include <securec.h>
 #include <iostream>
 #include "mmpa/mmpa_api.h"
-#include "common/debug/log.h"
 
 namespace gert {
 namespace {
@@ -57,11 +56,7 @@ ge::GeFakeLaunchArgs *RuntimeStubImpl::PopLaunchArgsByStubFunc(const void *stubF
 }
 
 ge::GeFakeLaunchArgs *RuntimeStubImpl::PopLaunchArgsByStubName(const std::string &stub_name) {
-  auto iter = stub_names_to_handles_.find(stub_name);
-  if (iter == stub_names_to_handles_.end()) {
-    return nullptr;
-  }
-  auto handle = reinterpret_cast<void *>(&iter->second);
+  auto handle = reinterpret_cast<void *>(&stub_names_to_handles_[stub_name]);
   return PopLaunchArgsBy(handle);
 }
 
@@ -270,7 +265,7 @@ rtError_t RuntimeStubImpl::rtMemcpyAsyncPtr(void *memcpy_addr_info, uint64_t dst
   return RuntimeStub::rtMemcpyAsyncPtr(memcpy_addr_info, dst_max, count, kind, stream, qos_cfg);
 }
 
-rtError_t RuntimeStubImpl::rtMemGetInfoEx(rtMemInfoType_t memInfoType, size_t *free, size_t *total) {
+rtError_t RuntimeStubImpl::aclrtGetMemInfo(aclrtMemAttr memInfoType, size_t *free, size_t *total) {
   *free = 128UL * 1024UL * 1024UL;
   *total = 256UL * 1024UL * 1024UL;
   return RT_ERROR_NONE;
@@ -287,14 +282,6 @@ rtError_t RuntimeStubImpl::rtMalloc(void **dev_ptr, uint64_t size, rtMemType_t t
     addrs_to_mem_info_[*dev_ptr] = MemoryInfo{*dev_ptr, size, type, moduleId};
   }
   return ret;
-}
-rtError_t RuntimeStubImpl::rtFree(void *dev_ptr) {
-  const std::lock_guard<std::mutex> lk(global_mtx_);
-  auto iter = addrs_to_mem_info_.find(dev_ptr);
-  if (iter != addrs_to_mem_info_.end()) {
-    addrs_to_mem_info_.erase(iter);
-  }
-  return RuntimeStub::rtFree(dev_ptr);
 }
 rtError_t RuntimeStubImpl::rtLaunchSqeUpdateTask(uint32_t streamId, uint32_t taskId, void *src, uint64_t cnt,
                                                  rtStream_t stm) {
@@ -348,12 +335,8 @@ rtError_t RuntimeStubImpl::rtEventRecord(rtEvent_t event, rtStream_t stream) {
 }
 rtError_t RuntimeStubImpl::rtStreamWaitEvent(rtStream_t stream, rtEvent_t event) {
   stream_stub_.LaunchTaskToStream(TaskTypeOnStream::rtStreamWaitEvent, stream);
-  event_stub_.LaunchEventWaitToStream(event, stream);
-  return RT_ERROR_NONE;
-}
-rtError_t RuntimeStubImpl::rtStreamCreate(rtStream_t *stream, int32_t priority) {
-  stream_stub_.CreateStream(stream);
-  return RT_ERROR_NONE;
+   event_stub_.LaunchEventWaitToStream(event, stream);
+   return RT_ERROR_NONE;
 }
 rtError_t RuntimeStubImpl::rtStreamCreateWithFlags(rtStream_t *stream, int32_t priority, uint32_t flags) {
   stream_stub_.CreateStream(stream);
@@ -376,12 +359,8 @@ rtError_t RuntimeStubImpl::rtGetAvailStreamNum(uint32_t streamType, uint32_t *co
   return RT_ERROR_NONE;
 }
 rtError_t RuntimeStubImpl::rtStreamDestroyForce(rtStream_t stream) {
-  stream_stub_.DestoryStream(stream);
-  return RT_ERROR_NONE;
-}
-rtError_t RuntimeStubImpl::rtStreamDestroy(rtStream_t stream) {
-  stream_stub_.DestoryStream(stream);
-  return RT_ERROR_NONE;
+   stream_stub_.DestoryStream(stream);
+   return RT_ERROR_NONE;
 }
 rtError_t RuntimeStubImpl::rtEventCreateWithFlag(rtEvent_t *event, uint32_t flag) {
   return RuntimeStub::rtEventCreateWithFlag(event, flag);
@@ -652,20 +631,15 @@ aclError AclRuntimeStubImpl::aclrtLaunchKernelV2(aclrtFuncHandle funcHandle, uin
 
 aclError AclRuntimeStubImpl::aclrtRegisterCpuFunc(const aclrtBinHandle handle, const char *funcName,
     const char *kernelName, aclrtFuncHandle *funcHandle) {
-  *funcHandle = &stub_names_to_handles_[std::string(kernelName)];
+  uint64_t stub_func_addr = 0x1600;
+  *funcHandle = reinterpret_cast<void *>(static_cast<uintptr_t>(stub_func_addr));
   return ACL_SUCCESS;
 }
 
 aclError AclRuntimeStubImpl::aclrtBinaryGetFunction(const aclrtBinHandle binHandle, const char *kernelName,
     aclrtFuncHandle *funcHandle) {
-  *funcHandle = &stub_names_to_handles_[std::string(kernelName)];
-  return ACL_SUCCESS;
-}
-
-aclError AclRuntimeStubImpl::aclrtBinaryGetFunctionByEntry(aclrtBinHandle binHandle, uint64_t funcEntry,
-    aclrtFuncHandle *funcHandle) {
-  std::string key = std::to_string(funcEntry);
-  *funcHandle = &stub_names_to_handles_[key];
+  uint64_t stub_func_addr = 0x1600;
+  *funcHandle = reinterpret_cast<void *>(static_cast<uintptr_t>(stub_func_addr));
   return ACL_SUCCESS;
 }
 
@@ -675,7 +649,6 @@ aclError AclRuntimeStubImpl::aclrtLaunchKernelWithHostArgs(aclrtFuncHandle funcH
   const std::lock_guard<std::mutex> lk(global_mtx_);
   all_launch_args_.emplace_back(funcHandle, numBlocks, stream, cfg, hostArgs, argsSize,
                                 placeHolderArray, placeHolderNum, std::move(last_tag_));
-  launch_with_handle_args_[funcHandle].emplace_back(&all_launch_args_.back());
   cpu_launch_args_["cpu_new_args_launch_with_place_holder"].emplace_back(&all_launch_args_.back());
   last_stream_ = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(stream));
   if (stream_to_task_id_.find(last_stream_) != stream_to_task_id_.end()) {

@@ -35,12 +35,14 @@
 #include "framework/common/ge_model_inout_types.h"
 #include "ge/ut/ge/graph/passes/graph_builder_utils.h"
 #include "depends/runtime/src/runtime_stub.h"
+#include "acl/acl_rt.h"
 #include "runtime/v2/kernel/memory/rts_caching_mem_allocator.h"
 #include "macro_utils/dt_public_unscope.h"
 #include "stub/gert_runtime_stub.h"
 #include "framework/runtime/model_rt_var_manager.h"
 #include "common/opskernel/ops_kernel_info_types.h"
 #include "graph_metadef/depends/checker/tensor_check_utils.h"
+#include "graph/custom_op_factory.h"
 
 using namespace std;
 using namespace testing;
@@ -48,7 +50,7 @@ namespace ge {
 
 class MockMemRuntime : public ge::RuntimeStub {
  public:
-  rtError_t rtMemGetInfoEx(rtMemInfoType_t memInfoType, size_t *free, size_t *total) override {
+  rtError_t aclrtGetMemInfo(aclrtMemAttr memInfoType, size_t *free, size_t *total) override {
     *free = 32UL * 1024UL * 1024UL * 1024UL;
     *total = 32UL * 1024UL * 1024UL * 1024UL;
     return RT_ERROR_NONE;
@@ -843,6 +845,7 @@ TEST_F(GeExecutorTest, dvpp_graph) {
 
   GeRootModelPtr ge_root_model = MakeShared<GeRootModel>();
   EXPECT_EQ(ge_root_model->Initialize(root_graph), SUCCESS);
+  ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
   ge_root_model->SetSubgraphInstanceNameToModel(root_graph->GetName(), ge_model);
 
   GraphId graph_id = 1001;
@@ -969,6 +972,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_static_memory) {
     // Test LoadModelOnline: RunAsyncListener
     const auto ge_root_model = MakeShared<GeRootModel>();
     EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
+    ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
     const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
     ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
     graph_node->SetGeRootModel(ge_root_model);;
@@ -1028,6 +1032,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_static_memory) {
     // Test LoadModelOnline: GraphModelListener
     const auto ge_root_model = MakeShared<GeRootModel>();
     EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
+    ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
     const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
     ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
     graph_node->SetGeRootModel(ge_root_model);;
@@ -1070,6 +1075,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_static_memory) {
     // Test LoadModelOnline: RunGraphWithStream
     const auto ge_root_model = MakeShared<GeRootModel>();
   EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
+  ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
     const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
     ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
     ge_root_model->SetIsSpecificStream(true); // For not start DavinciModel thread.
@@ -1131,6 +1137,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_static_memory) {
 
     const auto ge_root_model = MakeShared<GeRootModel>();
     EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
+    ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
     const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
     ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
     graph_node->SetGeRootModel(ge_root_model);;
@@ -1233,6 +1240,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_recover_single_model) {
     // Test LoadModelOnline: RunGraphWithStream
     const auto ge_root_model = MakeShared<GeRootModel>();
     EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
+    ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
     ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
     ge_root_model->SetIsSpecificStream(true); // For not start DavinciModel thread.
 
@@ -1314,6 +1322,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_lora_format_changed) {
     // Test LoadModelOnline: RunGraphWithStream
     const auto ge_root_model = MakeShared<GeRootModel>();
     EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
+    ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
     const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
     ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
     ge_root_model->SetIsSpecificStream(true);  // For not start DavinciModel thread.
@@ -1360,6 +1369,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_lora_format_changed) {
     // Test LoadModelOnline: RunGraphWithStream
     const auto ge_root_model = MakeShared<GeRootModel>();
     EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
+    ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
     const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
     ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
     ge_root_model->SetIsSpecificStream(true);  // For not start DavinciModel thread.
@@ -1415,6 +1425,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_invalid_input) {
     // Test LoadModelOnline: RunAsyncListener
     const auto ge_root_model = MakeShared<GeRootModel>();
     EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
+    ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
     const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
     ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
     graph_node->SetGeRootModel(ge_root_model);;
@@ -1529,6 +1540,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_dynamic_memory) {
     // Test LoadModelOnline: GraphModelListener
     const auto ge_root_model = MakeShared<GeRootModel>();
     EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
+    ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
     const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
     ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
     graph_node->SetGeRootModel(ge_root_model);;
@@ -1555,6 +1567,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_dynamic_memory) {
     // Test LoadModelOnline: RunAsyncListener
     const auto ge_root_model = MakeShared<GeRootModel>();
     EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
+    ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
     const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
     ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
     graph_node->SetGeRootModel(ge_root_model);;
@@ -2081,40 +2094,40 @@ TEST_F(GeExecutorTest, release_single_operator_resource) {
     uint32_t model_id = 0;
     uint32_t device_id = 0;
 
-    EXPECT_EQ(rtSetDevice(device_id), RT_ERROR_NONE);
+    EXPECT_EQ(aclrtSetDevice(device_id), ACL_SUCCESS);
     EXPECT_EQ(ge_executor_.LoadModelFromData(model_id, model_data, nullptr, 0U, nullptr, 0U), SUCCESS);
     {
       rtStream_t stream = nullptr;
-      rtStreamCreate(&stream, 0);
+      aclrtCreateStreamWithConfig(&stream, 0, 0);
       EXPECT_EQ(ge_executor_.ExecModel(model_id, stream, run_input_data, run_output_data, true), SUCCESS);
       {
         EXPECT_EQ(ge_executor_.ReleaseSingleOpResource(stream), SUCCESS);
-        rtStreamDestroy(stream);
+        aclrtDestroyStream(stream);
       }
     }
     {
       rtStream_t stream = nullptr;
-      rtStreamCreate(&stream, 0);
+      aclrtCreateStreamWithConfig(&stream, 0, 0);
       EXPECT_EQ(ge_executor_.ExecModel(model_id, stream, run_input_data, run_output_data, true), SUCCESS);
       {
         EXPECT_EQ(ge_executor_.ReleaseSingleOpResource(stream), SUCCESS);
-        rtStreamDestroy(stream);
+        aclrtDestroyStream(stream);
       }
     }
     {
       rtStream_t stream = nullptr;
-      rtStreamCreate(&stream, 0);
+      aclrtCreateStreamWithConfig(&stream, 0, 0);
       EXPECT_EQ(ge_executor_.ExecModel(model_id, stream, run_input_data, run_output_data, true), SUCCESS);
       {
         EXPECT_EQ(ge_executor_.ReleaseSingleOpResource(stream), SUCCESS);
-        rtStreamDestroy(stream);
+        aclrtDestroyStream(stream);
       }
     }
     EXPECT_EQ(ge_executor_.UnloadModel(model_id), SUCCESS);
     {
       uint32_t device_id = 256U;
       EXPECT_EQ(ge_executor_.ClearCustomAicpuSo(device_id), SUCCESS);
-      EXPECT_EQ(rtDeviceReset(device_id), RT_ERROR_NONE);
+      EXPECT_EQ(aclrtResetDevice(device_id), ACL_SUCCESS);
     }
   }
 }
@@ -2218,6 +2231,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_static_memory_with_qos) {
     // Test LoadModelOnline: RunAsyncListener
     const auto ge_root_model = MakeShared<GeRootModel>();
     EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
+    ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
     const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
     ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
     graph_node->SetGeRootModel(ge_root_model);;
@@ -2274,6 +2288,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_static_memory_with_qos) {
     // Test LoadModelOnline: GraphModelListener
     const auto ge_root_model = MakeShared<GeRootModel>();
     EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
+    ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
     const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
     ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
     graph_node->SetGeRootModel(ge_root_model);;
@@ -2328,6 +2343,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_static_memory_with_qos) {
     // Test LoadModelOnline: RunGraphWithStream
     const auto ge_root_model = MakeShared<GeRootModel>();
     EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
+    ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
     const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
     ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
     ge_root_model->SetIsSpecificStream(true); // For not start DavinciModel thread.
@@ -2369,6 +2385,7 @@ TEST_F(GeExecutorTest, sample_davinci_model_static_memory_with_qos) {
     // Test LoadModelOnline: for SuperKernel
     const auto ge_root_model = MakeShared<GeRootModel>();
     EXPECT_EQ(ge_root_model->Initialize(graph), SUCCESS);
+    ge_root_model->SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
     const auto graph_node = MakeShared<GraphNode>(graph->GetGraphID());
     ge_root_model->SetSubgraphInstanceNameToModel(graph->GetName(), ge_model);
     graph_node->SetGeRootModel(ge_root_model);;

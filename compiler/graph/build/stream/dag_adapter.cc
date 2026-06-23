@@ -15,6 +15,9 @@
 #include "graph/debug/ge_attr_define.h"
 #include "common/ge_common/ge_types.h"
 #include "graph/build/stream/stream_utils.h"
+#include "graph/ge_local_context.h"
+#include "external/ge_common/ge_common_api_types.h"
+#include "platform/platform_info.h"
 
 namespace ge {
 graphStatus DAGAdapter::ToGEStatus(minidag::graphStatus status) {
@@ -53,6 +56,9 @@ graphStatus DAGAdapter::FromGEGraph(const ConstGraphPtr &ge_graph,
   auto edges_ret = ConvertEdges(ge_graph, *dag);
   GE_ASSERT_SUCCESS(edges_ret, "FromGEGraph failed: ConvertEdges returned %d",
                     static_cast<int>(edges_ret));
+
+  // 获取设备资源信息
+  GE_CHK_STATUS_RET(FillDeviceResource(*dag), "Failed to fill device resource info.");
 
   GELOGI("FromGEGraph done: nodes=%zu, edges=%zu",
           dag->GetNodeCount(), dag->GetEdgeCount());
@@ -93,6 +99,10 @@ graphStatus DAGAdapter::ConvertNodes(const ConstGraphPtr &ge_graph, minidag::DAG
     (void) AttrUtils::GetStr(op_desc, ATTR_NAME_STREAM_LABEL, stream_label);
     if (!stream_label.empty()) {
       dag_node->SetSerialFlag(stream_label);
+    }
+    // stream id如果是-1的节点一定不是device有计算任务的节点，所以执行耗时设置为0
+    if (op_desc->GetStreamId() == INVALID_STREAM_ID) {
+      cost.execution_time = 0.0f;
     }
     dag_node->SetCost(cost);
     dag_node->SetTopoId(topo_id++);
@@ -193,17 +203,15 @@ graphStatus DAGAdapter::RefreshStreamIdsToGE(
       continue;
     }
 
-    // Adapter 层过滤：跳过 Data/NetOutput 类型节点
-    AscendString node_type;
-    if (gnode->GetType(node_type) != GRAPH_SUCCESS) {
-      GELOGW("GetType failed for node %s, treat as unknown type and skip",
-             dag_node->GetName().c_str());
-      ++skip_count;
-      continue;
-    }
-    std::string type_str(node_type.GetString());
-    if (type_str == "Data" || type_str == "NetOutput") {
-      GELOGD("Skip Data/NetOutput node: %s", dag_node->GetName().c_str());
+    const auto compute_node = NodeAdapter::GNode2Node(*gnode);
+    auto op_desc = compute_node->GetOpDesc();
+    GE_ASSERT_NOTNULL(op_desc);
+    // Adapter 层过滤：跳过 NetOutput/Label相关的节点
+    const auto &node_type = op_desc->GetTypePtr();
+    bool rts_label_node = false;
+    (void) AttrUtils::GetBool(op_desc, ATTR_NAME_RTS_LABEL_NODE, rts_label_node);
+    if ((node_type == "NetOutput") || rts_label_node) {
+      GELOGD("Skip special node: %s", dag_node->GetName().c_str());
       ++filtered_count;
       continue;
     }
@@ -216,8 +224,7 @@ graphStatus DAGAdapter::RefreshStreamIdsToGE(
     }
 
     // 设置到GE
-    const auto compute_node = NodeAdapter::GNode2Node(*gnode);
-    const auto &origin_stream_id = compute_node->GetOpDesc()->GetStreamId();
+    const auto &origin_stream_id = op_desc->GetStreamId();
     if (origin_stream_id == INVALID_STREAM_ID) {
       GELOGD("Node %s origin stream id is invalid, skip", dag_node->GetName().c_str());
       ++skip_count;
@@ -239,4 +246,32 @@ graphStatus DAGAdapter::RefreshStreamIdsToGE(
           success_count, skip_count, filtered_count);
   return GRAPH_SUCCESS;
 }
-}  // namespace minidag
+
+Status DAGAdapter::FillDeviceResource(minidag::DAGGraph &dag) {
+  minidag::DeviceResourceInfo resource;
+
+  std::string soc_version;
+  auto ret = GetThreadLocalContext().GetOption(ge::SOC_VERSION, soc_version);
+  if (ret != GRAPH_SUCCESS || soc_version.empty()) {
+    GELOGW("Failed to get soc_version from thread local context, DeviceResourceInfo will use default values -1.");
+    return SUCCESS;
+  }
+
+  fe::PlatformInfo platform_info;
+  fe::OptionalInfo optional_info;
+  if (fe::PlatformInfoManager::GeInstance().InitializePlatformInfo() != 0U ||
+      fe::PlatformInfoManager::GeInstance().GetPlatformInfo(soc_version, platform_info, optional_info) != 0U) {
+    GELOGW("Failed to get platform info for soc_version %s, DeviceResourceInfo will use default values -1.",
+           soc_version.c_str());
+    return SUCCESS;
+  }
+  resource.cube_core_num = platform_info.soc_info.ai_core_cnt;
+  resource.vector_core_num = platform_info.soc_info.vector_core_cnt;
+
+  GELOGI("DeviceResourceInfo: soc_version=%s, aicore=%ld, vector=%ld",
+         soc_version.c_str(), resource.cube_core_num, resource.vector_core_num);
+
+  dag.SetDeviceResource(resource);
+  return SUCCESS;
+}
+}  // namespace ge

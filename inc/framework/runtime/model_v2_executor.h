@@ -16,7 +16,7 @@
 #include "graph/fast_graph/execute_graph.h"
 #include "graph/ge_error_codes.h"
 #include "model_desc.h"
-#include "runtime/stream.h"
+#include "rt_external_stream.h"
 #include "exe_graph/runtime/tensor.h"
 #include "common/ge_visibility.h"
 #include "exe_graph_resource_guard.h"
@@ -30,11 +30,7 @@
 #include "framework/runtime/stream_allocator.h"
 #include "framework/runtime/event_allocator.h"
 #include "common/host_resource_center/host_resource_center.h"
-
-namespace ge {
-class AicoreKernelHandlesManager;
-}  // namespace ge
-
+#include "graph/custom_op_registry.h"
 namespace gert {
 enum class ExecutorState { kInit, kLoaded };
 inline const ge::char_t *GetSubExeGraphTypeStr(const SubExeGraphType type) {
@@ -240,6 +236,7 @@ class VISIBILITY_EXPORT ModelV2Executor {
   // to keep host resource live longer than resource_guard_
   // resource guarder may holding pointer from host_resource_center_
   ge::HostResourceCenterPtr host_resource_center_;
+  ge::CustomOpRegistryPtr custom_op_registry_;
   TopologicalResourceGuard resource_guard_;
   std::array<ExeGraphExecutor, kSubExeGraphTypeEnd> graphs_;
   ModelDesc *model_desc_ = nullptr;
@@ -269,7 +266,6 @@ class VISIBILITY_EXPORT ModelV2Executor {
 
   // For output reuse input memory address validation
   std::vector<std::pair<size_t, size_t>> io_same_addr_pairs_;
-  std::shared_ptr<ge::AicoreKernelHandlesManager> aicore_manager_;
 };
 }  // namespace gert
 

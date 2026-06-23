@@ -16,7 +16,7 @@
 #include "common/profiling/profiling_properties.h"
 #include "common/global_variables/diagnose_switch.h"
 #include "framework/runtime/device_memory_recorder.h"
-#include "runtime/dev.h"
+#include "rt_external_device.h"
 #include "common/scope_guard.h"
 #include "common/util.h"
 #include "graph_metadef/common/ge_common/util.h"
@@ -59,15 +59,18 @@ constexpr uint32_t kEnableHf32 = 0x40U;
 constexpr uint32_t kOpImplHf32Mode = 1U;
 
 REGISTER_PROF_TYPE(LaunchHcomKernel);
+REGISTER_PROF_TYPE(LaunchKernelWithHandle);
+REGISTER_PROF_TYPE(LaunchKernelWithFlag);
+REGISTER_PROF_TYPE(AtomicLaunchKernelWithFlag);
+REGISTER_PROF_TYPE(AtomicLaunchKernelWithHandle);
 REGISTER_PROF_TYPE(AicpuLaunchTfKernel);
 REGISTER_PROF_TYPE(AicpuLaunchCCKernel);
 REGISTER_PROF_TYPE(StarsTaskLaunchKernel);
 REGISTER_PROF_TYPE(LaunchFFTSPlusTask);
 REGISTER_PROF_TYPE(LaunchFFTSPlusTaskNoCopy);
 REGISTER_PROF_TYPE(AicpuHostCompute);
-REGISTER_PROF_TYPE(AtomicLaunchKernelV2);
-REGISTER_PROF_TYPE(LaunchKernelV2);
-REGISTER_PROF_TYPE(LaunchMixKernelV2);
+REGISTER_PROF_TYPE(LaunchMixKernelWithHandle);
+REGISTER_PROF_TYPE(LaunchMixKernelWithFlag);
 REGISTER_PROF_TYPE(ExecuteCustomOp);
 REGISTER_PROF_NON_LAUNCH_TYPE(AICoreUpdateContext);
 REGISTER_PROF_NON_LAUNCH_TYPE(AICpuUpdateContext);
