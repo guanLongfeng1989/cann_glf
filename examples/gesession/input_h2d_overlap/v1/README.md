@@ -67,6 +67,15 @@ H2D_OVERLAP_ITERATIONS=3 H2D_OVERLAP_PROFILING=1 bash scripts/run_rungraph_async
 ./out/input_h2d_overlap_rungraph_with_stream_async --dim 2048 --overlap auto --iterations 3 --profiling 1
 ```
 
+需要按固定轮数统计稳定阶段平均耗时时，可设置 warmup 轮数。下面示例执行 200 轮，只统计后 100 轮：
+
+```bash
+H2D_OVERLAP_ITERATIONS=200 H2D_OVERLAP_WARMUP_ITERATIONS=100 bash scripts/run_rungraph_async_pipeline.sh
+./out/input_h2d_overlap_rungraph_async_pipeline --dim 2048 --overlap auto --iterations 200 --warmup-iterations 100
+```
+
+样例输出 `timing summary`，包含 `avg_us/min_us/max_us`。`RunGraph` 统计同步接口返回时间；`RunGraphWithStreamAsync` 统计接口调用加传入 stream 同步完成时间；`RunGraphAsync` 和 pipeline 样例统计从接口调用到 callback 进入的时间。多轮统计时每轮打印会自动关闭，输出校验只在最后一轮 callback 或循环结束后执行。
+
 对比基线时关闭选项：
 
 ```bash
