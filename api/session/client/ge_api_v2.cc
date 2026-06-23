@@ -269,11 +269,7 @@ static Status GEInitializeImpl(const std::map<std::string, std::string> &options
     return FAILED;
   }
 
-  const auto python_runtime_ret = GePythonRuntimeManager::Instance().EnsureReady();
-  if (python_runtime_ret != SUCCESS) {
-    GELOGW("[Init][GePythonRuntime] Ensure python runtime failed, python pass/TBE may retry later.");
-  }
-
+  GE_ASSERT_SUCCESS(GePythonRuntimeManager::Instance().EnsureReady());
   GE_ASSERT_SUCCESS(fusion::LoadPassPlugins());
 
   ge::GetContext().Init();

@@ -481,10 +481,7 @@ Status GeGenerator::Initialize(const std::map<std::string, std::string> &options
   std::map<std::string, std::string> option_tmp;
   option_tmp.emplace(std::pair<std::string, std::string>(string("ge.opsProtoLibPath"), opsproto_path));
   (void)manager->Initialize(option_tmp);
-  const auto python_runtime_ret = GePythonRuntimeManager::Instance().EnsureReady();
-  if (python_runtime_ret != SUCCESS) {
-    GELOGW("[Init][GePythonRuntime] Ensure python runtime failed, python pass may retry later.");
-  }
+  GE_ASSERT_SUCCESS(GePythonRuntimeManager::Instance().EnsureReady());
   GE_ASSERT_SUCCESS(fusion::LoadPassPlugins());
 
   ret = impl_->graph_manager_.Initialize(options);
@@ -518,7 +515,6 @@ Status GeGenerator::Finalize() {
     GELOGE(GE_GENERATOR_GRAPH_MANAGER_FINALIZE_FAILED, "[Call][Finalize] Graph manager finalize failed.");
     return GE_GENERATOR_GRAPH_MANAGER_FINALIZE_FAILED;
   }
-  (void)GePythonRuntimeManager::Instance().ShutdownProcess();
   return SUCCESS;
 }
 

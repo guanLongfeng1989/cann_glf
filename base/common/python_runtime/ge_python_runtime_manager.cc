@@ -10,7 +10,6 @@
 
 #include "common/python_runtime/ge_python_runtime_manager.h"
 
-#include <cstdio>
 #include <dlfcn.h>
 #include <string>
 
@@ -44,7 +43,6 @@ struct PythonCApi {
 struct PythonProbeResult {
   std::string python_command;
   std::string python_tag;
-  std::string version;
   std::string libpython_path;
 };
 
@@ -58,7 +56,7 @@ constexpr const char *kPyEvalSaveThreadSymbol = "PyEval_SaveThread";
 constexpr const char *kPyEvalRestoreThreadSymbol = "PyEval_RestoreThread";
 constexpr const char *kPyGILStateCheckSymbol = "PyGILState_Check";
 constexpr const char *kPythonRuntimeProbeScript =
-    " -c \"import sys; print('cp%d%d' % sys.version_info[:2]); print(sys.version.split()[0])\" 2>/dev/null";
+    " -c \"import sys; print('cp%d%d' % sys.version_info[:2])\" 2>/dev/null";
 constexpr const char *kLibpythonProbeScript =
     " -c \"import os, sysconfig\n"
     "version = sysconfig.get_config_var('VERSION') or ''\n"
@@ -79,8 +77,6 @@ constexpr const char *kLibpythonProbeScript =
     "        print(path)\n"
     "        break\" 2>/dev/null";
 constexpr int kOpenFlags = RTLD_NOW | RTLD_GLOBAL;
-constexpr int kMinSupportedPythonMajor = 3;
-constexpr int kMinSupportedPythonMinor = 7;
 
 PythonCApi g_python_api;
 
@@ -88,12 +84,14 @@ PythonCApi g_python_api;
   do { \
     resolved.func_field = reinterpret_cast<decltype(resolved.func_field)>(dlsym(handle, py_symbol)); \
     if (resolved.func_field == nullptr) { \
-      GELOGW("[GePythonRuntime] Failed to dlsym python symbol[%s].", py_symbol); \
+      if (log_failure) { \
+        GELOGW("[GePythonRuntime] Failed to dlsym python symbol[%s].", py_symbol); \
+      } \
       return false; \
     } \
   } while (0)
 
-bool ResolvePythonCApi(void *libpython_handle) {
+bool ResolvePythonCApi(void *libpython_handle, const bool log_failure) {
   void *handle = (libpython_handle != nullptr) ? libpython_handle : RTLD_DEFAULT;
   PythonCApi resolved;
   GE_BIND_PY_SYMBOL(py_is_initialized, kPyIsInitializedSymbol);
@@ -123,19 +121,6 @@ std::string FirstLine(const std::string &text) {
   return text.substr(0U, pos);
 }
 
-std::string SecondLine(const std::string &text) {
-  const auto first_newline = text.find('\n');
-  if (first_newline == std::string::npos) {
-    return "";
-  }
-  const auto start = first_newline + 1U;
-  const auto second_newline = text.find('\n', start);
-  if (second_newline == std::string::npos) {
-    return text.substr(start);
-  }
-  return text.substr(start, second_newline - start);
-}
-
 bool ReadCommandOutput(const std::string &command, std::string &output) {
   FILE *fp = popen(command.c_str(), "r");
   if (fp == nullptr) {
@@ -147,18 +132,6 @@ bool ReadCommandOutput(const std::string &command, std::string &output) {
   }
   const auto ret = pclose(fp);
   return (ret == 0) && (!output.empty());
-}
-
-bool IsSupportedPythonVersion(const std::string &version) {
-  if (version.empty()) {
-    return false;
-  }
-  int major = 0;
-  int minor = 0;
-  if (std::sscanf(version.c_str(), "%d.%d", &major, &minor) < 2) {
-    return false;
-  }
-  return (major == kMinSupportedPythonMajor) && (minor >= kMinSupportedPythonMinor);
 }
 
 bool ProbePythonRuntimeFromCommand(const char *python_command, PythonProbeResult &result) {
@@ -175,7 +148,6 @@ bool ProbePythonRuntimeFromCommand(const char *python_command, PythonProbeResult
   }
   result.python_command = python_command;
   result.python_tag = python_tag;
-  result.version = SecondLine(output);
   return true;
 }
 
@@ -197,11 +169,6 @@ std::string ResolveLibpythonPathFromCommand(const std::string &python_command) {
 
 bool ProbeRuntimeCandidate(const char *candidate, PythonProbeResult &probed) {
   if (!ProbePythonRuntimeFromCommand(candidate, probed)) {
-    return false;
-  }
-  if (!IsSupportedPythonVersion(probed.version)) {
-    GELOGW("[GePythonRuntime] Skip python command[%s] because version[%s] is unsupported, require Python >= 3.7.",
-           probed.python_command.c_str(), probed.version.c_str());
     return false;
   }
   probed.libpython_path = ResolveLibpythonPathFromCommand(probed.python_command);
@@ -257,7 +224,7 @@ GePythonRuntimeManager &GePythonRuntimeManager::Instance() {
 
 void GePythonRuntimeManager::AttachExistingLocked() {
   manager_is_owner_ = false;
-  const char *version = (g_python_api.py_get_version != nullptr) ? g_python_api.py_get_version() : "";
+  const char *version = g_python_api.py_get_version();
   GELOGI("[GePythonRuntime] Attach existing interpreter, version[%s], owner=0.", version);
 }
 
@@ -265,13 +232,14 @@ Status GePythonRuntimeManager::EnsureReadyLocked() {
   if (ready_) {
     return SUCCESS;
   }
-  if (!ResolvePythonCApi(nullptr)) {
+  if (!ResolvePythonCApi(nullptr, false)) {
     if (!EnsureLibpythonLoaded(&libpython_handle_)) {
       GELOGE(FAILED, "[GePythonRuntime] Load libpython failed.");
       return FAILED;
     }
-    if (!ResolvePythonCApi(libpython_handle_)) {
+    if (!ResolvePythonCApi(libpython_handle_, true)) {
       GELOGE(FAILED, "[GePythonRuntime] Resolve Python C API failed after loading libpython.");
+      ResetStateLocked();
       return FAILED;
     }
   }
@@ -283,15 +251,13 @@ Status GePythonRuntimeManager::EnsureReadyLocked() {
   }
 
   g_python_api.py_initialize();
-  if ((g_python_api.py_eval_threads_initialized != nullptr) &&
-      (g_python_api.py_eval_threads_initialized() == 0) &&
-      (g_python_api.py_eval_init_threads != nullptr)) {
+  if (g_python_api.py_eval_threads_initialized() == 0) {
     g_python_api.py_eval_init_threads();
   }
   ReleaseInitThreadGilLocked();
   manager_is_owner_ = true;
   ready_ = true;
-  const char *version = g_python_api.py_get_version != nullptr ? g_python_api.py_get_version() : "";
+  const char *version = g_python_api.py_get_version();
   GELOGI("[GePythonRuntime] Initialize owned interpreter, version[%s].", version);
   return SUCCESS;
 }
@@ -302,8 +268,7 @@ Status GePythonRuntimeManager::EnsureReady() {
 }
 
 void GePythonRuntimeManager::ReleaseInitThreadGilLocked() {
-  if ((g_python_api.py_gil_state_check != nullptr) && (g_python_api.py_gil_state_check() != 0) &&
-      (g_python_api.py_eval_save_thread != nullptr) && (g_python_api.py_eval_restore_thread != nullptr)) {
+  if (g_python_api.py_gil_state_check() != 0) {
     py_thread_state_ = g_python_api.py_eval_save_thread();
     GELOGI("[GePythonRuntime] Saved init thread state and released GIL.");
   }
@@ -328,12 +293,12 @@ Status GePythonRuntimeManager::FinalizeOwnedInterpreterLocked() {
     ResetStateLocked();
     return SUCCESS;
   }
-  if ((g_python_api.py_is_initialized == nullptr) || (g_python_api.py_is_initialized() == 0)) {
+  if (g_python_api.py_is_initialized() == 0) {
     GELOGI("[GePythonRuntime] Skip finalize because interpreter is not initialized.");
     ResetStateLocked();
     return SUCCESS;
   }
-  if ((py_thread_state_ != nullptr) && (g_python_api.py_eval_restore_thread != nullptr)) {
+  if (py_thread_state_ != nullptr) {
     g_python_api.py_eval_restore_thread(py_thread_state_);
     py_thread_state_ = nullptr;
     GELOGI("[GePythonRuntime] Restored init thread state before finalize.");
