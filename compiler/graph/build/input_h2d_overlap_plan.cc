@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cinttypes>
+#include <cstdlib>
 #include <deque>
 #include <iterator>
 #include <limits>
@@ -51,6 +52,7 @@ constexpr const char *kInputH2DOverlapPlanAttrSize = "size";
 constexpr const char *kInputH2DOverlapPlanAttrStreamId = "stream_id";
 constexpr const char *kInputH2DOverlapPlanAttrEventId = "event_id";
 constexpr const char *kInputH2DOverlapPlanAttrWaitTaskId = "wait_task_id";
+constexpr const char *kInputH2DOverlapDisableGroupMergeEnv = "INPUTH2D_OVERLAP_DISABLE_GROUP_MERGE";
 
 using NodeToTopoIndex = std::map<NodePtr, int64_t>;
 
@@ -388,6 +390,11 @@ void MergeCopyGroup(InputH2DOverlapCopyGroup &current, InputH2DOverlapCopyGroup 
                         std::make_move_iterator(next.inputs.end()));
 }
 
+bool IsAdjacentGroupMergeDisabled() {
+  const char *const env_value = std::getenv(kInputH2DOverlapDisableGroupMergeEnv);
+  return (env_value != nullptr) && (env_value[0] != '\0') && (env_value[0] != '0');
+}
+
 void MergeAdjacentCopyGroups(InputH2DOverlapCopyGroupPlan &group_plan) {
   const size_t before_group_count = group_plan.groups.size();
   if (before_group_count < 2U) {
@@ -395,6 +402,12 @@ void MergeAdjacentCopyGroups(InputH2DOverlapCopyGroupPlan &group_plan) {
   }
   const size_t before_wait_point_count = group_plan.WaitPointCount();
   const size_t input_count = group_plan.InputCount();
+  if (IsAdjacentGroupMergeDisabled()) {
+    GELOGI("[InputH2DOverlap] temporary env %s disables adjacent copy group merge, group_count:%zu, "
+           "input_count:%zu, wait_point_count:%zu.",
+           kInputH2DOverlapDisableGroupMergeEnv, before_group_count, input_count, before_wait_point_count);
+    return;
+  }
 
   std::vector<InputH2DOverlapCopyGroup> merged_groups;
   merged_groups.reserve(before_group_count);
