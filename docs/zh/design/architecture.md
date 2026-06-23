@@ -7,7 +7,7 @@ GE（Graph Engine）是 CANN 生态中面向昇腾系列芯片的高性能图模
 
 GE 的逻辑结构如下所示：
 
-![](../figures/ge_arch.svg)
+![GE系统架构图](../figures/ge_arch.svg)
 
 ### 前端框架适配层
 
