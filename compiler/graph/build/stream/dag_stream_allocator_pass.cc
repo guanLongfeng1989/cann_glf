@@ -65,6 +65,8 @@ bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_st
     out_strategy = minidag::StreamMergeStrategy::kMainStream;
   } else if (algo == "LoadBalance") {
     out_strategy = minidag::StreamMergeStrategy::kLoadBalance;
+  } else if (algo == "WeightedLoadBalance") {
+    out_strategy = minidag::StreamMergeStrategy::kWeightedLoadBalance;
   } else {
     const auto invalid_strategy = static_cast<minidag::StreamMergeStrategy>(-1);
     const auto *strategy_name = GetStrategyName(invalid_strategy);
@@ -145,13 +147,17 @@ Status RunMiniDAGStreamPass(const ConstGraphPtr &graph, StreamPassContext &conte
   GE_ASSERT_SUCCESS(GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode),
                     "Failed to get ge.autoMultistreamParallelMode option");
 
-  // 3. 特殊场景：LoadBalance 不带数字，使用默认 8 条流
+  // 3. 特殊场景：LoadBalance/WeightedLoadBalance 不带数字，使用默认 8 条流
   int64_t effective_max_stream_id = -1;
   minidag::StreamMergeStrategy strategy;
   if (multi_stream_mode == "LoadBalance") {
     strategy = minidag::StreamMergeStrategy::kLoadBalance;
     effective_max_stream_id = kDefaultMaxPhysicalStreams - 1;
     GELOGI("LoadBalance without stream count, using default 8 streams.");
+  } else if (multi_stream_mode == "WeightedLoadBalance") {
+    strategy = minidag::StreamMergeStrategy::kWeightedLoadBalance;
+    effective_max_stream_id = kDefaultMaxPhysicalStreams - 1;
+    GELOGI("WeightedLoadBalance without stream count, using default 8 streams.");
   } else if (!ParseStreamConfig(multi_stream_mode, effective_max_stream_id, strategy)) {
     return FAILED;
   }

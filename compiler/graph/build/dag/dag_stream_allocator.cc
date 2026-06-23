@@ -13,7 +13,9 @@
 #include "graph/build/dag/dag_log.h"
 #include "graph/build/dag/dag_stream_divide.h"
 #include "graph/build/dag/dag_stream_merger.h"
+#include "graph/build/dag/dag_weighted_stream_merger.h"
 #include <algorithm>
+#include <cstdlib>
 #include <map>
 #include <memory>
 #include <queue>
@@ -26,6 +28,7 @@ namespace minidag {
 namespace {
 
 constexpr int32_t kDefaultMaxPhysicalStreams = 8;
+constexpr char kEnableCoreControlEnv[] = "MINIDAG_ENABLE_CORE_CONTROL";
 
 using DAGNodePtr = std::shared_ptr<DAGNode>;
 
@@ -37,6 +40,11 @@ struct SerialGraphSplit {
 
 bool IsSerialNode(const DAGNodePtr &node) {
   return (node != nullptr) && (!node->GetSerialFlag().empty());
+}
+
+bool IsCoreControlEnabledByEnv() {
+  const auto env_value = std::getenv(kEnableCoreControlEnv);
+  return (env_value != nullptr) && (std::string(env_value) == "1");
 }
 
 void SortByTopoId(std::vector<DAGNodePtr> &nodes) {
@@ -275,14 +283,26 @@ graphStatus ByPathCoverCore(DAGGraph &graph, StreamAllocConfig &config) {
 
   auto index_routes = ConvertRoutesToIndexRoutes(routes);
 
-  StreamMergeOptions options;
-  options.physical_stream_limit =
-      (config.max_stream_id >= 0) ? static_cast<int32_t>(config.max_stream_id + 1) : kDefaultMaxPhysicalStreams;
-  options.strategy = config.merge_strategy;
-  StreamMerger merger(options);
   std::vector<int32_t> logical_to_physical;
-  MINIDAG_ASSERT_SUCCESS(merger.Merge(graph, index_routes, logical_to_physical),
-                         "StreamMerger failed, ByPathCover abort.");
+  const auto physical_stream_limit = (config.max_stream_id >= 0)
+                                     ? static_cast<int32_t>(config.max_stream_id + 1) : kDefaultMaxPhysicalStreams;
+  if (config.merge_strategy == StreamMergeStrategy::kWeightedLoadBalance) {
+    WeightedStreamMergeOptions options;
+    options.physical_stream_limit = physical_stream_limit;
+    options.enable_core_control = IsCoreControlEnabledByEnv();
+    MINIDAG_LOG_INFO("WeightedLoadBalance core control is %s by %s.",
+                     options.enable_core_control ? "enabled" : "disabled", kEnableCoreControlEnv);
+    WeightedStreamMerger merger(options);
+    MINIDAG_ASSERT_SUCCESS(merger.Merge(graph, index_routes, logical_to_physical),
+                           "WeightedStreamMerger failed, ByPathCover abort.");
+  } else {
+    StreamMergeOptions options;
+    options.physical_stream_limit = physical_stream_limit;
+    options.strategy = config.merge_strategy;
+    StreamMerger merger(options);
+    MINIDAG_ASSERT_SUCCESS(merger.Merge(graph, index_routes, logical_to_physical),
+                           "StreamMerger failed, ByPathCover abort.");
+  }
 
   AssignStreamIds(routes, logical_to_physical, id_to_node, config);
   MINIDAG_LOG_INFO("Logical stream num:%zu, merged physical stream num:%ld", routes.size(), config.required_streams);
