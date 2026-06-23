@@ -16,7 +16,6 @@
 #include "ge/ge_ir_build.h"
 #include "api/aclgrph/option_utils.h"
 #include "api/atc/main_impl.h"
-#include "api/gelib/gelib.h"
 #include "file_utils.h"
 #include "runtime/om2/zip_archive_reader.h"
 #include <gtest/gtest.h>
@@ -37,6 +36,7 @@
 #include "graph/ge_global_options.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/utils/file_utils.h"
+#include "graph/utils/graph_utils.h"
 #include "graph/utils/graph_utils_ex.h"
 #include "graph_metadef/depends/checker/tensor_check_utils.h"
 
@@ -2230,6 +2230,45 @@ Status SaveAicoreOm2WithGraphOptions(const std::string &work_dir, const std::map
   return om2_packager.SaveToOmRootModel(ge_root_model, PathUtils::Join({work_dir, output_name}), model_data, false);
 }
 
+graphStatus Om2InferFunctionStub(Operator &) {
+  return GRAPH_SUCCESS;
+}
+
+NodePtr AddBuildableNode(const ComputeGraphPtr &graph, const std::string &name, const std::string &type,
+                         int32_t input_count, int32_t output_count) {
+  auto op_desc = MakeShared<OpDesc>(name, type);
+  if (op_desc == nullptr) {
+    return nullptr;
+  }
+  const GeTensorDesc tensor_desc(GeShape({1, 1, 224, 224}), FORMAT_NCHW, DT_FLOAT);
+  for (int32_t i = 0; i < input_count; ++i) {
+    (void)op_desc->AddInputDesc(tensor_desc);
+  }
+  for (int32_t i = 0; i < output_count; ++i) {
+    (void)op_desc->AddOutputDesc(tensor_desc);
+  }
+  op_desc->AddInferFunc(Om2InferFunctionStub);
+  return graph->AddNode(op_desc);
+}
+
+ComputeGraphPtr CreateUnknownShapeBuildableGraph() {
+  auto compute_graph = MakeShared<ComputeGraph>("dynamic_om2_invalid_host_env_graph");
+  if (compute_graph == nullptr) {
+    return nullptr;
+  }
+  const auto data = AddBuildableNode(compute_graph, "data", "Data", 1, 1);
+  const auto addn = AddBuildableNode(compute_graph, "addn", "AddN", 1, 1);
+  const auto output = AddBuildableNode(compute_graph, "output", "NetOutput", 1, 1);
+  if ((data == nullptr) || (addn == nullptr) || (output == nullptr)) {
+    return nullptr;
+  }
+  (void)GraphUtils::AddEdge(data->GetOutDataAnchor(0), addn->GetInDataAnchor(0));
+  (void)GraphUtils::AddEdge(addn->GetOutDataAnchor(0), output->GetInDataAnchor(0));
+  (void)compute_graph->TopologicalSorting();
+  compute_graph->SetGraphUnknownFlag(true);
+  return compute_graph;
+}
+
 TEST_F(Om2St, BuildConfig_InvalidCharacter_Rejected) {
   Om2PackageHelper om2_packager;
   const auto ge_root_model = CreateGeRootModelWithAicoreOp();
@@ -2322,20 +2361,15 @@ TEST_F(Om2St, GenerateOfflineModel_DynamicOm2InvalidHostEnv_ReturnsParamInvalid)
   const std::map<std::string, std::string> options = {
       {std::string(OPTION_HOST_ENV_OS), "linux"},
       {std::string(OPTION_HOST_ENV_CPU), "riscv64"}};
-  ASSERT_EQ(GELib::Initialize(options), SUCCESS);
+  ReInitGe();
   GeGenerator generator;
-  GE_MAKE_GUARD(finalize, [&generator]() {
-    (void)generator.Finalize();
-    if (GELib::GetInstance() != nullptr) {
-      (void)GELib::GetInstance()->Finalize();
-    }
-  });
-  ASSERT_EQ(generator.Initialize(options), SUCCESS);
+  ASSERT_EQ(generator.Initialize({}), SUCCESS);
+  GE_MAKE_GUARD(finalize, [&generator]() { (void)generator.Finalize(); });
   ScopedGraphOptions guard(options);
 
-  auto compute_graph = gert::ShareGraph::AicoreStaticGraph();
+  auto compute_graph = CreateUnknownShapeBuildableGraph();
   ASSERT_NE(compute_graph, nullptr);
-  compute_graph->SetGraphUnknownFlag(true);
+  ASSERT_EQ(compute_graph->TopologicalSorting(), GRAPH_SUCCESS);
   Graph graph = GraphUtilsEx::CreateGraphFromComputeGraph(compute_graph);
   std::vector<GeTensor> inputs;
   const std::string output_file = PathUtils::Join({test_work_dir, "dynamic_invalid_host_env.om2"});
