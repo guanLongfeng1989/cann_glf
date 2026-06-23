@@ -51,7 +51,7 @@ if (NOT DEFINED CMAKE_MODULE_PATH OR NOT DEFINED CMAKE_PREFIX_PATH)
     # In a developer environment, neither CMAKE_MODULE_PATH nor CMAKE_PREFIX_PATH is set.
     if (NOT DEFINED ASCEND_INSTALL_PATH OR NOT DEFINED CANN_3RD_LIB_PATH)
         message(FATAL_ERROR "Environment setup incomplete.\n"
-                "To complete the setup, please refer to https://gitcode.com/cann/ge/blob/master/docs/build.md#2-%E5%AE%89%E8%A3%85%E8%BD%AF%E4%BB%B6%E5%8C%85.")
+                "To complete the setup, please refer to https://gitcode.com/cann/ge/blob/master/docs/zh/build.md#1-%E7%8E%AF%E5%A2%83%E5%87%86%E5%A4%87.")
     endif ()
 endif ()
 
@@ -285,10 +285,14 @@ if ((CMAKE_BUILD_TYPE MATCHES GCOV) OR ENABLE_GE_DT)
     set(TOP_DIR ${CMAKE_SOURCE_DIR})
     # build dt
     if (ENABLE_FE_LLT AND ENABLE_UT)
-        add_dependencies(select_targets te_fusion_stub graph_tuner_stub fe_ut)
+        add_dependencies(select_targets te_fusion_stub graph_tuner_stub
+                     ut_fe_graph_optimizer ut_fe_fusion ut_fe_adapter_ops
+                     ut_fe_shape_common ut_fe_others)
     endif()
     if (ENABLE_FE_LLT AND ENABLE_ST)
-        add_dependencies(select_targets te_fusion_stub graph_tuner_stub fe_st)
+        add_dependencies(select_targets te_fusion_stub graph_tuner_stub
+                     st_fe_graph_optimizer st_fe_fusion st_fe_adapter_ops
+                     st_fe_shape_common st_fe_others)
     endif()
     if (ENABLE_FE_LLT AND ENABLE_ST_WHOLE_PROCESS)
         add_dependencies(select_targets fe_st_whole_process)
@@ -541,7 +545,8 @@ elseif (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
 
             add_custom_target(ge-executor)
             add_dependencies(ge-executor ge_common ge_executor_shared ge_common_base davinci_executor hybrid_executor gert om2_executor register
-                    graph npu_sched_model_loader lowering register_static graph_base model_deployer data_flow_base hcom_executor)
+                    graph custom_op_registry_static npu_sched_model_loader lowering register_static graph_base model_deployer
+                    data_flow_base hcom_executor)
             add_dependencies(ge-executor acl_mdl acl_mdl_impl acl_mdl_impl_om2 acl_op_executor acl_op_executor_impl acl_cblas)
             add_dependencies(ge-executor ge_common_stub stub_lowering atc_stub_graph gert_stub hybrid_executor_stub stub_register stub_acl_mdl
                     stub_acl_cblas stub_acl_op_executor)
@@ -556,7 +561,8 @@ elseif (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
             add_dependencies(ge-compiler flow_graph)
 
             add_custom_target(ge-executor)
-            add_dependencies(ge-executor ge_common ge_common_base davinci_executor hybrid_executor gert register graph graph_base acl_cblas)
+            add_dependencies(ge-executor ge_common ge_common_base davinci_executor hybrid_executor gert register graph
+                    custom_op_registry_static graph_base acl_cblas)
             add_dependencies(ge-executor acl_mdl acl_mdl_impl acl_mdl_impl_om2 acl_op_executor acl_op_executor_impl om2_executor ge_executor_shared hcom_executor lowering)
         endif ()
 

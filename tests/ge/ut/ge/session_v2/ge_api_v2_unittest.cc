@@ -374,6 +374,15 @@ TEST_F(UtestGeApiV2, ge_not_initialized) {
   EXPECT_FALSE(session.IsGraphNeedRebuild(graph_id));
 
   EXPECT_EQ(session.RemoveGraph(graph_id), FAILED);
+
+  // newly added interfaces should also report E10062 when GE is not initialized
+  EXPECT_EQ(session.SetGraphConstMemoryBase(graph_id, nullptr, 0U), FAILED);
+  EXPECT_EQ(session.UpdateGraphFeatureMemoryBase(graph_id, nullptr, 0U), FAILED);
+  EXPECT_EQ(session.SetGraphFixedFeatureMemoryBaseWithType(graph_id, MemoryType::MEMORY_TYPE_DEFAULT, nullptr, 0U),
+            FAILED);
+  EXPECT_EQ(session.UpdateGraphRefreshableFeatureMemoryBase(graph_id, nullptr, 0U), FAILED);
+  EXPECT_EQ(session.RegisterExternalAllocator(nullptr, nullptr), FAILED);
+  EXPECT_EQ(session.UnregisterExternalAllocator(nullptr), FAILED);
   EXPECT_EQ(GEFinalizeV2(), SUCCESS);
 }
 
@@ -2047,9 +2056,9 @@ TEST_F(UtestGeApiV2, Session_export_compile_stat_invalid) {
 }
 
 namespace {
-  class AbnormalRtsStub : public RuntimeStub {
+  class AbnormalAclStub : public AclRuntimeStub {
   public:
-    rtError_t rtCtxCreate(rtContext_t *ctx, uint32_t flags, int32_t device) override {
+    aclError aclrtCreateContext(aclrtContext *ctx, int32_t device) override {
       return 1; // failed
     }
   };
@@ -2058,8 +2067,8 @@ namespace {
    * 若session创建失败，确保session manager没有残留的未成功创建的session
    */
 TEST_F(UtestGeApiV2, CreateSessionFailed) {
-  auto rts_stub = std::make_shared<AbnormalRtsStub>();
-  RuntimeStub::Install(rts_stub.get());
+  auto acl_stub = std::make_shared<AbnormalAclStub>();
+  AclRuntimeStub::Install(acl_stub.get());
 
   GEFinalizeV2();
   std::map<AscendString, AscendString> options;
@@ -2074,7 +2083,7 @@ TEST_F(UtestGeApiV2, CreateSessionFailed) {
   EXPECT_NE(sess1.AddGraph(2, tmp_graph, {}), SUCCESS);
   EXPECT_EQ(SessionUtils::NumSessions(), 0);
 
-  RuntimeStub::UnInstall(rts_stub.get());
+  AclRuntimeStub::UnInstall(acl_stub.get());
 }
 
 #define EXPECT_STR_EQ(x, y) EXPECT_EQ(std::string(x.GetString()), std::string(y))
