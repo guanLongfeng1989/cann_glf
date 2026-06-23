@@ -847,6 +847,12 @@ Status CppEmitter::Emit(const CommentStmt &node, std::string &output) {
   return SUCCESS;
 }
 
+Status CppEmitter::Emit(const RawStmt &node, std::string &output) {
+  AppendStringRef(node.GetText(), output);
+  (void)output.append("\n");
+  return SUCCESS;
+}
+
 Status CppEmitter::Emit(const BlankLineStmt &node, std::string &output) {
   (void)node;
   (void)output.append("\n");
