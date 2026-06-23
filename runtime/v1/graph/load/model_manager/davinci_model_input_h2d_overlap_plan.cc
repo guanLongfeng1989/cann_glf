@@ -56,6 +56,7 @@ constexpr const char *kInputH2DOverlapPlanAttrStreamId = "stream_id";
 constexpr const char *kInputH2DOverlapPlanAttrEventId = "event_id";
 constexpr const char *kInputH2DOverlapPlanAttrWaitTaskId = "wait_task_id";
 constexpr const char *kInputH2DOverlapSyncWorkerEnv = "INPUTH2D_OVERLAP_SYNC_WORKER";
+constexpr const char *kInputH2DOverlapErrorSummaryEnv = "INPUTH2D_OVERLAP_ERROR_SUMMARY";
 constexpr const char *K_INPUT = "Input";
 constexpr int32_t kInputH2DOverlapPointerAttrUnavailable = -1;
 
@@ -119,6 +120,15 @@ struct InputH2DOverlapCopyRequest {
 
 bool IsInputH2DOverlapSyncWorkerEnabled() {
   const char *const env = std::getenv(kInputH2DOverlapSyncWorkerEnv);
+  if (env == nullptr) {
+    return false;
+  }
+  return (strcmp(env, "1") == 0) || (strcmp(env, "true") == 0) || (strcmp(env, "TRUE") == 0) ||
+      (strcmp(env, "on") == 0) || (strcmp(env, "ON") == 0);
+}
+
+bool IsInputH2DOverlapErrorSummaryEnabled() {
+  const char *const env = std::getenv(kInputH2DOverlapErrorSummaryEnv);
   if (env == nullptr) {
     return false;
   }
@@ -514,6 +524,19 @@ class InputH2DOverlapSyncCopyWorker {
            copy_call_count, single_copy_call_count, batch_copy_call_count, batch_copy_item_count,
            request.planned_bytes, request.copy_bytes, record_event_count, launch_us, memcpy_sync_us, record_event_us,
            max_memcpy_sync_us, max_input, max_copy_bytes);
+    if (IsInputH2DOverlapErrorSummaryEnabled()) {
+      GELOGE(FAILED, "[InputH2DOverlap][TEMP_DFX] sync worker launch summary, model_id:%u, "
+             "request_id:%" PRIu64 ", copy_stream_id:%u, group_count:%zu, input_count:%zu, "
+             "copy_call_count:%zu, single_copy_call_count:%zu, batch_copy_call_count:%zu, "
+             "batch_copy_item_count:%zu, planned_bytes:%" PRIu64 ", copy_bytes:%" PRIu64
+             ", record_event_count:%zu, host_launch_us:%" PRIu64 ", host_memcpy_sync_us:%" PRIu64
+             ", host_record_event_us:%" PRIu64 ", max_memcpy_sync_us:%" PRIu64
+             ", max_input:%u, max_copy_bytes:%" PRIu64 ".",
+             request.model_id, request.request_id, request.copy_stream_id, request.groups.size(), request.input_count,
+             copy_call_count, single_copy_call_count, batch_copy_call_count, batch_copy_item_count,
+             request.planned_bytes, request.copy_bytes, record_event_count, launch_us, memcpy_sync_us,
+             record_event_us, max_memcpy_sync_us, max_input, max_copy_bytes);
+    }
     return SUCCESS;
   }
 
@@ -772,6 +795,28 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
            src_attr_summary.device_count, src_attr_summary.other_count, src_attr_summary.first_success_type,
            src_attr_summary.first_success_page_size, src_attr_summary.first_success_location_id,
            src_attr_summary.first_fail_ret, src_attr_summary.host_query_us);
+    if (IsInputH2DOverlapErrorSummaryEnabled()) {
+      GELOGE(FAILED, "[InputH2DOverlap][TEMP_DFX] launch planned H2D summary, mode:sync_worker, "
+             "model_id:%u, copy_stream_id:%u, copy_stream:%p, group_count:%zu, input_count:%zu, "
+             "copy_call_count:%zu, single_copy_call_count:%zu, batch_copy_call_count:%zu, "
+             "batch_copy_item_count:%zu, planned_bytes:%" PRIu64 ", copy_bytes:%" PRIu64
+             ", record_event_count:%zu, host_launch_us:%" PRIu64 ", host_worker_submit_us:%" PRIu64
+             ", host_memcpy_async_us:%" PRIu64 ", host_record_event_us:%" PRIu64
+             ", max_memcpy_async_us:%" PRIu64 ", max_input:%u, max_copy_bytes:%" PRIu64
+             ", src_attr_query_count:%zu, src_attr_fail_count:%zu, src_attr_unregistered_count:%zu, "
+             "src_attr_host_count:%zu, src_attr_host_numa_count:%zu, src_attr_device_count:%zu, "
+             "src_attr_other_count:%zu, src_attr_first_type:%u, src_attr_first_page_size:%u, "
+             "src_attr_first_location_id:%u, src_attr_first_fail_ret:%d, host_src_attr_us:%" PRIu64 ".",
+             model_id, copy_stream_id, copy_stream, groups.size(), input_count, copy_call_count,
+             single_copy_call_count, batch_copy_call_count, batch_copy_item_count, planned_bytes, copy_bytes,
+             record_event_count, launch_us, submit_us, host_memcpy_async_us, host_record_event_us,
+             max_memcpy_async_us, max_memcpy_async_input, max_memcpy_async_bytes, src_attr_summary.query_count,
+             src_attr_summary.fail_count, src_attr_summary.unregistered_count, src_attr_summary.host_count,
+             src_attr_summary.host_numa_count, src_attr_summary.device_count, src_attr_summary.other_count,
+             src_attr_summary.first_success_type, src_attr_summary.first_success_page_size,
+             src_attr_summary.first_success_location_id, src_attr_summary.first_fail_ret,
+             src_attr_summary.host_query_us);
+    }
     return SUCCESS;
   }
   GELOGD("[InputH2DOverlap] launch planned H2D summary, model_id:%u, copy_stream_id:%u, copy_stream:%p, "
