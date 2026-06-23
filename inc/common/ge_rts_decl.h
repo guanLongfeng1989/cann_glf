@@ -90,17 +90,16 @@ typedef struct tagLabelDevInfo_t {
 
 typedef void (*rtCallback_t)(void *fnData);
 
-typedef enum {
-    KERNEL_TYPE_AICORE = 0,
-    KERNEL_TYPE_AICPU = 1,
-    KERNEL_TYPE_AICPU_CUSTOM = 4,
-    KERNEL_TYPE_AICPU_KFC = 5,
-    KERNEL_TYPE_CUSTOM_KFC = 6,
-    KERNEL_TYPE_HWTS = 10,
-    KERNEL_TYPE_FWK = 11,
-    KERNEL_TYPE_RESERVED = 99,
+typedef enum rtKernelType {
+  KERNEL_TYPE_CCE = 0,
+  KERNEL_TYPE_FWK = 1,
+  KERNEL_TYPE_AICPU = 2,
+  KERNEL_TYPE_AICPU_CUSTOM = 4,
+  KERNEL_TYPE_AICPU_KFC = 5,
+  KERNEL_TYPE_CUSTOM_KFC = 6,
+  KERNEL_TYPE_HWTS = 10,
+  KERNEL_TYPE_RESERVED = 99,
 } rtKernelType_t;
-
 
 #define RT_CAPABILITY_SUPPORT (0x1U)
 
