@@ -23,6 +23,9 @@
 #include "graph/utils/type_utils.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph_metadef/graph/utils/file_utils.h"
+#include "graph/model.h"
+#include "proto/ge_ir.pb.h"
+#include <google/protobuf/text_format.h>
 
 namespace ge {
 namespace {
@@ -390,7 +393,9 @@ Status Om2PackageHelper::SaveToOmModel(const GeModelPtr &ge_model, const std::st
   GE_ASSERT_SUCCESS(SaveModelInfo(zip_writer, ge_model, 0UL));
   // 6. Save operator attributes
   GE_ASSERT_SUCCESS(SaveOpAttrJson(zip_writer, ge_model, 0UL));
-  // 7. Save archive manifest
+  // 7. Save graph pbtxt (debug)
+  GE_ASSERT_SUCCESS(SaveGraphPbtxt(zip_writer, ge_model, 0UL));
+  // 8. Save archive manifest
   GE_ASSERT_SUCCESS(SaveManifest(zip_writer, ge_root_model));
 
   // Complete packaging
@@ -423,6 +428,37 @@ Status Om2PackageHelper::RelocateExternalWeights(const std::string &output_file_
   GE_ASSERT_SUCCESS(RepackOm2Model(output_file_name, archive, archive_entries, rewritten_configs, relocated_model));
   GE_ASSERT_SUCCESS(FileConstantUtils::MoveExternalWeightFiles(old_file_to_new_file));
   relocated = true;
+  return SUCCESS;
+}
+
+Status Om2PackageHelper::ExtractGraphPbtxt(const void *model_data, size_t model_len, std::string &pbtxt_out) {
+  GE_ASSERT_NOTNULL(model_data, "[OM2] model_data is nullptr");
+  GE_ASSERT_TRUE(model_len > 0U, "[OM2] model_len is 0");
+
+  const auto *data = static_cast<const uint8_t *>(model_data);
+  SimpleZipArchiveReader reader(data, model_len);
+  GE_ASSERT_TRUE(reader.IsGood(), "[OM2] Failed to open OM2 ZIP archive");
+
+  // Find the graph.pbtxt entry (path may have a model-name prefix)
+  constexpr const char *kPbtxtSuffix = "debug/graph.pbtxt";
+  const auto file_list = reader.ListFiles();
+  std::string entry_path;
+  for (const auto &f : file_list) {
+    if (f.size() >= strlen(kPbtxtSuffix) &&
+        f.compare(f.size() - strlen(kPbtxtSuffix), strlen(kPbtxtSuffix), kPbtxtSuffix) == 0) {
+      entry_path = f;
+      break;
+    }
+  }
+  GE_ASSERT_TRUE(!entry_path.empty(), "[OM2] graph.pbtxt not found in OM2 archive");
+
+  size_t pbtxt_size = 0U;
+  auto pbtxt_buf = reader.ExtractToMem(entry_path, pbtxt_size);
+  GE_ASSERT_NOTNULL(pbtxt_buf, "[OM2] Failed to extract %s from OM2 archive", entry_path.c_str());
+  GE_ASSERT_TRUE(pbtxt_size > 0U, "[OM2] Extracted pbtxt is empty");
+
+  pbtxt_out.assign(reinterpret_cast<const char *>(pbtxt_buf.get()), pbtxt_size);
+  GELOGI("[OM2] Extracted graph.pbtxt, entry:%s, size:%zu", entry_path.c_str(), pbtxt_out.size());
   return SUCCESS;
 }
 
@@ -619,6 +655,35 @@ Status Om2PackageHelper::SaveOpAttrJson(std::shared_ptr<ZipArchiveWriter> &zip_w
 
   GELOGI("[OM2] Successfully saved operator attributes, scanned %zu ops, saved %zu ops",
          scanned_op_count, saved_op_count);
+  return SUCCESS;
+}
+
+Status Om2PackageHelper::SaveGraphPbtxt(std::shared_ptr<ZipArchiveWriter> &zip_writer,
+                                        const GeModelPtr &ge_model, const size_t model_index) {
+  GELOGI("[OM2] Begin to save graph pbtxt");
+  const auto &graph = ge_model->GetGraph();
+  GE_ASSERT_NOTNULL(graph, "[OM2] ComputeGraph is nullptr");
+
+  // 1. ComputeGraph → proto::ModelDef
+  ge::Model model("", "");
+  model.SetGraph(graph);
+  ge::proto::ModelDef ge_proto;
+  GE_ASSERT_SUCCESS(model.Save(ge_proto, true),
+      "[OM2] Failed to serialize ComputeGraph to ModelDef");
+
+  // 2. ModelDef → pbtxt string (in memory, no temp file)
+  std::string pbtxt_str;
+  GE_ASSERT_TRUE(
+      google::protobuf::TextFormat::PrintToString(ge_proto, &pbtxt_str),
+      "[OM2] Failed to convert ModelDef to pbtxt string");
+
+  // 3. Write to ZIP
+  const std::string entry_path =
+      FormatOm2Path(OM2_GRAPH_PBTXT_PATH_FORMAT, std::to_string(model_index).c_str());
+  GE_ASSERT_TRUE(zip_writer->WriteBytes(entry_path, pbtxt_str.data(), pbtxt_str.size(), true),
+      "[OM2] Failed to write graph.pbtxt to ZIP, entry:%s", entry_path.c_str());
+
+  GELOGI("[OM2] Saved graph.pbtxt, size:%zu, entry:%s", pbtxt_str.size(), entry_path.c_str());
   return SUCCESS;
 }
 

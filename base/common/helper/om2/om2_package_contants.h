@@ -28,6 +28,7 @@ namespace ge {
   DO(OM2_RUNTIME_DIR_FORMAT, "data/model_%s/runtime/");            \
   DO(OM2_DEBUG_DIR_FORMAT, "data/model_%s/debug/");                \
   DO(OM2_OP_ATTR_PATH_FORMAT, "data/model_%s/debug/op_attr.json"); \
+  DO(OM2_GRAPH_PBTXT_PATH_FORMAT, "data/model_%s/debug/graph.pbtxt"); \
   DO(OM2_KERNELS_DIR_FORMAT, "data/kernels_%s/");                  \
   DO(OM2_CONSTANTS_DIR, "data/constants/");                        \
   DO(OM2_CONSTANTS_FILE_PREFIX, "constant_");                      \
