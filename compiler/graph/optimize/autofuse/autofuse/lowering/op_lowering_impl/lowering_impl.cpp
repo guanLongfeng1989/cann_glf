@@ -1228,9 +1228,6 @@ void SetConv2DBiasAndOffsetW(const NodePtr &node, const OpDescPtr &op_desc, Conv
 
 void SetExtendConv2DFixpipeParams(const NodePtr &node, const OpDescPtr &op_desc, Conv2DAttr &conv2d_attr) {
   auto scale0_index = op_desc->GetInputIndexByName("scale0");
-  std::cout << "mdc scale0_index: " << scale0_index << std::endl;
-  auto offset_index = op_desc->GetInputIndexByName("offset_w");
-  std::cout << "mdc offset_index: " << offset_index << std::endl;
   if (scale0_index >= 0) {
     const auto scale0_anchor = node->GetInDataAnchor(scale0_index);
     if (scale0_anchor != nullptr && scale0_anchor->GetPeerOutAnchor() != nullptr) {
@@ -1266,7 +1263,6 @@ graphStatus InnerLowerConv2D(const NodePtr &node, bool is_extend_conv2d) {
   GE_ASSERT_NOTNULL(op_desc);
 
   conv2d_attr.is_extend_conv2d = is_extend_conv2d;
-  GELOGI("mdc lowering_impl 1266 %d", is_extend_conv2d);
   BuildConv2DAttr(op_desc, conv2d_attr);
   SetConv2DBiasAndOffsetW(node, op_desc, conv2d_attr);
   if (is_extend_conv2d) {
@@ -1274,14 +1270,14 @@ graphStatus InnerLowerConv2D(const NodePtr &node, bool is_extend_conv2d) {
     SetExtendConv2DFixpipeParams(node, op_desc, conv2d_attr);
   }
   auto output_desc = op_desc->GetOutputDescPtr(0);
-  if (output_desc != nullptr) {
-    conv2d_attr.output_dtype = output_desc->GetDataType();
-  }
+  GE_ASSERT_NOTNULL(output_desc);
+  conv2d_attr.output_dtype = output_desc->GetDataType();
 
   auto inputs = CollectConv2DInputs(node);
 
   GELOGI("Conv2D lowering: output_dtype=%s, strides=[%s], pads=[%s], dilations=[%s], "
-         "groups=%ld, data_format=%s, offset_x=%ld, pad_mode=%s, enable_hf32=%d, has_bias=%d, has_scale0=%d, has_offset_w=%d, is_extend_conv2d=%d",
+         "groups=%ld, data_format=%s, offset_x=%ld, pad_mode=%s, enable_hf32=%d, has_bias=%d, has_scale0=%d, "
+         "has_offset_w=%d, is_extend_conv2d=%d",
          TypeUtils::DataTypeToSerialString(conv2d_attr.output_dtype).c_str(),
          loop::StrJoin(conv2d_attr.strides).c_str(),
          loop::StrJoin(conv2d_attr.pads).c_str(),
