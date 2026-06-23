@@ -19,10 +19,7 @@
 #include "base/registry/op_impl_space_registry_v2.h"
 #include "exe_graph/lowering/lowering_opt.h"
 #include "common/ge_common/ge_types.h"
-
-namespace ge {
-class AicoreKernelHandlesManager;
-}  // namespace ge
+#include "graph/custom_op_registry.h"
 
 namespace gert {
 constexpr int64_t kRtMemoryTypeHbm = 0x2;
@@ -31,8 +28,6 @@ constexpr int64_t kDefaultMainStreamId = 0;
 constexpr const ge::char_t *kGlobalDataModelStreamNum = "ModelStreamNum";
 class LoweringGlobalData {
  public:
-  ~LoweringGlobalData();
-
   struct NodeCompileResult {
     const std::vector<domi::TaskDef> &GetTaskDefs() const {
       return task_defs;
@@ -175,13 +170,12 @@ class LoweringGlobalData {
   void *GetHostResourceCenter() {
     return host_resource_center_;
   }
-
-  void SetAicoreKernelHandlesManager(std::shared_ptr<ge::AicoreKernelHandlesManager> m) {
-    aicore_manager_ = std::move(m);
+  void SetCustomOpRegistry(const ge::CustomOpRegistryPtr &registry) {
+    custom_op_registry_ = registry;
   }
-  
-  std::shared_ptr<ge::AicoreKernelHandlesManager> GetAicoreKernelHandlesManager() const {
-    return aicore_manager_;
+
+  const ge::CustomOpRegistryPtr &GetCustomOpRegistry() const {
+    return custom_op_registry_;
   }
 
  private:
@@ -211,9 +205,9 @@ class LoweringGlobalData {
   std::map<int64_t, std::pair<const void *, size_t>> fixed_feature_mem_;
   bool is_single_stream_scene_{true};
   void *host_resource_center_{nullptr};
+  ge::CustomOpRegistryPtr custom_op_registry_{nullptr};
   // user set file constant device memory, key is file name
   std::map<std::string, ge::FileConstantMem> file_constant_mems_;
-  std::shared_ptr<ge::AicoreKernelHandlesManager> aicore_manager_;
 };
 }  // namespace gert
 #endif  // AIR_CXX_RUNTIME_V2_LOWERING_LOWERING_GLOBAL_DATA_H_

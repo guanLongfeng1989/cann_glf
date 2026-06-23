@@ -82,7 +82,7 @@ if("ge-compiler" IN_LIST BUILD_COMPONENT)
     message(STATUS "************Install ge-compiler packages***************")
     install_public_packages(ge-compiler)
     if(NOT MDC_COMPILE_RUNTIME)
-        install(TARGETS parser_common aicore_utils fusion_pass op_compile_adapter aicpu_engine_common fmk_parser ge_compiler ge_python_pass_bridge fmk_onnx_parser opskernel ge_runner
+        install(TARGETS parser_common aicore_utils fusion_pass op_compile_adapter aicpu_engine_common fmk_parser ge_compiler fmk_onnx_parser opskernel ge_runner
                         slice aicpu_const_folding llm_engine jit_exe _caffe_parser func2graph flow_graph aihac_autofusion dflow_runner eager_style_graph_builder_base
                         eager_style_graph_builder_base_static ge_runner_v2 aihac_symbolizer compress compressweight
                         hcom_gradient_split_tune hcom_graph_adaptor acl_op_compiler
@@ -220,8 +220,10 @@ if("ge-executor" IN_LIST BUILD_COMPONENT)
     message(STATUS "************Install ge-executor packages***************")
     install_public_packages(ge-executor)
     if(NOT MDC_COMPILE_RUNTIME)
-        install(TARGETS ge_common ge_executor_shared ge_common_base davinci_executor hybrid_executor gert om2_executor register
-                graph lowering register_static graph_base model_deployer npu_sched_model_loader data_flow_base hcom_executor
+        install(TARGETS ge_common ge_executor_shared ge_common_base davinci_executor hybrid_executor gert om2_executor
+                register graph lowering register_static graph_base custom_op_registry_static model_deployer
+                npu_sched_model_loader
+                data_flow_base hcom_executor
                 acl_mdl acl_mdl_impl acl_mdl_impl_om2 acl_op_executor acl_op_executor_impl acl_cblas
                 LIBRARY DESTINATION ${ARCH_LINUX_PATH}/lib64 COMPONENT ge-executor
                 ARCHIVE DESTINATION ${ARCH_LINUX_PATH}/lib64 COMPONENT ge-executor
@@ -248,7 +250,7 @@ if("ge-executor" IN_LIST BUILD_COMPONENT)
         )
     else()
        # MDC 运行态编译
-        install(TARGETS ge_common ge_common_base davinci_executor hybrid_executor gert register graph graph_base acl_cblas hcom_executor
+        install(TARGETS ge_common ge_common_base davinci_executor hybrid_executor gert register graph graph_base custom_op_registry_static acl_cblas hcom_executor
                         acl_mdl acl_mdl_impl acl_mdl_impl_om2 acl_op_executor acl_op_executor_impl om2_executor ge_executor_shared lowering
                 LIBRARY DESTINATION ${ARCH_LINUX_PATH}/lib64 COMPONENT ge-executor
                 ARCHIVE DESTINATION ${ARCH_LINUX_PATH}/lib64 COMPONENT ge-executor
@@ -324,6 +326,10 @@ if("ge-executor" IN_LIST BUILD_COMPONENT)
                   ${CMAKE_CURRENT_SOURCE_DIR}/graph_metadef/third_party/transformer/inc/transfer_shape_according_to_format_ext.h
             DESTINATION ${ARCH_LINUX_PATH}/include/transformer COMPONENT ge-executor
     )
+    install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/inc/graph_metadef/register/amct_interface.h
+                  ${CMAKE_CURRENT_SOURCE_DIR}/inc/graph_metadef/register/amct_registry.h
+            DESTINATION ${ARCH_LINUX_PATH}/pkg_inc/register COMPONENT ge-executor
+    )
 endif()
 if("dflow-executor" IN_LIST BUILD_COMPONENT)
     message(STATUS "************Install dflow-executor packages***************")
@@ -337,6 +343,7 @@ if("dflow-executor" IN_LIST BUILD_COMPONENT)
     )
     install(FILES
             ${CMAKE_CURRENT_SOURCE_DIR}/dflow/udf/inc/external/flow_func/ascend_string.h
+            ${CMAKE_CURRENT_SOURCE_DIR}/dflow/udf/inc/external/flow_func/flow_func_ascend_string.h
             ${CMAKE_CURRENT_SOURCE_DIR}/dflow/udf/inc/external/flow_func/balance_config.h
             ${CMAKE_CURRENT_SOURCE_DIR}/dflow/udf/inc/external/flow_func/flow_func_log.h
             ${CMAKE_CURRENT_SOURCE_DIR}/dflow/udf/inc/external/flow_func/flow_msg_queue.h
@@ -356,14 +363,6 @@ if("dflow-executor" IN_LIST BUILD_COMPONENT)
     install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/dflow/deployer/monitor_cpu.sh
             DESTINATION ${ARCH_LINUX_PATH}/bin COMPONENT dflow-executor
             RENAME "monitor.sh")
-    # 兼容性处理：copy_all 模式下 expand_content_list 的 pkg_softlink 未被共享 package.py 处理，
-    # 直接在 cmake install 阶段创建 runtime/bin/monitor.sh -> ../../x86_64-linux/bin/monitor.sh
-    install(CODE "
-        set(symlink_dir \"\${CMAKE_INSTALL_PREFIX}/runtime/bin\")
-        file(MAKE_DIRECTORY \${symlink_dir})
-        execute_process(COMMAND ln -sfn ../../${ARCH_LINUX_PATH}/bin/monitor.sh monitor.sh
-                        WORKING_DIRECTORY \${symlink_dir})
-    " COMPONENT dflow-executor)
     install(TARGETS flow_func ${INSTALL_OPTIONAL}
             LIBRARY DESTINATION ${ARCH_LINUX_PATH}/devlib/linux/${TARGET_ARCH} COMPONENT dflow-executor)
     install(TARGETS flow_func ${INSTALL_OPTIONAL}
@@ -410,8 +409,8 @@ if(BUILD_COMPONENT)
     # Per-component build: BUILD_COMPONENT contains exactly one component.
     list(GET BUILD_COMPONENT 0 current_component)
     if("dflow-executor" IN_LIST BUILD_COMPONENT)
-        set_cann_cpack_config(${current_component} ENABLE_DEVICE "${ENABLE_BUILD_DEVICE}")
+        set_cann_cpack_config(${current_component} ENABLE_DEVICE "${ENABLE_BUILD_DEVICE}" PACKAGE_TYPE "${PACKAGE_TYPE}")
     else()
-        set_cann_cpack_config(${current_component})
+        set_cann_cpack_config(${current_component} PACKAGE_TYPE "${PACKAGE_TYPE}")
     endif()
 endif()

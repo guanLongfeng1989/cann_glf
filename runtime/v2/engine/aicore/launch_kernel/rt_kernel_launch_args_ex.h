@@ -14,7 +14,7 @@
 #include <cstdint>
 #include "graph/utils/node_utils.h"
 #include "graph/utils/math_util.h"
-#include "runtime/kernel.h"
+#include "rt_external_kernel.h"
 #include "exe_graph/runtime/tensor.h"
 #include "exe_graph/runtime/continuous_vector.h"
 #include "exe_graph/runtime/tiling_data.h"
@@ -334,10 +334,6 @@ struct RtKernelLaunchArgsEx {
 
   const TilingData &GetTilingData() const {
     return tilingData;
-  }
-
-  size_t GetTilingDataOffset() {
-    return args_desc_.GetOffset(ArgsType::kTilingData);
   }
 
   ge::graphStatus UpdateBaseArgsSize() {

@@ -12,7 +12,7 @@
 #include <algorithm>
 #include <atomic>
 #include <stack>
-#include "runtime/rt.h"
+#include "rt_external.h"
 #include "common/checker.h"
 #include "graph/ge_context.h"
 #include "graph/utils/node_utils.h"
@@ -21,6 +21,7 @@
 #include "checker/checker_log.h"
 #include "exec_runtime/execution_runtime_utils.h"
 #include "common/memory/mem_type_utils.h"
+#include "common/plugin/ge_make_unique_util.h"
 #include "graph/manager/graph_var_manager.h"
 #include "graph/custom_op_factory.h"
 

@@ -19,7 +19,7 @@
 
 - 编译器：GCC >= 7.3.x
 - 使用python及其依赖库版本：python>=3.9 、pytorch>=2.1
-- 已完成[相关环境准备](../../../../docs/build.md)。
+- 已完成[相关环境准备](../../../../docs/zh/build.md)。
 
 
 ## 程序编译<a name="section6645633456813"></a>
@@ -60,6 +60,12 @@
 
    ```
    make install
+   ```
+
+   样例验证完成后，执行如下命令清理安装到 CANN 包下的自定义 pass so，避免影响后续 UT/ST：
+
+   ```
+   make clean_custom_pass
    ```
 
 ## 程序运行<a name="section4524573456563512"></a>
@@ -148,4 +154,3 @@
        FuseMatMulAndAddPass end.
        ```
 
-       

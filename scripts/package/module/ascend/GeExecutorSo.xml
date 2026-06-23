@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <block name="GeExecutorSo" copy_type="delivery" src_path="" dst_path="" install_path="" install_own="$username:$usergroup" install_mod="750" install_type="all">
     <dir_info value="GeExecutorSo">
-        <path value="$(TARGET_ENV)/lib64"/>
+        <path value="$(TARGET_ENV)/lib64" install_mod="550"/>
         <path value="$(TARGET_ENV)/devlib/minios" install_type="devel" install_mod="550"/>
         <path value="$(TARGET_ENV)/devlib/minios/aarch64" install_type="devel" install_mod="550"/>
     </dir_info>
@@ -22,6 +22,7 @@
         <file value="libgraph.so" file_type="shared"/>
         <file value="libregister.so" file_type="shared"/>
         <file value="libregister.a" file_type="static"/>
+        <file value="libcustom_op_registry_static.a" file_type="static"/>
         <file value="libacl_mdl.so" file_type="shared"/>
         <file value="libacl_mdl_impl.so" file_type="shared"/>
         <file value="libacl_mdl_impl_om2.so" file_type="shared"/>

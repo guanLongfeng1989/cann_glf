@@ -15,13 +15,13 @@
 #include <iostream>
 #include <regex>
 #include <dlfcn.h>
+#include <unistd.h>
 #include <memory>
 #include <mutex>
 #include "parser/common/convert/pb2json.h"
 #include "parser/common/acl_graph_parser_util.h"
 #include "base/err_msg.h"
 #include "parser/tensorflow_parser.h"
-#include "custom_op_factory_impl.h"
 #include "register/scope/scope_fusion_pass_register.h"
 #include "framework/common/debug/ge_log.h"
 #include "graph/debug/ge_attr_define.h"
@@ -575,7 +575,7 @@ Status TensorFlowCustomOpParser::ParseCustomOp(const std::unordered_map<std::str
   // generate register code
   std::string all_reg_op_strings;
   GE_ASSERT_SUCCESS(BuildCustomOpStrings(custom_nodes_map, all_reg_op_strings));
-  const std::string out_dir("./custom_op_tmp");
+  const std::string out_dir("./custom_op_tmp_" + std::to_string(getpid()));
   const std::string header_path = out_dir + "/op_reg_custom.h";
   const std::string cc_path = out_dir + "/op_custom.cc";
   const std::string so_path = out_dir + "/lib_op_custom.so";

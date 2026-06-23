@@ -18,7 +18,7 @@
 #include "faker/global_data_faker.h"
 #include "runtime/model_v2_executor.h"
 #include "common/bg_test.h"
-#include "runtime/dev.h"
+#include "acl/acl_rt.h"
 #include "kernel/memory/caching_mem_allocator.h"
 #include "stub/gert_runtime_stub.h"
 #include "op_impl/less_important_op_impl.h"
@@ -34,7 +34,7 @@ class GraphExecutorWithOverflowKernelUnitTest : public bg::BgTest {
  protected:
   void SetUp() override {
     bg::BgTest::SetUp();
-    rtSetDevice(0);
+    aclrtSetDevice(0);
   }
 };
 const std::string DynamicAtomicStubName = "DynamicAtomicBin";
@@ -77,7 +77,7 @@ TEST_F(GraphExecutorWithOverflowKernelUnitTest, SingleNodeAiCore_SupportOverflow
   auto inputs = std::vector<Tensor *>({i0.holder.get(), i1.holder.get()});
 
   rtStream_t stream;
-  ASSERT_EQ(rtStreamCreate(&stream, static_cast<int32_t>(RT_STREAM_PRIORITY_DEFAULT)), RT_ERROR_NONE);
+  ASSERT_EQ(aclrtCreateStreamWithConfig(&stream, static_cast<uint32_t>(RT_STREAM_PRIORITY_DEFAULT), 0), RT_ERROR_NONE);
   auto i3 = FakeValue<uint64_t>(reinterpret_cast<uint64_t>(stream));
 
   ASSERT_EQ(model_executor->Execute({i3.value}, inputs.data(), inputs.size(),
@@ -89,20 +89,7 @@ TEST_F(GraphExecutorWithOverflowKernelUnitTest, SingleNodeAiCore_SupportOverflow
             ge::GRAPH_SUCCESS);
   ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
   // CheckRtsLaunchParas
-  // LaunchKernelV2 always uses handle-based launch, not stub-based launch.
-  // stub_names_to_handles_ is always empty, all launch args are stored in launch_with_handle_args_.
-  // Use GetLaunchWithHandleArgs() to get launch args.
-  auto &launch_args_map = runtime_stub.GetRtsRuntimeStub().GetLaunchWithHandleArgs();
-  ASSERT_FALSE(launch_args_map.empty());
-  
-  // Get first launch args (Add kernel)
-  ge::GeFakeLaunchArgs *add_launch_args = nullptr;
-  for (auto &handle_args_pair : launch_args_map) {
-    if (!handle_args_pair.second.empty()) {
-      add_launch_args = handle_args_pair.second.front();
-      break;
-    }
-  }
+  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
   ASSERT_NE(add_launch_args, nullptr);
   EXPECT_EQ(add_launch_args->GetStream(), stream);
   EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, 184);
@@ -113,7 +100,7 @@ TEST_F(GraphExecutorWithOverflowKernelUnitTest, SingleNodeAiCore_SupportOverflow
   EXPECT_NE(args_host_buffer[add_launch_args->GetArgsEx()->tilingAddrOffset / 8 + 1U], nullptr);
   EXPECT_EQ(args_host_buffer[add_launch_args->GetArgsEx()->tilingAddrOffset / 8 + 1U],
             args_host_buffer[add_launch_args->GetArgsEx()->tilingDataOffset / 8 - 1U]);
-  rtStreamDestroy(stream);
+  aclrtDestroyStream(stream);
 }
 
 TEST_F(GraphExecutorWithOverflowKernelUnitTest, SingleNodeAiCore_SupportOverflow_ExecuteSuccess) {
@@ -153,7 +140,7 @@ TEST_F(GraphExecutorWithOverflowKernelUnitTest, SingleNodeAiCore_SupportOverflow
   auto inputs = std::vector<Tensor *>({i0.holder.get(), i1.holder.get()});
 
   rtStream_t stream;
-  ASSERT_EQ(rtStreamCreate(&stream, static_cast<int32_t>(RT_STREAM_PRIORITY_DEFAULT)), RT_ERROR_NONE);
+  ASSERT_EQ(aclrtCreateStreamWithConfig(&stream, static_cast<uint32_t>(RT_STREAM_PRIORITY_DEFAULT), 0), RT_ERROR_NONE);
   auto i3 = FakeValue<uint64_t>(reinterpret_cast<uint64_t>(stream));
 
   ASSERT_EQ(model_executor->Execute({i3.value}, inputs.data(), inputs.size(),
@@ -165,20 +152,7 @@ TEST_F(GraphExecutorWithOverflowKernelUnitTest, SingleNodeAiCore_SupportOverflow
             ge::GRAPH_SUCCESS);
   ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
   // CheckRtsLaunchParas
-  // LaunchKernelV2 always uses handle-based launch, not stub-based launch.
-  // stub_names_to_handles_ is always empty, all launch args are stored in launch_with_handle_args_.
-  // Use GetLaunchWithHandleArgs() to get launch args.
-  auto &launch_args_map2 = runtime_stub.GetRtsRuntimeStub().GetLaunchWithHandleArgs();
-  ASSERT_FALSE(launch_args_map2.empty());
-  
-  // Get first launch args (Add kernel)
-  ge::GeFakeLaunchArgs *add_launch_args = nullptr;
-  for (auto &handle_args_pair : launch_args_map2) {
-    if (!handle_args_pair.second.empty()) {
-      add_launch_args = handle_args_pair.second.front();
-      break;
-    }
-  }
+  auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
   ASSERT_NE(add_launch_args, nullptr);
   EXPECT_EQ(add_launch_args->GetStream(), stream);
   EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, 184);
@@ -189,6 +163,6 @@ TEST_F(GraphExecutorWithOverflowKernelUnitTest, SingleNodeAiCore_SupportOverflow
   EXPECT_NE(args_host_buffer[add_launch_args->GetArgsEx()->tilingAddrOffset / 8 + 1U], nullptr);
   EXPECT_EQ(args_host_buffer[add_launch_args->GetArgsEx()->tilingAddrOffset / 8 + 1U],
             args_host_buffer[add_launch_args->GetArgsEx()->tilingDataOffset / 8 - 1U]);
-  rtStreamDestroy(stream);
+  aclrtDestroyStream(stream);
 }
 }

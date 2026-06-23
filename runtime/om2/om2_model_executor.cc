@@ -25,7 +25,7 @@
 #include "../../inc/framework/runtime/om2_context.h"
 #include "graph/utils/type_utils_inner.h"
 #include "graph_metadef/common/ge_common/util.h"
-#include "runtime/mem.h"
+#include "rt_external_mem.h"
 #include "common/helper/om2/json_file.h"
 #include "common/compile_profiling/ge_call_wrapper.h"
 #include "file_const_loader.h"
@@ -129,7 +129,7 @@ ge::Status CreateSoMemFd(const std::string &file_name, const void *data, const s
                  file_name.c_str(), size, static_cast<long long>(write_count));
   GE_ASSERT_TRUE(lseek(fd, 0, SEEK_SET) >= 0, "[OM2][Seek][MemFd] Failed, file=%s", file_name.c_str());
 
-  fd_path = "/proc/self/fd/" + std::to_string(fd);
+  fd_path = "/proc/" + std::to_string(getpid()) + "/fd/" + std::to_string(fd);
   GE_DISMISS_GUARD(memfd_cleanup);
   return ge::SUCCESS;
 }
@@ -540,7 +540,9 @@ class Om2ModelExecutor::Impl {
     GE_ASSERT_SUCCESS(CreateModel(model_data, weight_buf, kernel_bin_info, constants_json, load_arg, session_id,
                                   constants));
     GE_ASSERT_SUCCESS(InitModelDumpInfo(load_arg));
+    ReportModelLoadBegin();
     GE_ASSERT_SUCCESS(LoadModel());
+    ReportModelLoadEnd();
     GE_ASSERT_SUCCESS(DispatchDumpInfo());
     weight_buf.reset(nullptr);
     kernel_bin_info.clear();
@@ -552,6 +554,7 @@ class Om2ModelExecutor::Impl {
     dump_manager_ = std::unique_ptr<ge::dump::ModelDumpManager>(
         new (std::nothrow) ge::dump::ModelDumpManager(load_arg.model_id));
     GE_ASSERT_TRUE(dump_manager_ != nullptr);
+    dump_manager_->SetClearDfxCacheFlagAfterLoad(load_arg.need_clear_dfx_cache);
     return ge::SUCCESS;
   }
 
@@ -576,6 +579,26 @@ class Om2ModelExecutor::Impl {
     GE_ASSERT_SUCCESS(dump_manager_->SetModelDumpInfo(model_dump_info));
     GELOGI("[OM2][Dump] Set model dump info success, model_id=%u.", model_dump_info.model_id);
     return ge::SUCCESS;
+  }
+
+  void ReportModelLoadBegin() const {
+    if (dump_manager_ == nullptr) {
+      return;
+    }
+    const ge::Status ret = dump_manager_->ReportModelLoadBegin();
+    if (ret != ge::SUCCESS) {
+      GELOGW("[OM2][Profiling] Report model load begin failed, model_id=%u, ret=%u.", model_id_, ret);
+    }
+  }
+
+  void ReportModelLoadEnd() const {
+    if (dump_manager_ == nullptr) {
+      return;
+    }
+    const ge::Status ret = dump_manager_->ReportModelLoadEnd();
+    if (ret != ge::SUCCESS) {
+      GELOGW("[OM2][Profiling] Report model load end failed, model_id=%u, ret=%u.", model_id_, ret);
+    }
   }
 
   ge::Status LoadModel() {
