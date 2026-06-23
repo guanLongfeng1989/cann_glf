@@ -36,6 +36,9 @@ class DAGAdapter {
  private:
   static graphStatus ConvertNodes(const ConstGraphPtr &ge_graph, minidag::DAGGraph &dag);
   static std::string ResolveProfilingPath();
+  static std::string ResolveProfilingPathFromGEOptions();
+  static std::string ResolveProfilingPathFromGEEnv();
+  static std::string ResolveProfilingPathFromMinidagEnv(const std::string &current_path);
   static void LoadProfilingData(const std::string &profiling_path,
                                 std::unordered_map<std::string, minidag::ProfilingData> &profiles);
   static minidag::NodeCost BuildNodeCost(const std::string &node_name,

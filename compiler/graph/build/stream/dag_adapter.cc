@@ -210,65 +210,87 @@ graphStatus DAGAdapter::ConvertNodes(const ConstGraphPtr &ge_graph, minidag::DAG
 }
 
 std::string DAGAdapter::ResolveProfilingPath() {
-  std::string profiling_path;
+  std::string profiling_path = ResolveProfilingPathFromGEOptions();
+  if (profiling_path.empty()) {
+    profiling_path = ResolveProfilingPathFromGEEnv();
+  }
+  return ResolveProfilingPathFromMinidagEnv(profiling_path);
+}
+
+std::string DAGAdapter::ResolveProfilingPathFromGEOptions() {
   std::string prof_mode;
   std::string prof_options;
   GetThreadLocalContext().GetOption(OPTION_EXEC_PROFILING_MODE, prof_mode);
   GetThreadLocalContext().GetOption(OPTION_EXEC_PROFILING_OPTIONS, prof_options);
 
-  if (prof_mode == "1" && !prof_options.empty()) {
-    GELOGI("Profiling enabled by GE options: profilingMode=1, profilingOptions=%s", prof_options.c_str());
-    try {
-      auto json_obj = nlohmann::json::parse(prof_options);
-      if (json_obj.contains("output") && json_obj["output"].is_string()) {
-        std::string output_dir = json_obj["output"].get<std::string>();
-        GELOGI("Got profiling output directory from profilingOptions: %s", output_dir.c_str());
-        profiling_path = BuildOpSummaryPath(output_dir);
-        if (!profiling_path.empty()) {
-          GELOGI("Built op_summary.csv path from GE options: %s", profiling_path.c_str());
-        }
-      }
-    } catch (const nlohmann::json::exception &e) {
-      GELOGW("Failed to parse profilingOptions JSON: %s", e.what());
-    }
-  } else {
-    const char_t *env_prof_mode = std::getenv("GE_PROFILING_MODE");
-    if (env_prof_mode != nullptr && strcmp("true", env_prof_mode) == 0) {
-      GELOGI("Profiling enabled by environment variable GE_PROFILING_MODE=true");
-      const char_t *env_prof_options = std::getenv("GE_PROFILING_OPTIONS");
-      if (env_prof_options != nullptr && strlen(env_prof_options) > 0) {
-        GELOGI("GE_PROFILING_OPTIONS: %s", env_prof_options);
-        try {
-          auto json_obj = nlohmann::json::parse(std::string(env_prof_options));
-          if (json_obj.contains("output") && json_obj["output"].is_string()) {
-            std::string output_dir = json_obj["output"].get<std::string>();
-            GELOGI("Got profiling output directory from GE_PROFILING_OPTIONS: %s", output_dir.c_str());
-            profiling_path = BuildOpSummaryPath(output_dir);
-            if (!profiling_path.empty()) {
-              GELOGI("Built op_summary.csv path from GE env: %s", profiling_path.c_str());
-            }
-          }
-        } catch (const nlohmann::json::exception &e) {
-          GELOGW("Failed to parse GE_PROFILING_OPTIONS JSON: %s", e.what());
-        }
-      }
-    }
+  if (prof_mode != "1" || prof_options.empty()) {
+    return "";
   }
-
-  const char *env_minidag_path = std::getenv("MINIDAG_PROFILING_PATH");
-  if (env_minidag_path != nullptr && strlen(env_minidag_path) > 0) {
-    std::string env_str(env_minidag_path);
-    if (env_str.size() >= 4 && env_str.substr(env_str.size() - 4) == ".csv") {
-      profiling_path = env_str;
-      GELOGI("Profiling path overridden by MINIDAG_PROFILING_PATH (csv file): %s", profiling_path.c_str());
-    } else {
-      profiling_path = BuildOpSummaryPath(env_str);
-      if (!profiling_path.empty()) {
-        GELOGI("Profiling path built from MINIDAG_PROFILING_PATH (directory): %s", profiling_path.c_str());
-      } else {
-        GELOGW("Failed to build op_summary.csv path from MINIDAG_PROFILING_PATH directory: %s", env_str.c_str());
-      }
+  GELOGI("Profiling enabled by GE options: profilingMode=1, profilingOptions=%s", prof_options.c_str());
+  try {
+    auto json_obj = nlohmann::json::parse(prof_options);
+    if (!json_obj.contains("output") || !json_obj["output"].is_string()) {
+      return "";
     }
+    std::string output_dir = json_obj["output"].get<std::string>();
+    GELOGI("Got profiling output directory from profilingOptions: %s", output_dir.c_str());
+    std::string profiling_path = BuildOpSummaryPath(output_dir);
+    if (!profiling_path.empty()) {
+      GELOGI("Built op_summary.csv path from GE options: %s", profiling_path.c_str());
+    }
+    return profiling_path;
+  } catch (const nlohmann::json::exception &e) {
+    GELOGW("Failed to parse profilingOptions JSON: %s", e.what());
+    return "";
+  }
+}
+
+std::string DAGAdapter::ResolveProfilingPathFromGEEnv() {
+  const char_t *env_prof_mode = std::getenv("GE_PROFILING_MODE");
+  if (env_prof_mode == nullptr || strcmp("true", env_prof_mode) != 0) {
+    return "";
+  }
+  GELOGI("Profiling enabled by environment variable GE_PROFILING_MODE=true");
+  const char_t *env_prof_options = std::getenv("GE_PROFILING_OPTIONS");
+  if (env_prof_options == nullptr || strlen(env_prof_options) == 0) {
+    return "";
+  }
+  GELOGI("GE_PROFILING_OPTIONS: %s", env_prof_options);
+  try {
+    auto json_obj = nlohmann::json::parse(std::string(env_prof_options));
+    if (!json_obj.contains("output") || !json_obj["output"].is_string()) {
+      return "";
+    }
+    std::string output_dir = json_obj["output"].get<std::string>();
+    GELOGI("Got profiling output directory from GE_PROFILING_OPTIONS: %s", output_dir.c_str());
+    std::string profiling_path = BuildOpSummaryPath(output_dir);
+    if (!profiling_path.empty()) {
+      GELOGI("Built op_summary.csv path from GE env: %s", profiling_path.c_str());
+    }
+    return profiling_path;
+  } catch (const nlohmann::json::exception &e) {
+    GELOGW("Failed to parse GE_PROFILING_OPTIONS JSON: %s", e.what());
+    return "";
+  }
+}
+
+std::string DAGAdapter::ResolveProfilingPathFromMinidagEnv(const std::string &current_path) {
+  std::string profiling_path = current_path;
+  const char *env_minidag_path = std::getenv("MINIDAG_PROFILING_PATH");
+  if (env_minidag_path == nullptr || strlen(env_minidag_path) == 0) {
+    return profiling_path;
+  }
+  std::string env_str(env_minidag_path);
+  if (env_str.size() >= 4 && env_str.substr(env_str.size() - 4) == ".csv") {
+    profiling_path = env_str;
+    GELOGI("Profiling path overridden by MINIDAG_PROFILING_PATH (csv file): %s", profiling_path.c_str());
+    return profiling_path;
+  }
+  profiling_path = BuildOpSummaryPath(env_str);
+  if (!profiling_path.empty()) {
+    GELOGI("Profiling path built from MINIDAG_PROFILING_PATH (directory): %s", profiling_path.c_str());
+  } else {
+    GELOGW("Failed to build op_summary.csv path from MINIDAG_PROFILING_PATH directory: %s", env_str.c_str());
   }
   return profiling_path;
 }
