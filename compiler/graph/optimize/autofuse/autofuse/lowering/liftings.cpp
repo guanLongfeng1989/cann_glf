@@ -69,7 +69,10 @@ graphStatus CreateConvSubgraphAttr(const NodePtr &node, vector<const Node *> &co
       const auto &op_desc = GraphUtils::CopyOpDesc(org_node->GetOpDesc(), nullptr);
       GE_ASSERT_NOTNULL(op_desc);
       op_desc->SetName(org_node->GetName());
+      auto conv_node = sub_graph->AddNode(op_desc);
+      GE_ASSERT_NOTNULL(conv_node);
       auto conv_output_desc = op_desc->MutableOutputDesc(0);
+      GE_ASSERT_NOTNULL(conv_output_desc);
       const auto data_format = conv_output_desc->GetFormat(); // 1.单算子在自动融合后formatJudge更新format，自动融合需在subgraph更新format
       const auto &org_in_anchors = org_node->GetAllInDataAnchors();
       for (const auto &org_in_anchor : org_in_anchors) {
@@ -96,7 +99,7 @@ graphStatus CreateConvSubgraphAttr(const NodePtr &node, vector<const Node *> &co
         GE_ASSERT_NOTNULL(conv_peer_node);
         const auto &peer_node_out_anchor = conv_peer_node->GetOutDataAnchor(peer_anchor->GetIdx());
         GE_ASSERT_NOTNULL(peer_node_out_anchor);
-        GE_ASSERT_GRAPH_SUCCESS(GraphUtils::AddEdge(peer_node_out_anchor, org_node->GetInDataAnchor(org_input_index)));
+        GE_ASSERT_GRAPH_SUCCESS(GraphUtils::AddEdge(peer_node_out_anchor, conv_node->GetInDataAnchor(org_input_index)));
       }
       break;
     }
