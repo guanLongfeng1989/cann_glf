@@ -730,7 +730,7 @@ struct OpArgInfo {
       int32_t data_type;             // 数据类型
       int32_t format;                // 数据格式
       int64_t shape[8];              // Shape 维度数组（最多8维）
-      uint32_t num_shape_dims;       // 实际 shape 维度数
+      uint32_t shape_dims;       // 实际 shape 维度数
       uint64_t args_offset;          // args table 内字节偏移
     } tensor;
     uint64_t custom_value;           // 自定义值（LEVEL1_DESC/SHAPE_INFO/CUSTOM_VALUE/EVENT_ADDR）
@@ -745,12 +745,12 @@ struct OpArgInfo {
 struct OpDef {
   OpDispatchType dispatch_type;   // 分发类型，决定走哪个 case 分支
   const char *op_name;            // 算子名称，用于日志和 Report 上报
-  const OpArgInfo *argsInfo;           // 参数信息数组，地址解析时遍历
+  const OpArgInfo *args_info;           // 参数信息数组，地址解析时遍历
   // 各 task 专属数据下沉到 union（后续适配其他 task 时再增加对应成员）
   union {
     struct {                      // AICORE 专属 (kernel_type=0)
       const char *op_type;        // 算子类型名，用于 Report 上报
-      uint32_t num_io_addrs;      // IO 地址数量，控制地址解析循环次数
+      uint32_t args_info_num;      // IO 地址数量，控制地址解析循环次数
       uint32_t args_idx;          // 参数表索引，用于 GetArgsInfo 查找
       struct {                    // Launch 配置，构建 LaunchKernelConfig → AssembleLaunchConfig
         uint8_t schedule_mode;    // 调度模式
@@ -760,34 +760,32 @@ struct OpDef {
         uint16_t time_out;        // 超时时间
         uint32_t local_memory_size;  // 本地内存大小
       } launch;
-      struct {                    // Kernel 执行参数，传给 KernelTaskDistribute
-        uint32_t block_dim;       // Block 维度
-        uint32_t func_idx;        // 函数句柄索引，用于查找 func_handles
-      } kernel;
+      uint32_t block_dim;       // Block 维度
+      uint32_t func_idx;        // 函数句柄索引，用于查找 func_handles
       struct {                    // L0 信息，构建 Om2L0TaskRawInfo
         uint32_t need_assert_or_printf; // 是否需要 assert/printf
-        uint32_t num_l0_slots;    // L0 slot 数量
-        const Om2L0ArgSlotInfo *l0_slots; // L0 slot 信息数组
-      } l0;
+        uint32_t slots_num;    // L0 slot 数量
+        const Om2L0ArgSlotInfo *slot_info; // L0 slot 信息数组
+      } slot_args;
     } aicore;
     struct {  // AICPU 专属（共享 DISPATCH_AICORE, kernel_type=1）
-      uint32_t kernel_type;
       uint32_t args_idx;
-      uint32_t num_io_addrs;
+      uint32_t args_info_num;
       uint32_t func_idx;
       uint32_t block_dim;
-      uint8_t schedule_mode;
-      uint32_t engine_type;
-      uint32_t block_dim_offset;
-      bool is_block_task_prefetch;
-      uint16_t time_out;
-      uint32_t local_memory_size;
-      uint32_t ext_info_len;
+      struct {
+        uint8_t schedule_mode;
+        uint32_t engine_type;
+        uint32_t block_dim_offset;
+        bool is_block_task_prefetch;
+        uint16_t time_out;
+        uint32_t local_memory_size;
+      } launch;
       int32_t session_info_offset;
       uint32_t aicpu_task_index;
       uint32_t task_type;
     } aicpu;
-  } task_data;
+  } dispatch_info;
 };
 
 // 算子分发上下文结构体

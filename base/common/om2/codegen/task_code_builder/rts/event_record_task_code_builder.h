@@ -14,17 +14,28 @@
 #include "common/om2/codegen/task_code_builder/task_code_builder.h"
 
 namespace ge {
+constexpr const char *kDispatchFuncName = "DispatchEventRecord";
+constexpr uint32_t kDispatchType = 2U;
+struct EventRecordBuildData {
+  uint32_t event_id{0U};
+  uint32_t stream_id{0U};
+};
+
 class EventRecordTaskCodeBuilder : public TaskCodeBuilder {
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
+  std::string GetFuncName() const override;
   Status Contribute(TaskSemanticContributeContext &context) override;
-  Status RenderDistribution(std::vector<BodyItem> &items) override;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
+  Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
+  Status AssembleBuildData();
+  EventRecordBuildData build_data_;
   uint32_t event_id_{0U};
 };
+
 }  // namespace ge
 
 #endif  // AIR_CXX_BASE_COMMON_OM2_CODEGEN_TASK_CODE_BUILDER_RTS_EVENT_RECORD_TASK_CODE_BUILDER_H_

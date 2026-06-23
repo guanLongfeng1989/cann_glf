@@ -355,6 +355,12 @@ CommentStmt *CommentStmt::Create(AstContext &ctx, const std::string &text) {
 
 Status CommentStmt::Accept(CodeEmitter &emitter, std::string &output) const { return emitter.Emit(*this, output); }
 
+RawStmt *RawStmt::Create(AstContext &ctx, const std::string &text) {
+  return AllocateNode<RawStmt>(ctx, ctx.CopyString(text.c_str()));
+}
+
+Status RawStmt::Accept(CodeEmitter &emitter, std::string &output) const { return emitter.Emit(*this, output); }
+
 BlankLineStmt *BlankLineStmt::Create(AstContext &ctx) { return AllocateNode<BlankLineStmt>(ctx); }
 
 Status BlankLineStmt::Accept(CodeEmitter &emitter, std::string &output) const { return emitter.Emit(*this, output); }
