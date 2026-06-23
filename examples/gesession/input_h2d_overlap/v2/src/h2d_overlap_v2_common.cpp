@@ -9,6 +9,7 @@
 #include <ge/es_graph_builder.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -101,7 +102,7 @@ float ApplyComputeChain(float input, uint32_t depth) {
 void PrintCommonUsage(const char *program) {
   std::cout << "Usage: " << program
             << " [--dim N] [--overlap auto|force|1|0] [--profiling 0|1]"
-               " [--profiling-output DIR] [--iterations N]\n";
+               " [--profiling-output DIR] [--iterations N] [--warmup-iterations N]\n";
 }
 
 bool ParseCommonArgs(int argc, char *argv[], SampleOptions &options) {
@@ -123,6 +124,14 @@ bool ParseCommonArgs(int argc, char *argv[], SampleOptions &options) {
         return false;
       }
       options.iterations = static_cast<uint32_t>(iterations);
+    } else if ((arg == "--warmup-iterations") && (i + 1 < argc)) {
+      const int64_t warmup_iterations = std::strtoll(argv[++i], nullptr, 10);
+      if ((warmup_iterations < 0) ||
+          (warmup_iterations > static_cast<int64_t>(std::numeric_limits<uint32_t>::max()))) {
+        std::cerr << "Invalid --warmup-iterations: " << warmup_iterations << "\n";
+        return false;
+      }
+      options.warmup_iterations = static_cast<uint32_t>(warmup_iterations);
     } else {
       PrintCommonUsage(argv[0]);
       return false;
@@ -137,6 +146,11 @@ bool ParseCommonArgs(int argc, char *argv[], SampleOptions &options) {
     std::cerr << "Invalid --iterations: 0\n";
     return false;
   }
+  if (options.warmup_iterations >= options.iterations) {
+    std::cerr << "--warmup-iterations must be less than --iterations, warmup="
+              << options.warmup_iterations << ", iterations=" << options.iterations << "\n";
+    return false;
+  }
   return true;
 }
 
@@ -148,7 +162,9 @@ void PrintSampleSummary(const std::string &mode, const SampleOptions &options) {
             << ", per_tensor_bytes=" << per_tensor_bytes
             << ", overlap_option=" << options.overlap_option
             << ", profiling=" << (options.enable_profiling ? "on" : "off")
-            << ", iterations=" << options.iterations << "\n";
+            << ", iterations=" << options.iterations
+            << ", warmup_iterations=" << options.warmup_iterations
+            << ", measured_iterations=" << (options.iterations - options.warmup_iterations) << "\n";
 }
 
 bool CheckGeStatus(ge::Status status, const std::string &api) {
@@ -165,6 +181,48 @@ bool CheckAclStatus(aclError status, const std::string &api) {
   }
   std::cerr << api << " failed, aclError=" << status << "\n";
   return false;
+}
+
+uint64_t GetCurrentTimeUs() {
+  const auto now = std::chrono::steady_clock::now().time_since_epoch();
+  return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(now).count());
+}
+
+bool ShouldPrintIteration(const SampleOptions &options) {
+  return options.iterations <= 10U;
+}
+
+bool ShouldVerifyEveryIteration(const SampleOptions &options) {
+  return options.iterations == 1U;
+}
+
+IterationStats::IterationStats(const SampleOptions &options)
+    : warmup_iterations_(options.warmup_iterations) {}
+
+void IterationStats::Record(uint32_t iteration, uint64_t elapsed_us) {
+  if (iteration < warmup_iterations_) {
+    return;
+  }
+  if (measured_iterations_ == 0U) {
+    min_us_ = elapsed_us;
+    max_us_ = elapsed_us;
+  } else {
+    min_us_ = std::min(min_us_, elapsed_us);
+    max_us_ = std::max(max_us_, elapsed_us);
+  }
+  total_us_ += elapsed_us;
+  ++measured_iterations_;
+}
+
+void IterationStats::PrintSummary(const std::string &mode) const {
+  if (measured_iterations_ == 0U) {
+    return;
+  }
+  std::cout << mode << " timing summary: warmup_iterations=" << warmup_iterations_
+            << ", measured_iterations=" << measured_iterations_
+            << ", avg_us=" << (total_us_ / measured_iterations_)
+            << ", min_us=" << min_us_
+            << ", max_us=" << max_us_ << "\n";
 }
 
 RuntimeGuard::~RuntimeGuard() {
