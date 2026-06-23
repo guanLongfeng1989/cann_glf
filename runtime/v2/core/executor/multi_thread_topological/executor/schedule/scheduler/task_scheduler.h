@@ -14,6 +14,8 @@
 #include <memory>
 #include <vector>
 #include <array>
+#include <condition_variable>
+#include <mutex>
 #include "task_schedule_data.h"
 #include "core/executor/multi_thread_topological/executor/schedule/worker/task_worker_group.h"
 #include "core/executor/multi_thread_topological/executor/schedule/producer/task_producer.h"
@@ -23,6 +25,7 @@
 #include "acl/acl_rt.h"
 
 namespace gert {
+class ExecTask;
 class TaskScheduler {
  public:
   using ScheduleData = TaskScheduleData;
@@ -60,6 +63,31 @@ class TaskScheduler {
     return total_completed_count_ < total_submitted_count_;
   }
 
+  size_t ReserveLaunchSubmittedWaterline(size_t launch_task_num) const {
+    const std::lock_guard<std::mutex> lock(launch_submitted_mutex_);
+    return launch_submitted_count_ + launch_task_num;
+  }
+
+  ge::Status WaitLaunchSubmitted(size_t launch_submitted_waterline) const;
+
+  void OnLaunchTaskSubmitted();
+
+  static TaskScheduler *GetCurrentScheduler() {
+    return current_scheduler_;
+  }
+
+  static size_t GetCurrentLaunchSubmittedWaterline() {
+    return current_launch_submitted_waterline_;
+  }
+
+  static void SetCurrentScheduler(TaskScheduler *scheduler) {
+    current_scheduler_ = scheduler;
+  }
+
+  static void SetCurrentLaunchSubmittedWaterline(size_t waterline) {
+    current_launch_submitted_waterline_ = waterline;
+  }
+
  private:
   ge::Status StartUp();
   ge::Status EndUp();
@@ -75,10 +103,14 @@ class TaskScheduler {
   void DumpProducer() const;
   void DumpWorkersBrief() const;
   void DumpWorkersDetail() const;
+  size_t CalcLaunchSubmittedWaterline(const TaskPackage &tasks) const;
 
  private:
   size_t total_submitted_count_{0U};
   size_t total_completed_count_{0U};
+  mutable std::mutex launch_submitted_mutex_;
+  mutable std::condition_variable launch_submitted_cv_;
+  size_t launch_submitted_count_{0U};
 
  private:
   bool has_launched_{false};
@@ -91,6 +123,8 @@ class TaskScheduler {
   std::vector<TaskWorkerGroup> worker_groups_;
   std::array<ExecTaskType, static_cast<size_t>(ExecTaskType::MAX)> worker_group_index_;
   std::vector<uint32_t> all_thread_id_;
+  thread_local static TaskScheduler *current_scheduler_;
+  thread_local static size_t current_launch_submitted_waterline_;
 };
 }  // namespace gert
 
