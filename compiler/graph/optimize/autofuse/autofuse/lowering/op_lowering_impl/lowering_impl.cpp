@@ -814,6 +814,19 @@ graphStatus LowerStridedSlice(const NodePtr &node) {
   std::vector<ge::Expression> x_dims;
   LOWERING_WARN_RECORD_REASON(loop::GetBufferShape(x_anchor, x_dims) == GRAPH_SUCCESS, node, "Failed to get 0th-input symbol shape");
   GE_ASSERT(!x_dims.empty());
+  
+  std::string x_dims_str;
+  for (size_t i = 0; i < x_dims.size(); i++) {
+      auto expr_char_ptr = x_dims[i].Str();
+      if (expr_char_ptr != nullptr) {
+        x_dims_str += "dim[" + std::to_string(i) + "]:" + expr_char_ptr.get() + " ";
+      } else {
+        x_dims_str += "dim[" + std::to_string(i) + "]:[null] ";
+      }
+  }
+
+  GELOGI("tttttest x_dims shape expressions: [%s]", x_dims_str);
+
   bool is_redundant_node = IsRedundantNode(node, x_dims);
   if (is_redundant_node) {
     LOWERING_WARN_RECORD_REASON(ConvertToDirectLoad(node) == GRAPH_SUCCESS, node, "Failed to convert to direct load when this node is redundant.");
@@ -828,6 +841,8 @@ graphStatus LowerStridedSlice(const NodePtr &node) {
   LOWERING_WARN_RECORD_REASON(AutofuseUtils::GetListIntByInputOrAttr(node, stride_list, "strides", "strides") == GRAPH_SUCCESS,
                               node, "Failed to get strides.");
   GE_ASSERT(!stride_list.empty());
+  // todo 对begin_list和stride_list 根据x_dims进行下截断
+
   StridedSliceMaskAttr mask_attr;
   StrdedSliceIndexInputs index_input;
   GE_ASSERT_TRUE(AttrUtils::GetInt(node->GetOpDesc(), "begin_mask", mask_attr.begin_mask));
