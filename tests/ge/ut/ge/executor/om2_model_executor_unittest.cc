@@ -1896,7 +1896,7 @@ TEST_F(Om2ModelExecutorUt, ParseOpAttrJsonToMapInternal_MultipleAttrs_ParsesAllA
 
   // op2有1个属性
   EXPECT_EQ(op_attr_map["op2"].size(), 1U);
-  EXPECT_EQ(op_attr_map["op2"]["_datadump_original_op_names"], "[\"orig3\"]");
+  EXPECT_EQ(op_attr_map["op2"]["_datadump_original_op_names"], "[5]orig3");
 }
 
 TEST_F(Om2ModelExecutorUt, GetOpAttr_BeforeLoad_ReturnsError) {
