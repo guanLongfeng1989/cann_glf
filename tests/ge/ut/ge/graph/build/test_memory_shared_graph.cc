@@ -2828,11 +2828,11 @@ ComputeGraphPtr BuildPartitionedCallWithPhonyConcatSubgraph() {
   AttrUtils::SetInt(sub_netoutput->GetOpDesc()->MutableInputDesc(1), ATTR_NAME_PARENT_NODE_INDEX, 1);
 
   MemConflictShareGraph::SetShapeForAllNodes(sub_graph, {1, 1, 16, 8});
+  MemConflictShareGraph::SetShapeForAllNodes(graph, {1, 1, 16, 8});
   phony_concat->GetOpDescBarePtr()->MutableOutputDesc(0)->SetShape(GeShape({2, 1, 16, 8}));
   sub_netoutput->GetOpDescBarePtr()->MutableInputDesc(0)->SetShape(GeShape({2, 1, 16, 8}));
 
   MemConflictShareGraph::SetSizeForAllNodes(sub_graph);
-  MemConflictShareGraph::SetShapeForAllNodes(graph, {1, 1, 16, 8});
   MemConflictShareGraph::SetSizeForAllNodes(graph);
 
   graph->TopologicalSorting();
