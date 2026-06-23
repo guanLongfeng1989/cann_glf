@@ -64,6 +64,7 @@ flowchart TB
 | `LogicalStreamAllocator` | `compiler/graph/build/stream/` | 静态 Shape 下的逻辑流分配，基于 Pass 链式架构 |
 | `DynamicStreamAllocator` | `compiler/graph/build/stream/` | 动态 Shape 下的流分配，策略更简洁 |
 | `StreamUtils` | `compiler/graph/build/stream/` | 流分配的公共工具函数 |
+| `DagStreamAllocator` | `compiler/graph/build/dag/` | MiniDAG 流覆盖与逻辑流合并，支持 LoadBalance、MainStream 和 WeightedLoadBalance 合并策略 |
 | `gert::StreamAllocator` | `inc/framework/runtime/` | 运行时 V2 路径的流创建接口 |
 | `ge::ReusableStreamAllocator` | `runtime/v1/` | 运行时 V1 路径的流复用池 |
 
@@ -171,8 +172,11 @@ class ReusableStreamAllocator {
 | `USER_STREAM_LABEL`（节点属性） | 所有场景 | 用户级流标签，优先级最高 |
 | `PARALLEL_GROUP`（节点属性） | 静态 Shape | 并行组标识，同组算子分配到独立流 |
 | `ATTACHED_STREAM_INFO`（节点属性） | 静态 Shape | 附着流信息，一个节点可产生多条流 |
+| `ge.autoMultistreamParallelMode` | MiniDAG 多流 | 支持 `LoadBalance[:N]`、`MainStream:N`、`WeightedLoadBalance[:N]`。`WeightedLoadBalance` 使用 `NodeCost` 中的 `execution_time`、`cube_block_num`、`vec_block_num` 进行加权合并 |
 
 单流模式与 `STREAM_LABEL` / `USER_STREAM_LABEL` 互斥；如果 `ge.enableSingleStream` 对应的对外参数被设置为 true 且子图带有 StreamLabel，逻辑流分配返回参数错误并上报 `E10055`。
+
+MiniDAG 加权合并策略不再直接读取外部 runtime JSON。算子耗时和资源占用由 `DAGAdapter` 在 GE Graph 转 MiniDAG 时写入 `DAGNode::NodeCost`，其中 `execution_time` 表示执行耗时，`cube_block_num` 映射为 AIC core 使用量，`vec_block_num` 映射为 AIV core 使用量。缺失耗时按 0 参与加权计算，core 信息缺失时按 0 处理。当前运行配置通过 `ge.autoMultistreamParallelMode=WeightedLoadBalance[:N]` 选择策略和最大物理流数；加权控核开关通过环境变量 `MINIDAG_ENABLE_CORE_CONTROL` 控制，默认未设置或设置为 `0` 时关闭，`export MINIDAG_ENABLE_CORE_CONTROL=1` 时开启。`aiv_limit`、`aic_limit` 等阈值仍使用 `WeightedStreamMergeOptions` 默认值，尚未透出独立运行配置入口。
 
 ## 4 具体实现
 
