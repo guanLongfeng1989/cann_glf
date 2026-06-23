@@ -19,6 +19,7 @@
 #include "common/plugin/tbe_plugin_manager.h"
 #include "common/profiling/profiling_init.h"
 #include "common/profiling/profiling_properties.h"
+#include "common/python_runtime/ge_python_runtime_manager.h"
 #include "base/err_msg.h"
 #include "rt_error_codes.h"
 #include "ge/ge_api_types.h"
@@ -267,6 +268,12 @@ static Status GEInitializeImpl(const std::map<std::string, std::string> &options
                                                          "failed to load the OpsProto lib plugin"}));
     return FAILED;
   }
+
+  const auto python_runtime_ret = GePythonRuntimeManager::Instance().EnsureReady();
+  if (python_runtime_ret != SUCCESS) {
+    GELOGW("[Init][GePythonRuntime] Ensure python runtime failed, python pass/TBE may retry later.");
+  }
+
   GE_ASSERT_SUCCESS(fusion::LoadPassPlugins());
 
   ge::GetContext().Init();
@@ -394,6 +401,8 @@ Status GEFinalizeV2() {
   if (middle_ret != SUCCESS) {
     ret = middle_ret;
   }
+
+  (void)GePythonRuntimeManager::Instance().ShutdownProcess();
 
   if (g_ge_initialized && (ret == SUCCESS)) {
     // Unified destruct rt_context
