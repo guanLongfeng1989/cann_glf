@@ -823,12 +823,12 @@ TEST_F(UtestRegister, OpRegistryImplyTypeTest) {
   OpRegistry *opReg = OpRegistry::Instance();
   opReg->Register(opRegData);
 
-  domi::ImplyType implType = opReg->GetImplyTypeByOriOpType(std::string("Add"));
+  domi::ImplyType implType = opReg->GetImplyTypeByOriOpType(std::string("Add"), domi::FRAMEWORK_RESERVED);
   EXPECT_EQ(implType, domi::ImplyType::CUSTOM);
 
-  implType = opReg->GetImplyType(std::string("OmOptype"));
+  implType = opReg->GetImplyType(std::string("OmOptype"), domi::FRAMEWORK_RESERVED);
   EXPECT_EQ(implType, domi::ImplyType::CUSTOM);
-  implType = opReg->GetImplyType(std::string("strOmOptype"));
+  implType = opReg->GetImplyType(std::string("strOmOptype"), domi::FRAMEWORK_RESERVED);
   EXPECT_EQ(implType, domi::ImplyType::BUILDIN);
 
   vector<std::string> vecOpType;
@@ -1006,12 +1006,12 @@ TEST_F(UtestRegister, ParseSubgraphPostFnTest) {
   OpRegistry *opReg = OpRegistry::Instance();
   opReg->Register(opRegData);
 
-  EXPECT_EQ(opReg->GetParseSubgraphPostFunc(std::string("strOmOptype")), nullptr);
-  EXPECT_EQ(opReg->GetParseSubgraphPostFunc(std::string("OmOptype")), nullptr);
+  EXPECT_EQ(opReg->GetParseSubgraphPostFunc(std::string("strOmOptype"), domi::FRAMEWORK_RESERVED), nullptr);
+  EXPECT_EQ(opReg->GetParseSubgraphPostFunc(std::string("OmOptype"), domi::FRAMEWORK_RESERVED), nullptr);
 
   domi::ParseSubgraphFuncV2 parse_subgraph_func;
-  EXPECT_EQ(opReg->GetParseSubgraphPostFunc(std::string("OmOptype"), parse_subgraph_func), domi::SUCCESS);
-  EXPECT_EQ(opReg->GetParseSubgraphPostFunc(std::string("strOmOptype"), parse_subgraph_func), domi::FAILED);
+  EXPECT_EQ(opReg->GetParseSubgraphPostFunc(std::string("OmOptype"), domi::FRAMEWORK_RESERVED, parse_subgraph_func), domi::SUCCESS);
+  EXPECT_EQ(opReg->GetParseSubgraphPostFunc(std::string("strOmOptype"), domi::FRAMEWORK_RESERVED, parse_subgraph_func), domi::FAILED);
 }
 
 TEST_F(UtestRegister, optiling_py_interface) {

@@ -290,10 +290,10 @@ Status PostOpProcessForSubgraph(const ParseArg &arg) {
   std::string op_type = arg.parent_node->GetType();
   std::string op_name = arg.parent_node->GetName();
   domi::ParseSubgraphFuncV2 parse_func_v2 = nullptr;
-  auto post_func = domi::OpRegistry::Instance()->GetParseSubgraphPostFunc(op_type);
+  auto post_func = domi::OpRegistry::Instance()->GetParseSubgraphPostFunc(op_type, domi::TENSORFLOW);
   if (post_func == nullptr) {
     GELOGW("The subgraph post func for node %s type %s is null", op_name.c_str(), op_type.c_str());
-    if (domi::OpRegistry::Instance()->GetParseSubgraphPostFunc(op_type, parse_func_v2) != SUCCESS ||
+    if (domi::OpRegistry::Instance()->GetParseSubgraphPostFunc(op_type, domi::TENSORFLOW, parse_func_v2) != SUCCESS ||
         parse_func_v2 == nullptr) {
       GELOGW("The subgraph post func v2 for node %s type %s is null", op_name.c_str(), op_type.c_str());
       return SUCCESS;
@@ -982,7 +982,7 @@ Status TensorFlowModelParser::ParseNodeDef(TensorFlowModelParser *parser, ge::Co
 
   string op_type = iterator->second;
   // Log printing for determining operator type
-  domi::ImplyType implyType = domi::OpRegistry::Instance()->GetImplyType(op_type);
+  domi::ImplyType implyType = domi::OpRegistry::Instance()->GetImplyType(op_type, domi::TENSORFLOW);
   GE_IF_BOOL_EXEC((implyType == domi::ImplyType::TVM) && (op_type != ge::parser::FRAMEWORKOP),
                   GELOGD("TBE %s parsering", node_op.c_str()););
   GE_IF_BOOL_EXEC((implyType == domi::ImplyType::CCE) && (op_type != ge::parser::FRAMEWORKOP),
@@ -3390,7 +3390,7 @@ Status TensorFlowModelParser::OptimizeConstNodes4CustomOp(domi::tensorflow::Grap
         domi::OpRegistry::Instance()->GetRemoveInputConfigure(current_op_name);
     // 2.2 check whether the current op is a TVM op.
     const bool is_unknown_custom_op = move_input_vec.empty() ||
-        (domi::OpRegistry::Instance()->GetImplyTypeByOriOpType(current_op_name) != domi::ImplyType::TVM);
+        (domi::OpRegistry::Instance()->GetImplyTypeByOriOpType(current_op_name, domi::TENSORFLOW) != domi::ImplyType::TVM);
     if (is_unknown_custom_op) {
       GELOGI("op %s is not TVM op, move input size: %zu", current_op_name.c_str(), move_input_vec.size());
       continue;
