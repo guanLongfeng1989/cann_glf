@@ -40,6 +40,7 @@
 #include "graph/utils/type_utils_inner.h"
 #include "graph/utils/tensor_adapter.h"
 #include "api/gelib/gelib.h"
+#include "graph/preprocess/insert_op/insert_aipp_op_util.h"
 #include "api/aclgrph/option_utils.h"
 #include "mmpa/mmpa_api.h"
 #include "common/single_op_parser.h"
@@ -134,7 +135,6 @@ const std::unordered_set<std::string> kOm2UnsuppotedFlag = {
     "host_env_os",
     "host_env_cpu",
     "virtual_type",
-    "insert_op_conf",
     "op_name_map",
     "enable_small_channel",
     "quant_dumpable",
@@ -963,6 +963,10 @@ class GFlagUtils {
     }
     if (FLAGS_mode == static_cast<int32_t>(RunMode::GEN_OM2_MODEL)) {
       GE_ASSERT_SUCCESS(CheckOm2UserOptionsValid(ge::flgs::GetUserOptions()), "[Check][OM2][UserOptions] failed!");
+      if (!FLAGS_insert_op_conf.empty()) {
+        GE_CHK_BOOL_EXEC(ge::InsertAippOpUtil::ValidateStaticAippOnly(FLAGS_insert_op_conf) == ge::SUCCESS,
+                         return FAILED, "[Check][OM2][InsertOpConf] Dynamic AIPP is not supported in OM2 mode.");
+      }
     }
     return SUCCESS;
   }
