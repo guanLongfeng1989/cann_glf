@@ -335,6 +335,7 @@ TEST_F(UtestGeApiV2, execute_graph_with_stream) {
   EXPECT_EQ(GEInitializeV2(options), SUCCESS);
   session.RunGraphWithStreamAsync(10, nullptr, inputs, outputs);
   ASSERT_NE(ret, SUCCESS);
+  EXPECT_EQ(GEFinalizeV2(), SUCCESS);
 }
 
 TEST_F(UtestGeApiV2, ge_not_initialized) {
@@ -557,6 +558,7 @@ TEST_F(UtestGeApiV2, OptionCheck_Failed_MultiGraphCompileAndVarialbeAcc2) {
   };
   GeSession session(options2);
   EXPECT_NE(session.AddGraph(1, Graph(), {}), SUCCESS);
+  EXPECT_EQ(GEFinalizeV2(), SUCCESS);
 }
 
 TEST_F(UtestGeApiV2, AddGraph_test) {
@@ -736,6 +738,7 @@ TEST_F(UtestGeApiV2, GetCompileGraphSummary_test) {
   EXPECT_EQ(GEInitializeV2(options), SUCCESS);
   GeSession session(options);
   EXPECT_EQ(session.GetCompiledGraphSummary(graph_id), nullptr); // not add graph
+  EXPECT_EQ(GEFinalizeV2(), SUCCESS);
 }
 
 TEST_F(UtestGeApiV2, SetGraphConstMemoryBase_test) {
@@ -750,6 +753,7 @@ TEST_F(UtestGeApiV2, SetGraphConstMemoryBase_test) {
   EXPECT_EQ(GEInitializeV2(options), SUCCESS);
   GeSession session(options);
   EXPECT_NE(session.SetGraphConstMemoryBase(graph_id, nullptr, 0), SUCCESS); // not add graph
+  EXPECT_EQ(GEFinalizeV2(), SUCCESS);
 }
 
 TEST_F(UtestGeApiV2, UpdateGraphFeatureMemoryBase_test) {
@@ -764,6 +768,7 @@ TEST_F(UtestGeApiV2, UpdateGraphFeatureMemoryBase_test) {
   EXPECT_EQ(GEInitializeV2(options), SUCCESS);
   GeSession session(options);
   EXPECT_NE(session.UpdateGraphFeatureMemoryBase(graph_id, nullptr, 0), SUCCESS); // not add graph
+  EXPECT_EQ(GEFinalizeV2(), SUCCESS);
 }
 
 TEST_F(UtestGeApiV2, SetGraphFixedFeatureMemoryBase_test) {
@@ -777,6 +782,7 @@ TEST_F(UtestGeApiV2, SetGraphFixedFeatureMemoryBase_test) {
   EXPECT_EQ(GEInitializeV2(options), SUCCESS);
   GeSession session(options);
   EXPECT_NE(session.SetGraphFixedFeatureMemoryBaseWithType(graph_id, MemoryType::MEMORY_TYPE_DEFAULT, nullptr, 0), SUCCESS); // not add graph
+  EXPECT_EQ(GEFinalizeV2(), SUCCESS);
 }
 
 TEST_F(UtestGeApiV2, SetGraphFixedFeatureMemoryBaseWithType_test) {
@@ -786,6 +792,7 @@ TEST_F(UtestGeApiV2, SetGraphFixedFeatureMemoryBaseWithType_test) {
   EXPECT_EQ(GEInitializeV2(options), SUCCESS);
   GeSession session(options);
   EXPECT_NE(session.SetGraphFixedFeatureMemoryBaseWithType(graph_id, MemoryType::MEMORY_TYPE_DEFAULT, nullptr, 0), SUCCESS); // not add graph
+  EXPECT_EQ(GEFinalizeV2(), SUCCESS);
 }
 
 TEST_F(UtestGeApiV2, UpdateGraphRefreshableFeatureMemoryBase_test) {
@@ -800,6 +807,7 @@ TEST_F(UtestGeApiV2, UpdateGraphRefreshableFeatureMemoryBase_test) {
   EXPECT_EQ(GEInitializeV2(options), SUCCESS);
   GeSession session(options);
   EXPECT_NE(session.UpdateGraphRefreshableFeatureMemoryBase(graph_id, nullptr, 0), SUCCESS); // not add graph
+  EXPECT_EQ(GEFinalizeV2(), SUCCESS);
 }
 
 TEST_F(UtestGeApiV2, CompileGraph_test) {
@@ -1407,6 +1415,7 @@ TEST_F(UtestGeApiV2, GetCompiledGraph_Success) {
   EXPECT_EQ(session.GetCompiledModel(graph_id, model_buffer), SUCCESS);
   RuntimeStub::Reset();
   ge_env.Reset();
+  EXPECT_EQ(GEFinalizeV2(), SUCCESS);
 }
 
 TEST_F(UtestGeApiV2, GetCompiledGraph_Failed_InvalidOption) {
@@ -1452,6 +1461,7 @@ TEST_F(UtestGeApiV2, GetCompiledGraph_Failed_InvalidOption) {
   EXPECT_NE(session.GetCompiledModel(graph_id, model_buffer), SUCCESS);
   RuntimeStub::Reset();
   ge_env.Reset();
+  EXPECT_EQ(GEFinalizeV2(), SUCCESS);
 }
 
 TEST_F(UtestGeApiV2, GetCompiledGraph_Failed_NotCompiled) {
@@ -1521,6 +1531,7 @@ TEST_F(UtestGeApiV2, Construct_session) {
   std::map<AscendString, AscendString> graph_options;
   graph_options[AscendString()] = "";  // graph option key is empty
   EXPECT_EQ(sess6.AddGraph(1, g, graph_options), FAILED);
+  EXPECT_EQ(GEFinalizeV2(), SUCCESS);
 }
 
 TEST_F(UtestGeApiV2, ge_session_oo_init) {
@@ -1654,6 +1665,7 @@ TEST_F(UtestGeApiV2, RunGraph_Success_CallBack) {
   EXPECT_EQ(call_count, 1U);
   RuntimeStub::Reset();
   ge_env.Reset();
+  EXPECT_EQ(GEFinalizeV2(), SUCCESS);
 }
 
 TEST_F(UtestGeApiV2, RunGraphAsync_Success_WithCompileAndLoad) {
@@ -1707,6 +1719,7 @@ TEST_F(UtestGeApiV2, RunGraphAsync_Success_WithCompileAndLoad) {
   EXPECT_EQ(call_count, 1U);
   RuntimeStub::Reset();
   ge_env.Reset();
+  EXPECT_EQ(GEFinalizeV2(), SUCCESS);
 }
 
 TEST_F(UtestGeApiV2, RunGraphAsync_Success_OnlyAdd) {
@@ -1789,6 +1802,7 @@ TEST_F(UtestGeApiV2, RunGraphAsync_Success_WithOnlyCompile) {
   EXPECT_EQ(call_count, 1U);
   RuntimeStub::Reset();
   ge_env.Reset();
+  EXPECT_EQ(GEFinalizeV2(), SUCCESS);
 }
 
 TEST_F(UtestGeApiV2, RunGraphAsync_Success_WithOnlyLoad) {
@@ -1842,6 +1856,7 @@ TEST_F(UtestGeApiV2, RunGraphAsync_Success_WithOnlyLoad) {
   EXPECT_EQ(call_count, 1U);
   RuntimeStub::Reset();
   ge_env.Reset();
+  EXPECT_EQ(GEFinalizeV2(), SUCCESS);
 }
 
 TEST_F(UtestGeApiV2, RunGraph_Success_WithCompileAndLoadGraph) {
@@ -1879,6 +1894,7 @@ TEST_F(UtestGeApiV2, RunGraph_Success_WithCompileAndLoadGraph) {
   EXPECT_EQ(session.RunGraph(1, inputs, outputs), SUCCESS);
   RuntimeStub::Reset();
   ge_env.Reset();
+  EXPECT_EQ(GEFinalizeV2(), SUCCESS);
 }
 
 TEST_F(UtestGeApiV2, RunGraph_Success_OnlyAdd) {
@@ -1914,6 +1930,7 @@ TEST_F(UtestGeApiV2, RunGraph_Success_OnlyAdd) {
   EXPECT_EQ(session.RunGraph(1, inputs, outputs), SUCCESS);
   RuntimeStub::Reset();
   ge_env.Reset();
+  EXPECT_EQ(GEFinalizeV2(), SUCCESS);
 }
 
 TEST_F(UtestGeApiV2, RunGraph_Success_WithOnlyLoadGraph) {
@@ -1950,6 +1967,7 @@ TEST_F(UtestGeApiV2, RunGraph_Success_WithOnlyLoadGraph) {
   EXPECT_EQ(session.RunGraph(1, inputs, outputs), SUCCESS);
   RuntimeStub::Reset();
   ge_env.Reset();
+  EXPECT_EQ(GEFinalizeV2(), SUCCESS);
 }
 
 TEST_F(UtestGeApiV2, RunGraph_Success_WithOnlyCompileGraph) {
@@ -1986,6 +2004,7 @@ TEST_F(UtestGeApiV2, RunGraph_Success_WithOnlyCompileGraph) {
   EXPECT_EQ(session.RunGraph(1, inputs, outputs), SUCCESS);
   RuntimeStub::Reset();
   ge_env.Reset();
+  EXPECT_EQ(GEFinalizeV2(), SUCCESS);
 }
 
 TEST_F(UtestGeApiV2, RunGraph_Failed_InvalidGraphId) {
@@ -1999,6 +2018,7 @@ TEST_F(UtestGeApiV2, RunGraph_Failed_InvalidGraphId) {
   std::vector<gert::Tensor> inputs;
   std::vector<gert::Tensor> outputs;
   EXPECT_NE(session.RunGraph(1, inputs, outputs), SUCCESS);
+  EXPECT_EQ(GEFinalizeV2(), SUCCESS);
 }
 
 TEST_F(UtestGeApiV2, Session_export_compile_stat_valid) {
@@ -2083,6 +2103,7 @@ TEST_F(UtestGeApiV2, CreateSessionFailed) {
   EXPECT_NE(sess1.AddGraph(2, tmp_graph, {}), SUCCESS);
   EXPECT_EQ(SessionUtils::NumSessions(), 0);
 
+  EXPECT_EQ(GEFinalizeV2(), SUCCESS);
   AclRuntimeStub::UnInstall(acl_stub.get());
 }
 
