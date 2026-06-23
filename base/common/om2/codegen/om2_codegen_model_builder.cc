@@ -30,6 +30,22 @@ namespace {
 constexpr uint32_t kTrueBranchStreamCount = 1U;
 const std::string kTfSessionTask = "TfSessionTask";
 
+// Temporary OM2 workaround: identify no-task continuous-input reuse nodes (Concat/PhonyConcat).
+// This handles Concat/PhonyConcat outputs that reuse multiple input buffers until model-IO refresh
+// metadata can describe segmented output aliases directly.
+bool IsNoTaskContinuousInputReuse(const OpDescPtr &op_desc) {
+  if (op_desc == nullptr) {
+    return false;
+  }
+  bool is_no_task = false;
+  bool is_output_reuse_input = false;
+  bool is_nopadding_continuous_input = false;
+  (void)AttrUtils::GetBool(op_desc, ATTR_NAME_NOTASK, is_no_task);
+  (void)AttrUtils::GetBool(op_desc, ATTR_NAME_OUTPUT_REUSE_INPUT, is_output_reuse_input);
+  (void)AttrUtils::GetBool(op_desc, ATTR_NAME_NOPADDING_CONTINUOUS_INPUT, is_nopadding_continuous_input);
+  return is_no_task && is_output_reuse_input && is_nopadding_continuous_input;
+}
+
 bool CompareInputModelIoItem(const InputModelIoItem &lhs, const InputModelIoItem &rhs) {
   if (lhs.index != rhs.index) {
     return lhs.index < rhs.index;
@@ -403,16 +419,19 @@ Status Om2CodegenModelBuilder::BuildModelIo(const GeModelPtr &model, Om2CodegenM
   std::stable_sort(input_items.begin(), input_items.end(), &CompareInputModelIoItem);
   uint32_t update_host_args_index = 0U;
   for (const auto &item : input_items) {
-    codegen_model.model_io.entries.push_back(ModelIoEntry{item.index, item.memory_offset, update_host_args_index, true});
+    codegen_model.model_io.entries.push_back(
+        ModelIoEntry{item.index, item.memory_offset, update_host_args_index, true, true, 0});
     ++update_host_args_index;
   }
+  uint32_t max_output_index = 0U;
   for (const auto &item : output_items) {
     codegen_model.model_io.entries.push_back(
-        ModelIoEntry{item.index, item.memory_offset, update_host_args_index, false});
+        ModelIoEntry{item.index, item.memory_offset, update_host_args_index, false, true, item.addr_offset});
     ++update_host_args_index;
+    max_output_index = std::max(max_output_index, item.index);
   }
   codegen_model.model_io.input_count = static_cast<uint32_t>(input_items.size());
-  codegen_model.model_io.output_count = static_cast<uint32_t>(output_items.size());
+  codegen_model.model_io.output_count = output_items.empty() ? 0U : (max_output_index + 1U);
   return SUCCESS;
 }
 
@@ -441,6 +460,8 @@ Status Om2CodegenModelBuilder::CollectModelIoItems(Om2CodegenModel &codegen_mode
       continue;
     }
     const auto input_offsets = op_desc->GetInputOffset();
+    const auto &in_anchors = node->GetAllInDataAnchorsPtr();
+    uint32_t valid_output_index = 0U;
     for (size_t i = 0U; i < op_desc->GetAllInputsSize(); ++i) {
       const auto tensor_desc = op_desc->MutableInputDesc(static_cast<uint32_t>(i));
       if (tensor_desc == nullptr) {
@@ -449,8 +470,67 @@ Status Om2CodegenModelBuilder::CollectModelIoItems(Om2CodegenModel &codegen_mode
       }
       GE_ASSERT_TRUE(i < input_offsets.size(), "[OM2] NetOutput input offset is out of range, node=%s, index=%zu",
                      node->GetName().c_str(), i);
-      output_items.push_back(OutputModelIoItem{static_cast<uint32_t>(output_items.size()), input_offsets[i]});
-      (void)codegen_model.model_io.io_offsets.emplace(input_offsets[i]);
+      const int64_t base_output_offset = input_offsets[i];
+      const uint32_t model_output_index = valid_output_index;
+      ++valid_output_index;
+
+      // Temporary OM2 workaround: expand model output refresh entries for no-task continuous-input nodes.
+      // This handles Concat/PhonyConcat outputs that reuse multiple input buffers until model-IO refresh
+      // metadata can describe segmented output aliases directly.
+      Node *peer_node = nullptr;
+      if (i < in_anchors.size() && in_anchors[i] != nullptr) {
+        const OutDataAnchorPtr peer_out_anchor = in_anchors[i]->GetPeerOutAnchor();
+        if (peer_out_anchor != nullptr) {
+          peer_node = peer_out_anchor->GetOwnerNodeBarePtr();
+        }
+      }
+      OpDescPtr peer_op_desc = (peer_node != nullptr) ? peer_node->GetOpDesc() : nullptr;
+
+      if (IsNoTaskContinuousInputReuse(peer_op_desc)) {
+        // Iterate over peer's data anchors only (not all inputs) to avoid including
+        // non-data or optional inputs in the model output address refresh.
+        const auto &peer_data_anchors = peer_node->GetAllInDataAnchorsPtr();
+        GE_ASSERT_TRUE(!peer_data_anchors.empty(),
+                       "[OM2] NoTask continuous-input node %s has no data anchors",
+                       peer_op_desc->GetName().c_str());
+        for (const auto &peer_in_anchor : peer_data_anchors) {
+          if (peer_in_anchor == nullptr) {
+            continue;
+          }
+          const OutDataAnchorPtr producer_out = peer_in_anchor->GetPeerOutAnchor();
+          if (producer_out == nullptr) {
+            continue;
+          }
+          Node *producer_node = producer_out->GetOwnerNodeBarePtr();
+          GE_ASSERT_NOTNULL(producer_node);
+          const auto producer_op_desc = producer_node->GetOpDesc();
+          GE_ASSERT_NOTNULL(producer_op_desc);
+          const auto producer_output_offsets = producer_op_desc->GetOutputOffset();
+          const int32_t producer_out_idx = producer_out->GetIdx();
+          GE_ASSERT_TRUE(producer_out_idx >= 0 &&
+                         static_cast<size_t>(producer_out_idx) < producer_output_offsets.size(),
+                         "[OM2] Producer output anchor index %d out of range for %s",
+                         producer_out_idx, producer_op_desc->GetName().c_str());
+          const int64_t peer_input_offset = producer_output_offsets[producer_out_idx];
+          GE_CHK_STATUS_RET(CheckInt64SubOverflow(peer_input_offset, base_output_offset),
+              "[OM2] Overflow computing addr_offset: peer_input_offset=%" PRId64
+              ", base_output_offset=%" PRId64, peer_input_offset, base_output_offset);
+          const int64_t addr_offset = peer_input_offset - base_output_offset;
+          if (addr_offset < 0) {
+            REPORT_INNER_ERR_MSG("E19999",
+                "[OM2] Negative addr_offset %" PRId64 " for no-task node %s input offset %" PRId64
+                ", base offset %" PRId64, addr_offset, peer_op_desc->GetName().c_str(),
+                peer_input_offset, base_output_offset);
+            GELOGE(PARAM_INVALID, "[OM2] Negative addr_offset %" PRId64, addr_offset);
+            return PARAM_INVALID;
+          }
+          output_items.push_back(OutputModelIoItem{model_output_index, peer_input_offset, addr_offset});
+          (void)codegen_model.model_io.io_offsets.emplace(peer_input_offset);
+        }
+      } else {
+        output_items.push_back(OutputModelIoItem{model_output_index, base_output_offset, 0});
+        (void)codegen_model.model_io.io_offsets.emplace(base_output_offset);
+      }
     }
   }
   return SUCCESS;
