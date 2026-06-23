@@ -27,7 +27,6 @@ const KernelArgs* EagerArgsHandler::MallocReadOnlyDevArgs(void *host_args, size_
   GE_ASSERT_NOTNULL(host_args);
   GE_ASSERT_TRUE(args_size > 0);
 
-  released_ = false;
   auto *block = allocator_->Malloc(args_size);
   GE_ASSERT_NOTNULL(block);
   allocated_blocks_.push_back(block);
@@ -53,8 +52,6 @@ const std::deque<KernelArgs>& EagerArgsHandler::GetKernelArgs(Placement placemen
 }
 
 void EagerArgsHandler::Release() {
-  if (released_) { return; }
-  released_ = true;
   for (auto *block : allocated_blocks_) {
     if (block != nullptr) {
       block->Free(stream_id_);

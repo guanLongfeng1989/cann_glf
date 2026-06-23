@@ -37,7 +37,6 @@ class EagerArgsHandler : public ArgsHandler {
   int64_t stream_id_;
   std::deque<KernelArgs> device_args_;
   std::vector<GertMemBlock *> allocated_blocks_;
-  bool released_ = false;
 };
 
 }  // namespace gert
