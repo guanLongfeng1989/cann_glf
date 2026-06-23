@@ -384,6 +384,7 @@ set(BASE_COMMON_TEST_FILES
     "common/properties_manager_unittest.cc"
     "common/kernel_store_unittest.cc"
     "common/ge_auth_file_saver_unittest.cc"
+    "common/ge_python_runtime_unittest.cc"
     "common/tbe_plugin_manager_unittest.cc"
     "common/file_constant_unittest.cc"
     "common/graph_compile_summary_impl_unittest.cc"
@@ -978,6 +979,7 @@ target_link_libraries(ut_python_pass_artifact_selector_utest
     ge_common_base
     opp_registry
     register
+    unified_dlog
 )
 
 target_link_options(ut_python_pass_artifact_selector_utest PRIVATE
