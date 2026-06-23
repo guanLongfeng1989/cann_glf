@@ -321,5 +321,30 @@ TEST_F(ProfilingParserFileTest, Parse_FileNotExist_ReturnsFailed) {
   EXPECT_NE(ret, graphStatus::SUCCESS);
 }
 
+TEST_F(ProfilingParserFileTest, Parse_EmptyFile_ReturnsFailed) {
+  CreateTestCsv("");
+
+  std::unordered_map<std::string, ProfilingData> profiles;
+  graphStatus ret = ProfilingParser::Parse(test_csv_path_, profiles);
+
+  EXPECT_NE(ret, graphStatus::SUCCESS);
+  EXPECT_TRUE(profiles.empty());
+}
+
+TEST_F(ProfilingParserFileTest, Parse_EmptyLineAndInvalidRow_SkipsInvalidEntries) {
+  CreateTestCsv("Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
+                "\n"
+                "conv1,AI_CORE,100.5,8,0\n"
+                "bad_row,AI_CORE,invalid,8,0\n");
+
+  std::unordered_map<std::string, ProfilingData> profiles;
+  graphStatus ret = ProfilingParser::Parse(test_csv_path_, profiles);
+
+  EXPECT_EQ(ret, graphStatus::SUCCESS);
+  ASSERT_EQ(profiles.size(), 1U);
+  EXPECT_EQ(profiles["conv1"].execution_time, 100.5f);
+  EXPECT_EQ(profiles["conv1"].cube_block_num, 8U);
+}
+
 }  // namespace test
 }  // namespace minidag

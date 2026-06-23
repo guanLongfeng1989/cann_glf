@@ -714,6 +714,89 @@ TEST_F(DAGAdapterIntegrationTest, FromGEGraph_EnvAsDirectory_AutoBuildPath) {
   rmdir(base_path.c_str());
 }
 
+/**
+ * 用例描述：测试 MINIDAG_PROFILING_PATH 指向目录但没有 op_summary 文件时，DAGAdapter 回退到默认开销
+ * 预置条件：
+ *   1. Fake AIcoreEngine 及 Add 算子信息
+ *   2. 创建缺少 op_summary 文件的 profiling 目录结构
+ * 测试步骤：
+ *   1. 创建 PROF_* 目录和 mindstudio_profiler_output 目录，仅放置无关文件
+ *   2. 设置 MINIDAG_PROFILING_PATH 为目录路径
+ *   3. 将 GE 图转换为 MiniDAG 图
+ * 预期结果：
+ *   1. 转换成功
+ *   2. add1 节点保持默认开销，未使用 profiling 数据
+ */
+TEST_F(DAGAdapterIntegrationTest, FromGEGraph_EnvDirectoryWithoutOpSummary_UsesDefaultCost) {
+  std::string base_path = "/tmp/test_prof_env_no_csv_" + std::to_string(getpid());
+  std::string prof_dir = "PROF_000001_20260101";
+  std::string output_dir = base_path + "/" + prof_dir + "/mindstudio_profiler_output";
+
+  mkdir(base_path.c_str(), 0755);
+  mkdir((base_path + "/" + prof_dir).c_str(), 0755);
+  mkdir(output_dir.c_str(), 0755);
+  std::ofstream file(output_dir + "/other_file.txt");
+  file << "dummy\n";
+  file.close();
+
+  setenv("MINIDAG_PROFILING_PATH", base_path.c_str(), 1);
+
+  auto compute_graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
+  ASSERT_NE(compute_graph, nullptr);
+  auto ge_graph = ToConstGraphPtr(compute_graph);
+  ASSERT_NE(ge_graph, nullptr);
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+  ASSERT_NE(dag, nullptr);
+
+  auto add_node = dag->FindNode("add1");
+  ASSERT_NE(add_node, nullptr);
+  EXPECT_EQ(add_node->GetCost().execution_time, -1.0f);
+  EXPECT_EQ(add_node->GetCost().cube_block_num, 0U);
+
+  unsetenv("MINIDAG_PROFILING_PATH");
+  std::remove((output_dir + "/other_file.txt").c_str());
+  rmdir(output_dir.c_str());
+  rmdir((base_path + "/" + prof_dir).c_str());
+  rmdir(base_path.c_str());
+}
+
+/**
+ * 用例描述：测试 profilingOptions 为非法 JSON 时，DAGAdapter 回退到默认开销
+ * 预置条件：
+ *   1. Fake AIcoreEngine 及 Add 算子信息
+ * 测试步骤：
+ *   1. 设置 profilingMode=1 和非法 profilingOptions
+ *   2. 将 GE 图转换为 MiniDAG 图
+ * 预期结果：
+ *   1. 转换成功
+ *   2. add1 节点保持默认开销
+ */
+TEST_F(DAGAdapterIntegrationTest, FromGEGraph_InvalidProfilingOptions_UsesDefaultCost) {
+  std::map<std::string, std::string> options;
+  options[ge::SOC_VERSION] = "Ascend910B1";
+  options[OPTION_EXEC_PROFILING_MODE] = "1";
+  options[OPTION_EXEC_PROFILING_OPTIONS] = "invalid_json";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  auto compute_graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
+  ASSERT_NE(compute_graph, nullptr);
+  auto ge_graph = ToConstGraphPtr(compute_graph);
+  ASSERT_NE(ge_graph, nullptr);
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+  ASSERT_NE(dag, nullptr);
+
+  auto add_node = dag->FindNode("add1");
+  ASSERT_NE(add_node, nullptr);
+  EXPECT_EQ(add_node->GetCost().execution_time, -1.0f);
+  EXPECT_EQ(add_node->GetCost().cube_block_num, 0U);
+}
+
 // --------------------
 // 场景 5：Profiling 优先级集成测试（参照 ProfilingInit::InitProfOptions）
 // --------------------
