@@ -35,6 +35,11 @@ class TrackingAllocatorFaker : public AllocatorFaker {
   };
 
   TrackingAllocatorFaker() = default;
+  ~TrackingAllocatorFaker() override {
+    for (auto *block : blocks_) {
+      delete block;
+    }
+  }
   size_t GetFreeCount() const { return free_count_; }
 
   GertMemBlock *Malloc(size_t size) override {
@@ -42,12 +47,15 @@ class TrackingAllocatorFaker : public AllocatorFaker {
     if (addr == nullptr) {
       return nullptr;
     }
-    return new TrackingGertMemBlockFaker(addr, &free_count_);
+    auto *block = new TrackingGertMemBlockFaker(addr, &free_count_);
+    blocks_.push_back(block);
+    return block;
   }
   void ResetFreeCount() { free_count_ = 0; }
 
  private:
   size_t free_count_ = 0;
+  std::vector<GertMemBlock *> blocks_;
 };
 
 class EagerArgsHandlerTest : public ::testing::Test {
