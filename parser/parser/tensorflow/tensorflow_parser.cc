@@ -290,10 +290,10 @@ Status PostOpProcessForSubgraph(const ParseArg &arg) {
   std::string op_type = arg.parent_node->GetType();
   std::string op_name = arg.parent_node->GetName();
   domi::ParseSubgraphFuncV2 parse_func_v2 = nullptr;
-  auto post_func = domi::OpRegistry::Instance()->GetParseSubgraphPostFunc(op_type);
+  auto post_func = domi::OpRegistry::Instance()->GetParseSubgraphPostFunc(op_type, domi::TENSORFLOW);
   if (post_func == nullptr) {
     GELOGW("The subgraph post func for node %s type %s is null", op_name.c_str(), op_type.c_str());
-    if (domi::OpRegistry::Instance()->GetParseSubgraphPostFunc(op_type, parse_func_v2) != SUCCESS ||
+    if (domi::OpRegistry::Instance()->GetParseSubgraphPostFunc(op_type, domi::TENSORFLOW, parse_func_v2) != SUCCESS ||
         parse_func_v2 == nullptr) {
       GELOGW("The subgraph post func v2 for node %s type %s is null", op_name.c_str(), op_type.c_str());
       return SUCCESS;
@@ -472,7 +472,7 @@ Status TensorFlowModelParser::ParseOpParams(const domi::tensorflow::NodeDef *nod
   string node_op = node_def->op();
 
   Status status = FAILED;
-  domi::ParseParamByOpFunc parse_param_by_op_fn = domi::OpRegistry::Instance()->GetParseParamByOperatorFunc(node_op);
+  domi::ParseParamByOpFunc parse_param_by_op_fn = domi::OpRegistry::Instance()->GetParseParamByOperatorFunc(node_op, domi::TENSORFLOW);
   if (parse_param_by_op_fn == nullptr) {
     shared_ptr<TensorFlowOpParser> tensorflow_op_parser = std::dynamic_pointer_cast<TensorFlowOpParser>(op_parser);
     GE_CHECK_NOTNULL(tensorflow_op_parser);
@@ -982,7 +982,7 @@ Status TensorFlowModelParser::ParseNodeDef(TensorFlowModelParser *parser, ge::Co
 
   string op_type = iterator->second;
   // Log printing for determining operator type
-  domi::ImplyType implyType = domi::OpRegistry::Instance()->GetImplyType(op_type);
+  domi::ImplyType implyType = domi::OpRegistry::Instance()->GetImplyType(op_type, domi::TENSORFLOW);
   GE_IF_BOOL_EXEC((implyType == domi::ImplyType::TVM) && (op_type != ge::parser::FRAMEWORKOP),
                   GELOGD("TBE %s parsering", node_op.c_str()););
   GE_IF_BOOL_EXEC((implyType == domi::ImplyType::CCE) && (op_type != ge::parser::FRAMEWORKOP),
@@ -1608,7 +1608,7 @@ Status TensorFlowModelParser::ParseAllGraph(const google::protobuf::Message *pro
   GE_RETURN_IF_ERROR(AddEdges(graph));
   Graph dest_graph = GraphUtilsEx::CreateGraphFromComputeGraph(graph);
   ParserUtils::OutputMapping final_output_nodes;
-  GE_RETURN_IF_ERROR(ParserUtils::ExpandOneToManyGraph(dest_graph, final_output_nodes));
+  GE_RETURN_IF_ERROR(ParserUtils::ExpandOneToManyGraph(dest_graph, final_output_nodes, domi::TENSORFLOW));
   GE_RETURN_IF_ERROR(UpdateOutputsInfo(final_output_nodes));
   GE_RETURN_IF_ERROR(RemoveIsolateNode(graph));
   GE_RETURN_IF_ERROR(CheckAndUpdateInputDesc(graph));
@@ -2354,7 +2354,7 @@ Status TensorFlowModelParser::ParseProto(const google::protobuf::Message *proto,
 
   Graph dest_graph = GraphUtilsEx::CreateGraphFromComputeGraph(graph);
   ParserUtils::OutputMapping final_output_nodes;
-  GE_RETURN_IF_ERROR(ParserUtils::ExpandOneToManyGraph(dest_graph, final_output_nodes));
+  GE_RETURN_IF_ERROR(ParserUtils::ExpandOneToManyGraph(dest_graph, final_output_nodes, domi::TENSORFLOW));
   GE_RETURN_IF_ERROR(UpdateOutputsInfo(final_output_nodes));
 
   DeleteFuisonNodeDef();
@@ -3315,7 +3315,7 @@ Status TensorFlowModelParser::FusionNodeParseParams(shared_ptr<OpParser> &op_par
   (void)ge::AttrUtils::SetStr(node->GetOpDesc(), ge::ATTR_NAME_FUSIONOP_ORIGINAL_TYPE, node_def->op());
   vector<const domi::tensorflow::NodeDef *> node_def_v = iter->second;
   domi::FusionParseParamByOpFunc parse_param_func =
-      domi::OpRegistry::Instance()->GetFusionParseParamByOpFunc(node->GetType(), node_def->op());
+      domi::OpRegistry::Instance()->GetFusionParseParamByOpFunc(node->GetType(), domi::TENSORFLOW);
   Status status = FAILED;
   if (parse_param_func == nullptr) {
     status = tensorflow_fusion_op_parser->ParseParams(node_def_v, node);
@@ -3387,10 +3387,10 @@ Status TensorFlowModelParser::OptimizeConstNodes4CustomOp(domi::tensorflow::Grap
 
     // 2.1. check whether the current op is register for move to attr.
     const std::vector<domi::RemoveInputConfigure> &move_input_vec =
-        domi::OpRegistry::Instance()->GetRemoveInputConfigure(current_op_name);
+        domi::OpRegistry::Instance()->GetRemoveInputConfigure(current_op_name, domi::TENSORFLOW);
     // 2.2 check whether the current op is a TVM op.
     const bool is_unknown_custom_op = move_input_vec.empty() ||
-        (domi::OpRegistry::Instance()->GetImplyTypeByOriOpType(current_op_name) != domi::ImplyType::TVM);
+        (domi::OpRegistry::Instance()->GetImplyTypeByOriOpType(current_op_name, domi::TENSORFLOW) != domi::ImplyType::TVM);
     if (is_unknown_custom_op) {
       GELOGI("op %s is not TVM op, move input size: %zu", current_op_name.c_str(), move_input_vec.size());
       continue;

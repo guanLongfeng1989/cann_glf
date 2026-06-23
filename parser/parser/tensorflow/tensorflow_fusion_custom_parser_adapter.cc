@@ -34,7 +34,7 @@ Status TensorFlowFusionCustomParserAdapter::ParseParams(const vector<const NodeD
   std::string ori_type = op_dest->GetType();
   (void)ge::AttrUtils::GetStr(node->GetOpDesc(), ge::ATTR_NAME_FUSIONOP_ORIGINAL_TYPE, ori_type);
   FusionParseParamFunc
-      custom_op_parser = domi::OpRegistry::Instance()->GetFusionParseParamFunc(op_dest->GetType(), ori_type);
+      custom_op_parser = domi::OpRegistry::Instance()->GetFusionParseParamFunc(op_dest->GetType(), domi::TENSORFLOW);
   if (custom_op_parser == nullptr) {
     REPORT_INNER_ERR_MSG("E19999", "No FusionParseParamFunc of node:%s(%s) exist in OpRegistry",
                       node->GetName().c_str(), node->GetType().c_str());
@@ -63,7 +63,7 @@ Status TensorFlowFusionCustomParserAdapter::ParseParams(const std::vector<ge::Op
   std::string ori_type = op_dest->GetType();
   (void)ge::AttrUtils::GetStr(node->GetOpDesc(), ge::ATTR_NAME_FUSIONOP_ORIGINAL_TYPE, ori_type);
   FusionParseParamByOpFunc
-      custom_op_parser = domi::OpRegistry::Instance()->GetFusionParseParamByOpFunc(op_dest->GetType(), ori_type);
+      custom_op_parser = domi::OpRegistry::Instance()->GetFusionParseParamByOpFunc(op_dest->GetType(), domi::TENSORFLOW);
   if (custom_op_parser == nullptr) {
     REPORT_INNER_ERR_MSG("E19999", "No FusionParseParamByOpFunc of node:%s(%s) exist in OpRegistry",
                       node->GetName().c_str(), node->GetType().c_str());

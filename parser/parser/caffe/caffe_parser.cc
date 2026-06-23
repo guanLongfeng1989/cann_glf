@@ -561,7 +561,7 @@ Status CaffeModelParser::ParseLayerParameter(const google::protobuf::Descriptor 
 
       string op_name = layer_reflection->GetString(layer_message, field_name);
       string op_type = layer_reflection->GetString(layer_message, field_type);
-      if (domi::OpRegistry::Instance()->GetParseParamByOperatorFunc(op_type) == nullptr) {
+      if (domi::OpRegistry::Instance()->GetParseParamByOperatorFunc(op_type, domi::CAFFE) == nullptr) {
         continue;
       }
       if (CreateCustomOperator(op_name, op_type, &layer_message, i, operators) != SUCCESS) {
@@ -767,7 +767,7 @@ Status CaffeModelParser::ParseOpParam(const domi::caffe::LayerParameter &layer, 
   string op_type = layer.type();
 
   Status status = FAILED;
-  ParseParamByOpFunc parse_param_func = domi::OpRegistry::Instance()->GetParseParamByOperatorFunc(op_type);
+  ParseParamByOpFunc parse_param_func = domi::OpRegistry::Instance()->GetParseParamByOperatorFunc(op_type, domi::CAFFE);
   if (parse_param_func == nullptr) {
     // Parsing weight information through opparser
     status = op_parser->ParseParams(&layer, op);
@@ -1649,7 +1649,7 @@ Status CaffeModelParser::ReorderInput(domi::caffe::NetParameter &net) const {
   for (int i = 0; i < layer_size; ++i) {
     domi::caffe::LayerParameter *layer = net.mutable_layer(i);
     const std::vector<domi::RemoveInputConfigure> &move_input_vec =
-      domi::OpRegistry::Instance()->GetRemoveInputConfigure(layer->type());
+      domi::OpRegistry::Instance()->GetRemoveInputConfigure(layer->type(), domi::CAFFE);
     if (move_input_vec.empty()) {
       continue;
     }

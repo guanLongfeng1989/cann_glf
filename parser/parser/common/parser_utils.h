@@ -16,13 +16,14 @@
 #include "graph/node.h"
 #include "ge/ge_api_error_codes.h"
 #include "ge/ge_api_types.h"
+#include "register/op_registry.h"
 
 namespace ge {
 class ParserUtils {
  public:
   using OutputNodeInfo = std::pair<std::string, int32_t>;
   using OutputMapping = std::unordered_map<std::string, OutputNodeInfo>;
-  static Status ExpandOneToManyGraph(const Graph &graph, OutputMapping &output_mapping);
+  static Status ExpandOneToManyGraph(const Graph &graph, OutputMapping &output_mapping, domi::FrameworkType fmk_type);
   static string GenOutputKey(const OutputNodeInfo &node_info);
   static void UpdateOutputNodeInfo(const OutputMapping &final_output_nodes, OutputNodeInfo &output_node_info);
   static void UpdateOutputCtx(const OutputMapping &final_output_nodes, OutputMapping &tensor_to_nodes);

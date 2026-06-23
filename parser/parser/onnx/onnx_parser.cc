@@ -238,10 +238,10 @@ Status PostOpProcessForSubgraph(const ParseArg &arg, ge::ComputeGraphPtr sub_gra
   std::string op_name = arg.parent_node->GetName();
   domi::ParseSubgraphFuncV2 parse_func_v2 = nullptr;
   auto post_func =
-      domi::OpRegistry::Instance()->GetParseSubgraphPostFunc(op_type);
+      domi::OpRegistry::Instance()->GetParseSubgraphPostFunc(op_type, domi::ONNX);
   if (post_func == nullptr) {
     GELOGW("The subgraph post func for node %s type %s is null", op_name.c_str(), op_type.c_str());
-    if (domi::OpRegistry::Instance()->GetParseSubgraphPostFunc(op_type, parse_func_v2) != SUCCESS ||
+    if (domi::OpRegistry::Instance()->GetParseSubgraphPostFunc(op_type, domi::ONNX, parse_func_v2) != SUCCESS ||
         parse_func_v2 == nullptr) {
       GELOGW("The subgraph post func v2 for node %s type %s is null", op_name.c_str(), op_type.c_str());
       return SUCCESS;
@@ -607,7 +607,7 @@ Status OnnxModelParser::ParseOpParam(const ge::onnx::NodeProto *node_proto, ge::
   std::string op_type = node_proto->op_type();
 
   Status status = FAILED;
-  domi::ParseParamByOpFunc parse_param_func = domi::OpRegistry::Instance()->GetParseParamByOperatorFunc(op_type);
+  domi::ParseParamByOpFunc parse_param_func = domi::OpRegistry::Instance()->GetParseParamByOperatorFunc(op_type, domi::ONNX);
   if (parse_param_func == nullptr) {
     status = op_parser->ParseParams(node_proto, op);
   } else {
@@ -1118,7 +1118,7 @@ Status OnnxModelParser::ModelParseToGraphImpl(bool is_subgraph, ge::onnx::GraphP
 
   // 11. Expand node to graph if need
   ParserUtils::OutputMapping final_output_nodes;
-  GE_RETURN_IF_ERROR(ParserUtils::ExpandOneToManyGraph(graph, final_output_nodes));
+  GE_RETURN_IF_ERROR(ParserUtils::ExpandOneToManyGraph(graph, final_output_nodes, domi::ONNX));
 
   // 12. Set outputs info in ParserContext for root graph
   if (!is_subgraph) {
