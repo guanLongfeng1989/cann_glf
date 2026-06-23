@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <gtest/gtest.h>
+#include <future>
 #include "core/executor/multi_thread_topological/executor/schedule/scheduler/task_scheduler_factory.h"
 #include "core/executor/multi_thread_topological/executor/schedule/scheduler/task_scheduler.h"
 #include "core/executor/multi_thread_topological/executor/schedule/config/task_scheduler_config.h"
@@ -45,6 +46,14 @@ class TaskSchedulerUnitTest : public testing::Test {
     KernelSpy::GetInstance().Clear();
   }
 };
+
+bool g_memory_kernel_has_current_scheduler = false;
+
+UINT32 CheckCurrentSchedulerKernel(KernelRunContext *context) {
+  (void)context;
+  g_memory_kernel_has_current_scheduler = TaskScheduler::GetCurrentScheduler() != nullptr;
+  return ge::GRAPH_SUCCESS;
+}
 
 TEST_F(TaskSchedulerUnitTest, should_schedule_single_task_in_single_worker) {
   TaskSchedulerConfig cfg;
@@ -139,6 +148,77 @@ TEST_F(TaskSchedulerUnitTest, should_schedule_chain_task_in_single_worker) {
   KERNEL_RUN_EXPECT(3, 7, 5, 8, 6);
   delete scheduler;
   ge::diagnoseSwitch::MutableProfiling().SetEnableFlag(0);
+}
+
+TEST_F(TaskSchedulerUnitTest, should_wait_until_launch_submitted_waterline_reached) {
+  TaskSchedulerConfig cfg;
+  cfg.producer_cfg.type = TaskProducerType::KERNEL;
+  cfg.producer_cfg.thread_num = 3;
+  cfg.AddWorkers(1, ExecTaskType::NORMAL, TaskThreadMode::LOW_LOAD, 1);
+  cfg.AddWorkers(1, ExecTaskType::LAUNCH, TaskThreadMode::LOW_LOAD, 1);
+
+  FakeExecutionData executionData(10);
+  executionData.KernelAttr({{7, {"conv2d", "SyncStream"}}}).Chain({3, 7, 6}).StartNodes({3});
+
+  auto scheduler = TaskSchedulerFactory::GetInstance().Create(cfg);
+  ASSERT_TRUE(scheduler != nullptr);
+
+  ASSERT_EQ(ge::GRAPH_SUCCESS, scheduler->Prepare(TaskScheduler::ScheduleData{executionData.Data()}));
+  auto waterline = scheduler->ReserveLaunchSubmittedWaterline(1U);
+  auto wait_result = std::async(std::launch::async, [&scheduler, waterline] {
+    return scheduler->WaitLaunchSubmitted(waterline);
+  });
+  EXPECT_EQ(wait_result.wait_for(std::chrono::milliseconds(10)), std::future_status::timeout);
+
+  ASSERT_EQ(kStatusSuccess, scheduler->Schedule());
+  EXPECT_EQ(wait_result.get(), ge::SUCCESS);
+  delete scheduler;
+}
+
+TEST_F(TaskSchedulerUnitTest, should_not_wait_unready_launch_task) {
+  TaskSchedulerConfig cfg;
+  cfg.producer_cfg.type = TaskProducerType::KERNEL;
+  cfg.producer_cfg.thread_num = 3;
+  cfg.AddWorkers(1, ExecTaskType::MEMORY, TaskThreadMode::LOW_LOAD, 1);
+  cfg.AddWorkers(1, ExecTaskType::LAUNCH, TaskThreadMode::LOW_LOAD, 1);
+
+  FakeExecutionData executionData(10);
+  executionData.KernelAttr({{3, {"conv2d", "AllocMemHbm"}}, {7, {"conv2d", "SyncStream"}}})
+      .Chain({3, 7})
+      .StartNodes({3});
+
+  auto scheduler = TaskSchedulerFactory::GetInstance().Create(cfg);
+  ASSERT_TRUE(scheduler != nullptr);
+
+  ASSERT_EQ(ge::GRAPH_SUCCESS, scheduler->Prepare(TaskScheduler::ScheduleData{executionData.Data()}));
+  EXPECT_EQ(scheduler->ReserveLaunchSubmittedWaterline(0U), 0U);
+  EXPECT_EQ(scheduler->WaitLaunchSubmitted(0U), ge::SUCCESS);
+  ASSERT_EQ(kStatusSuccess, scheduler->Schedule());
+  delete scheduler;
+}
+
+TEST_F(TaskSchedulerUnitTest, should_expose_current_scheduler_to_worker_thread) {
+  RuntimeStubGuard runtime_stub_guard;
+  TaskSchedulerConfig cfg;
+  cfg.producer_cfg.type = TaskProducerType::KERNEL;
+  cfg.producer_cfg.thread_num = 3;
+  cfg.AddWorkers(1, ExecTaskType::MEMORY, TaskThreadMode::LOW_LOAD, 1);
+  cfg.AddWorkers(1, ExecTaskType::LAUNCH, TaskThreadMode::LOW_LOAD, 1);
+
+  FakeExecutionData executionData(10);
+  executionData.KernelAttr({{3, {"conv2d", "AllocMemHbm"}}, {7, {"conv2d", "SyncStream"}}})
+      .Func(3, CheckCurrentSchedulerKernel)
+      .Chain({3, 7})
+      .StartNodes({3});
+
+  auto scheduler = TaskSchedulerFactory::GetInstance().Create(cfg);
+  ASSERT_TRUE(scheduler != nullptr);
+
+  g_memory_kernel_has_current_scheduler = false;
+  ASSERT_EQ(ge::GRAPH_SUCCESS, scheduler->Prepare(TaskScheduler::ScheduleData{executionData.Data()}));
+  ASSERT_EQ(kStatusSuccess, scheduler->Schedule());
+  EXPECT_TRUE(g_memory_kernel_has_current_scheduler);
+  delete scheduler;
 }
 
 TEST_F(TaskSchedulerUnitTest, schedule_kernel_task_end_of_squence) {
