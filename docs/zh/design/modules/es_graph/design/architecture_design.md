@@ -51,7 +51,7 @@ ES 目标：
 
 构图整体数据流程如下所示：
 
-![](figures/data_flow.svg)
+![ES构图数据流](figures/data_flow.svg)
 
 构造可用的 `GE` 图整体分为两个阶段：
 
@@ -71,7 +71,7 @@ ES 目标：
 
 为降低维护成本，接口采用自动生成机制：基于 `GEIR` 定义、辅以少量人工标注，结合统一的构图 API 规范，自动生成完整的 `es` 函数式构图接口，并打包到 `opp` 算子包对外发布。
 
-![](figures/esb_publish.svg)
+![ESB发布流程](figures/esb_publish.svg)
 
 
 ## `API/ABI`兼容性设计
@@ -297,7 +297,7 @@ def Foo(xr: Tensor, xo: Optional[Tensor] = None, xo1: Optional[Tensor] = None,
 
 运行时，三种构图方式的调用关系如下图所示：
 
-![](figures/api_diff_c_and_python.svg)
+![C和Python API差异](figures/api_diff_c_and_python.svg)
 
 ### `IR`语义兼容性处理
 
@@ -1347,14 +1347,14 @@ with EsBuilder.control_dependencies([f0, f1]):
 
 如前所述，在 `API` 生成过程中，需要依赖历史的 `IR` 信息，以生成满足兼容性要求的函数签名。因此，从算子仓的构建视角来看，构建工程新增了一个额外的输入和输出：各版本的原型信息。
 
-![](figures/data_flow_build.svg)
+![构图构建数据流](figures/data_flow_build.svg)
 
 展开而言，在算子工程的构建过程中，原型信息编译完成后，将进入 **ES 系列 API 的生成与编译阶段**。该阶段基于当前版本与历史原型库，按照预设规则进行代码生成（codegen），生成符合兼容性规范的 ES 构图
 API，并将其编译为二进制文件。
 
 随后，生成的 ES 二进制及对应头文件会被打包进运行包（run 包）中发布。整个构建流程中，ES 的实现代码仅作为构建过程中的中间产物，**不会合入算子代码仓**。
 
-![](./figures/data_flow_build_1.svg)
+![构图构建详细数据流](./figures/data_flow_build_1.svg)
 
 同时在上图的"ES 系列 API 的生成与编译阶段流程"中，ES codegen 读取"历史原型库"，具体来说：是指基于历史原型信息，生成满足兼容性要求的 ES API
 
@@ -1379,7 +1379,7 @@ API，并将其编译为二进制文件。
 - **generated Eager Style Op API**（归属 `opp`）：该模块为构图 API 的生成结果，由构建流程中动态生成，并随运行包发布。由于不参与源码维护，图中以虚线表示其存在。
 - **Eager Style Graph Builder**（归属 `GE`）：该模块为 `generated Eager Style Op API` 的基础，配合后者提供完整的 ES 构图能力。
 
-![](./figures/logical_all.svg)
+![ES逻辑架构总览](./figures/logical_all.svg)
 
 从开发视角来看，`ES generator` 与 `Eager Style Graph Builder` 可直接纳入 `GE` 仓维护
 
@@ -1388,7 +1388,7 @@ API，并将其编译为二进制文件。
 
 下图用来描述前文涉及到的模块在 run 包中的归属关系，以及 run 包中新增的内容（交付件）
 
-![](figures/physical_view.svg)
+![ES物理视图](figures/physical_view.svg)
 
 
 #### Python 封装的具体实现
@@ -1456,7 +1456,7 @@ def phony_1i1o(x: TensorHolder, index: int) -> TensorHolder:
 * **GE**：作为通用图结构的载体模块，需将 `Graph` 等基础结构封装为 Python 可用对象，同时打包到 `GE 图编译子包`
 * **GE**：需将已有的 `Session` 类封装为 Python 类，暴露编译和执行能力，同时打包到 `GE 图编译子包`
 
-![](figures/development_view.svg)
+![ES开发视图](figures/development_view.svg)
 
 
 ### 是否要做到完全防呆

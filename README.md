@@ -11,7 +11,7 @@
 GE（Graph Engine）是面向昇腾的图编译器和执行器，提供了计算图优化、多流并行、内存复用和模型下沉等技术手段，加速模型执行效率，减少模型内存占用。
 GE 提供对 PyTorch、TensorFlow 前端的友好接入能力，并同时支持 onnx、pb 等主流模型格式的解析与编译。详见[昇腾社区文档-图模式开发指南](https://hiascend.com/document/redirect/CannCommunityGraphguide)。
 
-![](docs/zh/figures/architecture.png)
+![GE架构图](docs/zh/figures/architecture.png)
 
 
 ## ⚡️ 快速入门
