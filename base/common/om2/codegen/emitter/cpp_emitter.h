@@ -64,6 +64,7 @@ class CppEmitter final : public CodeEmitter {
   Status Emit(const InitListExpr &node, std::string &output) override final;
   Status Emit(const DesignatedInitListExpr &node, std::string &output) override final;
   Status Emit(const CommentStmt &node, std::string &output) override final;
+  Status Emit(const RawStmt &node, std::string &output) override final;
   Status Emit(const BlankLineStmt &node, std::string &output) override final;
   Status Emit(const VarDeclStmt &node, std::string &output) override final;
   Status Emit(const ExprStmt &node, std::string &output) override final;
