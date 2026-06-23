@@ -24,14 +24,15 @@ from ge.passes import (
 )
 
 try:
-    from ge.es.math import Add, GEMM, MatMul
+    from ge.es.math import Add, GEMM, MatMul, BatchMatMulV2
 except ImportError:
     try:
-        from ge.es.all import Add, GEMM, MatMul
+        from ge.es.all import Add, GEMM, MatMul, BatchMatMulV2
     except ImportError:
         Add = None
         GEMM = None
         MatMul = None
+        BatchMatMulV2 = None
 
 
 def _require_es_apis() -> None:
@@ -39,6 +40,7 @@ def _require_es_apis() -> None:
         ("MatMul", MatMul),
         ("Add", Add),
         ("GEMM", GEMM),
+        ("BatchMatMulV2", BatchMatMulV2),
     ]
     missing = [name for name, obj in pairs if obj is None]
     if missing:
@@ -69,6 +71,15 @@ class PythonMatmulAddFusionPass(PatternFusionPass):
         builder = x.get_owner_builder()
         z = builder.create_const_float([0.1, 0.1, 0.1, 0.1], [2, 2])
         return MatMul(x, y, None, transpose_x1=False, transpose_x2=False) + z
+
+    @pattern
+    def batch_matmul_add(self, inputs):
+        print("Define pattern for MatmulAddFusionPass in matcher config sample")
+        _require_es_apis()
+        x, y = inputs[:2]
+        builder = x.get_owner_builder()
+        z = builder.create_const_float([0.1, 0.1, 0.1, 0.1], [2, 2])
+        return BatchMatMulV2(x, y) + z
 
     def replacement(self, inputs):
         print("Define replacement for MatmulAddFusionPass in matcher config sample")
