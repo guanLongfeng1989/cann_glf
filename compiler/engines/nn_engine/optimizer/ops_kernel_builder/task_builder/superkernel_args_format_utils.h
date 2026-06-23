@@ -32,8 +32,10 @@ namespace fe {
     ge::Status GetWorkspacePattern(const ge::Node &node, std::string &super_kernel_args_format, int64_t ws_size);
     bool IsAICpuKernelType(ge::ccKernelType kernel_type);
     bool IsAICpuTaskDef(domi::TaskDef &task_temp, domi::KernelContext *&kernel_context);
-    bool IsEventWaitTaskDef(domi::TaskDef &task_temp);
-    bool IsEventRecordTaskDef(domi::TaskDef &task_temp);
+    bool IsEventWaitKernelDef(domi::TaskDef &task_temp);
+    bool IsEventWaitTaskDef(domi::TaskDef &task_temp, domi::KernelContext *&kernel_context);
+    bool IsEventRecordKernelDef(domi::TaskDef &task_temp);
+    bool IsEventRecordTaskDef(domi::TaskDef &task_temp, domi::KernelContext *&kernel_context);
     bool CheckRecordWaitTask(std::vector<domi::TaskDef> &subTask);
     uint64_t GetAtomicStubFuncId();
     std::string GetUniqueGraphIdForNode(const ge::OpDescPtr &super_kernel_op_desc);

@@ -25,13 +25,13 @@
 
 - 编译器：GCC >= 7.3.x
 - 使用python及其依赖库版本：python>=3.9 、pytorch>=2.1
-- 已完成[相关环境准备](../../../../../docs/build.md)。
+- 已完成[相关环境准备](../../../../../docs/zh/build.md)。
 
 ## 实现步骤
 
 1. 定义类`FuseMatMulAndAddPass`继承`PatternFusionPass`。重写构造函数：
     ```
-	explicit MatmulAddFusionPass() : atternFusionPass(PatternMatcherConfigBuilder()
+	explicit MatmulAddFusionPass() : PatternFusionPass(PatternMatcherConfigBuilder()
                         .EnableConstValueMatch()
                         .EnableIrAttrMatch().Build()){}
     ```
@@ -78,6 +78,12 @@
    ```
    make -j$(nproc) fuse_matmul_add_for_matcher_config_sample_pass
    make install
+   ```
+
+   样例验证完成后，执行如下命令清理安装到 CANN 包下的自定义 pass so，避免影响后续 UT/ST：
+
+   ```
+   make clean_custom_pass
    ```
 
 ## 程序运行<a name="section4524573456563512"></a>
@@ -142,10 +148,10 @@
 
 4. 查看运行结果
 
-   - 执行完成后，目录下生成一系列.pdtxt文件。
+   - 执行完成后，目录下生成一系列.pbtxt文件。
      对比以下dump图：
-      - `ge_onnx_xxxxx_PreRunBegin.pdtxt`执行前dump图
-      - `ge_onnx_xxxxx_RunCustomPassBeforeInferShape.pdtxt`执行InferShape前的自定义pass dump图
+      - `ge_onnx_xxxxx_PreRunBegin.pbtxt`执行前dump图
+      - `ge_onnx_xxxxx_RunCustomPassBeforeInferShape.pbtxt`执行InferShape前的自定义pass dump图
      
      可以发现模型已按预期优化，即MatMul与Add被GEMM替换。
    - 若未获得预期结果，可设置如下环境变量（如使用atc命令，还需添加参数`--log=debug`）让日志打印到屏幕，来定位原因。
@@ -153,7 +159,6 @@
       export ASCEND_SLOG_PRINT_TO_STDOUT=1 #日志打印到屏幕
       export ASCEND_GLOBAL_LOG_LEVEL=0 #日志级别为debug级别
      ```
-   
 
 
-       
+

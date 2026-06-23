@@ -128,6 +128,7 @@ set(DISTINCT_GRAPH_LOAD_TEST_FILES
     "executor/om2_model_executor_unittest.cc"
     "executor/file_const_loader_unittest.cc"
     "executor/executor_utils_unittest.cc"
+    "executor/runtime/om2_without_graph_dump_unittest.cc"
      "executor/runtime/model_rt_var_manager_unittest.cc"
      "executor/runtime/davinci_model_priority_test.cc"
     "graph/load/model_helper_unittest.cc"
@@ -461,7 +462,9 @@ set(MULTI_PARTS_TEST_FILES
     "common/platform_info_util_unittest.cc"
     "common/dnnengines_unittest.cc"
     "common/engine_manage_unittest.cc"
+    "common/helper/custom_op_registry_builder_unittest.cc"
     "graph_ir/ge_custom_op_factory_unittest.cc"
+    "graph_ir/ge_custom_op_pull_registry_unittest.cc"
     "graph_ir/ge_operator_factory_unittest.cc"
     "graph_ir/ge_ir_build_unittest.cc"
     "graph/transop_util_unittest.cc"
@@ -524,6 +527,7 @@ set(MULTI_PARTS_TEST_FILES
     "graph/fuzz_compile/fuzz_compile_bin_selector_unittest.cc"
     "graph/fuzz_compile/one_node_single_bin_selector_unittest.cc"
     "session/main_unittest.cc"
+    "session/atc_raw_options_unittest.cc"
     "session/omg_omg_unittest.cc"
     "session/single_op_parser_unittest.cc"
     "session/ge_api_unittest.cc"
@@ -669,6 +673,7 @@ target_link_libraries(ge_ut_common PRIVATE
 
 target_link_libraries(ge_ut_common PUBLIC
     ge_graph_dsl
+    custom_op_registry_static
     ascendcl_stub)
 
 # ut binary
@@ -716,6 +721,7 @@ target_link_libraries(ut_libge_multiparts_utest
     -Wl,-z,muldefs
     symengine
     unified_dlog
+    custom_op_registry_static
     graph
     graph_base
     ge_executor_shared
@@ -1060,6 +1066,47 @@ target_link_options(ut_fusion_pass_executor_utest PRIVATE
 
 # 安装 ge_py wheel 到测试专用目录
 set(FUSION_PASS_PY_INSTALL_DIR ${CMAKE_CURRENT_BINARY_DIR}/fusion_pass_py_install)
+set(FUSION_PASS_PY_NATIVE_FIXUP_SCRIPT ${CMAKE_CURRENT_BINARY_DIR}/fusion_pass_py_native_fixup.cmake)
+
+file(WRITE ${FUSION_PASS_PY_NATIVE_FIXUP_SCRIPT} [=[
+function(ge_python_pass_artifacts_complete result)
+    set(complete FALSE)
+    set(artifact_root "${INSTALL_DIR}/ge/passes/python_pass_artifacts")
+    if (IS_DIRECTORY "${artifact_root}")
+        file(GLOB artifact_dirs LIST_DIRECTORIES true "${artifact_root}/*")
+        foreach (artifact_dir IN LISTS artifact_dirs)
+            if (IS_DIRECTORY "${artifact_dir}"
+                    AND EXISTS "${artifact_dir}/manifest.json"
+                    AND EXISTS "${artifact_dir}/libge_python_pass_bridge.so"
+                    AND EXISTS "${artifact_dir}/_ge_pass_native.so")
+                set(complete TRUE)
+                break()
+            endif ()
+        endforeach ()
+    endif ()
+    set(${result} ${complete} PARENT_SCOPE)
+endfunction()
+
+ge_python_pass_artifacts_complete(artifact_complete)
+if (artifact_complete)
+    return()
+endif ()
+
+message(STATUS "GE python pass native artifacts are incomplete; extracting ${NATIVE_WHEEL}")
+execute_process(
+    COMMAND "${HI_PYTHON}" -m zipfile -e "${NATIVE_WHEEL}" "${INSTALL_DIR}"
+    RESULT_VARIABLE unzip_result
+    ERROR_VARIABLE unzip_error
+)
+if (NOT unzip_result EQUAL 0)
+    message(FATAL_ERROR "Failed to extract ${NATIVE_WHEEL}: ${unzip_error}")
+endif ()
+
+ge_python_pass_artifacts_complete(artifact_complete)
+if (NOT artifact_complete)
+    message(FATAL_ERROR "Native wheel does not contain complete python pass artifacts: ${NATIVE_WHEEL}")
+endif ()
+]=])
 
 add_custom_command(
     OUTPUT ${FUSION_PASS_PY_INSTALL_DIR}/.installed
@@ -1069,6 +1116,11 @@ add_custom_command(
             ${CMAKE_BINARY_DIR}/api/python/ge/ge_py-0.0.1-py3-none-any.whl
             ${GE_PYTHON_PASS_NATIVE_WHEEL}
             --force-reinstall
+    COMMAND ${CMAKE_COMMAND}
+            -DINSTALL_DIR=${FUSION_PASS_PY_INSTALL_DIR}
+            -DNATIVE_WHEEL=${GE_PYTHON_PASS_NATIVE_WHEEL}
+            -DHI_PYTHON=${HI_PYTHON}
+            -P ${FUSION_PASS_PY_NATIVE_FIXUP_SCRIPT}
     COMMAND ${HI_PYTHON} -m pip install --target ${FUSION_PASS_PY_INSTALL_DIR}
             ${CMAKE_BINARY_DIR}/tests/ge/ut/ge/graph/eager_style_graph_builder/graph_construction_test/output/whl/es_ut_test-1.0.0-py3-none-any.whl --force-reinstall
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:eager_style_graph_builder_base> ${FUSION_PASS_PY_INSTALL_DIR}/ge/_capi/

@@ -36,7 +36,7 @@
 #include "exe_graph/lowering/tiling_context_builder.h"
 #include "register/op_tiling/op_tiling_constants.h"
 #include "register/op_tiling_registry.h"
-#include "runtime/mem.h"
+#include "rt_external_mem.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "graph/ge_local_context.h"
 #include "mmpa/mmpa_api.h"
@@ -46,7 +46,7 @@
 #include "graph/utils/attr_utils.h"
 #include "base/err_msg.h"
 #include "base/registry/op_impl_space_registry_v2.h"
-#include "runtime/dev.h"
+#include "rt_external_device.h"
 #include "register/core_num_utils.h"
 #include "acl/acl_rt.h"
 
@@ -659,7 +659,7 @@ static void *GetTilingData(gert::KernelContextHolder &tiling_parse_holder) {
 }
 
 static ge::graphStatus AutofuseNodeTiling(const ge::Operator &op, const fe::PlatFormInfos &platform_infos,
-                                          const OutputsConvertorFun &callback) {
+                                          const OutputsConvertorFun &callback, bool is_cube = false) {
   const auto node = ge::NodeUtilsEx::GetNodeFromOperator(op);
   GE_ASSERT_NOTNULL(node);
   const auto graph = node->GetOwnerComputeGraph();
@@ -698,7 +698,7 @@ static ge::graphStatus AutofuseNodeTiling(const ge::Operator &op, const fe::Plat
       static_cast<void *>(workspace_size.get());
 
   // 获取tiling函数
-  const std::string get_tiling_data_size_func_name("GetTilingDataSize");
+  std::string get_tiling_data_size_func_name = is_cube ? "GetTilingDataSizeVec" : "GetTilingDataSize";
   GetTilingDataFunc const get_tiling_data_size_func =
       reinterpret_cast<GetTilingDataFunc>(mmDlsym(handle, get_tiling_data_size_func_name.c_str()));
   GE_ASSERT_NOTNULL(get_tiling_data_size_func, "Failed to Dlsym function: %s", get_tiling_data_size_func_name.c_str());
@@ -717,7 +717,7 @@ static ge::graphStatus AutofuseNodeTiling(const ge::Operator &op, const fe::Plat
           .Outputs(outputs_holder)
           .Build(node->GetOpDesc());
   GE_ASSERT_NOTNULL(autofuse_tiling_context_holder.context_);
-  const std::string tiling_func_name("TilingFunc");
+  std::string tiling_func_name = is_cube ? "TilingFuncVec" : "TilingFunc";
   TilingFunc const tiling_func = reinterpret_cast<TilingFunc>(mmDlsym(handle, tiling_func_name.c_str()));
   GE_ASSERT_NOTNULL(tiling_func, "Failed to Dlsym function: %s", tiling_func_name.c_str());
   GE_ASSERT_GRAPH_SUCCESS(
@@ -769,6 +769,10 @@ ge::graphStatus AutofuseNodeWithMatmulTiling(const ge::Operator &op, const fe::P
                                              OpRunInfoV2 &run_info, ge::ConstNodePtr node) {
   ge::Operator matmul_op = ge::OpDescUtils::CreateOperatorFromNode(node);
   auto op_desc = ge::OpDescUtils::GetOpDescFromOperator(matmul_op);
+  // CV自动融合场景强制设置offset_x为0x80，触发isForceBasicApi
+  auto node_op_desc = node->GetOpDesc();
+  (void)ge::AttrUtils::SetInt(node_op_desc, "offset_x", 0x80);
+  (void)ge::AttrUtils::SetInt(op_desc, "offset_x", 0x80);
   const auto &space_registry = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry(
       static_cast<gert::OppImplVersionTag>(op_desc->GetOppImplVersion()));
   GE_ASSERT_NOTNULL(space_registry);
@@ -783,7 +787,7 @@ ge::graphStatus AutofuseNodeWithMatmulTiling(const ge::Operator &op, const fe::P
                           &op_desc](gert::KernelContext *kernel_context) -> ge::graphStatus {
     return HandleAutofuseTilingCallback(kernel_context, run_info, wk_size, aiv_num, op_desc);
   };
-  (void)AutofuseNodeTiling(op, ge_platform_infos, callback2);
+  (void)AutofuseNodeTiling(op, ge_platform_infos, callback2, true);
   uint32_t new_block_dim = aic_num * 2 < aiv_num ? (aiv_num + 1) / 2 : aic_num;
   GELOGI("Get autofuse matmul op(%s) tiling key: %llu aic_num: %u, aiv_num: %u, fuse_op_block_dim: %u",
          op_desc->GetName().c_str(), run_info.GetTilingKey(), aic_num, aiv_num, new_block_dim);
@@ -810,7 +814,7 @@ ge::graphStatus AutofuseNodeWithConvTiling(const ge::Operator &op, const fe::Pla
                           &op_desc](gert::KernelContext *kernel_context) -> ge::graphStatus {
     return HandleAutofuseTilingCallback(kernel_context, run_info, wk_size, aiv_num, op_desc);
   };
-  (void)AutofuseNodeTiling(op, ge_platform_infos, callback2);
+  (void)AutofuseNodeTiling(op, ge_platform_infos, callback2, true);
   uint32_t new_block_dim = aic_num * 2 < aiv_num ? (aiv_num + 1) / 2 : aic_num;
   GELOGI("Get autofuse conv op(%s) tiling key: %llu aic_num: %u, aiv_num: %u, fuse_op_block_dim: %u",
          op_desc->GetName().c_str(), run_info.GetTilingKey(), aic_num, aiv_num, new_block_dim);

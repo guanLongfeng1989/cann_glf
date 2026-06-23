@@ -23,7 +23,7 @@
 #include "graph/load/model_manager/model_manager.h"
 #include "macro_utils/dt_public_unscope.h"
 
-#include "runtime/base.h"
+#include "rt_external_base.h"
 #include "utils/taskdef_builder.h"
 #include "ge_graph_dsl/assert/graph_assert.h"
 #include "common/args_checker.h"
@@ -1607,7 +1607,7 @@ TEST_F(GeApiTest, DynamicMode_RunGraphWithStreamAsync_NotAllocOutputs) {
     EXPECT_EQ(ret, SUCCESS);
 
     rtStream_t stream = nullptr;
-    rtStreamCreate(&stream, 0);
+    aclrtCreateStreamWithConfig(&stream, 0, 0);
 
     ret = session.LoadGraph(graph_id, {}, stream);
     EXPECT_EQ(ret, SUCCESS);
@@ -1619,7 +1619,7 @@ TEST_F(GeApiTest, DynamicMode_RunGraphWithStreamAsync_NotAllocOutputs) {
     outputs.clear();
     ret = session.RunGraphWithStreamAsync(graph_id, stream, inputs, outputs);
     EXPECT_EQ(ret, SUCCESS);
-    rtStreamDestroy(stream);
+    aclrtDestroyStream(stream);
     ret = session.RemoveGraph(graph_id);
     EXPECT_EQ(ret, SUCCESS);
   }
@@ -1985,5 +1985,31 @@ TEST_F(GeApiTest, ExecuteGraphWithStreamAsync_builtin_allocator_output_memory) {
     EXPECT_NE(gert_outputs2[i].GetAddr(), nullptr);
     EXPECT_GT(gert_outputs2[i].GetSize(), 0U);
   }
+}
+
+TEST_F(GeApiTest, api_not_init_failed) {
+  EXPECT_EQ(GEFinalize(), SUCCESS);
+  {
+    std::map<std::string, std::string> options;
+    Session session(options);
+    const uint32_t graph_id = 1U;
+
+    std::vector<FlowMsgPtr> flow_inputs;
+    EXPECT_EQ(session.FeedDataFlowGraph(graph_id, flow_inputs, 0), FAILED);
+    std::vector<uint32_t> flow_indexes;
+    std::vector<FlowMsgPtr> flow_outputs;
+    EXPECT_EQ(session.FetchDataFlowGraph(graph_id, flow_indexes, flow_outputs, 0), FAILED);
+    EXPECT_EQ(session.CompileGraph(graph_id), FAILED);
+    EXPECT_EQ(session.GetCompiledGraphSummary(graph_id), nullptr);
+    EXPECT_EQ(session.SetGraphConstMemoryBase(graph_id, nullptr, 0U), FAILED);
+    EXPECT_EQ(session.UpdateGraphFeatureMemoryBase(graph_id, nullptr, 0U), FAILED);
+    EXPECT_EQ(session.SetGraphFixedFeatureMemoryBaseWithType(graph_id, MemoryType::MEMORY_TYPE_DEFAULT, nullptr, 0U),
+              FAILED);
+    EXPECT_EQ(session.UpdateGraphRefreshableFeatureMemoryBase(graph_id, nullptr, 0U), FAILED);
+    EXPECT_EQ(session.RegisterExternalAllocator(nullptr, nullptr), FAILED);
+    EXPECT_EQ(session.UnregisterExternalAllocator(nullptr), FAILED);
+    EXPECT_EQ(session.PaRemapped(0U, 0U, 0U), FAILED);
+  }
+  ReInitGe();
 }
 }  // namespace ge
