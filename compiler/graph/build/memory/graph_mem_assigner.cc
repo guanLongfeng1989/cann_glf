@@ -77,7 +77,7 @@ int64_t GetSymbolOutputOffset(const ge::AnchorToSymbol &anchor_to_symbol, const 
     return ge::kInvalidOffset;
   }
   for (const auto &node_index_io : iter2->second) {
-    if (node_index_io.node_->GetType() == NETOUTPUT && node_index_io.io_type_ == ge::kIn) {
+    if (node_index_io.node_->GetType() == ge::NETOUTPUT && node_index_io.io_type_ == ge::kIn) {
       if ((node->GetOpDesc() == nullptr) || (node_index_io.node_->GetOpDesc() == nullptr)) {
         return ge::kInvalidOffset;
       }
