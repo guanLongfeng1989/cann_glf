@@ -13,7 +13,8 @@
 
 #include <functional>
 #include <vector>
-
+#include <iostream>
+#include <cstdio>
 #include "graph/node.h"
 #include "common/checker.h"
 #include "lowering/asc_lowerer/loop_api.h"
@@ -64,7 +65,8 @@ graphStatus LowerReduction(const NodePtr &node, loop::ReduceType reduce_type);
   }
 
 #define REGISTER_POINTWISE_LOWER(OP, LOOP_OP)                                                          \
-  REGISTER_LOWERING(OP) {                                                                              \
+  REGISTER_LOWERING(OP) {
+      std::cout << "Hello, World! llp" << std::endl;                                                                    \
     return LowerPointwise(node, [](const std::vector<loop::LoopVar> &vars) { return LOOP_OP(vars); }); \
   }
 
