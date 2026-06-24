@@ -19,18 +19,20 @@
 #include "rt_external_mem.h"
 #include "rt_external_ffts_define.h"
 
-typedef struct rtFunctionInfo {
+struct rtFunctionInfo {
   void *pcAddr;
   uint32_t prefetchCnt;
   uint8_t mixType;
   uint8_t reserved[3];
-} rtFunctionInfo_t;
+};
+using rtFunctionInfo_t = struct rtFunctionInfo;
 
-typedef struct tagRtKernelInfo {
+struct tagRtKernelInfo {
   uint8_t functionInfoNum;
   uint8_t reserved[3];
   rtFunctionInfo_t functionInfo[2];
-} rtKernelDetailInfo_t;
+};
+using rtKernelDetailInfo_t = struct tagRtKernelInfo;
 
 #define RT_DYNAMIC_SHAPE_KERNEL (0x01U)
 #define RT_STATIC_SHAPE_KERNEL (0x00U)
@@ -41,40 +43,45 @@ typedef struct tagRtKernelInfo {
 
 #define FUNC_MODE_NORMAL (0U)
 
-typedef rtSmDesc_t rtL2Ctrl_t;
+using rtL2Ctrl_t = rtSmDesc_t;
 
-typedef struct {
+struct rtPlaceHolderInfo {
     uint32_t addrOffset;
     uint32_t dataOffset;
-} rtPlaceHolderInfo_t;
+};
+using rtPlaceHolderInfo_t = struct rtPlaceHolderInfo;
 
-typedef struct {
+struct rtCpuKernelArgs {
     rtAicpuArgsEx_t baseArgs;
     size_t cpuParamHeadOffset;
     uint32_t rsv[4];
-} rtCpuKernelArgs_t;
+};
+using rtCpuKernelArgs_t = struct rtCpuKernelArgs;
 
-typedef enum tagRtMemRequestFeature {
+enum tagRtMemRequestFeature {
   MEM_REQUEST_FEATURE_DEFAULT = 0,
   MEM_REQUEST_FEATURE_OPP,
   MEM_REQUEST_FEATURE_RESERVED
-} rtMemRequestFeature_t;
+};
+using rtMemRequestFeature_t = enum tagRtMemRequestFeature;
 
 #define RT_MQ_QUERY_QUES_ATTR_ENTITY_TYPE ((rtMemQueueQueryCmd_t)2)
 
-typedef struct tagNodeInfo_t {
+struct tagNodeInfo_t {
     uint32_t nodeIdx;
     uint32_t reserved[1];
-} rtNodeInfo;
+};
+using rtNodeInfo = struct tagNodeInfo_t;
 
-typedef struct tagHwtsInfo_t {
+struct tagHwtsInfo_t {
     uint16_t taskId;
     uint16_t sqExeHead;
     uint16_t streamExeHead;
     uint16_t reserved[2];
-} rtHwtsInfo;
+};
+using rtHwtsInfo = struct tagHwtsInfo_t;
 
-typedef struct tagLabelDevInfo_t {
+struct tagLabelDevInfo_t {
     uint16_t modelId;
     uint16_t streamId;
     uint16_t labelId;
@@ -83,14 +90,15 @@ typedef struct tagLabelDevInfo_t {
         rtHwtsInfo hwtsInfo;
         uint16_t reserved[5];
     }u;
-} rtLabelDevInfo;
+};
+using rtLabelDevInfo = struct tagLabelDevInfo_t;
 
 #define RT_STREAM_FAST_LAUNCH (0x200U)
 #define RT_STREAM_FAST_SYNC   (0x400U)
 
-typedef void (*rtCallback_t)(void *fnData);
+using rtCallback_t = void (*)(void *fnData);
 
-typedef enum rtKernelType {
+enum rtKernelType {
     KERNEL_TYPE_CCE = 0,
     KERNEL_TYPE_FWK = 1,
     KERNEL_TYPE_AICPU = 2,
@@ -99,7 +107,8 @@ typedef enum rtKernelType {
     KERNEL_TYPE_CUSTOM_KFC = 6,
     KERNEL_TYPE_HWTS = 10,
     KERNEL_TYPE_RESERVED = 99,
-} rtKernelType_t;
+};
+using rtKernelType_t = enum rtKernelType;
 
 
 #define RT_CAPABILITY_SUPPORT (0x1U)
