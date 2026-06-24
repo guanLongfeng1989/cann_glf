@@ -213,7 +213,7 @@ Status CmoAddrTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) 
       "KernelCmoAddrTaskDistribute", {op_name, args_addr, args_size, cmo_op_code, stream, flag}, "aclError",
       {
           ChkRt(RtSetTaskTag(op_name)),
-          ChkRt(ast_.Call("rtCmoAddrTaskLaunch", {args_addr, args_size, cmo_op_code, stream, flag})),
+          ChkRt(RtCmoAddrTaskLaunch(args_addr, args_size, cmo_op_code, stream, flag)),
           ast_.Return("ACL_SUCCESS"),
       }));
 

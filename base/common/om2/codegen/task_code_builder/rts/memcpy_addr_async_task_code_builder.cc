@@ -239,13 +239,7 @@ Status MemcpyAddrAsyncTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> 
   items.push_back(ast_.DefineFunction("KernelMemcpyAddrAsyncDistribute",
       {op_name, src_addr, dst_max, count, kind, stream, qos_cfg}, "aclError", {
           ChkRt(RtSetTaskTag(op_name)),
-          ChkRt(ast_.Call("rtMemcpyAsyncPtr", {
-              src_addr,
-              dst_max,
-              count,
-              kind,
-              stream,
-              qos_cfg})),
+          ChkRt(RtMemcpyAsyncPtr(src_addr, dst_max, count, kind, stream, qos_cfg)),
           ast_.Return("ACL_SUCCESS"),
       }));
   return SUCCESS;
