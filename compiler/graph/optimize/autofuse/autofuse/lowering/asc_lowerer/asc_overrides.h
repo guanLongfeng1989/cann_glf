@@ -70,7 +70,9 @@ namespace loop {
 
 #define SET_EXTEND_CONV2D_ATTRS(OpType, Obj, Attr) \
     SET_CONV2D_ATTRS(OpType, Obj, Attr); \
-    GET_IR_ATTR(OpType, Obj.Src())->SetEnable_relu0(Attr.enable_relu0)
+    GET_IR_ATTR(OpType, Obj.Src())->SetRound_mode(Attr.round_mode); \
+    GET_IR_ATTR(OpType, Obj.Src())->SetEnable_relu0(Attr.enable_relu0); \
+    GET_IR_ATTR(OpType, Obj.Src())->SetNullptr_inputs_index(Attr.nullptr_inputs_index)
 
 template <typename T>
 bool InferAscirDataType(const std::vector<DataType> &input_dtypes, std::vector<DataType> &output_dtypes) {
@@ -411,15 +413,12 @@ class AscOverrides final : public OpOverrides {
     if (conv2d_attr.is_extend_conv2d) {
       if (inputs.size() == 2U) {
         conv = MakeAscVar<ascir_op::ExtendConv2D>(explicit_output_dtypes, inputs[0], inputs[1]);
-        GELOGI("mdc ascoverride 414");
         SET_EXTEND_CONV2D_ATTRS(ExtendConv2D, conv, conv2d_attr);
       } else if (inputs.size() == 3U) {
         if (conv2d_attr.has_bias) {
-        GELOGI("mdc ascoverride 418");
           conv = MakeAscVar<ascir_op::ExtendConv2DBias>(explicit_output_dtypes, inputs[0], inputs[1], inputs[2]);
           SET_EXTEND_CONV2D_ATTRS(ExtendConv2DBias, conv, conv2d_attr);
         } else if (conv2d_attr.has_scale0) {
-        GELOGI("mdc ascoverride 422");
           conv = MakeAscVar<ascir_op::ExtendConv2DScale>(explicit_output_dtypes, inputs[0], inputs[1], inputs[2]);
           SET_EXTEND_CONV2D_ATTRS(ExtendConv2DScale, conv, conv2d_attr);
         } else {
@@ -427,7 +426,6 @@ class AscOverrides final : public OpOverrides {
         }
       } else if (inputs.size() == 4U) {
         if (conv2d_attr.has_bias && conv2d_attr.has_scale0) {
-        GELOGI("mdc ascoverride 430");
           conv = MakeAscVar<ascir_op::ExtendConv2DBiasScale>(explicit_output_dtypes, inputs[0], inputs[1], inputs[2],
                                                              inputs[3]);
           SET_EXTEND_CONV2D_ATTRS(ExtendConv2DBiasScale, conv, conv2d_attr);

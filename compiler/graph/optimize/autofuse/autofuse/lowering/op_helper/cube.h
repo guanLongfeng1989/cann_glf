@@ -38,13 +38,16 @@ struct Conv2DAttr {
   int64_t groups = 1;
   std::string data_format = "NCHW";
   int64_t offset_x = 0;
+  std::string round_mode = "rint";
   std::string pad_mode = "SPECIFIC";
   bool enable_hf32 = false;
   bool enable_relu0 = false;
+  // 不是op proto中定义的参数，是给后端参考的 
   bool has_bias = false;
   bool has_offset_w = false;
   bool has_scale0 = false;
   bool is_extend_conv2d = false;
+  std::vector<int64_t> nullptr_inputs_index; // extendconv2d 有optional输入，需要在lowering标记出来并传递到后端
 };
 }  // namespace ge
 

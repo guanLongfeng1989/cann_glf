@@ -1236,11 +1236,15 @@ void SetExtendConv2DFixpipeParams(const NodePtr &node, const OpDescPtr &op_desc,
   }
 }
 
-std::vector<ge::InDataAnchorPtr> CollectConv2DInputs(const NodePtr &node) {
+std::vector<ge::InDataAnchorPtr> CollectConv2DInputs(const NodePtr &node, bool collect_empty_input_index,
+                                                     std::vector<int64_t> &nullptr_inputs_index) {
   std::vector<ge::InDataAnchorPtr> inputs;
   for (const auto &in_anchor : node->GetAllInDataAnchors()) {
     GE_ASSERT_NOTNULL(in_anchor);
     if (in_anchor->GetPeerOutAnchor() == nullptr) {
+      if (collect_empty_input_index) {
+        nullptr_inputs_index.emplace_back(static_cast<int64_t>(in_anchor->GetIdx()));
+      }
       continue;
     }
     inputs.emplace_back(in_anchor);
@@ -1273,11 +1277,11 @@ graphStatus InnerLowerConv2D(const NodePtr &node, bool is_extend_conv2d) {
   GE_ASSERT_NOTNULL(output_desc);
   conv2d_attr.output_dtype = output_desc->GetDataType();
 
-  auto inputs = CollectConv2DInputs(node);
+  auto inputs = CollectConv2DInputs(node, is_extend_conv2d, conv2d_attr.nullptr_inputs_index);
 
   GELOGI("Conv2D lowering: output_dtype=%s, strides=[%s], pads=[%s], dilations=[%s], "
          "groups=%ld, data_format=%s, offset_x=%ld, pad_mode=%s, enable_hf32=%d, has_bias=%d, has_scale0=%d, "
-         "has_offset_w=%d, is_extend_conv2d=%d",
+         "has_offset_w=%d, is_extend_conv2d=%d, nullptr_inputs_index=[%s]",
          TypeUtils::DataTypeToSerialString(conv2d_attr.output_dtype).c_str(),
          loop::StrJoin(conv2d_attr.strides).c_str(),
          loop::StrJoin(conv2d_attr.pads).c_str(),
@@ -1290,7 +1294,8 @@ graphStatus InnerLowerConv2D(const NodePtr &node, bool is_extend_conv2d) {
          conv2d_attr.has_bias,
          conv2d_attr.has_scale0,
          conv2d_attr.has_offset_w,
-         conv2d_attr.is_extend_conv2d);
+         conv2d_attr.is_extend_conv2d,
+         loop::StrJoin(conv2d_attr.nullptr_inputs_index).c_str());
 
   auto kernel_box = loop::StoreConv2D(node->GetOutDataAnchor(0), inputs, conv2d_attr);
   return GRAPH_SUCCESS;
