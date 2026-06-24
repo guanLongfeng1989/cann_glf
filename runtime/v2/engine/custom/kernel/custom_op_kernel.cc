@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -19,14 +19,15 @@
 #include "graph/utils/type_utils.h"
 #include "exe_graph/runtime/eager_op_execution_context.h"
 #include "rt_external_kernel.h"
+#include "runtime/v2/engine/custom/kernel/eager_args_handler.h"
+#include "runtime/kernel.h"
 
 namespace gert {
 namespace kernel {
 namespace {
+// 自定义算子特有的输入，从 AdditionalInputIndex::kNum 开始
 enum class CustomOpInput {
-  kAllocator = 0,
-  kStream,
-  kFunc,
+  kFunc = static_cast<uint32_t>(EagerOpExecutionContext::AdditionalInputIndex::kNum),
   kEnd
 };
 
@@ -114,14 +115,24 @@ static ge::graphStatus CreateWorkspaceHolder(KernelContext *context, size_t node
   workspace_memory_av->SetWithDefaultDeleter(workspace_memory_holder);
   return ge::GRAPH_SUCCESS;
 }
-  
-static ge::graphStatus CreateWorkspacesMemory(const ge::FastNode *node, KernelContext *context) {
+
+static ge::graphStatus CreateCustomOpOutputs(const ge::FastNode *node, KernelContext *context) {
   (void)node;
   auto *extended_kernel_context = reinterpret_cast<ExtendedKernelContext *>(context);
   GE_ASSERT_NOTNULL(extended_kernel_context);
   const size_t node_output_num = extended_kernel_context->GetComputeNodeOutputNum();
   GE_ASSERT_SUCCESS(CreateOutputTensors(extended_kernel_context, context));
   GE_ASSERT_SUCCESS(CreateWorkspaceHolder(context, node_output_num));
+
+  // allocator 在 Create 阶段尚未就绪（Init 图未执行），创建空 EagerArgsHandler，在 RunFunc 阶段初始化
+  auto *args_handler = new (std::nothrow) EagerArgsHandler();
+  GE_ASSERT_NOTNULL(args_handler);
+
+  auto *args_output = context->GetOutput(node_output_num +
+      static_cast<size_t>(EagerOpExecutionContext::AdditionalOutputIndex::kArgsHandler));
+  GE_ASSERT_NOTNULL(args_output);
+  args_output->SetWithDefaultDeleter(static_cast<ArgsHandler *>(args_handler));
+
   return ge::GRAPH_SUCCESS;
 }
 
@@ -142,6 +153,22 @@ static ge::graphStatus ExecuteCustomOpImpl(KernelContext *context) {
   auto *eager_context = reinterpret_cast<EagerOpExecutionContext *>(context);
   GE_ASSERT_NOTNULL(eager_context);
   const size_t node_input_num = eager_context->GetComputeNodeInputNum();
+
+  const size_t node_output_num = eager_context->GetComputeNodeOutputNum();
+  auto *chain = context->GetOutput(node_output_num +
+      static_cast<size_t>(EagerOpExecutionContext::AdditionalOutputIndex::kArgsHandler));
+  GE_ASSERT_NOTNULL(chain);
+  auto *args_handler = static_cast<EagerArgsHandler *>(chain->GetValue<ArgsHandler *>());
+  GE_ASSERT_NOTNULL(args_handler);
+  if (!args_handler->IsInitialized()) {
+    auto *allocator = context->GetInputValue<GertAllocator *>(
+        node_input_num + static_cast<size_t>(EagerOpExecutionContext::AdditionalInputIndex::kDeviceAllocator));
+    GE_ASSERT_NOTNULL(allocator);
+    auto stream_id = allocator->GetStreamId();
+    args_handler->Initialize(allocator, stream_id);
+    GELOGD("EagerArgsHandler initialized in RunFunc with allocator %p", allocator);
+  }
+
   auto custom_op_ptr =
       context->GetInputValue<ge::BaseCustomOp *>(node_input_num + static_cast<size_t>(CustomOpInput::kFunc));
   GE_ASSERT_NOTNULL(custom_op_ptr);
@@ -182,6 +209,14 @@ ge::graphStatus FreeCustomOpWorkspacesFunc(KernelContext *context) {
   return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus FreeArgsGuarderFunc(KernelContext *context) {
+  auto *handler_base = context->GetInputValue<ArgsHandler *>(0);
+  if (handler_base != nullptr) {
+    static_cast<EagerArgsHandler *>(handler_base)->Release();
+  }
+  return ge::GRAPH_SUCCESS;
+}
+
 static std::vector<std::string> CustomOpExecuteKernelTrace(const KernelContext *context) {
   auto extend_context = reinterpret_cast<const ExtendedKernelContext *>(context);
   auto compute_node_info = extend_context->GetComputeNodeInfo();
@@ -217,7 +252,7 @@ static std::vector<std::string> CustomOpExecuteKernelTrace(const KernelContext *
       output_tensor_ss << ", ";
     }
   }
-  return {PrintNodeType(context), input_tensor_ss.str(), output_tensor_ss.str(), PrintStreamIdAndTaskId()};  
+  return {PrintNodeType(context), input_tensor_ss.str(), output_tensor_ss.str(), PrintStreamIdAndTaskId()};
 }
 
 ge::graphStatus CustomOpProfilingDataFill(const KernelContext *context, ProfilingInfoWrapper &prof_info) {
@@ -256,12 +291,13 @@ ge::graphStatus CustomOpProfilingDataFill(const KernelContext *context, Profilin
 }
 
 REGISTER_KERNEL(FindCustomOp).RunFunc(FindCustomOpFunc);
-REGISTER_KERNEL(ExecuteCustomOp).OutputsCreator(CreateWorkspacesMemory)
+REGISTER_KERNEL(ExecuteCustomOp).OutputsCreator(CreateCustomOpOutputs)
     .RunFunc(ExecuteCustomOpFunc).TracePrinter(CustomOpExecuteKernelTrace)
     .ProfilingInfoFiller(CustomOpProfilingDataFill);
-REGISTER_KERNEL(ExecuteCustomOpWithInferShape).OutputsCreator(CreateWorkspacesMemory)
+REGISTER_KERNEL(ExecuteCustomOpWithInferShape).OutputsCreator(CreateCustomOpOutputs)
     .RunFunc(ExecuteCustomOpWithInferShapeFunc).TracePrinter(CustomOpExecuteKernelTrace)
     .ProfilingInfoFiller(CustomOpProfilingDataFill);
 REGISTER_KERNEL(FreeCustomOpWorkspaces).RunFunc(FreeCustomOpWorkspacesFunc);
+REGISTER_KERNEL(FreeArgsGuarder).RunFunc(FreeArgsGuarderFunc);
 }
 }
