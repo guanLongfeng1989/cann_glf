@@ -772,14 +772,6 @@ Status InsertAippOpUtil::ValidateStaticAippOnly(const std::string &config_path) 
              "Please use aipp_mode: static.", i);
       return PARAM_INVALID;
     }
-    if (aipp_op.max_src_image_size() > 0U) {
-      GELOGW("[Check][OM2][Aipp] max_src_image_size is set in aipp_op[%d], "
-             "but it is a dynamic AIPP parameter and will be ignored in OM2 static AIPP mode.", i);
-    }
-    if (aipp_op.support_rotation()) {
-      GELOGW("[Check][OM2][Aipp] support_rotation is set in aipp_op[%d], "
-             "but it is a dynamic AIPP parameter and will be ignored in OM2 static AIPP mode.", i);
-    }
   }
   return SUCCESS;
 }
