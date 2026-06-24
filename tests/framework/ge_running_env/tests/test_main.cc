@@ -19,7 +19,7 @@ using namespace std;
 using namespace ge;
 
 extern "C" const char *__lsan_default_suppressions() {
-  return "leak:libpython3\n";
+  return "leak:EnsureReadyLocked\n";
 }
 
 int main(int argc, char **argv) {
