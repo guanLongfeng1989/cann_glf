@@ -19,20 +19,19 @@
 #include "rt_external_mem.h"
 #include "rt_external_ffts_define.h"
 
-struct rtFunctionInfo {
+#ifndef CCE_RUNTIME_KERNEL_H
+typedef struct rtFunctionInfo {
   void *pcAddr;
   uint32_t prefetchCnt;
   uint8_t mixType;
   uint8_t reserved[3];
-};
-using rtFunctionInfo_t = struct rtFunctionInfo;
+} rtFunctionInfo_t;
 
-struct tagRtKernelInfo {
+typedef struct tagRtKernelInfo {
   uint8_t functionInfoNum;
   uint8_t reserved[3];
   rtFunctionInfo_t functionInfo[2];
-};
-using rtKernelDetailInfo_t = struct tagRtKernelInfo;
+} rtKernelDetailInfo_t;
 
 #define RT_DYNAMIC_SHAPE_KERNEL (0x01U)
 #define RT_STATIC_SHAPE_KERNEL (0x00U)
@@ -43,62 +42,15 @@ using rtKernelDetailInfo_t = struct tagRtKernelInfo;
 
 #define FUNC_MODE_NORMAL (0U)
 
-using rtL2Ctrl_t = rtSmDesc_t;
+typedef rtSmDesc_t rtL2Ctrl_t;
 
-struct rtPlaceHolderInfo {
-    uint32_t addrOffset;
-    uint32_t dataOffset;
-};
-using rtPlaceHolderInfo_t = struct rtPlaceHolderInfo;
-
-struct rtCpuKernelArgs {
+typedef struct {
     rtAicpuArgsEx_t baseArgs;
     size_t cpuParamHeadOffset;
     uint32_t rsv[4];
-};
-using rtCpuKernelArgs_t = struct rtCpuKernelArgs;
+} rtCpuKernelArgs_t;
 
-enum tagRtMemRequestFeature {
-  MEM_REQUEST_FEATURE_DEFAULT = 0,
-  MEM_REQUEST_FEATURE_OPP,
-  MEM_REQUEST_FEATURE_RESERVED
-};
-using rtMemRequestFeature_t = enum tagRtMemRequestFeature;
-
-#define RT_MQ_QUERY_QUES_ATTR_ENTITY_TYPE ((rtMemQueueQueryCmd_t)2)
-
-struct tagNodeInfo_t {
-    uint32_t nodeIdx;
-    uint32_t reserved[1];
-};
-using rtNodeInfo = struct tagNodeInfo_t;
-
-struct tagHwtsInfo_t {
-    uint16_t taskId;
-    uint16_t sqExeHead;
-    uint16_t streamExeHead;
-    uint16_t reserved[2];
-};
-using rtHwtsInfo = struct tagHwtsInfo_t;
-
-struct tagLabelDevInfo_t {
-    uint16_t modelId;
-    uint16_t streamId;
-    uint16_t labelId;
-    union {
-        rtNodeInfo nodeInfo;
-        rtHwtsInfo hwtsInfo;
-        uint16_t reserved[5];
-    }u;
-};
-using rtLabelDevInfo = struct tagLabelDevInfo_t;
-
-#define RT_STREAM_FAST_LAUNCH (0x200U)
-#define RT_STREAM_FAST_SYNC   (0x400U)
-
-using rtCallback_t = void (*)(void *fnData);
-
-enum rtKernelType {
+typedef enum rtKernelType {
     KERNEL_TYPE_CCE = 0,
     KERNEL_TYPE_FWK = 1,
     KERNEL_TYPE_AICPU = 2,
@@ -107,11 +59,68 @@ enum rtKernelType {
     KERNEL_TYPE_CUSTOM_KFC = 6,
     KERNEL_TYPE_HWTS = 10,
     KERNEL_TYPE_RESERVED = 99,
-};
-using rtKernelType_t = enum rtKernelType;
+} rtKernelType_t;
+#endif
 
+#ifndef CCE_RUNTIME_RTS_RTS_KERNEL_H
+typedef struct {
+    uint32_t addrOffset;
+    uint32_t dataOffset;
+} rtPlaceHolderInfo_t;
+#endif
+
+#ifndef CCE_RUNTIME_DEVICE_H
+typedef enum tagRtMemRequestFeature {
+  MEM_REQUEST_FEATURE_DEFAULT = 0,
+  MEM_REQUEST_FEATURE_OPP,
+  MEM_REQUEST_FEATURE_RESERVED
+} rtMemRequestFeature_t;
+
+typedef enum tagRtAicpuDeployType {
+    AICPU_DEPLOY_CROSS_OS = 0x0,
+    AICPU_DEPLOY_CROSS_PROCESS,
+    AICPU_DEPLOY_CROSS_THREAD,
+    AICPU_DEPLOY_RESERVED
+} rtAicpuDeployType_t;
 
 #define RT_CAPABILITY_SUPPORT (0x1U)
+#endif
+
+#define RT_MQ_QUERY_QUES_ATTR_ENTITY_TYPE ((rtMemQueueQueryCmd_t)2)
+
+#ifndef CCE_RUNTIME_RT_MODEL_H
+typedef struct tagNodeInfo_t {
+    uint32_t nodeIdx;
+    uint32_t reserved[1];
+} rtNodeInfo;
+
+typedef struct tagHwtsInfo_t {
+    uint16_t taskId;
+    uint16_t sqExeHead;
+    uint16_t streamExeHead;
+    uint16_t reserved[2];
+} rtHwtsInfo;
+
+typedef struct tagLabelDevInfo_t {
+    uint16_t modelId;
+    uint16_t streamId;
+    uint16_t labelId;
+    union {
+        rtNodeInfo nodeInfo;
+        rtHwtsInfo hwtsInfo;
+        uint16_t reserved[5];
+    }u;
+} rtLabelDevInfo;
+#endif
+
+#ifndef CCE_RUNTIME_STREAM_H
+#define RT_STREAM_FAST_LAUNCH (0x200U)
+#define RT_STREAM_FAST_SYNC   (0x400U)
+#endif
+
+#ifndef CCE_RUNTIME_BASE_H
+typedef void (*rtCallback_t)(void *fnData);
+#endif
 
 #if defined(__cplusplus)
 extern "C" {
