@@ -13,6 +13,12 @@
 #include "common/checker.h"
 
 KernelStatus MultiThreadTopologicalExecute(void *arg) {
+  auto now = std::chrono::steady_clock::now();
+  // 转换为纳秒整数
+  auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      now.time_since_epoch()
+  ).count();
+  printf("MultiThreadTopologicalExecute Timestamp ns:  %lld\n", (long long)ns);
   MultiThreadExecutionData *execution_data = (MultiThreadExecutionData *)arg;
   auto scheduler = execution_data->scheduler;
   GE_ASSERT_NOTNULL(scheduler);

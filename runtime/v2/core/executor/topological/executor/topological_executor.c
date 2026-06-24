@@ -31,6 +31,12 @@ static void RecoverNodeInDegrees(TopologicalExecutionData *execution_data) {
 }
 
 KernelStatus TopologicalExecute(void *arg) {
+  auto now = std::chrono::steady_clock::now();
+  // 转换为纳秒整数
+  auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      now.time_since_epoch()
+  ).count();
+  printf("TopologicalExecute Timestamp ns:  %lld\n", (long long)ns);
   TopologicalExecutionData *execution_data = (TopologicalExecutionData *)arg;
   // todo warning if the ready queue is not empty
   Clear(execution_data);
