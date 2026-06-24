@@ -1240,87 +1240,7 @@ TEST_F(DAGAdapterPathUtilsTest, BuildOpSummaryPath_NoOpSummaryFile) {
 }
 
 // --------------------
-// 场景 11：ProfilingOptions JSON 解析测试
-// --------------------
-
-class DAGAdapterProfilingOptionsTest : public testing::Test {};
-
-/**
- * 场景 11-1: profilingOptions 包含 output 字段时解析成功
- */
-TEST_F(DAGAdapterProfilingOptionsTest, ParseProfilingOptions_OutputField) {
-  std::string prof_options = "{\"output\":\"/tmp/profiling\",\"training_trace\":\"on\"}";
-  
-  try {
-    auto json_obj = nlohmann::json::parse(prof_options);
-    EXPECT_TRUE(json_obj.contains("output"));
-    EXPECT_EQ(json_obj["output"].get<std::string>(), "/tmp/profiling");
-  } catch (const nlohmann::json::exception &e) {
-    FAIL() << "Failed to parse JSON: " << e.what();
-  }
-}
-
-/**
- * 场景 11-2: profilingOptions 不包含 output 字段
- */
-TEST_F(DAGAdapterProfilingOptionsTest, ParseProfilingOptions_NoOutputField) {
-  std::string prof_options = "{\"training_trace\":\"on\"}";
-  
-  try {
-    auto json_obj = nlohmann::json::parse(prof_options);
-    EXPECT_FALSE(json_obj.contains("output"));
-  } catch (const nlohmann::json::exception &e) {
-    FAIL() << "Failed to parse JSON: " << e.what();
-  }
-}
-
-/**
- * 场景 11-3: profilingOptions 格式错误
- */
-TEST_F(DAGAdapterProfilingOptionsTest, ParseProfilingOptions_InvalidJson) {
-  std::string prof_options = "invalid_json";
-  
-  try {
-    auto json_obj = nlohmann::json::parse(prof_options);
-    FAIL() << "Should have thrown exception";
-  } catch (const nlohmann::json::exception &e) {
-    // 预期行为：捕获异常
-    EXPECT_TRUE(true);
-  }
-}
-
-/**
- * 场景 11-4: profilingOptions output 字段非字符串
- */
-TEST_F(DAGAdapterProfilingOptionsTest, ParseProfilingOptions_OutputNotString) {
-  std::string prof_options = "{\"output\":123}";
-  
-  try {
-    auto json_obj = nlohmann::json::parse(prof_options);
-    EXPECT_TRUE(json_obj.contains("output"));
-    EXPECT_FALSE(json_obj["output"].is_string());
-  } catch (const nlohmann::json::exception &e) {
-    FAIL() << "Failed to parse JSON: " << e.what();
-  }
-}
-
-/**
- * 场景 11-5: profilingOptions 为空字符串
- */
-TEST_F(DAGAdapterProfilingOptionsTest, ParseProfilingOptions_EmptyString) {
-  std::string prof_options = "";
-  
-  try {
-    auto json_obj = nlohmann::json::parse(prof_options);
-    FAIL() << "Should have thrown exception for empty string";
-  } catch (const nlohmann::json::exception &e) {
-    // 预期行为：捕获异常
-    EXPECT_TRUE(true);
-  }
-}
-
-// --------------------
-// 场景 12：Profiling 优先级测试（参照 ProfilingInit::InitProfOptions）
+// 场景 11：MiniDAG Profiling 开关测试
 // --------------------
 
 class DAGAdapterProfilingPriorityTest : public testing::Test {
@@ -1382,10 +1302,10 @@ class DAGAdapterProfilingPriorityTest : public testing::Test {
 };
 
 /**
- * 场景 12-1: GE Options (profilingMode=1 + profilingOptions) 正常工作
- * 验证 profilingMode=1 且 profilingOptions 有 output 时，使用 GE Options 路径
+ * 场景 11-1: GE Options (profilingMode=1 + profilingOptions) 被忽略
+ * 验证即使 profilingMode=1 且 profilingOptions 有 output，MiniDAG 也不读取 GE Options 路径
  */
-TEST_F(DAGAdapterProfilingPriorityTest, GEOptionsEnabled) {
+TEST_F(DAGAdapterProfilingPriorityTest, GEOptionsIgnored) {
   std::string option_path = test_base_path_ + "_option";
   CreateProfilingDir(option_path, "PROF_000001_20260101", "op_summary_1.csv", "add1", 100.0f, 8);
   
@@ -1405,38 +1325,6 @@ TEST_F(DAGAdapterProfilingPriorityTest, GEOptionsEnabled) {
   auto add_node = dag->FindNode("add1");
   ASSERT_NE(add_node, nullptr);
   const auto& cost = add_node->GetCost();
-  EXPECT_EQ(cost.execution_time, 100.0f);
-  EXPECT_EQ(cost.cube_block_num, 8U);
-  
-  RemoveProfilingDir(option_path);
-}
-
-/**
- * 场景 12-2: GE Options profilingMode 非 "1" 时跳过 GE Options
- * 验证 profilingMode != "1" 时，不使用 GE Options 的 profilingOptions
- */
-TEST_F(DAGAdapterProfilingPriorityTest, GEOptionsModeNotOne) {
-  std::string option_path = test_base_path_ + "_option";
-  CreateProfilingDir(option_path, "PROF_000001_20260101", "op_summary_1.csv", "add1", 100.0f, 8);
-  
-  std::map<std::string, std::string> options;
-  options[OPTION_EXEC_PROFILING_MODE] = "0";  // 非 "1"
-  options[OPTION_EXEC_PROFILING_OPTIONS] = "{\"output\":\"" + option_path + "\"}";
-  ge::GetThreadLocalContext().SetGraphOption(options);
-  
-  auto ge_graph = BuildGraphWithNodes();
-  ASSERT_NE(ge_graph, nullptr);
-  
-  std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
-  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
-  ASSERT_NE(dag, nullptr);
-  
-  auto add_node = dag->FindNode("add1");
-  ASSERT_NE(add_node, nullptr);
-  const auto& cost = add_node->GetCost();
-  // profilingMode != "1" 时不会使用 profiling 数据；当前图中 add1 的 GE 原始 stream_id 非 INVALID，
-  // 因此 execution_time 保持默认值 -1.0。
   EXPECT_EQ(cost.execution_time, -1.0f);
   EXPECT_EQ(cost.cube_block_num, 0U);
   
@@ -1444,42 +1332,10 @@ TEST_F(DAGAdapterProfilingPriorityTest, GEOptionsModeNotOne) {
 }
 
 /**
- * 场景 12-3: GE Options profilingOptions 为空时跳过 GE Options
- * 验证 profilingOptions 为空时，不使用 GE Options
+ * 场景 11-4: GE 环境变量被忽略
+ * 验证即使设置 GE_PROFILING_MODE + GE_PROFILING_OPTIONS，MiniDAG 也不读取 GE 环境变量
  */
-TEST_F(DAGAdapterProfilingPriorityTest, GEOptionsEmptyProfilingOptions) {
-  std::string option_path = test_base_path_ + "_option";
-  CreateProfilingDir(option_path, "PROF_000001_20260101", "op_summary_1.csv", "add1", 100.0f, 8);
-  
-  std::map<std::string, std::string> options;
-  options[OPTION_EXEC_PROFILING_MODE] = "1";
-  // 不设置 profilingOptions
-  ge::GetThreadLocalContext().SetGraphOption(options);
-  
-  auto ge_graph = BuildGraphWithNodes();
-  ASSERT_NE(ge_graph, nullptr);
-  
-  std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
-  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
-  ASSERT_NE(dag, nullptr);
-  
-  auto add_node = dag->FindNode("add1");
-  ASSERT_NE(add_node, nullptr);
-  const auto& cost = add_node->GetCost();
-  // profilingOptions 为空时不会使用 profiling 数据；当前图中 add1 的 GE 原始 stream_id 非 INVALID，
-  // 因此 execution_time 保持默认值 -1.0。
-  EXPECT_EQ(cost.execution_time, -1.0f);
-  EXPECT_EQ(cost.cube_block_num, 0U);
-  
-  RemoveProfilingDir(option_path);
-}
-
-/**
- * 场景 12-4: GE 环境变量回退（GE_PROFILING_MODE + GE_PROFILING_OPTIONS）
- * 验证 GE Options 无效时，回退到 GE 环境变量
- */
-TEST_F(DAGAdapterProfilingPriorityTest, GEEnvFallback) {
+TEST_F(DAGAdapterProfilingPriorityTest, GEEnvIgnored) {
   std::string env_path = test_base_path_ + "_env";
   CreateProfilingDir(env_path, "PROF_000001_20260101", "op_summary_1.csv", "add1", 200.0f, 16);
   
@@ -1501,38 +1357,6 @@ TEST_F(DAGAdapterProfilingPriorityTest, GEEnvFallback) {
   auto add_node = dag->FindNode("add1");
   ASSERT_NE(add_node, nullptr);
   const auto& cost = add_node->GetCost();
-  EXPECT_EQ(cost.execution_time, 200.0f);
-  EXPECT_EQ(cost.cube_block_num, 16U);
-  
-  RemoveProfilingDir(env_path);
-}
-
-/**
- * 场景 12-5: GE_PROFILING_MODE 非 "true" 时跳过环境变量
- * 验证 GE_PROFILING_MODE != "true" 时，不使用 GE 环境变量
- */
-TEST_F(DAGAdapterProfilingPriorityTest, GEEnvModeNotTrue) {
-  std::string env_path = test_base_path_ + "_env";
-  CreateProfilingDir(env_path, "PROF_000001_20260101", "op_summary_1.csv", "add1", 200.0f, 16);
-  
-  ge::GetThreadLocalContext().SetGraphOption({});
-  
-  setenv("GE_PROFILING_MODE", "false", 1);  // 非 "true"
-  setenv("GE_PROFILING_OPTIONS", ("{\"output\":\"" + env_path + "\"}").c_str(), 1);
-  
-  auto ge_graph = BuildGraphWithNodes();
-  ASSERT_NE(ge_graph, nullptr);
-  
-  std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
-  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
-  ASSERT_NE(dag, nullptr);
-  
-  auto add_node = dag->FindNode("add1");
-  ASSERT_NE(add_node, nullptr);
-  const auto& cost = add_node->GetCost();
-  // GE_PROFILING_MODE != "true" 时不会使用 profiling 数据；当前图中 add1 的 GE 原始 stream_id 非 INVALID，
-  // 因此 execution_time 保持默认值 -1.0。
   EXPECT_EQ(cost.execution_time, -1.0f);
   EXPECT_EQ(cost.cube_block_num, 0U);
   
@@ -1540,95 +1364,14 @@ TEST_F(DAGAdapterProfilingPriorityTest, GEEnvModeNotTrue) {
 }
 
 /**
- * 场景 12-6: MINIDAG_PROFILING_PATH 覆盖 GE Options
- * 验证 MINIDAG_PROFILING_PATH 优先级高于 GE Options
+ * 场景 11-6: MINIDAG_PROFILING_PATH 独立于 GE Options 生效
+ * 验证即使 GE Options 存在，真正生效的仍只有 MINIDAG_PROFILING_PATH
  */
-TEST_F(DAGAdapterProfilingPriorityTest, MinidagEnvOverridesGEOptions) {
-  std::string option_path = test_base_path_ + "_option";
-  std::string minidag_path = test_base_path_ + "_minidag.csv";
-  
-  // GE Options 指向的数据（不会被使用）
-  CreateProfilingDir(option_path, "PROF_000001_20260101", "op_summary_1.csv", "add1", 100.0f, 8);
-  
-  // MINIDAG_PROFILING_PATH 指向的数据（会被使用）
-  std::ofstream file(minidag_path);
-  file << "Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
-       << "add1,AI_CORE,300.0,24,0\n";
-  file.close();
-  
-  std::map<std::string, std::string> options;
-  options[OPTION_EXEC_PROFILING_MODE] = "1";
-  options[OPTION_EXEC_PROFILING_OPTIONS] = "{\"output\":\"" + option_path + "\"}";
-  ge::GetThreadLocalContext().SetGraphOption(options);
-  
-  setenv("MINIDAG_PROFILING_PATH", minidag_path.c_str(), 1);
-  
-  auto ge_graph = BuildGraphWithNodes();
-  ASSERT_NE(ge_graph, nullptr);
-  
-  std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
-  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
-  ASSERT_NE(dag, nullptr);
-  
-  auto add_node = dag->FindNode("add1");
-  ASSERT_NE(add_node, nullptr);
-  const auto& cost = add_node->GetCost();
-  // MINIDAG_PROFILING_PATH 覆盖，使用 minidag_path 的数据
-  EXPECT_EQ(cost.execution_time, 300.0f);
-  EXPECT_EQ(cost.cube_block_num, 24U);
-  
-  RemoveProfilingDir(option_path);
-  std::remove(minidag_path.c_str());
-}
-
 /**
- * 场景 12-7: MINIDAG_PROFILING_PATH 覆盖 GE 环境变量
- * 验证 MINIDAG_PROFILING_PATH 优先级高于 GE 环境变量
+ * 场景 11-5: 仅 MINIDAG_PROFILING_PATH 作为 profiling 开关
+ * 验证当 GE Options、GE 环境变量和 MINIDAG_PROFILING_PATH 同时存在时，只有 MINIDAG_PROFILING_PATH 生效
  */
-TEST_F(DAGAdapterProfilingPriorityTest, MinidagEnvOverridesGEEnv) {
-  std::string env_path = test_base_path_ + "_env";
-  std::string minidag_path = test_base_path_ + "_minidag.csv";
-  
-  // GE 环境变量指向的数据（不会被使用）
-  CreateProfilingDir(env_path, "PROF_000001_20260101", "op_summary_1.csv", "add1", 200.0f, 16);
-  
-  // MINIDAG_PROFILING_PATH 指向的数据（会被使用）
-  std::ofstream file(minidag_path);
-  file << "Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
-       << "add1,AI_CORE,400.0,32,0\n";
-  file.close();
-  
-  ge::GetThreadLocalContext().SetGraphOption({});
-  
-  setenv("GE_PROFILING_MODE", "true", 1);
-  setenv("GE_PROFILING_OPTIONS", ("{\"output\":\"" + env_path + "\"}").c_str(), 1);
-  setenv("MINIDAG_PROFILING_PATH", minidag_path.c_str(), 1);
-  
-  auto ge_graph = BuildGraphWithNodes();
-  ASSERT_NE(ge_graph, nullptr);
-  
-  std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
-  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
-  ASSERT_NE(dag, nullptr);
-  
-  auto add_node = dag->FindNode("add1");
-  ASSERT_NE(add_node, nullptr);
-  const auto& cost = add_node->GetCost();
-  // MINIDAG_PROFILING_PATH 覆盖，使用 minidag_path 的数据
-  EXPECT_EQ(cost.execution_time, 400.0f);
-  EXPECT_EQ(cost.cube_block_num, 32U);
-  
-  RemoveProfilingDir(env_path);
-  std::remove(minidag_path.c_str());
-}
-
-/**
- * 场景 12-8: 优先级完整验证：GE Options > GE Env > MINIDAG_PROFILING_PATH
- * 验证当所有方式都有效时，实际生效的顺序
- */
-TEST_F(DAGAdapterProfilingPriorityTest, FullPriorityChain) {
+TEST_F(DAGAdapterProfilingPriorityTest, OnlyMinidagProfilingPathIsEffective) {
   std::string option_path = test_base_path_ + "_option";
   std::string env_path = test_base_path_ + "_env";
   std::string minidag_path = test_base_path_ + "_minidag.csv";
@@ -1663,77 +1406,13 @@ TEST_F(DAGAdapterProfilingPriorityTest, FullPriorityChain) {
   auto add_node = dag->FindNode("add1");
   ASSERT_NE(add_node, nullptr);
   const auto& cost = add_node->GetCost();
-  // MINIDAG_PROFILING_PATH 最终覆盖所有，使用 minidag_path 的数据
+  // 仅 MINIDAG_PROFILING_PATH 生效，使用 minidag_path 的数据
   EXPECT_EQ(cost.execution_time, 500.0f);
   EXPECT_EQ(cost.cube_block_num, 40U);
   
   RemoveProfilingDir(option_path);
   RemoveProfilingDir(env_path);
   std::remove(minidag_path.c_str());
-}
-
-TEST_F(DAGAdapterProfilingPriorityTest, GEOptionsInvalidJsonUsesDefaultCost) {
-  std::map<std::string, std::string> options;
-  options[OPTION_EXEC_PROFILING_MODE] = "1";
-  options[OPTION_EXEC_PROFILING_OPTIONS] = "invalid_json";
-  ge::GetThreadLocalContext().SetGraphOption(options);
-
-  auto ge_graph = BuildGraphWithNodes();
-  ASSERT_NE(ge_graph, nullptr);
-
-  std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
-  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
-  auto add_node = dag->FindNode("add1");
-  ASSERT_NE(add_node, nullptr);
-  EXPECT_EQ(add_node->GetCost().execution_time, -1.0f);
-  EXPECT_EQ(add_node->GetCost().cube_block_num, 0U);
-}
-
-TEST_F(DAGAdapterProfilingPriorityTest, GEEnvInvalidJsonUsesDefaultCost) {
-  ge::GetThreadLocalContext().SetGraphOption({});
-  setenv("GE_PROFILING_MODE", "true", 1);
-  setenv("GE_PROFILING_OPTIONS", "invalid_json", 1);
-
-  auto ge_graph = BuildGraphWithNodes();
-  ASSERT_NE(ge_graph, nullptr);
-
-  std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
-  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
-  auto add_node = dag->FindNode("add1");
-  ASSERT_NE(add_node, nullptr);
-  EXPECT_EQ(add_node->GetCost().execution_time, -1.0f);
-  EXPECT_EQ(add_node->GetCost().cube_block_num, 0U);
-}
-
-TEST_F(DAGAdapterProfilingPriorityTest, MinidagDirectoryWithoutCsvUsesDefaultCost) {
-  std::string base_path = test_base_path_ + "_no_csv";
-  mkdir(base_path.c_str(), 0755);
-  std::string prof_path = base_path + "/PROF_000001_20260101";
-  std::string output_path = prof_path + "/mindstudio_profiler_output";
-  mkdir(prof_path.c_str(), 0755);
-  mkdir(output_path.c_str(), 0755);
-  std::ofstream other_file(output_path + "/other_file.txt");
-  other_file << "test\n";
-  other_file.close();
-
-  setenv("MINIDAG_PROFILING_PATH", base_path.c_str(), 1);
-
-  auto ge_graph = BuildGraphWithNodes();
-  ASSERT_NE(ge_graph, nullptr);
-
-  std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
-  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
-  auto add_node = dag->FindNode("add1");
-  ASSERT_NE(add_node, nullptr);
-  EXPECT_EQ(add_node->GetCost().execution_time, -1.0f);
-
-  std::remove((output_path + "/other_file.txt").c_str());
-  rmdir(output_path.c_str());
-  rmdir(prof_path.c_str());
-  rmdir(base_path.c_str());
 }
 
 TEST_F(DAGAdapterProfilingPriorityTest, InvalidProfilingCsvUsesDefaultCost) {
