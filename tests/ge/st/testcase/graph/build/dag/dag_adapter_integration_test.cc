@@ -15,6 +15,7 @@
 #include <fstream>
 #include "api/gelib/gelib.h"
 #include "graph/build/stream/dag_adapter.h"
+#include "graph/build/dag/dag_profiling_parser.h"
 #include "graph/build/dag/dag_stream_allocator.h"
 #include "graph/build/dag/dag_types.h"
 #include "engines/manager/engine_manager/dnnengine_manager.h"
@@ -921,6 +922,71 @@ TEST_F(DAGAdapterIntegrationTest, FromGEGraph_WithMixAivProfiling_UsesParsedCore
   EXPECT_EQ(cost.vec_block_num, 10U);
 
   unsetenv("MINIDAG_PROFILING_PATH");
+  std::remove(profiling_path);
+}
+
+/**
+ * 用例描述：测试 ProfilingParser 在 profiling 文件不存在时返回失败
+ * 预置条件：
+ *   1. 无
+ * 测试步骤：
+ *   1. 调用 ProfilingParser::Parse 解析一个不存在的 CSV 路径
+ * 预期结果：
+ *   1. 返回 FAILED
+ *   2. profiles 保持为空
+ */
+TEST_F(DAGAdapterIntegrationTest, Parse_FileNotExist_ReturnsFailed) {
+  std::unordered_map<std::string, minidag::ProfilingData> profiles;
+  const auto ret = minidag::ProfilingParser::Parse("/tmp/nonexistent_minidag_st.csv", profiles);
+  EXPECT_EQ(ret, minidag::graphStatus::FAILED);
+  EXPECT_TRUE(profiles.empty());
+}
+
+/**
+ * 用例描述：测试 ProfilingParser 在 profiling 文件为空时返回失败
+ * 预置条件：
+ *   1. 创建一个空的 CSV 文件
+ * 测试步骤：
+ *   1. 调用 ProfilingParser::Parse 解析该空文件
+ * 预期结果：
+ *   1. 返回 FAILED
+ *   2. profiles 保持为空
+ */
+TEST_F(DAGAdapterIntegrationTest, Parse_EmptyFile_ReturnsFailed) {
+  const char *profiling_path = "/tmp/test_minidag_empty_st.csv";
+  std::ofstream file(profiling_path);
+  file.close();
+
+  std::unordered_map<std::string, minidag::ProfilingData> profiles;
+  const auto ret = minidag::ProfilingParser::Parse(profiling_path, profiles);
+  EXPECT_EQ(ret, minidag::graphStatus::FAILED);
+  EXPECT_TRUE(profiles.empty());
+
+  std::remove(profiling_path);
+}
+
+/**
+ * 用例描述：测试 ProfilingParser 在缺少必需列时返回失败
+ * 预置条件：
+ *   1. 创建缺少 Mix Block Num 列的 CSV 文件
+ * 测试步骤：
+ *   1. 调用 ProfilingParser::Parse 解析该 CSV
+ * 预期结果：
+ *   1. 返回 FAILED
+ *   2. profiles 保持为空
+ */
+TEST_F(DAGAdapterIntegrationTest, Parse_MissingRequiredColumn_ReturnsFailed) {
+  const char *profiling_path = "/tmp/test_minidag_missing_column_st.csv";
+  std::ofstream file(profiling_path);
+  file << "Op Name,Task Type,Task Duration(us),Block Num\n"
+       << "add1,AI_CORE,100.0,4\n";
+  file.close();
+
+  std::unordered_map<std::string, minidag::ProfilingData> profiles;
+  const auto ret = minidag::ProfilingParser::Parse(profiling_path, profiles);
+  EXPECT_EQ(ret, minidag::graphStatus::FAILED);
+  EXPECT_TRUE(profiles.empty());
+
   std::remove(profiling_path);
 }
 
