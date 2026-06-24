@@ -260,6 +260,11 @@ Status ProfilingManager::ProfStartProfiling(const uint64_t module,
     GELOGI("Prof init: task memory profiling on.");
   }
 
+  if (IsEnabled(PROF_OP_MASK)) {
+    diagnoseSwitch::EnableScaleProfiling();
+    GELOGI("Prof init: op-level profiling on.");
+  }
+
   if (IsEnabled(PROF_TRAINING_TRACE_MASK)) {
     ProfilingProperties::Instance().SetTrainingTrace(true);
     diagnoseSwitch::EnableTrainingTrace();
