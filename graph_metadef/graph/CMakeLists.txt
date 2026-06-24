@@ -217,7 +217,6 @@ endif ()
 
 ######### stub/libgraph_base.so ############
 set(GRAPH_BASE_STUB_HEADER_LIST
-    ${GE_METADEF_INC_DIR}/external/graph/operator.h
     ${GE_METADEF_INC_DIR}/external/hcom/hcom_topo_info.h
     ${GE_METADEF_INC_DIR}/graph/anchor.h
     ${GE_METADEF_INC_DIR}/graph/compute_graph.h
