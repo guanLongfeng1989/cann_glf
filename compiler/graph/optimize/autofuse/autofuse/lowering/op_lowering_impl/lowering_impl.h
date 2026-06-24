@@ -13,7 +13,6 @@
 
 #include <functional>
 #include <vector>
-#include <cstdio>
 #include "graph/node.h"
 #include "common/checker.h"
 #include "lowering/asc_lowerer/loop_api.h"
