@@ -66,11 +66,15 @@ bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_st
   } else if (algo == "LoadBalance") {
     out_strategy = minidag::StreamMergeStrategy::kLoadBalance;
   } else {
+    const auto invalid_strategy = static_cast<minidag::StreamMergeStrategy>(-1);
+    const auto *strategy_name = GetStrategyName(invalid_strategy);
+    const std::string reason = "Unknown merge strategy: algo=" + algo + ", strategy=" + strategy_name +
+                               " (expected LoadBalance or MainStream).";
     (void)REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char_t *>({"value", "parameter", "reason"}),
                                     std::vector<const char_t *>({algo.c_str(), readable.c_str(),
-                                      "Unknown merge strategy, expected LoadBalance or MainStream."}));
-    GELOGE(FAILED, "Unknown merge strategy in %s: algo=%s (expected LoadBalance or MainStream).",
-           readable.c_str(), algo.c_str());
+                                      reason.c_str()}));
+    GELOGE(FAILED, "Unknown merge strategy in %s: algo=%s, strategy=%s (expected LoadBalance or MainStream).",
+           readable.c_str(), algo.c_str(), strategy_name);
     return false;
   }
 
@@ -87,7 +91,8 @@ bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_st
   }
 
   out_max_stream_id = static_cast<int64_t>(max_val_int32) - 1;
-  GELOGI("Parsed config: strategy=%s, max_stream_id=%ld.", GetStrategyName(out_strategy), out_max_stream_id);
+  const auto *strategy_name = GetStrategyName(out_strategy);
+  GELOGI("Parsed config: strategy=%s, max_stream_id=%ld.", strategy_name, out_max_stream_id);
   return true;
 }
 
@@ -106,13 +111,15 @@ Status RunMiniDAGStreamPassForComputGraph(const ConstGraphPtr &graph, StreamPass
   // 3. 执行ByPathCover
   minidag::StreamAllocConfig config{effective_max_stream_id, 0, base_stream_id};
   const auto final_strategy = has_profiled_node_cost ? minidag::StreamMergeStrategy::kWeightedLoadBalance : strategy;
+  const auto *final_strategy_name = GetStrategyName(final_strategy);
   config.merge_strategy = final_strategy;
   if (has_profiled_node_cost) {
+    const auto *input_strategy_name = GetStrategyName(strategy);
     GELOGI("MiniDAGStreamPass graph %s final strategy=%s, reason=matched profiling node cost (override from %s).",
-           dag->GetName().c_str(), GetStrategyName(final_strategy), GetStrategyName(strategy));
+           dag->GetName().c_str(), final_strategy_name, input_strategy_name);
   } else {
     GELOGD("MiniDAGStreamPass graph %s final strategy=%s, reason=no matched profiling node cost.",
-           dag->GetName().c_str(), GetStrategyName(final_strategy));
+           dag->GetName().c_str(), final_strategy_name);
   }
   minidag::DagStreamAllocator::ByPathCover(*dag, config);
 
