@@ -9,10 +9,16 @@
  */
 
 #include "multi_thread_topological_executor.h"
+#include <time.h>
 #include "core/executor/multi_thread_topological/execution_data/multi_thread_execution_data.h"
 #include "common/checker.h"
 
 KernelStatus MultiThreadTopologicalExecute(void *arg) {
+  // 3. 纳秒级（clock_gettime）
+  struct timespec ts;
+  clock_gettime(CLOCK_REALTIME, &ts);
+  long long ns = (long long)ts.tv_sec * 1000000000 + ts.tv_nsec;
+  printf("MultiThreadTopologicalExecute Timestamp ns:  %lld\n", ns);
   MultiThreadExecutionData *execution_data = (MultiThreadExecutionData *)arg;
   auto scheduler = execution_data->scheduler;
   GE_ASSERT_NOTNULL(scheduler);
