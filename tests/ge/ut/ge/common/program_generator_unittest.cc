@@ -1404,7 +1404,6 @@ CPPFLAGS := \
   -I$(CANN_ROOT)/pkg_inc \
   -I$(CANN_ROOT)/pkg_inc/base \
   -I$(CANN_ROOT)/pkg_inc/runtime \
-  -I$(CANN_ROOT)/pkg_inc/runtime/runtime \
   -I$(CANN_ROOT)/pkg_inc/profiling \
   -I$(CURDIR)/include
 endif
@@ -1477,7 +1476,7 @@ aclError Om2Model::InitResources() {
   uint32_t stream0_flag = RT_STREAM_PERSISTENT;
   OM2_CHK_RT(rtStreamCreateWithFlags(&stream_list_[0], 0, stream0_flag));
   auto bind0_flag = RT_HEAD_STREAM;
-  OM2_CHK_RT(rtModelBindStream(model_handle_, stream_list_[0], bind0_flag));
+  OM2_CHK_STATUS(aclmdlRIBindStream(model_handle_, stream_list_[0], bind0_flag));
   is_stream_list_bind_ = true;
   args_table_.Init();
   OM2_LOGI("InitResources done");
@@ -1550,7 +1549,7 @@ TEST_F(ProgramGeneratorUt, GenerateInterfaceHeader_Ok) {
 #include "acl/acl.h"
 #include "acl/acl_base.h"
 #include "exe_graph/runtime/tensor.h"
-#include "rt.h"
+#include "rt_external.h"
 #include "dlog_pub.h"
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -1791,6 +1790,23 @@ __attribute__((weak)) int32_t IsDataDumpEnabled(uint32_t model_id,
                                                       const char* op_name,
                                                       uint8_t* is_data_dump);
 }
+
+struct rtLabelDevInfo {
+  uint16_t modelId;
+  uint16_t streamId;
+  uint16_t labelId;
+  uint16_t reserved[7];
+};
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+rtError_t rtCmoAddrTaskLaunch(void *cmoAddrInfo, uint64_t destMax, rtCmoOpCode_t cmoOpCode, rtStream_t stm, uint32_t flag);
+
+#ifdef __cplusplus
+}
+#endif
 
 namespace om2 {
 constexpr int32_t INPUT_NUM = 2;
@@ -2339,6 +2355,33 @@ uint8_t GetIsDataDump(const char *op_name, uint32_t model_id, void *instance_han
   }
   return 0U;
 }
+
+aclError AclrtMalloc(void **ptr, size_t size, uint32_t mem_type, uint16_t module_id) {
+  *ptr = nullptr;
+  if ((size == 0U)) {
+    return ACL_SUCCESS;
+  }
+  aclrtMallocAttribute attr;
+  attr.attr = ACL_RT_MEM_ATTR_MODULE_ID;
+  attr.value.moduleId = module_id;
+  aclrtMallocConfig cfg;
+  cfg.attrs = &attr;
+  cfg.numAttrs = 1U;
+  switch (mem_type) {
+    case RT_MEMORY_TS:
+    return aclrtMallocForTaskScheduler(ptr, size, ACL_MEM_MALLOC_HUGE_FIRST, &cfg);
+    case RT_MEMORY_HOST:
+    return aclrtMallocHostWithCfg(ptr, size, &cfg);
+    case RT_MEMORY_P2P_HBM:
+    case RT_MEMORY_P2P_DDR:
+    return aclrtMallocWithCfg(ptr, size, ACL_MEM_MALLOC_HUGE_FIRST_P2P, &cfg);
+    case RT_MEMORY_DDR:
+    case RT_MEMORY_DDR_NC:
+    return aclrtMallocWithCfg(ptr, size, ACL_MEM_TYPE_LOW_BAND_WIDTH, &cfg);
+    default:
+    return aclrtMallocWithCfg(ptr, size, ACL_MEM_TYPE_HIGH_BAND_WIDTH, &cfg);
+  }
+}
 constexpr uint16_t GE_MODULE_NAME_U16 = 45;
 aclError MallocDeviceMemory(void *&dev_ptr, const size_t size, const uint32_t mem_type, std::vector<void *> &mem_ptrs) {
   uint64_t block_size = 2097152;
@@ -2347,11 +2390,11 @@ aclError MallocDeviceMemory(void *&dev_ptr, const size_t size, const uint32_t me
   }
   const auto aligned_size = ((((size + 512) - 1) / 512) * 512);
   const auto final_block_size = ((((aligned_size + block_size) - 1) / block_size) * block_size);
-  const auto rt_ret = rtMalloc(&dev_ptr, final_block_size, mem_type, GE_MODULE_NAME_U16);
-  if (((rt_ret != RT_ERROR_NONE) || (dev_ptr == nullptr))) {
+  const auto rt_ret = AclrtMalloc(&dev_ptr, final_block_size, mem_type, GE_MODULE_NAME_U16);
+  if (((rt_ret != ACL_SUCCESS) || (dev_ptr == nullptr))) {
     return ACL_ERROR_FAILURE;
   }
-  OM2_CHK_TRUE((rtMemset(dev_ptr, block_size, 0, block_size) == RT_ERROR_NONE));
+  OM2_CHK_STATUS(aclrtMemset(dev_ptr, block_size, 0, block_size));
   mem_ptrs.push_back(dev_ptr);
   return ACL_SUCCESS;
 }
@@ -2827,6 +2870,33 @@ uint8_t GetIsDataDump(const char *op_name, uint32_t model_id, void *instance_han
   }
   return 0U;
 }
+
+aclError AclrtMalloc(void **ptr, size_t size, uint32_t mem_type, uint16_t module_id) {
+  *ptr = nullptr;
+  if ((size == 0U)) {
+    return ACL_SUCCESS;
+  }
+  aclrtMallocAttribute attr;
+  attr.attr = ACL_RT_MEM_ATTR_MODULE_ID;
+  attr.value.moduleId = module_id;
+  aclrtMallocConfig cfg;
+  cfg.attrs = &attr;
+  cfg.numAttrs = 1U;
+  switch (mem_type) {
+    case RT_MEMORY_TS:
+    return aclrtMallocForTaskScheduler(ptr, size, ACL_MEM_MALLOC_HUGE_FIRST, &cfg);
+    case RT_MEMORY_HOST:
+    return aclrtMallocHostWithCfg(ptr, size, &cfg);
+    case RT_MEMORY_P2P_HBM:
+    case RT_MEMORY_P2P_DDR:
+    return aclrtMallocWithCfg(ptr, size, ACL_MEM_MALLOC_HUGE_FIRST_P2P, &cfg);
+    case RT_MEMORY_DDR:
+    case RT_MEMORY_DDR_NC:
+    return aclrtMallocWithCfg(ptr, size, ACL_MEM_TYPE_LOW_BAND_WIDTH, &cfg);
+    default:
+    return aclrtMallocWithCfg(ptr, size, ACL_MEM_TYPE_HIGH_BAND_WIDTH, &cfg);
+  }
+}
 constexpr uint16_t GE_MODULE_NAME_U16 = 45;
 aclError MallocDeviceMemory(void *&dev_ptr, const size_t size, const uint32_t mem_type, std::vector<void *> &mem_ptrs) {
   uint64_t block_size = 2097152;
@@ -2835,11 +2905,11 @@ aclError MallocDeviceMemory(void *&dev_ptr, const size_t size, const uint32_t me
   }
   const auto aligned_size = ((((size + 512) - 1) / 512) * 512);
   const auto final_block_size = ((((aligned_size + block_size) - 1) / block_size) * block_size);
-  const auto rt_ret = rtMalloc(&dev_ptr, final_block_size, mem_type, GE_MODULE_NAME_U16);
-  if (((rt_ret != RT_ERROR_NONE) || (dev_ptr == nullptr))) {
+  const auto rt_ret = AclrtMalloc(&dev_ptr, final_block_size, mem_type, GE_MODULE_NAME_U16);
+  if (((rt_ret != ACL_SUCCESS) || (dev_ptr == nullptr))) {
     return ACL_ERROR_FAILURE;
   }
-  OM2_CHK_TRUE((rtMemset(dev_ptr, block_size, 0, block_size) == RT_ERROR_NONE));
+  OM2_CHK_STATUS(aclrtMemset(dev_ptr, block_size, 0, block_size));
   mem_ptrs.push_back(dev_ptr);
   return ACL_SUCCESS;
 }
@@ -3347,6 +3417,33 @@ uint8_t GetIsDataDump(const char *op_name, uint32_t model_id, void *instance_han
   }
   return 0U;
 }
+
+aclError AclrtMalloc(void **ptr, size_t size, uint32_t mem_type, uint16_t module_id) {
+  *ptr = nullptr;
+  if ((size == 0U)) {
+    return ACL_SUCCESS;
+  }
+  aclrtMallocAttribute attr;
+  attr.attr = ACL_RT_MEM_ATTR_MODULE_ID;
+  attr.value.moduleId = module_id;
+  aclrtMallocConfig cfg;
+  cfg.attrs = &attr;
+  cfg.numAttrs = 1U;
+  switch (mem_type) {
+    case RT_MEMORY_TS:
+    return aclrtMallocForTaskScheduler(ptr, size, ACL_MEM_MALLOC_HUGE_FIRST, &cfg);
+    case RT_MEMORY_HOST:
+    return aclrtMallocHostWithCfg(ptr, size, &cfg);
+    case RT_MEMORY_P2P_HBM:
+    case RT_MEMORY_P2P_DDR:
+    return aclrtMallocWithCfg(ptr, size, ACL_MEM_MALLOC_HUGE_FIRST_P2P, &cfg);
+    case RT_MEMORY_DDR:
+    case RT_MEMORY_DDR_NC:
+    return aclrtMallocWithCfg(ptr, size, ACL_MEM_TYPE_LOW_BAND_WIDTH, &cfg);
+    default:
+    return aclrtMallocWithCfg(ptr, size, ACL_MEM_TYPE_HIGH_BAND_WIDTH, &cfg);
+  }
+}
 constexpr uint16_t GE_MODULE_NAME_U16 = 45;
 aclError MallocDeviceMemory(void *&dev_ptr, const size_t size, const uint32_t mem_type, std::vector<void *> &mem_ptrs) {
   uint64_t block_size = 2097152;
@@ -3355,11 +3452,11 @@ aclError MallocDeviceMemory(void *&dev_ptr, const size_t size, const uint32_t me
   }
   const auto aligned_size = ((((size + 512) - 1) / 512) * 512);
   const auto final_block_size = ((((aligned_size + block_size) - 1) / block_size) * block_size);
-  const auto rt_ret = rtMalloc(&dev_ptr, final_block_size, mem_type, GE_MODULE_NAME_U16);
-  if (((rt_ret != RT_ERROR_NONE) || (dev_ptr == nullptr))) {
+  const auto rt_ret = AclrtMalloc(&dev_ptr, final_block_size, mem_type, GE_MODULE_NAME_U16);
+  if (((rt_ret != ACL_SUCCESS) || (dev_ptr == nullptr))) {
     return ACL_ERROR_FAILURE;
   }
-  OM2_CHK_TRUE((rtMemset(dev_ptr, block_size, 0, block_size) == RT_ERROR_NONE));
+  OM2_CHK_STATUS(aclrtMemset(dev_ptr, block_size, 0, block_size));
   mem_ptrs.push_back(dev_ptr);
   return ACL_SUCCESS;
 }
@@ -3754,6 +3851,33 @@ uint8_t GetIsDataDump(const char *op_name, uint32_t model_id, void *instance_han
   }
   return 0U;
 }
+
+aclError AclrtMalloc(void **ptr, size_t size, uint32_t mem_type, uint16_t module_id) {
+  *ptr = nullptr;
+  if ((size == 0U)) {
+    return ACL_SUCCESS;
+  }
+  aclrtMallocAttribute attr;
+  attr.attr = ACL_RT_MEM_ATTR_MODULE_ID;
+  attr.value.moduleId = module_id;
+  aclrtMallocConfig cfg;
+  cfg.attrs = &attr;
+  cfg.numAttrs = 1U;
+  switch (mem_type) {
+    case RT_MEMORY_TS:
+    return aclrtMallocForTaskScheduler(ptr, size, ACL_MEM_MALLOC_HUGE_FIRST, &cfg);
+    case RT_MEMORY_HOST:
+    return aclrtMallocHostWithCfg(ptr, size, &cfg);
+    case RT_MEMORY_P2P_HBM:
+    case RT_MEMORY_P2P_DDR:
+    return aclrtMallocWithCfg(ptr, size, ACL_MEM_MALLOC_HUGE_FIRST_P2P, &cfg);
+    case RT_MEMORY_DDR:
+    case RT_MEMORY_DDR_NC:
+    return aclrtMallocWithCfg(ptr, size, ACL_MEM_TYPE_LOW_BAND_WIDTH, &cfg);
+    default:
+    return aclrtMallocWithCfg(ptr, size, ACL_MEM_TYPE_HIGH_BAND_WIDTH, &cfg);
+  }
+}
 constexpr uint16_t GE_MODULE_NAME_U16 = 45;
 aclError MallocDeviceMemory(void *&dev_ptr, const size_t size, const uint32_t mem_type, std::vector<void *> &mem_ptrs) {
   uint64_t block_size = 2097152;
@@ -3762,11 +3886,11 @@ aclError MallocDeviceMemory(void *&dev_ptr, const size_t size, const uint32_t me
   }
   const auto aligned_size = ((((size + 512) - 1) / 512) * 512);
   const auto final_block_size = ((((aligned_size + block_size) - 1) / block_size) * block_size);
-  const auto rt_ret = rtMalloc(&dev_ptr, final_block_size, mem_type, GE_MODULE_NAME_U16);
-  if (((rt_ret != RT_ERROR_NONE) || (dev_ptr == nullptr))) {
+  const auto rt_ret = AclrtMalloc(&dev_ptr, final_block_size, mem_type, GE_MODULE_NAME_U16);
+  if (((rt_ret != ACL_SUCCESS) || (dev_ptr == nullptr))) {
     return ACL_ERROR_FAILURE;
   }
-  OM2_CHK_TRUE((rtMemset(dev_ptr, block_size, 0, block_size) == RT_ERROR_NONE));
+  OM2_CHK_STATUS(aclrtMemset(dev_ptr, block_size, 0, block_size));
   mem_ptrs.push_back(dev_ptr);
   return ACL_SUCCESS;
 }
