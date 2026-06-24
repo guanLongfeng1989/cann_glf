@@ -5292,18 +5292,11 @@ TEST_F(UTEST_ACL_Model, aclmdlGetOpAttr_NotInOpAttrValueMap_ReturnsNull)
 
 TEST_F(UTEST_ACL_Model, aclmdlGetDescFromFile_Om2Model_PopulatesDescAndMap)
 {
-    // Test that aclmdlGetDescFromFile detects OM2 and populates desc + opAttrValueMap
+    // Test that aclmdlGetDescFromFile detects OM2 and populates desc via lightweight GetOm2ModelMetadata
     aclmdlDesc *desc = aclmdlCreateDesc();
     EXPECT_NE(desc, nullptr);
 
     const char *om2ModelPath = "/fake/om2_model.om2";
-
-    // Mock aclrtGetDevice to return success with valid deviceId
-    EXPECT_CALL(MockFunctionTest::aclStubInstance(), aclrtGetDevice(_))
-        .WillRepeatedly(Invoke([](int32_t *deviceId) {
-            *deviceId = 0;
-            return ACL_SUCCESS;
-        }));
 
     // Mock OM2 detection to return true
     EXPECT_CALL(MockFunctionTest::aclStubInstance(), IsOm2Model(_, _))
@@ -5313,21 +5306,38 @@ TEST_F(UTEST_ACL_Model, aclmdlGetDescFromFile_Om2Model_PopulatesDescAndMap)
     EXPECT_CALL(MockFunctionTest::aclStubInstance(), LoadOm2DataFromFile(_, _))
         .WillOnce(Invoke(LoadOm2DataFromFileSuccess));
 
-    // Mock LoadOm2ExecutorFromData to return executor (required for complete flow)
-    EXPECT_CALL(MockFunctionTest::aclStubInstance(), LoadOm2ExecutorFromData(_, _, _))
-        .WillOnce(Invoke([](ge::ModelData &model_data, const gert::Om2ModelLoadArg &load_arg, ge::graphStatus &status) {
-            auto executor = std::make_unique<gert::Om2ModelExecutor>();
-            status = ge::SUCCESS;
-            // Note: memory allocated by LoadOm2DataFromFileSuccess will be managed by executor
-            // In real implementation, executor takes ownership via shared_ptr guard
-            return executor;
+    // Mock GetOm2ModelMetadata to return valid tensor descs (lightweight metadata parsing)
+    EXPECT_CALL(MockFunctionTest::aclStubInstance(),
+                GetOm2ModelMetadata(An<const void *>(), _, _, _, _, _))
+        .WillOnce(Invoke([](const void *model_data, size_t model_size,
+                            std::vector<ge::Om2TensorDesc> &input_desc,
+                            std::vector<ge::Om2TensorDesc> &input_desc_v2,
+                            std::vector<ge::Om2TensorDesc> &output_desc,
+                            std::vector<ge::Om2TensorDesc> &output_desc_v2) {
+            ge::Om2TensorDesc in_desc;
+            in_desc.SetName("input");
+            in_desc.SetDataType(ge::DT_FLOAT);
+            in_desc.SetFormat(ge::FORMAT_ND);
+            in_desc.SetShape({1});
+            in_desc.SetShapeRange({});
+            in_desc.SetSize(sizeof(float));
+            input_desc.push_back(in_desc);
+            input_desc_v2.push_back(in_desc);
+
+            ge::Om2TensorDesc out_desc;
+            out_desc.SetName("output");
+            out_desc.SetDataType(ge::DT_FLOAT);
+            out_desc.SetFormat(ge::FORMAT_ND);
+            out_desc.SetShape({1});
+            out_desc.SetShapeRange({});
+            out_desc.SetSize(sizeof(float));
+            output_desc.push_back(out_desc);
+            output_desc_v2.push_back(out_desc);
+            return ge::SUCCESS;
         }));
 
-    // Note: Complete OM2 desc population requires mocking executor methods
-    // This test verifies OM2 detection routing and ensures memory is properly managed
-
     aclError ret = aclmdlGetDescFromFile(desc, om2ModelPath);
-    // Verify that OM2 detection path was taken
+    EXPECT_EQ(ret, ACL_SUCCESS);
 
     aclmdlDestroyDesc(desc);
 }
