@@ -26,7 +26,10 @@ class DAGAdapter {
  public:
   static graphStatus ToGEStatus(minidag::graphStatus status);
   static graphStatus FromGEGraph(const ConstGraphPtr &ge_graph,
-                                      std::shared_ptr<minidag::DAGGraph> &dag);
+                                 std::shared_ptr<minidag::DAGGraph> &dag,
+                                 bool &has_profiled_node_cost);
+  static graphStatus FromGEGraph(const ConstGraphPtr &ge_graph,
+                                 std::shared_ptr<minidag::DAGGraph> &dag);
   static graphStatus RefreshStreamIdsToGE(
       const minidag::DAGGraph &dag,
       const ConstGraphPtr &ge_graph,
@@ -34,17 +37,20 @@ class DAGAdapter {
   DAGAdapter() = delete;
 
  private:
-  static graphStatus ConvertNodes(const ConstGraphPtr &ge_graph, minidag::DAGGraph &dag);
+   static graphStatus ConvertNodes(const ConstGraphPtr &ge_graph,
+                                   minidag::DAGGraph &dag,
+                                   bool &has_profiled_node_cost);
   static std::string ResolveProfilingPath();
   static std::string ResolveProfilingPathFromGEOptions();
   static std::string ResolveProfilingPathFromGEEnv();
   static std::string ResolveProfilingPathFromMinidagEnv(const std::string &current_path);
   static void LoadProfilingData(const std::string &profiling_path,
                                 std::unordered_map<std::string, minidag::ProfilingData> &profiles);
-  static minidag::NodeCost BuildNodeCost(const std::string &node_name,
-                                         const NodePtr &node,
-                                         const OpDescPtr &op_desc,
-                                         const std::unordered_map<std::string, minidag::ProfilingData> &profiles);
+   static minidag::NodeCost BuildNodeCost(const std::string &node_name,
+                                          const NodePtr &node,
+                                          const OpDescPtr &op_desc,
+                                          const std::unordered_map<std::string, minidag::ProfilingData> &profiles,
+                                          bool &profiled_cost_matched);
   static graphStatus ConvertEdges(const ConstGraphPtr &ge_graph, minidag::DAGGraph &dag);
   static graphStatus ConvertDataEdgesForNode(
       const GNode &gnode,

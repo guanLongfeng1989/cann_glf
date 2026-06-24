@@ -30,6 +30,8 @@
 namespace ge {
 
 namespace {
+constexpr size_t kCsvSuffixLength = 4U;
+
 std::string FindLatestFileInDir(const std::string &dir_path, const std::string &prefix) {
   DIR *dir = opendir(dir_path.c_str());
   if (dir == nullptr) {
@@ -138,8 +140,10 @@ graphStatus DAGAdapter::ToGEStatus(minidag::graphStatus status) {
 }
 
 graphStatus DAGAdapter::FromGEGraph(const ConstGraphPtr &ge_graph,
-                                         std::shared_ptr<minidag::DAGGraph> &dag) {
+                                    std::shared_ptr<minidag::DAGGraph> &dag,
+                                    bool &has_profiled_node_cost) {
   GE_ASSERT_NOTNULL(ge_graph, "FromGEGraph failed: ge_graph is null");
+  has_profiled_node_cost = false;
 
   // 1. 获取图名称
   AscendString name;
@@ -149,7 +153,7 @@ graphStatus DAGAdapter::FromGEGraph(const ConstGraphPtr &ge_graph,
   GE_ASSERT_NOTNULL(dag, "FromGEGraph failed: create DAGGraph failed");
 
   // 2. 转换节点（并设置topo_id）
-  auto nodes_ret = ConvertNodes(ge_graph, *dag);
+  auto nodes_ret = ConvertNodes(ge_graph, *dag, has_profiled_node_cost);
   GE_ASSERT_SUCCESS(nodes_ret, "FromGEGraph failed: ConvertNodes returned %d",
                     static_cast<int>(nodes_ret));
 
@@ -166,8 +170,17 @@ graphStatus DAGAdapter::FromGEGraph(const ConstGraphPtr &ge_graph,
   return GRAPH_SUCCESS;
 }
 
-graphStatus DAGAdapter::ConvertNodes(const ConstGraphPtr &ge_graph, minidag::DAGGraph &dag) {
+graphStatus DAGAdapter::FromGEGraph(const ConstGraphPtr &ge_graph,
+                                    std::shared_ptr<minidag::DAGGraph> &dag) {
+  bool has_profiled_node_cost = false;
+  return FromGEGraph(ge_graph, dag, has_profiled_node_cost);
+}
+
+graphStatus DAGAdapter::ConvertNodes(const ConstGraphPtr &ge_graph,
+                                     minidag::DAGGraph &dag,
+                                     bool &has_profiled_node_cost) {
   GE_ASSERT_NOTNULL(ge_graph);
+  has_profiled_node_cost = false;
   std::string profiling_path = ResolveProfilingPath();
   std::unordered_map<std::string, minidag::ProfilingData> profiles;
   LoadProfilingData(profiling_path, profiles);
@@ -190,7 +203,9 @@ graphStatus DAGAdapter::ConvertNodes(const ConstGraphPtr &ge_graph, minidag::DAG
     GE_ASSERT_NOTNULL(op_desc);
 
     std::string node_name(name.GetString());
-    minidag::NodeCost cost = BuildNodeCost(node_name, node, op_desc, profiles);
+    bool profiled_cost_matched = false;
+    minidag::NodeCost cost = BuildNodeCost(node_name, node, op_desc, profiles, profiled_cost_matched);
+    has_profiled_node_cost = has_profiled_node_cost || profiled_cost_matched;
     // 设置串行标记
     std::string stream_label;
     (void) AttrUtils::GetStr(op_desc, ATTR_NAME_STREAM_LABEL, stream_label);
@@ -281,7 +296,7 @@ std::string DAGAdapter::ResolveProfilingPathFromMinidagEnv(const std::string &cu
     return profiling_path;
   }
   std::string env_str(env_minidag_path);
-  if (env_str.size() >= 4 && env_str.substr(env_str.size() - 4) == ".csv") {
+  if (env_str.size() >= kCsvSuffixLength && env_str.substr(env_str.size() - kCsvSuffixLength) == ".csv") {
     profiling_path = env_str;
     GELOGI("Profiling path overridden by MINIDAG_PROFILING_PATH (csv file): %s", profiling_path.c_str());
     return profiling_path;
@@ -314,8 +329,10 @@ minidag::NodeCost DAGAdapter::BuildNodeCost(
     const std::string &node_name,
     const NodePtr &node,
     const OpDescPtr &op_desc,
-    const std::unordered_map<std::string, minidag::ProfilingData> &profiles) {
+    const std::unordered_map<std::string, minidag::ProfilingData> &profiles,
+    bool &profiled_cost_matched) {
   minidag::NodeCost cost;
+  profiled_cost_matched = false;
   auto it = profiles.find(node_name);
   if (it == profiles.end()) {
     std::string name_without_scope = GetOpNameWithoutScope(node_name);
@@ -326,6 +343,7 @@ minidag::NodeCost DAGAdapter::BuildNodeCost(
     cost.execution_time = it->second.execution_time;
     cost.cube_block_num = it->second.cube_block_num;
     cost.vec_block_num = it->second.vec_block_num;
+    profiled_cost_matched = true;
     GELOGI("Use profiling cost for %s: time=%f, cube=%zu, vec=%zu",
            node_name.c_str(), cost.execution_time, cost.cube_block_num, cost.vec_block_num);
     return cost;
