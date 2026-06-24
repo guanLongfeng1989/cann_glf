@@ -34,6 +34,7 @@ set(GERT_INCLUDING_PATH
 )
 
 set(GERT_COMPILE_DEF
+        -g
         PROTOBUF_INLINE_NOT_IN_HEADERS=0
         google=ascend_private
         $<IF:$<STREQUAL:${TARGET_SYSTEM_NAME},Windows>,OS_TYPE=WIN,OS_TYPE=0>
