@@ -81,6 +81,7 @@ add_executable(graph_engine_test
     "${AIR_CODE_DIR}/tests/ge/st/testcase/test_dynamic_graph.cc"
     "${AIR_CODE_DIR}/tests/ge/st/testcase/test_ge_api.cc"
     "${AIR_CODE_DIR}/tests/ge/st/testcase/test_ge_api_v2.cc"
+    "${AIR_CODE_DIR}/tests/ge/st/testcase/test_graph_manager_errcode.cc"
     "${AIR_CODE_DIR}/tests/ge/st/testcase/hccl_unittest.cc"
     "${AIR_CODE_DIR}/tests/graph_metadef/depends/checker/tensor_check_utils.cc"
     "${AIR_CODE_DIR}/tests/ge/st/testcase/test_model_helper.cc"
