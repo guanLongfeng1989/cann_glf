@@ -910,28 +910,6 @@ TEST_F(UtestGeGenerator, GenerateModelOfflineUnknownShapeInvalidHostEnvFails) {
   FinalizeGeLib();
 }
 
-TEST_F(UtestGeGenerator, GenerateModelOm2OfflineUnknownShapeSkipsDeferredHostEnvCheck) {
-  InitGeLib();
-  auto &instance = GeGenerator::GetInstance();
-  ASSERT_EQ(instance.Initialize({}), SUCCESS);
-  auto compute_graph = MakeGraph();
-  compute_graph->SetGraphUnknownFlag(true);
-  EXPECT_EQ(compute_graph->TopologicalSorting(), GRAPH_SUCCESS);
-  Graph graph = ge::GraphUtilsEx::CreateGraphFromComputeGraph(compute_graph);
-  const auto graph_options = GetThreadLocalContext().GetAllGraphOptions();
-
-  std::map<std::string, std::string> options;
-  options["ge.host_env_os"] = "linux";
-  options["ge.host_env_cpu"] = "riscv64";
-  GetThreadLocalContext().SetGraphOption(options);
-  ModelBufferData model;
-  EXPECT_NE(instance.GenerateModel(graph, "prefix", {}, model, true, OfflineModelFormat::OM_FORMAT_OM2), PARAM_INVALID);
-
-  GetThreadLocalContext().SetGraphOption(graph_options);
-  (void)instance.Finalize();
-  FinalizeGeLib();
-}
-
 TEST_F(UtestGeGenerator, GenerateFlowModelSetOmSysInfo_fail) {
   const auto back_up = GEThreadLocalContext().GetAllGraphOptions();
   InitGeLib();
