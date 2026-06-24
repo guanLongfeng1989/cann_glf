@@ -9,7 +9,9 @@
  */
 
 #include <gtest/gtest.h>
+#include <fstream>
 #include <memory>
+#include <unistd.h>
 #include <google/protobuf/io/coded_stream.h>
 #include <google/protobuf/io/zero_copy_stream_impl.h>
 
@@ -72,6 +74,14 @@ using namespace domi;
 namespace ge {
 const char *const kKernelLibName = "DNN_VM_GE_LOCAL";
 const char *const kEnvName = "ASCEND_OPP_PATH";
+
+std::string WriteInputH2DOverlapEmptyConfigForTest(const std::string &name) {
+  const std::string path = "/tmp/" + name + "_" + std::to_string(getpid()) + ".json";
+  std::ofstream file(path);
+  file << "{}";
+  return path;
+}
+
 class UtestModelBuilderTest : public testing::Test {
  public:
   ge::OpDescPtr CreateOpWithWsSize(const string &name, int64_t wsByte, const string &type = "some") {
@@ -882,7 +892,8 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_SubMemOffsetsUsesRuntimeRes
 
   const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  graph_options["ge.compile.inputH2DOverlap"] = "force";
+  const auto config_path = WriteInputH2DOverlapEmptyConfigForTest("input_h2d_sub_mem");
+  graph_options["ge.compile.inputH2DOverlap"] = config_path;
   ge::GetThreadLocalContext().SetGraphOption(graph_options);
   const auto ret = builder.PrepareInputH2DOverlap();
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
@@ -921,8 +932,8 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_SubMemOffsetsUsesRuntimeRes
   EXPECT_EQ(saved_plan.groups[1].inputs[0].allocation_offset, 0U);
 }
 
-TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_AutoRejectsSingleCopyGroup) {
-  auto graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_auto_single_group");
+TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_DefaultRejectsSingleCopyGroup) {
+  auto graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_default_single_group");
   auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 128, 64);
   auto add = AddInputH2DOverlapOpNode(graph, "add", "Add", 1U, 1U, 0, 64);
   auto netoutput = AddInputH2DOverlapOpNode(graph, "netoutput", NETOUTPUT, 1U, 0U, 0);
@@ -939,20 +950,20 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_AutoRejectsSingleCopyGroup)
 
   const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  graph_options["ge.compile.inputH2DOverlap"] = "auto";
+  graph_options["ge.compile.inputH2DOverlap"] = "1";
   ge::GetThreadLocalContext().SetGraphOption(graph_options);
   const auto ret = builder.PrepareInputH2DOverlap();
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
 
   ASSERT_EQ(ret, SUCCESS);
   EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty());
-  EXPECT_EQ(graph->FindNode("input_h2d_model_builder_auto_single_group_Recv_0"), nullptr);
+  EXPECT_EQ(graph->FindNode("input_h2d_model_builder_default_single_group_Recv_0"), nullptr);
 }
 
-TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_AutoRejectsSmallPlannedBytes) {
-  const std::vector<std::string> option_values = {"auto", "force"};
-  for (const auto &option_value : option_values) {
-    auto graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_small_bytes_" + option_value);
+TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_DefaultRejectsSmallPlannedBytes) {
+  for (const bool use_config : {false, true}) {
+    auto graph = std::make_shared<ComputeGraph>(
+        std::string("input_h2d_model_builder_small_bytes_") + (use_config ? "config" : "default"));
     auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 128, 16);
     auto data1 = AddInputH2DOverlapDataNode(graph, "data1", 1, 256, 16);
     auto relu0 = AddInputH2DOverlapOpNode(graph, "relu0", "Relu", 1U, 1U, 0, 16);
@@ -973,24 +984,25 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_AutoRejectsSmallPlannedByte
 
     const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
     auto graph_options = old_graph_options;
-    graph_options["ge.compile.inputH2DOverlap"] = option_value;
+    const auto config_path = WriteInputH2DOverlapEmptyConfigForTest("input_h2d_small_bytes");
+    graph_options["ge.compile.inputH2DOverlap"] = use_config ? config_path : "1";
     ge::GetThreadLocalContext().SetGraphOption(graph_options);
     const auto ret = builder.PrepareInputH2DOverlap();
     ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
 
-    ASSERT_EQ(ret, SUCCESS) << option_value;
-    if (option_value == "auto") {
-      EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty()) << option_value;
+    ASSERT_EQ(ret, SUCCESS) << use_config;
+    if (!use_config) {
+      EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty()) << use_config;
     } else {
-      EXPECT_EQ(builder.stream_allocator_.GetStandaloneWaitEvents().size(), 2U) << option_value;
+      EXPECT_EQ(builder.stream_allocator_.GetStandaloneWaitEvents().size(), 2U) << use_config;
     }
   }
 }
 
-TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_AutoRejectsSmallNonFirstGroupBytes) {
-  const std::vector<std::string> option_values = {"auto", "force"};
-  for (const auto &option_value : option_values) {
-    auto graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_small_non_first_bytes_" + option_value);
+TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_DefaultRejectsSmallNonFirstGroupBytes) {
+  for (const bool use_config : {false, true}) {
+    auto graph = std::make_shared<ComputeGraph>(
+        std::string("input_h2d_model_builder_small_non_first_bytes_") + (use_config ? "config" : "default"));
     auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 128, 128);
     auto data1 = AddInputH2DOverlapDataNode(graph, "data1", 1, 256, 16);
     auto relu0 = AddInputH2DOverlapOpNode(graph, "relu0", "Relu", 1U, 1U, 0, 128);
@@ -1011,24 +1023,25 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_AutoRejectsSmallNonFirstGro
 
     const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
     auto graph_options = old_graph_options;
-    graph_options["ge.compile.inputH2DOverlap"] = option_value;
+    const auto config_path = WriteInputH2DOverlapEmptyConfigForTest("input_h2d_small_non_first_bytes");
+    graph_options["ge.compile.inputH2DOverlap"] = use_config ? config_path : "1";
     ge::GetThreadLocalContext().SetGraphOption(graph_options);
     const auto ret = builder.PrepareInputH2DOverlap();
     ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
 
-    ASSERT_EQ(ret, SUCCESS) << option_value;
-    if (option_value == "auto") {
-      EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty()) << option_value;
+    ASSERT_EQ(ret, SUCCESS) << use_config;
+    if (!use_config) {
+      EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty()) << use_config;
     } else {
-      EXPECT_EQ(builder.stream_allocator_.GetStandaloneWaitEvents().size(), 2U) << option_value;
+      EXPECT_EQ(builder.stream_allocator_.GetStandaloneWaitEvents().size(), 2U) << use_config;
     }
   }
 }
 
-TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_AutoRejectsLargeFirstGroupRatio) {
-  const std::vector<std::string> option_values = {"auto", "force"};
-  for (const auto &option_value : option_values) {
-    auto graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_large_first_group_" + option_value);
+TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_DefaultRejectsLargeFirstGroupRatio) {
+  for (const bool use_config : {false, true}) {
+    auto graph = std::make_shared<ComputeGraph>(
+        std::string("input_h2d_model_builder_large_first_group_") + (use_config ? "config" : "default"));
     auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 128, 512);
     auto data1 = AddInputH2DOverlapDataNode(graph, "data1", 1, 768, 128);
     auto relu0 = AddInputH2DOverlapOpNode(graph, "relu0", "Relu", 1U, 1U, 0, 512);
@@ -1049,24 +1062,25 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_AutoRejectsLargeFirstGroupR
 
     const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
     auto graph_options = old_graph_options;
-    graph_options["ge.compile.inputH2DOverlap"] = option_value;
+    const auto config_path = WriteInputH2DOverlapEmptyConfigForTest("input_h2d_large_first_group");
+    graph_options["ge.compile.inputH2DOverlap"] = use_config ? config_path : "1";
     ge::GetThreadLocalContext().SetGraphOption(graph_options);
     const auto ret = builder.PrepareInputH2DOverlap();
     ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
 
-    ASSERT_EQ(ret, SUCCESS) << option_value;
-    if (option_value == "auto") {
-      EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty()) << option_value;
+    ASSERT_EQ(ret, SUCCESS) << use_config;
+    if (!use_config) {
+      EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty()) << use_config;
     } else {
-      EXPECT_EQ(builder.stream_allocator_.GetStandaloneWaitEvents().size(), 2U) << option_value;
+      EXPECT_EQ(builder.stream_allocator_.GetStandaloneWaitEvents().size(), 2U) << use_config;
     }
   }
 }
 
-TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_AutoAllowsEarlyFirstConsumerTopoIndex) {
-  const std::vector<std::string> option_values = {"auto", "force"};
-  for (const auto &option_value : option_values) {
-    auto graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_early_first_consumer_" + option_value);
+TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_DefaultAllowsEarlyFirstConsumerTopoIndex) {
+  for (const bool use_config : {false, true}) {
+    auto graph = std::make_shared<ComputeGraph>(
+        std::string("input_h2d_model_builder_early_first_consumer_") + (use_config ? "config" : "default"));
     auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 128, 128);
     auto relu0 = AddInputH2DOverlapOpNode(graph, "relu0", "Relu", 1U, 1U, 0, 128);
     auto data1 = AddInputH2DOverlapDataNode(graph, "data1", 1, 256, 128);
@@ -1087,20 +1101,21 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_AutoAllowsEarlyFirstConsume
 
     const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
     auto graph_options = old_graph_options;
-    graph_options["ge.compile.inputH2DOverlap"] = option_value;
+    const auto config_path = WriteInputH2DOverlapEmptyConfigForTest("input_h2d_early_first_consumer");
+    graph_options["ge.compile.inputH2DOverlap"] = use_config ? config_path : "1";
     ge::GetThreadLocalContext().SetGraphOption(graph_options);
     const auto ret = builder.PrepareInputH2DOverlap();
     ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
 
-    ASSERT_EQ(ret, SUCCESS) << option_value;
-    EXPECT_EQ(builder.stream_allocator_.GetStandaloneWaitEvents().size(), 2U) << option_value;
+    ASSERT_EQ(ret, SUCCESS) << use_config;
+    EXPECT_EQ(builder.stream_allocator_.GetStandaloneWaitEvents().size(), 2U) << use_config;
   }
 }
 
-TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_AutoRejectsEventWaitOverflow) {
-  const std::vector<std::string> option_values = {"auto", "force"};
-  for (const auto &option_value : option_values) {
-    auto graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_event_limit_" + option_value);
+TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_DefaultRejectsEventWaitOverflow) {
+  for (const bool use_config : {false, true}) {
+    auto graph = std::make_shared<ComputeGraph>(
+        std::string("input_h2d_model_builder_event_limit_") + (use_config ? "config" : "default"));
     constexpr uint32_t kConsumerCount = 513U;
     auto data = AddInputH2DOverlapDataNode(graph, "data0", 0, 128, 4096);
     std::vector<NodePtr> relu_nodes;
@@ -1125,22 +1140,23 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_AutoRejectsEventWaitOverflo
 
     const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
     auto graph_options = old_graph_options;
-    graph_options["ge.compile.inputH2DOverlap"] = option_value;
+    const auto config_path = WriteInputH2DOverlapEmptyConfigForTest("input_h2d_event_limit");
+    graph_options["ge.compile.inputH2DOverlap"] = use_config ? config_path : "1";
     ge::GetThreadLocalContext().SetGraphOption(graph_options);
     const auto ret = builder.PrepareInputH2DOverlap();
     ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
 
-    ASSERT_EQ(ret, SUCCESS) << option_value;
-    if (option_value == "auto") {
-      EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty()) << option_value;
+    ASSERT_EQ(ret, SUCCESS) << use_config;
+    if (!use_config) {
+      EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty()) << use_config;
     } else {
-      EXPECT_EQ(builder.stream_allocator_.GetStandaloneWaitEvents().size(), kConsumerCount) << option_value;
+      EXPECT_EQ(builder.stream_allocator_.GetStandaloneWaitEvents().size(), kConsumerCount) << use_config;
     }
   }
 }
 
-TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_ForceRejectsCopyStreamTaskLimit) {
-  auto graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_enqueue_limit_force");
+TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_ConfigRejectsCopyStreamTaskLimit) {
+  auto graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_enqueue_limit_config");
   constexpr uint32_t kConsumerCount = 1024U;
   auto data = AddInputH2DOverlapDataNode(graph, "data0", 0, 128, 4096);
   std::vector<NodePtr> relu_nodes;
@@ -1165,7 +1181,8 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_ForceRejectsCopyStreamTaskL
 
   const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  graph_options["ge.compile.inputH2DOverlap"] = "force";
+  const auto config_path = WriteInputH2DOverlapEmptyConfigForTest("input_h2d_enqueue_limit");
+  graph_options["ge.compile.inputH2DOverlap"] = config_path;
   ge::GetThreadLocalContext().SetGraphOption(graph_options);
   const auto ret = builder.PrepareInputH2DOverlap();
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
@@ -1246,7 +1263,7 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_DynamicShapeParentGraphFail
 
   const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  graph_options["ge.compile.inputH2DOverlap"] = "force";
+  graph_options["ge.compile.inputH2DOverlap"] = "1";
   ge::GetThreadLocalContext().SetGraphOption(graph_options);
   const auto build_ret = builder.PrepareInputH2DOverlap();
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
@@ -1331,7 +1348,8 @@ TEST_F(UtestModelBuilderTest, SaveInputH2DOverlapPlan_SerializesModelBuilderPlan
 
   const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  graph_options["ge.compile.inputH2DOverlap"] = "force";
+  const auto config_path = WriteInputH2DOverlapEmptyConfigForTest("input_h2d_finalize");
+  graph_options["ge.compile.inputH2DOverlap"] = config_path;
   ge::GetThreadLocalContext().SetGraphOption(graph_options);
   const auto build_ret = builder.PrepareInputH2DOverlap();
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
@@ -1466,8 +1484,8 @@ TEST_F(UtestModelBuilderTest, InputH2DOverlapOptionOnInsertsWaitAndWritesFeature
   EXPECT_EQ(saved_plan.groups.size(), 2U);
 }
 
-TEST_F(UtestModelBuilderTest, SaveInputH2DOverlapPlan_AutoMissingWaitTaskFails) {
-  auto graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_auto_missing_wait");
+TEST_F(UtestModelBuilderTest, SaveInputH2DOverlapPlan_DefaultMissingWaitTaskFails) {
+  auto graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_default_missing_wait");
   auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 128, 64);
   auto data1 = AddInputH2DOverlapDataNode(graph, "data1", 1, 256, 128);
   auto no_task = AddInputH2DOverlapOpNode(graph, "no_task", "Identity", 1U, 1U, 0, 64);
@@ -1522,8 +1540,8 @@ TEST_F(UtestModelBuilderTest, SaveInputH2DOverlapPlan_AutoMissingWaitTaskFails) 
   EXPECT_FALSE(input_h2d_overlap_test::GetPlanAttr(model, saved_plan));
 }
 
-TEST_F(UtestModelBuilderTest, SaveInputH2DOverlapPlan_ForceMissingWaitTaskFails) {
-  auto graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_force_missing_wait");
+TEST_F(UtestModelBuilderTest, SaveInputH2DOverlapPlan_ConfigMissingWaitTaskFails) {
+  auto graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_config_missing_wait");
   auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 128, 64);
   auto add = AddInputH2DOverlapOpNode(graph, "add", "Add", 1U, 1U, 0, 64);
   auto netoutput = AddInputH2DOverlapOpNode(graph, "netoutput", NETOUTPUT, 1U, 0U, 0);
@@ -1540,7 +1558,8 @@ TEST_F(UtestModelBuilderTest, SaveInputH2DOverlapPlan_ForceMissingWaitTaskFails)
 
   const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  graph_options["ge.compile.inputH2DOverlap"] = "force";
+  const auto config_path = WriteInputH2DOverlapEmptyConfigForTest("input_h2d_missing_wait");
+  graph_options["ge.compile.inputH2DOverlap"] = config_path;
   ge::GetThreadLocalContext().SetGraphOption(graph_options);
   const auto build_ret = builder.PrepareInputH2DOverlap();
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
