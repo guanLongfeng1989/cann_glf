@@ -267,6 +267,7 @@ GeTensorDesc 描述一个张量的元信息：
 - **扩展元数据**（通过 ext_meta_）：size、weight_size、reuse_input、data_offset、device_type 等
 
 GeTensorDesc 使用了 Pimpl 模式（通过 `GeTensorDescImpl`），使其可以在不影响 API 的情况下修改内部实现。
+外部 `TensorDesc` 与内部 `GeTensorDesc` 相互转换时，需要保留 `reuse_input` 与 `reuse_input_index` 等扩展元数据，保证 `Get*Desc` 后再 `Update*Desc` 的幂等性。
 
 ### 6.2 序列化
 
