@@ -713,6 +713,8 @@ target_include_directories(ut_libge_multiparts_utest PRIVATE
 target_link_options(ut_libge_multiparts_utest PRIVATE
     -Wl,--disable-new-dtags
     -Wl,-rpath,${CMAKE_CURRENT_LIST_DIR}
+    -rdynamic
+    -Wl,-Bsymbolic
 )
 
 target_link_libraries(ut_libge_multiparts_utest
@@ -924,6 +926,8 @@ target_link_options(ut_libge_others_utest PRIVATE
     -Wl,--disable-new-dtags
     -Wl,-rpath,${CMAKE_CURRENT_LIST_DIR}
     -Wl,-rpath,${CMAKE_BINARY_DIR}/compiler
+    -rdynamic
+    -Wl,-Bsymbolic
 )
 
 target_link_libraries(ut_libge_others_utest
@@ -1168,6 +1172,8 @@ target_include_directories(ut_libge_label_maker_utest PRIVATE
 target_link_options(ut_libge_label_maker_utest PRIVATE
     -Wl,--disable-new-dtags
     -Wl,-rpath,${CMAKE_CURRENT_LIST_DIR}
+    -rdynamic
+    -Wl,-Bsymbolic
 )
 
 # TODO:ge_ut_common need shrink; it has too many depends so
