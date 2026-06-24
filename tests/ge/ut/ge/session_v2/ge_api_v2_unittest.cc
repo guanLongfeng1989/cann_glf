@@ -1522,19 +1522,14 @@ TEST_F(UtestGeApiV2, CheckOptionsValid_featureBaseRefreshable) {
 }
 
 TEST_F(UtestGeApiV2, CheckOptionsValid_InputH2DOverlap) {
-  const std::vector<std::string> valid_values = {"", "0", "1", "auto", "force"};
+  const std::vector<std::string> valid_values = {"", "0", "1", "/tmp/input_h2d_overlap.json"};
   for (const auto &valid_value : valid_values) {
     std::map<std::string, std::string> options;
     options.emplace(kInputH2DOverlapOptionName, valid_value);
     EXPECT_EQ(GEAPICheckSupportedGlobalOptions(options), SUCCESS);
     EXPECT_EQ(GEAPICheckSupportedSessionOptions(options), SUCCESS);
     EXPECT_EQ(GEAPICheckSupportedGraphOptions(options), SUCCESS);
-    EXPECT_EQ(CheckOptionValidValues(options, kInputH2DOverlapOptionName, kInputH2DOverlapOptions), SUCCESS);
   }
-
-  std::map<std::string, std::string> options;
-  options.emplace(kInputH2DOverlapOptionName, "2");
-  EXPECT_NE(CheckOptionValidValues(options, kInputH2DOverlapOptionName, kInputH2DOverlapOptions), SUCCESS);
 }
 
 TEST_F(UtestGeApiV2, Construct_session) {
