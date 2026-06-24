@@ -12,6 +12,8 @@
 #include "runtime/exe_graph_executor.h"
 
 #include <utility>
+#include <chrono>
+#include <time.h>
 #include "framework/common/debug/ge_log.h"
 #include "builder/model_v2_executor_builder.h"
 #include "register/kernel_registry.h"
@@ -31,6 +33,17 @@
 namespace gert {
 namespace {
 constexpr size_t kArgCount = static_cast<size_t>(ExecuteArgIndex::kNum);
+
+// // 替代 spin_sleep(100000) 100ms自旋等待
+// void spin_sleep(uint64_t us) {
+//     auto start = std::chrono::steady_clock::now();
+//     int64_t target_ns = us * 1000;
+//     while (true) {
+//         auto now = std::chrono::steady_clock::now();
+//         auto diff = std::chrono::duration_cast<std::chrono::nanoseconds>(now - start).count();
+//         if (diff >= target_ns) break;
+//     }
+// }
 
 ge::graphStatus CheckTensors(Tensor **const tensors, const size_t num, const char *const desc) {
   if (num > 0U) {
@@ -245,8 +258,10 @@ ge::graphStatus ModelV2Executor::Execute(const ModelExecuteArg &arg, Tensor **in
   GE_RETURN_IF_ERROR(graph_executor.SpecifyOutputs(reinterpret_cast<void *const *>(outputs), output_num));
 
   if (subscribers_.IsEnable()) {
+    printf("***************thj start to graph_executor.Execute scriber\n");
     return graph_executor.Execute(kMainExeGraph, &subscribers_.GetSubscriber(kMainExeGraph));
   } else {
+    printf("***************thj start to graph_executor.Execute\n");
     return graph_executor.Execute();
   }
 }
@@ -314,6 +329,12 @@ ModelV2Executor::ModelV2Executor()
     : resource_guard_(), graphs_(), model_desc_(nullptr), default_stream_(nullptr), subscribers_() {}
 
 ge::graphStatus ExeGraphExecutor::Execute() const {
+  //printf("***************thj start to execute_func_\n");
+  // 3. 纳秒级（clock_gettime）
+  struct timespec ts;
+  clock_gettime(CLOCK_REALTIME, &ts);
+  long long ns = (long long)ts.tv_sec * 1000000000 + ts.tv_nsec;
+  printf("ExeGraphExecutor::Execute Timestamp ns:  %lld\n", ns);
   auto ret = execute_func_(execution_data_);
   if (ret != kStatusSuccess) {
     return ret;
@@ -321,6 +342,12 @@ ge::graphStatus ExeGraphExecutor::Execute() const {
   return ge::GRAPH_SUCCESS;
 }
 ge::graphStatus ExeGraphExecutor::Execute(SubExeGraphType sub_graph_type, ExecutorSubscriber *callback) const {
+  //printf("***************thj start to execute_with_callback_func_\n");
+  // 3. 纳秒级（clock_gettime）
+  struct timespec ts;
+  clock_gettime(CLOCK_REALTIME, &ts);
+  long long ns = (long long)ts.tv_sec * 1000000000 + ts.tv_nsec;
+  printf("ExeGraphExecutor::Execute callback Timestamp ns:  %lld\n", ns);
   auto ret = execute_with_callback_func_(sub_graph_type, execution_data_, callback);
   if (ret != kStatusSuccess) {
     return ret;
