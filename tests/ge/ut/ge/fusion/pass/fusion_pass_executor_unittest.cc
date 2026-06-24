@@ -595,6 +595,58 @@ void ForgetNativeModuleForUt() {
                         "        sys.modules.pop(name, None)\n");
 }
 
+class ScopedLoadedPythonPassForUt {
+ public:
+  ~ScopedLoadedPythonPassForUt() {
+    UnloadPythonPasses();
+  }
+};
+
+const std::string &GetBridgeConfigDirForUt() {
+  static ScopedTempDir temp_dir;
+  static const std::string dir = []() {
+    temp_dir.MakeDir("ge/passes");
+    WriteFile(temp_dir.CreateFilePath("ge/__init__.py"), "");
+    WriteFile(temp_dir.CreateFilePath("ge/passes/__init__.py"),
+              "def clear_registered_passes():\n"
+              "    pass\n");
+    WriteFile(temp_dir.CreateFilePath("ge/passes/fake_native.py"), "configured_native_loaded = True\n");
+    WriteFile(temp_dir.CreateFilePath("ge/passes/_bridge.py"),
+              "def clear_pass_holders():\n"
+              "    pass\n"
+              "\n"
+              "def clear_loaded_pass_modules():\n"
+              "    pass\n");
+    return temp_dir.FilePath("");
+  }();
+  return dir;
+}
+
+const std::string &GetBridgeNativeModulePathForUt() {
+  static const std::string path = GetBridgeConfigDirForUt() + "/ge/passes/fake_native.py";
+  return path;
+}
+
+void RestoreBridgeConfigForUt(const PythonFusionPassBridgeApi &api) {
+  if (api.set_artifact_config == nullptr) {
+    return;
+  }
+
+  PythonFusionPassBridgeArtifactConfig config = {nullptr, GetBridgeNativeModulePathForUt().c_str()};
+  (void)api.set_artifact_config(&config);
+}
+
+void CleanupBridgeStateForUt(const PythonFusionPassBridgeApi &api) {
+  ScopedEnvVar scoped_python_path("PYTHONPATH", GetBridgeConfigDirForUt());
+  ScopedPythonPathForUt scoped_sys_path(GetBridgeConfigDirForUt());
+  RestoreBridgeConfigForUt(api);
+  if (api.shutdown_bridge != nullptr) {
+    api.shutdown_bridge();
+  }
+  ShutdownPythonPassesForProcess();
+  ForgetNativeModuleForUt();
+}
+
 int g_direct_bridge_registered_count = 0;
 
 bool RecordPythonPassFromDirectBridge(const PythonPassDescriptor *pass_desc,
@@ -709,11 +761,6 @@ class UtestFusionPassExecutor : public testing::Test {
   void SetUp() override {
     PreparePythonPathForSt();
     (void)unsetenv(kEnvPythonPassPath);
-    // 逐 case 只清理 Python pass 业务态，避免在同一测试进程内反复 finalize/dlclose。
-    if (python_pass_loaded_) {
-      UnloadPythonPasses();
-      python_pass_loaded_ = false;
-    }
     PassRegistry::GetInstance().name_2_fusion_pass_regs_.clear();
     PassRegistry::GetInstance().descriptor_key_2_python_pass_descs_.clear();
     PassRegistry::GetInstance().pass_name_2_python_pass_create_contexts_.clear();
@@ -728,10 +775,6 @@ class UtestFusionPassExecutor : public testing::Test {
   }
   void TearDown() override {
     (void)unsetenv(kEnvPythonPassPath);
-    if (python_pass_loaded_) {
-      UnloadPythonPasses();
-      python_pass_loaded_ = false;
-    }
     PassRegistry::GetInstance().name_2_fusion_pass_regs_.clear();
     PassRegistry::GetInstance().descriptor_key_2_python_pass_descs_.clear();
     PassRegistry::GetInstance().pass_name_2_python_pass_create_contexts_.clear();
@@ -781,7 +824,6 @@ class UtestFusionPassExecutor : public testing::Test {
   std::map<std::string, std::string> session_options_bak_;
   std::string python_path_bak_;
   bool has_python_path_bak_{false};
-  bool python_pass_loaded_{false};
 };
 /**
  * single node match
@@ -1388,6 +1430,7 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeLoader_ProbesPathPythonRuntime) 
 
   ScopedEnvVar scoped_path("PATH", temp_dir.FilePath(""));
   EXPECT_EQ(RegisterPythonPassesFromPlugin(), FAILED);
+  ShutdownPythonPassesForProcess();
 }
 
 TEST_F(UtestFusionPassExecutor, PythonPassBridgeLoader_SkipsBrokenPrebuiltCandidate) {
@@ -1477,7 +1520,7 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_ConfiguredNativeModulePathF
   g_direct_bridge_registered_count = 0;
   EXPECT_EQ(api->register_passes(&registrar), FAILED);
   EXPECT_EQ(g_direct_bridge_registered_count, 0);
-  ForgetNativeModuleForUt();
+  CleanupBridgeStateForUt(*api);
 }
 
 TEST_F(UtestFusionPassExecutor, PythonPassPybindBridge_InterpreterInitializationFailed) {
@@ -1531,6 +1574,7 @@ TEST_F(UtestFusionPassExecutor, PythonPassPybindBridge_InterpreterInitialization
   api->reset_bridge_state();
   ForgetNativeModuleForUt();
   EXPECT_EQ(g_direct_bridge_registered_count, 0);
+  CleanupBridgeStateForUt(*api);
 }
 
 TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_LoadsConfiguredNativeModulePath) {
@@ -1588,7 +1632,7 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_LoadsConfiguredNativeModule
 
   api->reset_bridge_state();
   EXPECT_EQ(api->set_artifact_config(&empty_config), SUCCESS);
-  ForgetNativeModuleForUt();
+  CleanupBridgeStateForUt(*api);
 }
 
 TEST_F(UtestFusionPassExecutor, PythonFusionBasePass_PybindBridge_RunSuccess) {
@@ -1598,7 +1642,7 @@ TEST_F(UtestFusionPassExecutor, PythonFusionBasePass_PybindBridge_RunSuccess) {
 
   ScopedEnvVar scoped_py_pass_path(kEnvPythonPassPath, GetSharedPybindPassFilePath());
   ASSERT_EQ(RegisterPythonPassesFromPlugin(), SUCCESS);
-  python_pass_loaded_ = true;
+  ScopedLoadedPythonPassForUt loaded_python_pass;
 
   auto target_compute_graph = gert::ShareGraph::BuildSingleNodeGraph();
   const auto expected_graph_name = target_compute_graph->GetName();
@@ -1612,7 +1656,7 @@ TEST_F(UtestFusionPassExecutor, PythonFusionBasePass_PybindBridge_RunFailedOnPyt
   EnsureSharedPybindPassFile();
   ScopedEnvVar scoped_py_pass_path(kEnvPythonPassPath, GetSharedPybindPassFilePath());
   ASSERT_EQ(RegisterPythonPassesFromPlugin(), SUCCESS);
-  python_pass_loaded_ = true;
+  ScopedLoadedPythonPassForUt loaded_python_pass;
 
   auto target_compute_graph = gert::ShareGraph::BuildSingleNodeGraph();
   FusionPassExecutor pass_executor;
@@ -1626,7 +1670,7 @@ TEST_F(UtestFusionPassExecutor, PythonPatternFusionPass_PybindBridge_RunSuccess)
 
   ScopedEnvVar scoped_py_pass_path(kEnvPythonPassPath, GetSharedPybindPatternPassFilePath());
   ASSERT_EQ(RegisterPythonPassesFromPlugin(), SUCCESS);
-  python_pass_loaded_ = true;
+  ScopedLoadedPythonPassForUt loaded_python_pass;
 
   auto target_graph = ge::es::EsGraphBuilder("python_pattern_target");
   auto *esb_graph = target_graph.GetCGraphBuilder();
@@ -1664,7 +1708,7 @@ TEST_F(UtestFusionPassExecutor, PythonPatternFusionPass_PybindBridge_MatcherConf
 
   ScopedEnvVar scoped_py_pass_path(kEnvPythonPassPath, GetSharedPybindPatternMatcherConfigPassFilePath());
   ASSERT_EQ(RegisterPythonPassesFromPlugin(), SUCCESS);
-  python_pass_loaded_ = true;
+  ScopedLoadedPythonPassForUt loaded_python_pass;
 
   auto target_graph = ge::es::EsGraphBuilder("python_pattern_matcher_config_target");
   auto *esb_graph = target_graph.GetCGraphBuilder();
@@ -1701,7 +1745,7 @@ TEST_F(UtestFusionPassExecutor, PythonDecomposePass_PybindBridge_RunSuccess) {
 
   ScopedEnvVar scoped_py_pass_path(kEnvPythonPassPath, GetSharedPybindDecomposePassFilePath());
   ASSERT_EQ(RegisterPythonPassesFromPlugin(), SUCCESS);
-  python_pass_loaded_ = true;
+  ScopedLoadedPythonPassForUt loaded_python_pass;
 
   auto target_graph = ge::es::EsGraphBuilder("python_decompose_target");
   auto *esb_graph = target_graph.GetCGraphBuilder();
