@@ -25,6 +25,7 @@
 #include "graph_metadef/graph/utils/file_utils.h"
 #include "graph/model.h"
 #include "proto/ge_ir.pb.h"
+#include "common/plugin/plugin_manager.h"
 #include <google/protobuf/text_format.h>
 
 namespace ge {
@@ -375,6 +376,15 @@ Status Om2PackageHelper::SaveToOmModel(const GeModelPtr &ge_model, const std::st
   GE_ASSERT_NOTNULL(ge_model, "ge_model is nullptr");
   GE_ASSERT_TRUE(!output_file.empty(), "[OM2] Empty path of the output file is invalid");
 
+  // Set model-level attributes (same as ModelHelper::SetModelAttributes for OM path)
+  (void)ge::AttrUtils::SetStr(*(ge_model.get()), ATTR_MODEL_ATC_CMDLINE, domi::GetContext().atc_cmdline);
+  std::string opp_path;
+  (void)PluginManager::GetOppPath(opp_path);
+  std::string opp_version;
+  if (PluginManager::GetVersionFromPathWithName(opp_path + "/version.info", opp_version, "Version=")) {
+    (void)ge::AttrUtils::SetStr(*(ge_model.get()), ATTR_MODEL_OPP_VERSION, opp_version);
+  }
+
   const std::string writer_path = (!is_offline_ && !ge_model->GetName().empty()) ? ge_model->GetName() : output_file;
   auto zip_writer = MakeShared<ZipArchiveWriter>(writer_path);
   GE_ASSERT_NOTNULL(zip_writer);
@@ -664,20 +674,33 @@ Status Om2PackageHelper::SaveGraphPbtxt(std::shared_ptr<ZipArchiveWriter> &zip_w
   const auto &graph = ge_model->GetGraph();
   GE_ASSERT_NOTNULL(graph, "[OM2] ComputeGraph is nullptr");
 
-  // 1. ComputeGraph → proto::ModelDef
-  ge::Model model("", "");
+  // 1. ComputeGraph → proto::ModelDef (is_dump=false: preserve ALL attributes)
+  ge::Model model(ge_model->GetName(), ge_model->GetPlatformVersion());
   model.SetGraph(graph);
+  model.SetVersion(ge_model->GetVersion());
+  model.SetAttr(ge_model->MutableAttrMap());  // copy model-level attrs (atc_version, soc_version, etc.)
   ge::proto::ModelDef ge_proto;
-  GE_ASSERT_SUCCESS(model.Save(ge_proto, true),
+  GE_ASSERT_SUCCESS(model.Save(ge_proto, false),
       "[OM2] Failed to serialize ComputeGraph to ModelDef");
 
-  // 2. ModelDef → pbtxt string (in memory, no temp file)
+  // 2. Strip only weight data from Const/Constant ops to avoid pbtxt bloat
+  for (int32_t gi = 0; gi < ge_proto.graph_size(); ++gi) {
+    auto *graph_def = ge_proto.mutable_graph(gi);
+    for (int32_t oi = 0; oi < graph_def->op_size(); ++oi) {
+      auto *op_def = graph_def->mutable_op(oi);
+      if (op_def->type() == "Const" || op_def->type() == "Constant") {
+        op_def->mutable_attr()->erase(ATTR_NAME_WEIGHTS);
+      }
+    }
+  }
+
+  // 3. ModelDef → pbtxt string (in memory, no temp file)
   std::string pbtxt_str;
   GE_ASSERT_TRUE(
       google::protobuf::TextFormat::PrintToString(ge_proto, &pbtxt_str),
       "[OM2] Failed to convert ModelDef to pbtxt string");
 
-  // 3. Write to ZIP
+  // 4. Write to ZIP
   const std::string entry_path =
       FormatOm2Path(OM2_GRAPH_PBTXT_PATH_FORMAT, std::to_string(model_index).c_str());
   GE_ASSERT_TRUE(zip_writer->WriteBytes(entry_path, pbtxt_str.data(), pbtxt_str.size(), true),

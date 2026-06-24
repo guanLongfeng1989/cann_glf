@@ -32,6 +32,8 @@
 #include "graph/utils/tensor_utils.h"
 #include "graph/utils/file_utils.h"
 #include "graph/utils/graph_utils.h"
+#include <google/protobuf/text_format.h>
+#include "proto/ge_ir.pb.h"
 #include <cstdio>
 #include <sstream>
 #include <system_error>
@@ -1429,5 +1431,114 @@ TEST_F(Om2PackageHelperUt, SaveModelInfo_WithMbatchOriginInputDims_SerializesOri
   ASSERT_EQ(inputs.size(), 1U);
   EXPECT_EQ(inputs[0].at("origin_input_dims"), JsonFile::json({-1, 2, 3, 4}));
   EXPECT_EQ(inputs[0].at("shape"), JsonFile::json({1}));
+}
+
+// ============================================================================
+// SaveGraphPbtxt tests
+// ============================================================================
+TEST_F(Om2PackageHelperUt, SaveGraphPbtxt_Ok_ValidGraph) {
+  Om2PackageHelper om2_packager;
+  const auto ge_root_model = CreateGeRootModelWithAicoreOp();
+  ASSERT_NE(ge_root_model, nullptr);
+
+  ModelBufferData model_data;
+  const std::string output_file = PathUtils::Join({test_work_dir, "test_pbtxt_valid.om2"});
+  SyncKernelNameForAllModels(ge_root_model);
+  ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
+
+  // Extract and verify graph.pbtxt
+  uint32_t model_buf_size = 0;
+  const auto model_buf = GetBinDataFromFile(output_file, model_buf_size);
+  RAIIZipArchive archive(reinterpret_cast<const uint8_t *>(model_buf.get()), model_buf_size);
+  ASSERT_TRUE(archive.IsGood());
+
+  size_t pbtxt_size = 0;
+  const auto pbtxt_buf = archive.ExtractToMem("test_pbtxt_valid/data/model_0/debug/graph.pbtxt", pbtxt_size);
+  ASSERT_NE(pbtxt_buf, nullptr);
+  ASSERT_GT(pbtxt_size, 0U);
+
+  // Verify it parses as a valid ModelDef
+  ge::proto::ModelDef model_def;
+  const std::string pbtxt_str(reinterpret_cast<const char *>(pbtxt_buf.get()), pbtxt_size);
+  ASSERT_TRUE(google::protobuf::TextFormat::ParseFromString(pbtxt_str, &model_def));
+  EXPECT_GE(model_def.graph_size(), 1);
+  EXPECT_GT(model_def.graph(0).op_size(), 0);
+}
+
+TEST_F(Om2PackageHelperUt, SaveGraphPbtxt_Fail_NullGraph) {
+  auto ge_model = std::make_shared<GeModel>();
+  // graph is nullptr by default
+
+  Om2PackageHelper om2_packager;
+  auto zip_writer = std::make_shared<ZipArchiveWriter>(PathUtils::Join({test_work_dir, "null_graph.om2"}));
+  ASSERT_NE(zip_writer, nullptr);
+
+  const auto ret = Om2PackageHelper::SaveGraphPbtxt(zip_writer, ge_model, 0UL);
+  EXPECT_NE(ret, SUCCESS);
+}
+
+// ============================================================================
+// ExtractGraphPbtxt tests
+// ============================================================================
+TEST_F(Om2PackageHelperUt, ExtractGraphPbtxt_Ok_FromGeneratedOm2) {
+  Om2PackageHelper om2_packager;
+  const auto ge_root_model = CreateGeRootModelWithAicoreOp();
+  ASSERT_NE(ge_root_model, nullptr);
+
+  ModelBufferData model_data;
+  const std::string output_file = PathUtils::Join({test_work_dir, "test_extract_ok.om2"});
+  SyncKernelNameForAllModels(ge_root_model);
+  ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
+
+  // Read the OM2 file and extract pbtxt
+  uint32_t file_size = 0;
+  const auto file_buf = GetBinDataFromFile(output_file, file_size);
+  ASSERT_NE(file_buf, nullptr);
+
+  std::string pbtxt_out;
+  ASSERT_EQ(Om2PackageHelper::ExtractGraphPbtxt(file_buf.get(), file_size, pbtxt_out), SUCCESS);
+  EXPECT_GT(pbtxt_out.size(), 0U);
+
+  // Verify it parses
+  ge::proto::ModelDef model_def;
+  ASSERT_TRUE(google::protobuf::TextFormat::ParseFromString(pbtxt_out, &model_def));
+  EXPECT_GE(model_def.graph_size(), 1);
+}
+
+TEST_F(Om2PackageHelperUt, ExtractGraphPbtxt_Fail_NullModelData) {
+  std::string pbtxt_out;
+  EXPECT_NE(Om2PackageHelper::ExtractGraphPbtxt(nullptr, 100U, pbtxt_out), SUCCESS);
+}
+
+TEST_F(Om2PackageHelperUt, ExtractGraphPbtxt_Fail_ZeroLen) {
+  uint8_t dummy = 0;
+  std::string pbtxt_out;
+  EXPECT_NE(Om2PackageHelper::ExtractGraphPbtxt(&dummy, 0U, pbtxt_out), SUCCESS);
+}
+
+TEST_F(Om2PackageHelperUt, ExtractGraphPbtxt_Fail_InvalidZip) {
+  const uint8_t garbage[] = {0xDE, 0xAD, 0xBE, 0xEF, 0x00, 0x01, 0x02, 0x03};
+  std::string pbtxt_out;
+  EXPECT_NE(Om2PackageHelper::ExtractGraphPbtxt(garbage, sizeof(garbage), pbtxt_out), SUCCESS);
+}
+
+TEST_F(Om2PackageHelperUt, ExtractGraphPbtxt_Fail_NoGraphPbtxt) {
+  // Build a valid ZIP that only contains manifest.json, no graph.pbtxt
+  const std::string zip_path = PathUtils::Join({test_work_dir, "no_pbtxt.om2"});
+  {
+    ZipArchiveWriter writer(zip_path);
+    ASSERT_TRUE(writer.IsMemFileOpened());
+    const std::string manifest = R"({"om2_version":"0","model_num":1})";
+    ASSERT_TRUE(writer.WriteBytes("manifest.json", manifest.data(), manifest.size(), false));
+    ModelBufferData buf;
+    ASSERT_TRUE(writer.SaveModelData(buf, true));
+  }
+
+  uint32_t file_size = 0;
+  const auto file_buf = GetBinDataFromFile(zip_path, file_size);
+  ASSERT_NE(file_buf, nullptr);
+
+  std::string pbtxt_out;
+  EXPECT_NE(Om2PackageHelper::ExtractGraphPbtxt(file_buf.get(), file_size, pbtxt_out), SUCCESS);
 }
 }  // namespace ge
