@@ -215,6 +215,96 @@ if (NOT ENABLE_OPEN_SRC)
     )
 endif ()
 
+######### stub/libgraph_base.so ############
+set(GRAPH_BASE_STUB_HEADER_LIST
+    ${GE_METADEF_INC_DIR}/external/graph/operator.h
+    ${GE_METADEF_INC_DIR}/external/hcom/hcom_topo_info.h
+    ${GE_METADEF_INC_DIR}/graph/anchor.h
+    ${GE_METADEF_INC_DIR}/graph/compute_graph.h
+    ${GE_METADEF_INC_DIR}/graph/ge_attr_value.h
+    ${GE_METADEF_INC_DIR}/graph/ge_context.h
+    ${GE_METADEF_INC_DIR}/graph/ge_local_context.h
+    ${GE_METADEF_INC_DIR}/graph/ge_tensor.h
+    ${GE_METADEF_INC_DIR}/graph/node.h
+    ${GE_METADEF_INC_DIR}/graph/op_desc.h
+    ${GE_METADEF_INC_DIR}/graph/buffer.h
+    ${GE_METADEF_INC_DIR}/graph/model.h
+    ${GE_METADEF_INC_DIR}/graph/utils/anchor_utils.h
+    ${GE_METADEF_INC_DIR}/graph/utils/graph_utils.h
+    ${GE_METADEF_INC_DIR}/graph/utils/node_utils.h
+    ${GE_METADEF_INC_DIR}/graph/utils/tensor_utils.h
+)
+
+list(TRANSFORM GRAPH_BASE_STUB_HEADER_LIST
+    REPLACE "^.*/([^/]+)\\.h$" "${CMAKE_CURRENT_BINARY_DIR}/stub_\\1.cc"
+    OUTPUT_VARIABLE GRAPH_BASE_STUB_SRC_LIST
+)
+
+add_custom_command(
+    OUTPUT ${GRAPH_BASE_STUB_SRC_LIST}
+    COMMAND echo "Generating graph_base stub files."
+            && ${HI_PYTHON} ${GE_METADEF_DIR}/../tests/graph_metadef/stub/gen_stubapi.py ${CMAKE_CURRENT_BINARY_DIR} ${GRAPH_BASE_STUB_HEADER_LIST}
+            && echo "Generating graph_base stub files end."
+)
+
+add_custom_target(atc_stub_graph_base_gen DEPENDS ${GRAPH_BASE_STUB_SRC_LIST})
+
+add_library(atc_stub_graph_base SHARED ${GRAPH_BASE_STUB_SRC_LIST})
+
+add_dependencies(atc_stub_graph_base atc_stub_graph_base_gen)
+
+target_include_directories(atc_stub_graph_base PRIVATE
+    ${CMAKE_CURRENT_LIST_DIR}
+    ${CMAKE_BINARY_DIR}
+    ${METADEF_DIR}
+    ${GE_METADEF_DIR}
+    ${AIR_CODE_DIR}/inc
+    ${AIR_CODE_DIR}/inc/graph_metadef
+    ${TOP_DIR}/runtime/include/external
+    ${TOP_DIR}/runtime/include/external/acl
+)
+
+target_compile_options(atc_stub_graph_base PRIVATE
+    -Os
+    -fno-common
+    -Werror=return-type
+    -Wno-unused-parameter
+)
+
+target_link_libraries(atc_stub_graph_base
+    PRIVATE
+        ge_intf_pub_Os
+        mmpa_headers
+        c_sec
+        slog_headers
+        error_manager_headers
+        runtime_headers
+        $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
+        -ldl
+    PUBLIC
+        ge_metadef_headers
+)
+
+set_target_properties(atc_stub_graph_base PROPERTIES
+    OUTPUT_NAME graph_base
+    LIBRARY_OUTPUT_DIRECTORY atc_stub
+)
+
+######### stub/libgraph_base.a ############
+if (NOT ENABLE_OPEN_SRC)
+    target_clone(atc_stub_graph_base atc_stub_graph_base_static STATIC)
+    add_dependencies(atc_stub_graph_base_static atc_stub_graph_base_gen)
+    target_compile_options(atc_stub_graph_base_static PRIVATE
+        -ffunction-sections
+        -fdata-sections
+        -Wno-unused-parameter
+    )
+    set_target_properties(atc_stub_graph_base_static PROPERTIES
+        OUTPUT_NAME graph_base
+        ARCHIVE_OUTPUT_DIRECTORY atc_stub
+    )
+endif ()
+
 ######### libgraph.so #############
 add_library(graph SHARED
     ${GRAPH_SOURCE_LIST}
