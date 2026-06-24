@@ -127,13 +127,14 @@ TEST_F(UtestUpdateArgsContext, GetKernelArgs_Host_Success) {
   inputs.push_back(reinterpret_cast<void*>(0xAAAA0000ULL));  // IR input 0
   inputs.push_back(nullptr);                                  // additional: allocator
   inputs.push_back(nullptr);                                  // additional: stream
-  inputs.push_back(reinterpret_cast<void*>(&handler));        // additional: args_handler
 
   std::vector<void*> outputs;
-  outputs.push_back(nullptr);
+  outputs.push_back(nullptr);                                 // compute output 0
+  outputs.push_back(nullptr);                                 // additional: workspace
+  outputs.push_back(reinterpret_cast<void*>(&handler));       // additional: args_handler
 
   auto context_holder = KernelRunContextFaker()
-                             .KernelIONum(4, 1)
+                             .KernelIONum(3, 3)
                              .NodeIoNum(1, 1)
                              .IrInputNum(1)
                              .IrOutputNum(0)
@@ -165,13 +166,14 @@ TEST_F(UtestUpdateArgsContext, GetKernelArgs_Device_Success) {
   inputs.push_back(reinterpret_cast<void*>(0xAAAA0000ULL));  // IR input 0
   inputs.push_back(nullptr);                                  // additional: allocator
   inputs.push_back(nullptr);                                  // additional: stream
-  inputs.push_back(reinterpret_cast<void*>(&handler));        // additional: args_handler
 
   std::vector<void*> outputs;
-  outputs.push_back(nullptr);
+  outputs.push_back(nullptr);                                 // compute output 0
+  outputs.push_back(nullptr);                                 // additional: workspace
+  outputs.push_back(reinterpret_cast<void*>(&handler));       // additional: args_handler
 
   auto context_holder = KernelRunContextFaker()
-                             .KernelIONum(4, 1)
+                             .KernelIONum(3, 3)
                              .NodeIoNum(1, 1)
                              .IrInputNum(1)
                              .IrOutputNum(0)
@@ -206,16 +208,17 @@ TEST_F(UtestUpdateArgsContext, GetKernelArgs_IndexOutOfRange_ReturnsNullptr) {
   handler.SetHostArgs(host_args);
 
   std::vector<void*> inputs;
-  inputs.push_back(reinterpret_cast<void*>(0xAAAA0000ULL));
-  inputs.push_back(nullptr);
-  inputs.push_back(nullptr);
-  inputs.push_back(reinterpret_cast<void*>(&handler));
+  inputs.push_back(reinterpret_cast<void*>(0xAAAA0000ULL));  // IR input 0
+  inputs.push_back(nullptr);                                  // additional: allocator
+  inputs.push_back(nullptr);                                  // additional: stream
 
   std::vector<void*> outputs;
-  outputs.push_back(nullptr);
+  outputs.push_back(nullptr);                                 // compute output 0
+  outputs.push_back(nullptr);                                 // additional: workspace
+  outputs.push_back(reinterpret_cast<void*>(&handler));       // additional: args_handler
 
   auto context_holder = KernelRunContextFaker()
-                             .KernelIONum(4, 1)
+                             .KernelIONum(3, 3)
                              .NodeIoNum(1, 1)
                              .IrInputNum(1)
                              .IrOutputNum(0)
@@ -233,16 +236,17 @@ TEST_F(UtestUpdateArgsContext, GetKernelArgs_IndexOutOfRange_ReturnsNullptr) {
 
 TEST_F(UtestUpdateArgsContext, GetKernelArgs_NullHandlerInContext_ReturnsNullptr) {
   std::vector<void*> inputs;
-  inputs.push_back(reinterpret_cast<void*>(0xAAAA0000ULL));
-  inputs.push_back(nullptr);
-  inputs.push_back(nullptr);
-  inputs.push_back(nullptr);
+  inputs.push_back(reinterpret_cast<void*>(0xAAAA0000ULL));  // IR input 0
+  inputs.push_back(nullptr);                                  // additional: allocator
+  inputs.push_back(nullptr);                                  // additional: stream
 
   std::vector<void*> outputs;
-  outputs.push_back(nullptr);
+  outputs.push_back(nullptr);                                 // compute output 0
+  outputs.push_back(nullptr);                                 // additional: workspace
+  outputs.push_back(nullptr);                                 // additional: args_handler (null)
 
   auto context_holder = KernelRunContextFaker()
-                             .KernelIONum(4, 1)
+                             .KernelIONum(3, 3)
                              .NodeIoNum(1, 1)
                              .IrInputNum(1)
                              .IrOutputNum(0)
