@@ -827,7 +827,6 @@ class Om2ModelExecutor::Impl {
   ge::Status PrepareWorkPtr(const Om2ModelLoadArg &load_arg, void *&work_ptr) {
     const size_t required_work_size = model_meta_info_.work_size;
     if (load_arg.work_ptr != nullptr) {
-      GE_ASSERT_TRUE(load_arg.work_size >= required_work_size, "[OM2][Check] Invalid external work_ptr size.");
       work_ptr = load_arg.work_ptr;
       return ge::SUCCESS;
     }
