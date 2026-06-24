@@ -13,6 +13,8 @@
 #include <algorithm>
 #include <cinttypes>
 #include <cstdlib>
+#include <exception>
+#include <fstream>
 #include <limits>
 #include <map>
 #include <string>
@@ -21,6 +23,7 @@
 
 #include <google/protobuf/io/coded_stream.h>
 #include <google/protobuf/io/zero_copy_stream_impl.h>
+#include <nlohmann/json.hpp>
 
 #include "common/checker.h"
 #include "common/opskernel/ops_kernel_info_types.h"
@@ -43,50 +46,67 @@ using namespace input_h2d_overlap;
 namespace {
 enum class InputH2DOverlapOption {
   kDisabled,
-  kAuto,
-  kForce
+  kEnabled
 };
 
 constexpr const char *kInputH2DOverlapEnvName = "INPUTH2D_OVERLAP";
+constexpr int64_t kInputH2DOverlapConfigUnsetInt = -1;
+
+struct InputH2DOverlapConfig {
+  bool enabled = false;
+  int64_t min_first_consumer_topo = kInputH2DOverlapConfigUnsetInt;
+  int64_t max_first_consumer_topo = kInputH2DOverlapConfigUnsetInt;
+  uint64_t min_group_bytes = 0U;
+  uint64_t max_group_bytes = 0U;
+  std::unordered_set<uint32_t> include_input_indexes;
+  std::unordered_set<uint32_t> exclude_input_indexes;
+  std::unordered_set<std::string> include_wait_points;
+  std::unordered_set<std::string> exclude_wait_points;
+};
+
+int64_t GetInputH2DOverlapCopyGroupFirstConsumerTopoIndex(const InputH2DOverlapCopyGroup &group);
+std::string BuildInputH2DOverlapInputSummary(const InputH2DOverlapCopyGroup &group);
+std::string BuildInputH2DOverlapWaitSummary(const InputH2DOverlapCopyGroup &group);
 
 const char *InputH2DOverlapOptionToString(const InputH2DOverlapOption option) {
   switch (option) {
-    case InputH2DOverlapOption::kAuto:
-      return "auto";
-    case InputH2DOverlapOption::kForce:
-      return "force";
+    case InputH2DOverlapOption::kEnabled:
+      return "enabled";
     default:
       return "disabled";
   }
 }
 
-Status GetInputH2DOverlapOption(InputH2DOverlapOption &option) {
+Status ParseInputH2DOverlapOptionValue(const std::string &option_value, InputH2DOverlapOption &option,
+                                       std::string &config_path) {
   option = InputH2DOverlapOption::kDisabled;
-  std::string option_value;
-  const char *option_name = kInputH2DOverlapOptionName;
-  const char *const env_value = std::getenv(kInputH2DOverlapEnvName);
-  if ((env_value != nullptr) && (env_value[0] != '\0')) {
-    option_name = kInputH2DOverlapEnvName;
-    option_value = env_value;
-    GELOGI("[InputH2DOverlap] temporary env %s=%s overrides option %s.",
-           kInputH2DOverlapEnvName, option_value.c_str(), kInputH2DOverlapOptionName);
-  } else if (GetContext().GetOption(kInputH2DOverlapOptionName, option_value) != SUCCESS) {
-    return SUCCESS;
-  }
+  config_path.clear();
   if (option_value.empty() || (option_value == "0")) {
     return SUCCESS;
   }
-  if ((option_value == "1") || (option_value == "auto")) {
-    option = InputH2DOverlapOption::kAuto;
+  option = InputH2DOverlapOption::kEnabled;
+  if (option_value != "1") {
+    config_path = option_value;
+  }
+  return SUCCESS;
+}
+
+Status GetInputH2DOverlapOption(InputH2DOverlapOption &option, std::string &config_path) {
+  option = InputH2DOverlapOption::kDisabled;
+  config_path.clear();
+  std::string option_value;
+  const char *const env_value = std::getenv(kInputH2DOverlapEnvName);
+  if ((env_value != nullptr) && (env_value[0] != '\0')) {
+    option_value = env_value;
+    GELOGI("[InputH2DOverlap] temporary env %s=%s overrides option %s.",
+           kInputH2DOverlapEnvName, option_value.c_str(), kInputH2DOverlapOptionName);
+    return ParseInputH2DOverlapOptionValue(option_value, option, config_path);
+  }
+
+  if (GetContext().GetOption(kInputH2DOverlapOptionName, option_value) != SUCCESS) {
     return SUCCESS;
   }
-  if (option_value == "force") {
-    option = InputH2DOverlapOption::kForce;
-    return SUCCESS;
-  }
-  GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] option %s=%s is invalid.",
-         option_name, option_value.c_str());
-  return PARAM_INVALID;
+  return ParseInputH2DOverlapOptionValue(option_value, option, config_path);
 }
 
 bool IsInputH2DOverlapDynamicShapeGraph(const ComputeGraphPtr &compute_graph, std::string &dynamic_graph_name) {
@@ -199,6 +219,249 @@ uint64_t GetInputH2DOverlapRatioLimitBytes(const uint64_t total_bytes, const uin
   return ((total_bytes / 100U) * ratio_percent) + (((total_bytes % 100U) * ratio_percent) / 100U);
 }
 
+Status ReadInputH2DOverlapConfigJson(const std::string &config_path, nlohmann::json &json_obj) {
+  std::ifstream config_stream(config_path);
+  if (!config_stream.is_open()) {
+    GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapConfig] open config file failed, path:%s.",
+           config_path.c_str());
+    return PARAM_INVALID;
+  }
+  try {
+    config_stream >> json_obj;
+  } catch (const std::exception &e) {
+    GELOGE(PARAM_INVALID, "[Parse][InputH2DOverlapConfig] invalid json, path:%s, reason:%s.",
+           config_path.c_str(), e.what());
+    return PARAM_INVALID;
+  }
+  if (!json_obj.is_object()) {
+    GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapConfig] root must be an object, path:%s.", config_path.c_str());
+    return PARAM_INVALID;
+  }
+  return SUCCESS;
+}
+
+Status CheckInputH2DOverlapConfigKeys(const nlohmann::json &json_obj) {
+  static const std::unordered_set<std::string> kSupportedConfigKeys = {
+      "min_first_consumer_topo",
+      "max_first_consumer_topo",
+      "min_group_bytes",
+      "max_group_bytes",
+      "include_input_indexes",
+      "exclude_input_indexes",
+      "include_wait_points",
+      "exclude_wait_points",
+  };
+  for (auto iter = json_obj.begin(); iter != json_obj.end(); ++iter) {
+    if (kSupportedConfigKeys.find(iter.key()) == kSupportedConfigKeys.end()) {
+      GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapConfig] unsupported key:%s.", iter.key().c_str());
+      return PARAM_INVALID;
+    }
+  }
+  return SUCCESS;
+}
+
+Status GetConfigInt64(const nlohmann::json &json_obj, const char *const key, int64_t &value) {
+  if (!json_obj.contains(key)) {
+    return SUCCESS;
+  }
+  if (!json_obj.at(key).is_number_integer()) {
+    GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapConfig] %s must be an integer.", key);
+    return PARAM_INVALID;
+  }
+  value = json_obj.at(key).get<int64_t>();
+  if (value < 0) {
+    GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapConfig] %s:%" PRId64 " must be non-negative.", key, value);
+    return PARAM_INVALID;
+  }
+  return SUCCESS;
+}
+
+Status GetConfigUint64(const nlohmann::json &json_obj, const char *const key, uint64_t &value) {
+  int64_t int_value = 0;
+  if (!json_obj.contains(key)) {
+    return SUCCESS;
+  }
+  GE_CHK_STATUS_RET(GetConfigInt64(json_obj, key, int_value), "[Get][InputH2DOverlapConfigInt] failed.");
+  value = static_cast<uint64_t>(int_value);
+  return SUCCESS;
+}
+
+Status GetConfigUint32Set(const nlohmann::json &json_obj, const char *const key, std::unordered_set<uint32_t> &values) {
+  values.clear();
+  if (!json_obj.contains(key)) {
+    return SUCCESS;
+  }
+  const auto &array = json_obj.at(key);
+  if (!array.is_array()) {
+    GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapConfig] %s must be an integer array.", key);
+    return PARAM_INVALID;
+  }
+  for (const auto &item : array) {
+    if (!item.is_number_integer()) {
+      GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapConfig] %s has non-integer item.", key);
+      return PARAM_INVALID;
+    }
+    const int64_t value = item.get<int64_t>();
+    if ((value < 0) || (value > static_cast<int64_t>(std::numeric_limits<uint32_t>::max()))) {
+      GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapConfig] %s item:%" PRId64 " is out of uint32 range.",
+             key, value);
+      return PARAM_INVALID;
+    }
+    (void)values.emplace(static_cast<uint32_t>(value));
+  }
+  return SUCCESS;
+}
+
+Status GetConfigStringSet(const nlohmann::json &json_obj, const char *const key,
+                          std::unordered_set<std::string> &values) {
+  values.clear();
+  if (!json_obj.contains(key)) {
+    return SUCCESS;
+  }
+  const auto &array = json_obj.at(key);
+  if (!array.is_array()) {
+    GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapConfig] %s must be a string array.", key);
+    return PARAM_INVALID;
+  }
+  for (const auto &item : array) {
+    if (!item.is_string()) {
+      GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapConfig] %s has non-string item.", key);
+      return PARAM_INVALID;
+    }
+    const auto value = item.get<std::string>();
+    if (value.empty()) {
+      GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapConfig] %s has empty string item.", key);
+      return PARAM_INVALID;
+    }
+    (void)values.emplace(value);
+  }
+  return SUCCESS;
+}
+
+Status LoadInputH2DOverlapConfig(const std::string &config_path, InputH2DOverlapConfig &config) {
+  config = InputH2DOverlapConfig();
+  if (config_path.empty()) {
+    return SUCCESS;
+  }
+  GELOGI("[InputH2DOverlap] use config %s=%s.", kInputH2DOverlapOptionName, config_path.c_str());
+
+  nlohmann::json json_obj;
+  GE_CHK_STATUS_RET(ReadInputH2DOverlapConfigJson(config_path, json_obj), "[Read][InputH2DOverlapConfig] failed.");
+  GE_CHK_STATUS_RET(CheckInputH2DOverlapConfigKeys(json_obj), "[Check][InputH2DOverlapConfigKeys] failed.");
+  GE_CHK_STATUS_RET(GetConfigInt64(json_obj, "min_first_consumer_topo", config.min_first_consumer_topo),
+                    "[Get][InputH2DOverlapConfig] min_first_consumer_topo failed.");
+  GE_CHK_STATUS_RET(GetConfigInt64(json_obj, "max_first_consumer_topo", config.max_first_consumer_topo),
+                    "[Get][InputH2DOverlapConfig] max_first_consumer_topo failed.");
+  GE_CHK_STATUS_RET(GetConfigUint64(json_obj, "min_group_bytes", config.min_group_bytes),
+                    "[Get][InputH2DOverlapConfig] min_group_bytes failed.");
+  GE_CHK_STATUS_RET(GetConfigUint64(json_obj, "max_group_bytes", config.max_group_bytes),
+                    "[Get][InputH2DOverlapConfig] max_group_bytes failed.");
+  GE_CHK_STATUS_RET(GetConfigUint32Set(json_obj, "include_input_indexes", config.include_input_indexes),
+                    "[Get][InputH2DOverlapConfig] include_input_indexes failed.");
+  GE_CHK_STATUS_RET(GetConfigUint32Set(json_obj, "exclude_input_indexes", config.exclude_input_indexes),
+                    "[Get][InputH2DOverlapConfig] exclude_input_indexes failed.");
+  GE_CHK_STATUS_RET(GetConfigStringSet(json_obj, "include_wait_points", config.include_wait_points),
+                    "[Get][InputH2DOverlapConfig] include_wait_points failed.");
+  GE_CHK_STATUS_RET(GetConfigStringSet(json_obj, "exclude_wait_points", config.exclude_wait_points),
+                    "[Get][InputH2DOverlapConfig] exclude_wait_points failed.");
+  config.enabled = true;
+  GELOGI("[InputH2DOverlap] loaded config:%s, include_input:%zu, exclude_input:%zu, include_wait:%zu, "
+         "exclude_wait:%zu, min_topo:%" PRId64 ", max_topo:%" PRId64 ", min_bytes:%" PRIu64
+         ", max_bytes:%" PRIu64 ".",
+         config_path.c_str(), config.include_input_indexes.size(), config.exclude_input_indexes.size(),
+         config.include_wait_points.size(), config.exclude_wait_points.size(), config.min_first_consumer_topo,
+         config.max_first_consumer_topo, config.min_group_bytes, config.max_group_bytes);
+  return SUCCESS;
+}
+
+bool HasAnyInputInSet(const InputH2DOverlapCopyGroup &group, const std::unordered_set<uint32_t> &input_indexes) {
+  for (const auto &input : group.inputs) {
+    if (input_indexes.find(input.input_index) != input_indexes.end()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool HasAnyWaitPointInSet(const InputH2DOverlapCopyGroup &group,
+                          const std::unordered_set<std::string> &wait_points) {
+  for (const auto &wait_point : group.wait_points) {
+    if (wait_points.find(wait_point.consumer_node_name) != wait_points.end()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool HasIncludeFilter(const InputH2DOverlapConfig &config) {
+  return !config.include_input_indexes.empty() || !config.include_wait_points.empty();
+}
+
+bool IsCopyGroupIncludedByConfig(const InputH2DOverlapCopyGroup &group, const InputH2DOverlapConfig &config) {
+  if (!HasIncludeFilter(config)) {
+    return true;
+  }
+  return HasAnyInputInSet(group, config.include_input_indexes) ||
+         HasAnyWaitPointInSet(group, config.include_wait_points);
+}
+
+bool IsCopyGroupExcludedByConfig(const InputH2DOverlapCopyGroup &group, const InputH2DOverlapConfig &config) {
+  return HasAnyInputInSet(group, config.exclude_input_indexes) ||
+         HasAnyWaitPointInSet(group, config.exclude_wait_points);
+}
+
+bool IsCopyGroupMatchedByConfig(const InputH2DOverlapCopyGroup &group, const InputH2DOverlapConfig &config) {
+  if (!config.enabled) {
+    return true;
+  }
+  if (IsCopyGroupExcludedByConfig(group, config) || !IsCopyGroupIncludedByConfig(group, config)) {
+    return false;
+  }
+  const int64_t first_consumer_topo = GetInputH2DOverlapCopyGroupFirstConsumerTopoIndex(group);
+  if ((config.min_first_consumer_topo >= 0) && (first_consumer_topo < config.min_first_consumer_topo)) {
+    return false;
+  }
+  if ((config.max_first_consumer_topo >= 0) && (first_consumer_topo > config.max_first_consumer_topo)) {
+    return false;
+  }
+  const uint64_t group_bytes = GetInputH2DOverlapCopyGroupBytes(group);
+  if ((config.min_group_bytes > 0U) && (group_bytes < config.min_group_bytes)) {
+    return false;
+  }
+  return (config.max_group_bytes == 0U) || (group_bytes <= config.max_group_bytes);
+}
+
+void ApplyInputH2DOverlapConfig(const InputH2DOverlapConfig &config,
+                                InputH2DOverlapCopyGroupPlan &group_plan) {
+  if (!config.enabled || group_plan.groups.empty()) {
+    return;
+  }
+  const size_t before_group_count = group_plan.groups.size();
+  const size_t before_input_count = group_plan.InputCount();
+  const size_t before_wait_point_count = group_plan.WaitPointCount();
+  std::vector<InputH2DOverlapCopyGroup> filtered_groups;
+  filtered_groups.reserve(group_plan.groups.size());
+  for (size_t group_index = 0U; group_index < group_plan.groups.size(); ++group_index) {
+    auto &group = group_plan.groups[group_index];
+    if (!IsCopyGroupMatchedByConfig(group, config)) {
+      const auto inputs = BuildInputH2DOverlapInputSummary(group);
+      const auto wait_points = BuildInputH2DOverlapWaitSummary(group);
+      GELOGD("[InputH2DOverlap] config filters group:%zu, bytes:%" PRIu64 ", first_consumer_topo:%" PRId64
+             ", inputs:%s, wait_points:%s.",
+             group_index, GetInputH2DOverlapCopyGroupBytes(group),
+             GetInputH2DOverlapCopyGroupFirstConsumerTopoIndex(group),
+             inputs.c_str(), wait_points.c_str());
+      continue;
+    }
+    filtered_groups.emplace_back(std::move(group));
+  }
+  group_plan.groups = std::move(filtered_groups);
+  GELOGI("[InputH2DOverlap] config filters copy groups, group_count:%zu->%zu, input_count:%zu->%zu, "
+         "wait_point_count:%zu->%zu.",
+         before_group_count, group_plan.groups.size(), before_input_count, group_plan.InputCount(),
+         before_wait_point_count, group_plan.WaitPointCount());
+}
+
 int64_t GetInputH2DOverlapCopyGroupFirstConsumerTopoIndex(const InputH2DOverlapCopyGroup &group) {
   int64_t first_consumer_topo_index = -1;
   for (const auto &wait_point : group.wait_points) {
@@ -241,7 +504,7 @@ void LogInputH2DOverlapPlanSummary(const InputH2DOverlapOption option,
   const uint64_t planned_total_bytes = GetInputH2DOverlapPlannedTotalBytes(group_plan);
   const uint64_t non_first_group_bytes = GetInputH2DOverlapNonFirstGroupBytes(group_plan);
   const size_t copy_stream_enqueue_count = group_plan.groups.size() + group_plan.WaitPointCount();
-  GELOGD("[InputH2DOverlap] plan admitted graph:%s, mode:%s, group_count:%zu, input_count:%zu, "
+  GELOGI("[InputH2DOverlap] plan admitted graph:%s, mode:%s, group_count:%zu, input_count:%zu, "
          "wait_point_count:%zu, planned_total_bytes:%" PRIu64 ", non_first_group_bytes:%" PRIu64
          ", copy_stream_enqueue_count:%zu.",
          graph_name.c_str(), InputH2DOverlapOptionToString(option), group_plan.groups.size(),
@@ -251,7 +514,7 @@ void LogInputH2DOverlapPlanSummary(const InputH2DOverlapOption option,
     const auto &group = group_plan.groups[group_index];
     const auto inputs = BuildInputH2DOverlapInputSummary(group);
     const auto wait_points = BuildInputH2DOverlapWaitSummary(group);
-    GELOGD("[InputH2DOverlap] plan group[%zu], bytes:%" PRIu64 ", first_consumer_topo:%" PRId64
+    GELOGI("[InputH2DOverlap] plan group[%zu], bytes:%" PRIu64 ", first_consumer_topo:%" PRId64
            ", inputs:%s, wait_points:%s.",
            group_index, GetInputH2DOverlapCopyGroupBytes(group),
            GetInputH2DOverlapCopyGroupFirstConsumerTopoIndex(group), inputs.c_str(), wait_points.c_str());
@@ -281,39 +544,39 @@ Status CheckInputH2DOverlapHardwareLimit(const InputH2DOverlapCopyGroupPlan &gro
 bool IsInputH2DOverlapPlanAdmittedByPolicy(const InputH2DOverlapCopyGroupPlan &group_plan,
                                            const std::string &graph_name) {
   const size_t event_wait_count = group_plan.WaitPointCount();
-  if (event_wait_count > kInputH2DOverlapMaxAutoEventWaitCount) {
-    GELOGI("[InputH2DOverlap] auto policy rejects graph:%s because event/wait count:%zu exceeds limit:%zu. "
+  if (event_wait_count > kInputH2DOverlapMaxDefaultEventWaitCount) {
+    GELOGI("[InputH2DOverlap] default policy rejects graph:%s because event/wait count:%zu exceeds limit:%zu. "
            "Keep original input copy path.",
-           graph_name.c_str(), event_wait_count, kInputH2DOverlapMaxAutoEventWaitCount);
+           graph_name.c_str(), event_wait_count, kInputH2DOverlapMaxDefaultEventWaitCount);
     return false;
   }
-  if (group_plan.groups.size() < kInputH2DOverlapMinAutoCopyGroupCount) {
-    GELOGI("[InputH2DOverlap] auto policy rejects graph:%s because copy group count:%zu is less than %zu. "
+  if (group_plan.groups.size() < kInputH2DOverlapMinDefaultCopyGroupCount) {
+    GELOGI("[InputH2DOverlap] default policy rejects graph:%s because copy group count:%zu is less than %zu. "
            "Keep original input copy path.",
-           graph_name.c_str(), group_plan.groups.size(), kInputH2DOverlapMinAutoCopyGroupCount);
+           graph_name.c_str(), group_plan.groups.size(), kInputH2DOverlapMinDefaultCopyGroupCount);
     return false;
   }
   const uint64_t planned_total_bytes = GetInputH2DOverlapPlannedTotalBytes(group_plan);
-  if (planned_total_bytes < kInputH2DOverlapMinAutoPlannedBytes) {
-    GELOGI("[InputH2DOverlap] auto policy rejects graph:%s because planned total bytes:%" PRIu64
+  if (planned_total_bytes < kInputH2DOverlapMinDefaultPlannedBytes) {
+    GELOGI("[InputH2DOverlap] default policy rejects graph:%s because planned total bytes:%" PRIu64
            " is less than %" PRIu64 ". Keep original input copy path.",
-           graph_name.c_str(), planned_total_bytes, kInputH2DOverlapMinAutoPlannedBytes);
+           graph_name.c_str(), planned_total_bytes, kInputH2DOverlapMinDefaultPlannedBytes);
     return false;
   }
   const uint64_t non_first_group_bytes = GetInputH2DOverlapNonFirstGroupBytes(group_plan);
-  if (non_first_group_bytes < kInputH2DOverlapMinAutoNonFirstGroupBytes) {
-    GELOGI("[InputH2DOverlap] auto policy rejects graph:%s because non-first group bytes:%" PRIu64
+  if (non_first_group_bytes < kInputH2DOverlapMinDefaultNonFirstGroupBytes) {
+    GELOGI("[InputH2DOverlap] default policy rejects graph:%s because non-first group bytes:%" PRIu64
            " is less than %" PRIu64 ". Keep original input copy path.",
-           graph_name.c_str(), non_first_group_bytes, kInputH2DOverlapMinAutoNonFirstGroupBytes);
+           graph_name.c_str(), non_first_group_bytes, kInputH2DOverlapMinDefaultNonFirstGroupBytes);
     return false;
   }
   const uint64_t first_group_bytes = GetInputH2DOverlapCopyGroupBytes(group_plan.groups.front());
   const uint64_t max_first_group_bytes =
-      GetInputH2DOverlapRatioLimitBytes(planned_total_bytes, kInputH2DOverlapMaxAutoFirstGroupBytesRatioPercent);
+      GetInputH2DOverlapRatioLimitBytes(planned_total_bytes, kInputH2DOverlapMaxDefaultFirstGroupBytesRatioPercent);
   if (first_group_bytes > max_first_group_bytes) {
-    GELOGI("[InputH2DOverlap] auto policy rejects graph:%s because first group bytes:%" PRIu64
+    GELOGI("[InputH2DOverlap] default policy rejects graph:%s because first group bytes:%" PRIu64
            " exceeds %" PRIu64 "%% of planned total bytes:%" PRIu64 ". Keep original input copy path.",
-           graph_name.c_str(), first_group_bytes, kInputH2DOverlapMaxAutoFirstGroupBytesRatioPercent,
+           graph_name.c_str(), first_group_bytes, kInputH2DOverlapMaxDefaultFirstGroupBytesRatioPercent,
            planned_total_bytes);
     return false;
   }
@@ -327,7 +590,8 @@ Status BuildPendingPlanIfEnabled(
   GE_CHECK_NOTNULL(compute_graph);
   pending_plan = InputH2DOverlapPendingPlan();
   InputH2DOverlapOption selected_option = InputH2DOverlapOption::kDisabled;
-  GE_CHK_STATUS_RET(GetInputH2DOverlapOption(selected_option), "[Get][InputH2DOverlapOption] failed.");
+  std::string config_path;
+  GE_CHK_STATUS_RET(GetInputH2DOverlapOption(selected_option, config_path), "[Get][InputH2DOverlapOption] failed.");
   if (selected_option == InputH2DOverlapOption::kDisabled) {
     return SUCCESS;
   }
@@ -361,6 +625,9 @@ Status BuildPendingPlanIfEnabled(
   InputH2DOverlapCopyGroupPlan group_plan;
   GE_ASSERT_SUCCESS(SelectInputs(candidate_plan, copy_infos, group_plan),
                     "[Select][InputH2DOverlapInputs] failed.");
+  InputH2DOverlapConfig overlap_config;
+  GE_CHK_STATUS_RET(LoadInputH2DOverlapConfig(config_path, overlap_config), "[Load][InputH2DOverlapConfig] failed.");
+  ApplyInputH2DOverlapConfig(overlap_config, group_plan);
   if (group_plan.empty()) {
     GELOGI("[InputH2DOverlap] compiler feature gate is enabled in %s mode for graph:%s. "
            "Built candidates, input_count:%zu, wait_point_count:%zu, but no input is admitted. "
@@ -376,8 +643,11 @@ Status BuildPendingPlanIfEnabled(
   if (!hardware_admitted) {
     return SUCCESS;
   }
-  if ((selected_option != InputH2DOverlapOption::kForce) &&
-      (!IsInputH2DOverlapPlanAdmittedByPolicy(group_plan, compute_graph->GetName()))) {
+  if (overlap_config.enabled) {
+    GELOGI("[InputH2DOverlap] config is set for graph:%s. Skip default benefit policy and keep hardware limit.",
+           compute_graph->GetName().c_str());
+  }
+  if (!overlap_config.enabled && (!IsInputH2DOverlapPlanAdmittedByPolicy(group_plan, compute_graph->GetName()))) {
     return SUCCESS;
   }
   LogInputH2DOverlapPlanSummary(selected_option, group_plan, compute_graph->GetName());
@@ -438,7 +708,8 @@ Status SetInputH2DOverlapModelTaskResourceCounts(const int64_t stream_num, const
 Status IsInputH2DOverlapEnabled(bool &enabled) {
   enabled = false;
   InputH2DOverlapOption selected_option = InputH2DOverlapOption::kDisabled;
-  GE_CHK_STATUS_RET(GetInputH2DOverlapOption(selected_option), "[Get][InputH2DOverlapOption] failed.");
+  std::string config_path;
+  GE_CHK_STATUS_RET(GetInputH2DOverlapOption(selected_option, config_path), "[Get][InputH2DOverlapOption] failed.");
   enabled = (selected_option != InputH2DOverlapOption::kDisabled);
   return SUCCESS;
 }

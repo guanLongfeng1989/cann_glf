@@ -49,7 +49,6 @@ static const std::unordered_set<std::string> kFeatureMapRefreshOptions = {"0", "
 static const std::unordered_set<std::string> kBoolOptions = {"", "true", "false"};
 static const std::unordered_set<std::string> kStateOptions = {"", "0", "1"};
 constexpr char const *kInputH2DOverlapOptionName = "ge.compile.inputH2DOverlap";
-static const std::unordered_set<std::string> kInputH2DOverlapOptions = {"", "0", "1", "auto", "force"};
 constexpr char const *kAutoFuseEnableOption = "--enable_autofuse";
 constexpr char const *kSliceScheduleOption = "--experimental_enable_jit_executor_v2";
 

@@ -360,11 +360,6 @@ Status ValidateRawGeOptionValue(const std::string &option_name, const std::strin
                                            std::numeric_limits<int64_t>::max()),
                       "[Check][RawGeOptions]static_model_ops_lower_limit failed.");
   }
-  if (option_name == OPTION_INPUT_H2D_OVERLAP) {
-    GE_ASSERT_SUCCESS(CheckOptionValidValues({{ge::kInputH2DOverlapOptionName, option_value}},
-                                             ge::kInputH2DOverlapOptionName, ge::kInputH2DOverlapOptions),
-                      "[Check][RawGeOptions]input_h2d_overlap failed.");
-  }
   GE_ASSERT_SUCCESS(CheckRawRegisteredOptimizationOptionValue(option_name, option_value),
                     "[Check][RawGeOptions][OptimizationOption]failed.");
   return SUCCESS;
@@ -427,7 +422,6 @@ Status FilterAndValidateRawGeOptions(std::map<std::string, std::string> &raw_opt
       option_iter = raw_options.erase(option_iter);
       continue;
     }
-
     GE_ASSERT_SUCCESS(ValidateRawGeOptionValue(option_iter->first, option_iter->second, support_iter->second),
                       "[Check][RawGeOptionValue]failed.");
     ++option_iter;
@@ -633,7 +627,7 @@ class GFlagUtils {
         "  --static_model_ops_lower_limit    Set the lower limit of static subgraph op count in dynamic shape "
         "partition. The value must be an integer greater than or equal to -1.\n"
         "  --input_h2d_overlap    Enable input H2D overlap for static shape models. "
-        "0(default): disable; 1/auto: enable with auto policy; force: enable expert policy.\n"
+        "0(default): disable; 1: enable with default policy; file path: enable with config.\n"
         "  --op_select_implmode    Set op select implmode. Support high_precision, high_performance, "
         "high_precision_for_all, high_performance_for_all. default: high_performance\n"
         "  --optypelist_for_implmode    Appoint which op to select implmode, cooperated with op_select_implmode.\n"
@@ -979,9 +973,7 @@ class GFlagUtils {
                         "[Check][StaticModelOpsLowerLimit]failed!");
     }
     if (!FLAGS_input_h2d_overlap.empty()) {
-      GE_ASSERT_SUCCESS(CheckOptionValidValues({{ge::kInputH2DOverlapOptionName, FLAGS_input_h2d_overlap}},
-                                               ge::kInputH2DOverlapOptionName, ge::kInputH2DOverlapOptions),
-                        "[Check][InputH2DOverlap]failed!");
+      GELOGI("[InputH2DOverlap] input_h2d_overlap is set to %s.", FLAGS_input_h2d_overlap.c_str());
     }
     return SUCCESS;
   }
