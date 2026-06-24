@@ -9,7 +9,9 @@
  */
 
 #include <gtest/gtest.h>
+#include <cstdlib>
 #include <fstream>
+#include <string>
 #include "macro_utils/dt_public_scope.h"
 #include "graph/passes/memory_conflict/atomic_addr_clean_pass.h"
 #include "common/op/ge_op_utils.h"
@@ -35,6 +37,33 @@ using namespace domi;
 
 namespace ge {
 namespace {
+class ScopedUnsetLdPreload {
+ public:
+  ScopedUnsetLdPreload() {
+    const char *ld_preload = std::getenv("LD_PRELOAD");
+    if (ld_preload != nullptr) {
+      has_ld_preload_ = true;
+      ld_preload_ = ld_preload;
+      (void)unsetenv("LD_PRELOAD");
+    }
+  }
+
+  ~ScopedUnsetLdPreload() {
+    if (has_ld_preload_) {
+      (void)setenv("LD_PRELOAD", ld_preload_.c_str(), 1);
+    }
+  }
+
+ private:
+  bool has_ld_preload_{false};
+  std::string ld_preload_;
+};
+
+static Status GEInitializeWithoutLdPreload(const std::map<AscendString, AscendString> &options) {
+  ScopedUnsetLdPreload guard;
+  return GEInitialize(options);
+}
+
 class TestOpsKernelInfoStore : public OpsKernelInfoStore {
  public:
   TestOpsKernelInfoStore() = default;
@@ -82,7 +111,7 @@ void SetUp() {
     ofs.close();
     rename(json_tmp_path.c_str(), json_path.c_str());
     std::map<AscendString, AscendString> options;
-    GEInitialize(options);
+    GEInitializeWithoutLdPreload(options);
     {
       std::ifstream ifs(json_backup_path);
       if (ifs.is_open()) {
@@ -804,7 +833,7 @@ TEST_F(UtestGraphPassesAtomicAddrCleanPass, test_ge_init_fail) {
   AtomicAddrCleanPass atomi_addr_clean_pass;
   EXPECT_EQ(atomi_addr_clean_pass.CallCompileOp(node_list), ge::GE_CLI_GE_NOT_INITIALIZED);
   std::map<AscendString, AscendString> options;
-  GEInitialize(options);
+  GEInitializeWithoutLdPreload(options);
 }
 
 }  // namespace ge

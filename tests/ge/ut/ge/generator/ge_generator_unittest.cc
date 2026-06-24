@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 
+#include "common/python_runtime/ge_python_runtime_manager.h"
 #include "macro_utils/dt_public_scope.h"
 #include "generator/ge_generator.h"
 #include "graph/utils/tensor_utils.h"
@@ -42,6 +43,11 @@ const char *const kKernelLibName = "DNN_VM_GE_LOCAL";
 class UtestGeGenerator : public testing::Test {
  protected:
   void SetUp() {
+    const auto env_ptr = getenv("LD_PRELOAD");
+    if (env_ptr != nullptr) {
+      env = env_ptr;
+      unsetenv("LD_PRELOAD");
+    }
     std::string opp_path = __FILE__;
     opp_path = opp_path.substr(0, opp_path.rfind("/") + 1);
     mmSetEnv(kEnvName, opp_path.c_str(), 1);
@@ -79,6 +85,10 @@ class UtestGeGenerator : public testing::Test {
     system(("rm -rf " + path_so).c_str());
     OperatorFactoryImpl::operator_infershape_funcs_->erase("Data");
     OperatorFactoryImpl::operator_infershape_funcs_->erase("NetOutput");
+    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
+    if (!env.empty()) {
+      setenv("LD_PRELOAD", env.c_str(), 1);
+    }
   }
 
   class FakeOpsKernelInfoStore : public OpsKernelInfoStore {
@@ -101,6 +111,8 @@ class UtestGeGenerator : public testing::Test {
       infos = op_info_map_;
     };
   };
+
+  std::string env;
 
   class FakeOpsKernelBuilder : public OpsKernelBuilder {
    public:
@@ -176,6 +188,11 @@ ComputeGraphPtr MakeGraph() {
   output->GetOpDescBarePtr()->AddInferFunc(InferFunctionStub);
   return builder.GetGraph();
 }
+
+// void FinalizeGeneratorForUt(GeGenerator &generator) {
+//   EXPECT_EQ(generator.Finalize(), SUCCESS);
+//   (void)GePythonRuntimeManager::Instance().ShutdownProcess();
+// }
 }  // namespace
 
 
@@ -223,6 +240,7 @@ TEST_F(UtestGeGenerator, test_build_single_op_online) {
   EXPECT_EQ(generator.BuildSingleOpModel(op_desc, inputs, outputs, ENGINE_AIVECTOR, false, model_buffer), FAILED);
   const vector<GeTensor> inputs1;
   EXPECT_EQ(generator.BuildSingleOpModel(op_desc, inputs1, outputs, ENGINE_AIVECTOR, false, model_buffer), FAILED);
+  // FinalizeGeneratorForUt(generator);
 }
 
 TEST_F(UtestGeGenerator, test_graph_manager) {
@@ -269,6 +287,7 @@ TEST_F(UtestGeGenerator, test_generate_online_model) {
   generator.Initialize({});
   std::string name;
   EXPECT_NE(generator.GenerateOfflineModel(graph, name, inputs), SUCCESS);
+  // FinalizeGeneratorForUt(generator);
 }
 
 TEST_F(UtestGeGenerator, test_create_generalized_build_attrs) {
@@ -422,6 +441,7 @@ TEST_F(UtestGeGenerator, test_create_generalized_build_attrs) {
     EXPECT_EQ(ret, SUCCESS);
     EXPECT_EQ(value_range, std::vector<std::vector<int64_t>>({{1, 256}, {1, 256}}));
   }
+  // FinalizeGeneratorForUt(generator);
 }
 
 TEST_F(UtestGeGenerator, CreateGeneralizedBuildAttrs_GeneralizedAttrsIsZero_InputShapeAllknowOutputShapeGeneralized) {
@@ -486,6 +506,7 @@ TEST_F(UtestGeGenerator, CreateGeneralizedBuildAttrs_GeneralizedAttrsIsZero_Inpu
     EXPECT_EQ(ret, SUCCESS);
     EXPECT_EQ(shape, GeAttrValue::LIST_INT({-2}));
   }
+  // FinalizeGeneratorForUt(generator);
 }
 
 TEST_F(UtestGeGenerator, CreateGeneralizedBuildAttrs_GeneralizedAttrsIsZero_InputOutputShapeAllknow) {
@@ -517,6 +538,7 @@ TEST_F(UtestGeGenerator, CreateGeneralizedBuildAttrs_GeneralizedAttrsIsZero_Inpu
     ret = generator.CreateGeneralizedBuildAttrs(ge_root_model, inputs, outputs, inputs_name_type, generalized_attrs);
     EXPECT_EQ(ret, SUCCESS);
     EXPECT_EQ(generalized_attrs.size(), 0);
+    // FinalizeGeneratorForUt(generator);
 }
 
 TEST_F(UtestGeGenerator, test_create_generalized_build_attrs_failed) {
@@ -552,6 +574,7 @@ TEST_F(UtestGeGenerator, test_create_generalized_build_attrs_failed) {
     ret = generator.CreateGeneralizedBuildAttrs(ge_root_model, inputs, outputs, inputs_name_type, generalized_attrs);
     EXPECT_EQ(ret, INTERNAL_ERROR);
   }
+  // FinalizeGeneratorForUt(generator);
 }
 
 TEST_F(UtestGeGenerator, test_build_single_op_online_success) {
@@ -594,6 +617,7 @@ TEST_F(UtestGeGenerator, test_build_single_op_online_success) {
   options.emplace(JIT_COMPILE, "0");
   ge::GetThreadLocalContext().SetGraphOption(options);
   generator.BuildSingleOpModel(op_desc, inputs, outputs, "file_name", false);
+  // FinalizeGeneratorForUt(generator);
   FinalizeGeLib();
   EXPECT_EQ(ret, SUCCESS);
 }
@@ -624,6 +648,7 @@ TEST_F(UtestGeGenerator, test_get_single_op_build_stage_graph_success) {
   EXPECT_EQ(AttrUtils::GetInt(compute_graph, kGraphDumpStage, graph_stage), false);
   EXPECT_EQ(AttrUtils::GetBool(compute_graph, ATTR_NAME_GRAPH_HAS_BEEN_ADDED, graph_has_been_added), false);
 
+  // FinalizeGeneratorForUt(generator);
   FinalizeGeLib();
 }
 
@@ -638,6 +663,7 @@ TEST_F(UtestGeGenerator, GenerateInfershapeGraph) {
   instance.Initialize({});
   Graph graph("graph");
   EXPECT_EQ(instance.GenerateInfershapeGraph(graph), GE_GENERATOR_GRAPH_MANAGER_ADD_GRAPH_FAILED);
+  // FinalizeGeneratorForUt(instance);
 }
 
 TEST_F(UtestGeGenerator, BuildSingleOpModel) {
@@ -947,6 +973,7 @@ TEST_F(UtestGeGenerator, test_build_single_op_aicpu_dynamic_online) {
   EXPECT_TRUE(actual_origin_shape_range.empty());
   op_desc->GetOutputDesc(0).GetOriginShapeRange(actual_origin_shape_range);
   EXPECT_TRUE(actual_origin_shape_range.empty());
+  // FinalizeGeneratorForUt(instance);
   FinalizeGeLib();
 }
 
@@ -988,6 +1015,7 @@ TEST_F(UtestGeGenerator, test_build_single_op_online_with_qos_before) {
   options.emplace(JIT_COMPILE, "0");
   ge::GetThreadLocalContext().SetGraphOption(options);
   generator.BuildSingleOpModel(op_desc, inputs, outputs, "file_name", false);
+  // FinalizeGeneratorForUt(generator);
   FinalizeGeLib();
   EXPECT_EQ(ret, SUCCESS);
 }
@@ -1016,6 +1044,7 @@ TEST_F(UtestGeGenerator, test_build_single_op_online_with_qos_after) {
   options.emplace(ge::BUILD_STEP, ge::BUILD_STEP_AFTER_BUILD);
   ge::GetThreadLocalContext().SetGraphOption(options);
   Status ret = generator.BuildSingleOpModel(op_desc, inputs, outputs, "file_name", false);
+  // FinalizeGeneratorForUt(generator);
   FinalizeGeLib();
   EXPECT_EQ(ret, SUCCESS);
 }
@@ -1087,6 +1116,7 @@ TEST_F(UtestGeGenerator, generate_offline_model_with_attr_compression_enabled) {
   std::string name;
   // The call may fail for other reasons, but should not fail due to invalid option
   (void)generator.GenerateOfflineModel(graph, name, inputs);
+  // FinalizeGeneratorForUt(generator);
   // Test passes if no crash or exception related to attr_compression
 }
 
@@ -1108,6 +1138,7 @@ TEST_F(UtestGeGenerator, generate_offline_model_with_attr_compression_disabled) 
   std::string name;
   // The call may fail for other reasons, but should not fail due to invalid option
   (void)generator.GenerateOfflineModel(graph, name, inputs);
+  // FinalizeGeneratorForUt(generator);
   // Test passes if no crash or exception related to attr_compression
 }
 
@@ -1127,6 +1158,7 @@ TEST_F(UtestGeGenerator, generate_offline_model_with_attr_compression_default) {
   std::string name;
   // The call may fail for other reasons, but should not fail due to invalid option
   (void)generator.GenerateOfflineModel(graph, name, inputs);
+  // FinalizeGeneratorForUt(generator);
   // Test passes if no crash or exception related to attr_compression
 }
 }  // namespace ge
