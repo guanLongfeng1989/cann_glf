@@ -47,7 +47,7 @@ class VISIBILITY_EXPORT ExeGraphExecutor {
 
   void SetExecuteFunc(ExecuteFunc execute_func, ExecuteWithCallbackFunc callback_func);
 
- private:
+ public:
   friend class ModelV2ExecutorTestHelper;
 
   void *execution_data_{nullptr};
