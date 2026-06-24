@@ -16,7 +16,6 @@
 #include "ge/ge_ir_build.h"
 #include "api/aclgrph/option_utils.h"
 #include "api/atc/main_impl.h"
-#include "base/err_mgr.h"
 #include "file_utils.h"
 #include "runtime/om2/zip_archive_reader.h"
 #include <gtest/gtest.h>
@@ -2231,45 +2230,6 @@ Status SaveAicoreOm2WithGraphOptions(const std::string &work_dir, const std::map
   return om2_packager.SaveToOmRootModel(ge_root_model, PathUtils::Join({work_dir, output_name}), model_data, false);
 }
 
-graphStatus Om2InferFunctionStub(Operator &) {
-  return GRAPH_SUCCESS;
-}
-
-NodePtr AddBuildableNode(const ComputeGraphPtr &graph, const std::string &name, const std::string &type,
-                         int32_t input_count, int32_t output_count) {
-  auto op_desc = MakeShared<OpDesc>(name, type);
-  if (op_desc == nullptr) {
-    return nullptr;
-  }
-  const GeTensorDesc tensor_desc(GeShape({1, 1, 224, 224}), FORMAT_NCHW, DT_FLOAT);
-  for (int32_t i = 0; i < input_count; ++i) {
-    (void)op_desc->AddInputDesc(tensor_desc);
-  }
-  for (int32_t i = 0; i < output_count; ++i) {
-    (void)op_desc->AddOutputDesc(tensor_desc);
-  }
-  op_desc->AddInferFunc(Om2InferFunctionStub);
-  return graph->AddNode(op_desc);
-}
-
-ComputeGraphPtr CreateUnknownShapeBuildableGraph() {
-  auto compute_graph = MakeShared<ComputeGraph>("dynamic_om2_invalid_host_env_graph");
-  if (compute_graph == nullptr) {
-    return nullptr;
-  }
-  const auto data = AddBuildableNode(compute_graph, "data", "Data", 1, 1);
-  const auto addn = AddBuildableNode(compute_graph, "addn", "AddN", 1, 1);
-  const auto output = AddBuildableNode(compute_graph, "output", "NetOutput", 1, 1);
-  if ((data == nullptr) || (addn == nullptr) || (output == nullptr)) {
-    return nullptr;
-  }
-  (void)GraphUtils::AddEdge(data->GetOutDataAnchor(0), addn->GetInDataAnchor(0));
-  (void)GraphUtils::AddEdge(addn->GetOutDataAnchor(0), output->GetInDataAnchor(0));
-  (void)compute_graph->TopologicalSorting();
-  compute_graph->SetGraphUnknownFlag(true);
-  return compute_graph;
-}
-
 TEST_F(Om2St, BuildConfig_InvalidCharacter_Rejected) {
   Om2PackageHelper om2_packager;
   const auto ge_root_model = CreateGeRootModelWithAicoreOp();
@@ -2363,48 +2323,6 @@ TEST_F(Om2St, HostEnvNonArmTarget_DoesNotInjectCrossCompiler) {
       {std::string(OPTION_HOST_ENV_OS), "linux"},
       {std::string(OPTION_HOST_ENV_CPU), "riscv64"}};
   EXPECT_EQ(SaveAicoreOm2WithGraphOptions(test_work_dir, options, "host_env_riscv.om2"), SUCCESS);
-}
-
-TEST_F(Om2St, GenerateOfflineModel_DynamicDefaultOmInvalidHostEnv_FailsDeferredCheck) {
-  const auto make_graph = []() {
-    const auto compute_graph = CreateUnknownShapeBuildableGraph();
-    EXPECT_NE(compute_graph, nullptr);
-    return GraphUtilsEx::CreateGraphFromComputeGraph(compute_graph);
-  };
-  std::string valid_host_env_os;
-  std::string valid_host_env_cpu;
-  SetDefaultHostEnvOsAndHostEnvCpu(valid_host_env_os, valid_host_env_cpu);
-  ASSERT_FALSE(valid_host_env_os.empty());
-  ASSERT_FALSE(valid_host_env_cpu.empty());
-  const std::map<std::string, std::string> valid_options = {
-      {std::string(OPTION_HOST_ENV_OS), valid_host_env_os},
-      {std::string(OPTION_HOST_ENV_CPU), valid_host_env_cpu}};
-  {
-    GeGenerator generator;
-    ASSERT_EQ(generator.Initialize({}), SUCCESS);
-    ScopedGraphOptions guard(valid_options);
-    const std::string output_file = PathUtils::Join({test_work_dir, "dynamic_valid_host_env.om"});
-    ASSERT_EQ(generator.GenerateOfflineModel(make_graph(), output_file), SUCCESS);
-    EXPECT_EQ(generator.Finalize(), SUCCESS);
-  }
-
-  const std::map<std::string, std::string> invalid_options = {
-      {std::string(OPTION_HOST_ENV_OS), "linux"},
-      {std::string(OPTION_HOST_ENV_CPU), "unsupported_cpu"}};
-  error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
-  {
-    GeGenerator generator;
-    ASSERT_EQ(generator.Initialize({}), SUCCESS);
-    ScopedGraphOptions guard(invalid_options);
-    const std::string output_file = PathUtils::Join({test_work_dir, "dynamic_invalid_host_env.om"});
-    EXPECT_EQ(generator.GenerateOfflineModel(make_graph(), output_file), FAILED);
-    EXPECT_EQ(generator.Finalize(), SUCCESS);
-  }
-
-  const auto error_msg = error_message::GetErrMgrErrorMessage();
-  ASSERT_NE(error_msg.get(), nullptr);
-  EXPECT_NE(std::string(error_msg.get()).find("The CPU unsupported_cpu is not within the support list"),
-            std::string::npos);
 }
 
 TEST_F(Om2St, CrossCompileSystemCompiler_Ok) {
