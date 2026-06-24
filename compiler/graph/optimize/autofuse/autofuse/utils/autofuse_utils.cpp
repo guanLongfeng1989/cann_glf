@@ -15,7 +15,6 @@
 #include <regex>
 #include <algorithm>
 #include <google/protobuf/text_format.h>
-#include "nlohmann/json.hpp"
 #include "fusion/autofuse_attrs.h"
 #include "utils/graph_utils.h"
 #include "common/ge_common/ge_types.h"
@@ -624,20 +623,23 @@ Status AutofuseUtils::SerializeAndPackComputeGraph(const ComputeGraphPtr &comput
   json_obj[kComputeGraph] = compute_graph_str;
   json_obj[kOutputSymbolShape] = output_attr_array.dump();
   json_obj[kSymbolSourceInfo] = symbol_info.dump();
+  InjectHostEnvToJson(json_obj);
+  output = json_obj.dump();
+  return SUCCESS;
+}
+
+void AutofuseUtils::InjectHostEnvToJson(nlohmann::json &json_obj) {
   std::string host_env_os;
   std::string host_env_cpu;
   GetThreadLocalContext().GetOption(OPTION_HOST_ENV_OS, host_env_os);
   GetThreadLocalContext().GetOption(OPTION_HOST_ENV_CPU, host_env_cpu);
-  GELOGI("[AFOFFLINE-01] SerializeAndPackComputeGraph inject host_env, os=%s, cpu=%s.",
-         host_env_os.c_str(), host_env_cpu.c_str());
+  GELOGD("InjectHostEnvToJson, os=%s, cpu=%s.", host_env_os.c_str(), host_env_cpu.c_str());
   if (!host_env_os.empty()) {
     json_obj[kHostEnvOs] = host_env_os;
   }
   if (!host_env_cpu.empty()) {
     json_obj[kHostEnvCpu] = host_env_cpu;
   }
-  output = json_obj.dump();
-  return SUCCESS;
 }
 
 Status AutofuseUtils::GetNodeOutputIndex(const NodePtr &node, std::vector<uint32_t> &node_output_index) {
