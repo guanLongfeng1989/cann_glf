@@ -710,7 +710,10 @@ class UtestFusionPassExecutor : public testing::Test {
     PreparePythonPathForSt();
     (void)unsetenv(kEnvPythonPassPath);
     // 逐 case 只清理 Python pass 业务态，避免在同一测试进程内反复 finalize/dlclose。
-    UnloadPythonPasses();
+    if (python_pass_loaded_) {
+      UnloadPythonPasses();
+      python_pass_loaded_ = false;
+    }
     PassRegistry::GetInstance().name_2_fusion_pass_regs_.clear();
     PassRegistry::GetInstance().descriptor_key_2_python_pass_descs_.clear();
     PassRegistry::GetInstance().pass_name_2_python_pass_create_contexts_.clear();
@@ -725,7 +728,10 @@ class UtestFusionPassExecutor : public testing::Test {
   }
   void TearDown() override {
     (void)unsetenv(kEnvPythonPassPath);
-    UnloadPythonPasses();
+    if (python_pass_loaded_) {
+      UnloadPythonPasses();
+      python_pass_loaded_ = false;
+    }
     PassRegistry::GetInstance().name_2_fusion_pass_regs_.clear();
     PassRegistry::GetInstance().descriptor_key_2_python_pass_descs_.clear();
     PassRegistry::GetInstance().pass_name_2_python_pass_create_contexts_.clear();
@@ -775,6 +781,7 @@ class UtestFusionPassExecutor : public testing::Test {
   std::map<std::string, std::string> session_options_bak_;
   std::string python_path_bak_;
   bool has_python_path_bak_{false};
+  bool python_pass_loaded_{false};
 };
 /**
  * single node match
@@ -1591,6 +1598,7 @@ TEST_F(UtestFusionPassExecutor, PythonFusionBasePass_PybindBridge_RunSuccess) {
 
   ScopedEnvVar scoped_py_pass_path(kEnvPythonPassPath, GetSharedPybindPassFilePath());
   ASSERT_EQ(RegisterPythonPassesFromPlugin(), SUCCESS);
+  python_pass_loaded_ = true;
 
   auto target_compute_graph = gert::ShareGraph::BuildSingleNodeGraph();
   const auto expected_graph_name = target_compute_graph->GetName();
@@ -1604,6 +1612,7 @@ TEST_F(UtestFusionPassExecutor, PythonFusionBasePass_PybindBridge_RunFailedOnPyt
   EnsureSharedPybindPassFile();
   ScopedEnvVar scoped_py_pass_path(kEnvPythonPassPath, GetSharedPybindPassFilePath());
   ASSERT_EQ(RegisterPythonPassesFromPlugin(), SUCCESS);
+  python_pass_loaded_ = true;
 
   auto target_compute_graph = gert::ShareGraph::BuildSingleNodeGraph();
   FusionPassExecutor pass_executor;
@@ -1617,6 +1626,7 @@ TEST_F(UtestFusionPassExecutor, PythonPatternFusionPass_PybindBridge_RunSuccess)
 
   ScopedEnvVar scoped_py_pass_path(kEnvPythonPassPath, GetSharedPybindPatternPassFilePath());
   ASSERT_EQ(RegisterPythonPassesFromPlugin(), SUCCESS);
+  python_pass_loaded_ = true;
 
   auto target_graph = ge::es::EsGraphBuilder("python_pattern_target");
   auto *esb_graph = target_graph.GetCGraphBuilder();
@@ -1654,6 +1664,7 @@ TEST_F(UtestFusionPassExecutor, PythonPatternFusionPass_PybindBridge_MatcherConf
 
   ScopedEnvVar scoped_py_pass_path(kEnvPythonPassPath, GetSharedPybindPatternMatcherConfigPassFilePath());
   ASSERT_EQ(RegisterPythonPassesFromPlugin(), SUCCESS);
+  python_pass_loaded_ = true;
 
   auto target_graph = ge::es::EsGraphBuilder("python_pattern_matcher_config_target");
   auto *esb_graph = target_graph.GetCGraphBuilder();
@@ -1690,6 +1701,7 @@ TEST_F(UtestFusionPassExecutor, PythonDecomposePass_PybindBridge_RunSuccess) {
 
   ScopedEnvVar scoped_py_pass_path(kEnvPythonPassPath, GetSharedPybindDecomposePassFilePath());
   ASSERT_EQ(RegisterPythonPassesFromPlugin(), SUCCESS);
+  python_pass_loaded_ = true;
 
   auto target_graph = ge::es::EsGraphBuilder("python_decompose_target");
   auto *esb_graph = target_graph.GetCGraphBuilder();
