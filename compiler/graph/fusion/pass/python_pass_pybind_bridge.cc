@@ -307,6 +307,8 @@ class PythonFusionPassPybindBridge {
       (void)py::module_::import(kPassModuleName).attr("clear_registered_passes")();
     } catch (const py::error_already_set &err) {
       GELOGW("Reset python pybind bridge state failed: %s", err.what());
+    } catch (const std::exception &err) {
+      GELOGW("Reset python pybind bridge state failed: %s", err.what());
     }
     bridge_module_ = py::object();
     try {
