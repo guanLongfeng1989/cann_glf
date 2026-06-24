@@ -166,6 +166,27 @@ void InterfaceFileCodeGenerator::DealParamForOm2ModelClass(std::vector<DeclNode 
   }
 }
 
+std::vector<DeclNode *> InterfaceFileCodeGenerator::BuildRtForwardDecls() {
+  // rtLabelDevInfo struct — not available in rt_external*.h, forward-declare for sizeof usage
+  auto *label_dev_info = ast_.Struct("rtLabelDevInfo", {
+      ast_.Field("uint16_t", "modelId"),
+      ast_.Field("uint16_t", "streamId"),
+      ast_.Field("uint16_t", "labelId"),
+      ast_.Field("uint16_t", "reserved[7]"),
+  });
+
+  // rtCmoAddrTaskLaunch function — not available in rt_external*.h, forward-declare
+  auto *cmo_addr_task_launch = ast_.DeclareFunction("rtCmoAddrTaskLaunch",
+      {ast_.Var("void *", "cmoAddrInfo"),
+       ast_.Var("uint64_t", "destMax"),
+       ast_.Var("rtCmoOpCode_t", "cmoOpCode"),
+       ast_.Var("rtStream_t", "stm"),
+       ast_.Var("uint32_t", "flag")},
+      "rtError_t");
+
+  return {label_dev_info, ast_.ExternBlock("C", {cmo_addr_task_launch})};
+}
+
 std::vector<DeclNode *> InterfaceFileCodeGenerator::BuildExternalApiDecls() {
   return {
       ast_.DeclareFunction("Om2ModelCreate",
