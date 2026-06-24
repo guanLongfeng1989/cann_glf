@@ -645,6 +645,7 @@ graphStatus LowerPointwise(const NodePtr &node,
                            const std::function<loop::LoopVar(const std::vector<loop::LoopVar> &)> &kernel) {
   std::vector<loop::Index> indices;
   std::vector<ge::DataType> dtypes;
+  GELOGI("testllp LowerPointwise");
   for (auto &in_anchor : node->GetAllInDataAnchors()) {
     auto src = in_anchor->GetPeerOutAnchor();
     GE_ASSERT_NOTNULL(src);
