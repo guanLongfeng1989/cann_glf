@@ -637,7 +637,7 @@ Status GeGenerator::Impl::CheckHostEnvOsAndCpuForUnknownShapeModel(
   bool is_unknown_shape = false;
   GE_ASSERT_SUCCESS(ge_root_model->CheckIsUnknownShape(is_unknown_shape),
                     "root model(id:%u) CheckIsUnknownShape failed", ge_root_model->GetModelId());
-  if (!is_unknown_shape) {
+  if (!is_unknown_shape || om_format == OfflineModelFormat::OM_FORMAT_OM2) {
     return SUCCESS;
   }
   std::string host_env_os;
@@ -645,9 +645,7 @@ Status GeGenerator::Impl::CheckHostEnvOsAndCpuForUnknownShapeModel(
   (void)GetThreadLocalContext().GetOption(OPTION_HOST_ENV_OS, host_env_os);
   (void)GetThreadLocalContext().GetOption(OPTION_HOST_ENV_CPU, host_env_cpu);
   SetDefaultHostEnvOsAndHostEnvCpu(host_env_os, host_env_cpu);
-  const Status ret = (om_format == OfflineModelFormat::OM_FORMAT_OM2)
-                         ? CheckOm2HostEnvValid(host_env_os, host_env_cpu)
-                         : CheckHostEnvOsAndHostEnvCpuValid(host_env_os, host_env_cpu);
+  const Status ret = CheckHostEnvOsAndHostEnvCpuValid(host_env_os, host_env_cpu);
   if (ret != SUCCESS) {
     GELOGE(ret, "[Check][HostEnvOsCpu] failed, model id:%u.", ge_root_model->GetModelId());
     return ret;

@@ -2357,7 +2357,7 @@ TEST_F(Om2St, HostEnvValidation_CoversOm2Directions) {
   EXPECT_EQ(CheckOm2HostEnvValid("linux", "riscv64"), PARAM_INVALID);
 }
 
-TEST_F(Om2St, GenerateOfflineModel_DynamicOm2InvalidHostEnv_ReturnsParamInvalid) {
+TEST_F(Om2St, GenerateOfflineModel_DynamicOm2InvalidHostEnv_SkipsDeferredHostEnvCheck) {
   const std::map<std::string, std::string> options = {
       {std::string(OPTION_HOST_ENV_OS), "linux"},
       {std::string(OPTION_HOST_ENV_CPU), "riscv64"}};
@@ -2373,7 +2373,7 @@ TEST_F(Om2St, GenerateOfflineModel_DynamicOm2InvalidHostEnv_ReturnsParamInvalid)
   Graph graph = GraphUtilsEx::CreateGraphFromComputeGraph(compute_graph);
   std::vector<GeTensor> inputs;
   const std::string output_file = PathUtils::Join({test_work_dir, "dynamic_invalid_host_env.om2"});
-  EXPECT_EQ(generator.GenerateOfflineModel(graph, output_file, inputs, OfflineModelFormat::OM_FORMAT_OM2),
+  EXPECT_NE(generator.GenerateOfflineModel(graph, output_file, inputs, OfflineModelFormat::OM_FORMAT_OM2),
             PARAM_INVALID);
 }
 

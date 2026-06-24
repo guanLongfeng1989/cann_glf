@@ -910,7 +910,7 @@ TEST_F(UtestGeGenerator, GenerateModelOfflineUnknownShapeInvalidHostEnvFails) {
   FinalizeGeLib();
 }
 
-TEST_F(UtestGeGenerator, GenerateModelOm2OfflineUnknownShapeUsesOm2HostEnvCheck) {
+TEST_F(UtestGeGenerator, GenerateModelOm2OfflineUnknownShapeSkipsDeferredHostEnvCheck) {
   InitGeLib();
   auto &instance = GeGenerator::GetInstance();
   ASSERT_EQ(instance.Initialize({}), SUCCESS);
@@ -925,7 +925,7 @@ TEST_F(UtestGeGenerator, GenerateModelOm2OfflineUnknownShapeUsesOm2HostEnvCheck)
   options["ge.host_env_cpu"] = "riscv64";
   GetThreadLocalContext().SetGraphOption(options);
   ModelBufferData model;
-  EXPECT_EQ(instance.GenerateModel(graph, "prefix", {}, model, true, OfflineModelFormat::OM_FORMAT_OM2), PARAM_INVALID);
+  EXPECT_NE(instance.GenerateModel(graph, "prefix", {}, model, true, OfflineModelFormat::OM_FORMAT_OM2), PARAM_INVALID);
 
   GetThreadLocalContext().SetGraphOption(graph_options);
   (void)instance.Finalize();
