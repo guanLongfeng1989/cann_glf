@@ -74,6 +74,12 @@ Assume CANN package installation directory is INSTALL_PATH, e.g., `/home/HwHiAiU
    make install
    ```
 
+5. During compilation, the es so that the pass so depends on is generated in the build directory (located at `build/es_output/lib64`, named `libes_all.so`). `make install` only installs the pass so. You need to copy the es so to the pass so installation directory (i.e., `${ASCEND_PATH}/opp/vendors/${PASS_SO_DIR}/custom_fusion_passes`) so that it resides in the same directory as the pass so. The runtime lookup path is already configured via `$ORIGIN` in CMakeLists.txt. The pass so loads the es so from its own directory at runtime, so no additional `LD_LIBRARY_PATH` is required.
+
+   ```bash
+   cp build/es_output/lib64/libes_all.so ${ASCEND_PATH}/opp/vendors/${PASS_SO_DIR}/custom_fusion_passes/
+   ```
+
    After example validation completes, execute the following command to clean custom pass so installed under CANN package, to avoid affecting subsequent UT/ST:
 
    ```bash
