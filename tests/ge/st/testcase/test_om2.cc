@@ -16,6 +16,7 @@
 #include "ge/ge_ir_build.h"
 #include "api/aclgrph/option_utils.h"
 #include "api/atc/main_impl.h"
+#include "base/err_mgr.h"
 #include "file_utils.h"
 #include "runtime/om2/zip_archive_reader.h"
 #include <gtest/gtest.h>
@@ -2365,19 +2366,45 @@ TEST_F(Om2St, HostEnvNonArmTarget_DoesNotInjectCrossCompiler) {
 }
 
 TEST_F(Om2St, GenerateOfflineModel_DynamicDefaultOmInvalidHostEnv_FailsDeferredCheck) {
-  const auto compute_graph = CreateUnknownShapeBuildableGraph();
-  ASSERT_NE(compute_graph, nullptr);
-  const Graph graph = GraphUtilsEx::CreateGraphFromComputeGraph(compute_graph);
-  const std::map<std::string, std::string> options = {
-      {std::string(OPTION_HOST_ENV_OS), "linux"},
-      {std::string(OPTION_HOST_ENV_CPU), "riscv64"}};
-  GeGenerator generator;
-  ASSERT_EQ(generator.Initialize({}), SUCCESS);
-  ScopedGraphOptions guard(options);
+  const auto make_graph = []() {
+    const auto compute_graph = CreateUnknownShapeBuildableGraph();
+    EXPECT_NE(compute_graph, nullptr);
+    return GraphUtilsEx::CreateGraphFromComputeGraph(compute_graph);
+  };
+  std::string valid_host_env_os;
+  std::string valid_host_env_cpu;
+  SetDefaultHostEnvOsAndHostEnvCpu(valid_host_env_os, valid_host_env_cpu);
+  ASSERT_FALSE(valid_host_env_os.empty());
+  ASSERT_FALSE(valid_host_env_cpu.empty());
+  const std::map<std::string, std::string> valid_options = {
+      {std::string(OPTION_HOST_ENV_OS), valid_host_env_os},
+      {std::string(OPTION_HOST_ENV_CPU), valid_host_env_cpu}};
+  {
+    GeGenerator generator;
+    ASSERT_EQ(generator.Initialize({}), SUCCESS);
+    ScopedGraphOptions guard(valid_options);
+    const std::string output_file = PathUtils::Join({test_work_dir, "dynamic_valid_host_env.om"});
+    ASSERT_EQ(generator.GenerateOfflineModel(make_graph(), output_file), SUCCESS);
+    EXPECT_EQ(generator.Finalize(), SUCCESS);
+  }
 
-  const std::string output_file = PathUtils::Join({test_work_dir, "dynamic_invalid_host_env.om"});
-  EXPECT_EQ(generator.GenerateOfflineModel(graph, output_file), PARAM_INVALID);
-  EXPECT_EQ(generator.Finalize(), SUCCESS);
+  const std::map<std::string, std::string> invalid_options = {
+      {std::string(OPTION_HOST_ENV_OS), "linux"},
+      {std::string(OPTION_HOST_ENV_CPU), "unsupported_cpu"}};
+  error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+  {
+    GeGenerator generator;
+    ASSERT_EQ(generator.Initialize({}), SUCCESS);
+    ScopedGraphOptions guard(invalid_options);
+    const std::string output_file = PathUtils::Join({test_work_dir, "dynamic_invalid_host_env.om"});
+    EXPECT_EQ(generator.GenerateOfflineModel(make_graph(), output_file), FAILED);
+    EXPECT_EQ(generator.Finalize(), SUCCESS);
+  }
+
+  const auto error_msg = error_message::GetErrMgrErrorMessage();
+  ASSERT_NE(error_msg.get(), nullptr);
+  EXPECT_NE(std::string(error_msg.get()).find("The CPU unsupported_cpu is not within the support list"),
+            std::string::npos);
 }
 
 TEST_F(Om2St, CrossCompileSystemCompiler_Ok) {
