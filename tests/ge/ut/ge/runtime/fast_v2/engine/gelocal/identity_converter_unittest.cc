@@ -17,6 +17,7 @@
 #include "common/bg_test.h"
 #include "common/topo_checker.h"
 #include "graph/utils/graph_utils.h"
+#include "graph/utils/execute_graph_utils.h"
 #include "register/node_converter_registry.h"
 #include "common/const_data_helper.h"
 #include "graph/utils/graph_dump_utils.h"
@@ -137,21 +138,26 @@ TEST_F(IdentityConverterUt, ConvertIdentity_InputPlacementUnknown_Ok) {
   EXPECT_EQ(ret.order_holders.size(), 1);
   EXPECT_EQ(ret.out_addrs.size(), 1);
   EXPECT_EQ(ret.out_shapes.size(), 1);
-  // EXPECT_EQ(ret.out_addrs[0]->GetExecuteGraph()->GetAllNodesSize(), 3);
-  EXPECT_EQ(ret.out_addrs[0]->GetFastNode()->GetType(), "MakeSureTensorAtDevice");
+  EXPECT_EQ(ret.out_addrs[0]->GetFastNode()->GetType(), "LaunchH2DCopy");
   EXPECT_EQ(ret.out_addrs[0]->GetPlacement(), kOnDeviceHbm);
+  EXPECT_EQ(ge::ExecuteGraphUtils::FindFirstNodeMatchType(ret.out_addrs[0]->GetExecuteGraph(),
+                                                          "MakeSureTensorAtDevice"),
+            nullptr);
 
   FastNodeTopoChecker checker(ret.out_addrs[0]);
-  // stream, allocator, src_addr, tensorsize, src_shape, datatype
-  EXPECT_EQ(checker.StrictConnectFrom(std::vector<FastSrcNode>({{"SplitRtStreams", 0},
-                                                                {"SelectL2Allocator", 0},
+  EXPECT_EQ(checker.StrictConnectFrom(std::vector<FastSrcNode>({{"AllocMemHbm", 0},
+                                                                {"SplitRtStreams", 0},
                                                                 {"Data", 0},
-                                                                {"CalcTensorSizeFromShape", 0},
-                                                                {"Data", 0},
-                                                                {"Const", 0}}),
+                                                                {"CalcTensorSizeFromShape", 0}}),
                                       true),
             "success");
   EXPECT_EQ(checker.StrictConnectTo(0, std::vector<FastSrcNode>({{"FreeMemory", 0}})), "success");
+
+  const auto alloc_node = ret.out_addrs[0]->GetFastNode()->GetAllInDataEdges().front()->src;
+  FastNodeTopoChecker alloc_checker(alloc_node);
+  EXPECT_EQ(alloc_checker.StrictConnectFrom(
+                std::vector<FastSrcNode>({{"SelectL2Allocator", 0}, {"CalcCopyAllocSize", 0}}), true),
+            "success");
 }
 
 TEST_F(IdentityConverterUt, ConvertIdentity_InputPlacementDevice_Ok) {
@@ -270,23 +276,28 @@ TEST_F(IdentityConverterUt, ConvertIdentityN_InputPlacementMix_UnknownAndHost_Ok
   EXPECT_EQ(ret.order_holders.size(), 2);
   EXPECT_EQ(ret.out_addrs.size(), 2);
   EXPECT_EQ(ret.out_shapes.size(), 2);
-  EXPECT_EQ(ret.out_addrs[0]->GetFastNode()->GetType(), "MakeSureTensorAtDevice");
+  EXPECT_EQ(ret.out_addrs[0]->GetFastNode()->GetType(), "LaunchH2DCopy");
   EXPECT_EQ(ret.out_addrs[0]->GetPlacement(), kOnDeviceHbm);
   EXPECT_EQ(ret.out_addrs[1]->GetFastNode()->GetType(), "CopyTensorDataH2H");
   EXPECT_EQ(ret.out_addrs[1]->GetPlacement(), kOnHost);
+  EXPECT_EQ(ge::ExecuteGraphUtils::FindFirstNodeMatchType(ret.out_addrs[0]->GetExecuteGraph(),
+                                                          "MakeSureTensorAtDevice"),
+            nullptr);
 
   FastNodeTopoChecker checker(ret.out_addrs[0]);
-  // stream, allocator, src_addr, tensor_size, src_shape, datatype
-  EXPECT_EQ(checker.StrictConnectFrom(std::vector<FastSrcNode>({{"SplitRtStreams", 0},
-                                                                {"SelectL2Allocator", 0},
+  EXPECT_EQ(checker.StrictConnectFrom(std::vector<FastSrcNode>({{"AllocMemHbm", 0},
+                                                                {"SplitRtStreams", 0},
                                                                 {"Data", 0},
-                                                                {"CalcTensorSizeFromShape", 0},
-                                                                {"Data", 0},
-                                                                {"Const", 0}}),
+                                                                {"CalcTensorSizeFromShape", 0}}),
                                       true),
             "success");
   EXPECT_EQ(checker.StrictConnectTo(0, std::vector<FastSrcNode>({{"FreeMemory", 0}})), "success");
 
+  const auto alloc_node = ret.out_addrs[0]->GetFastNode()->GetAllInDataEdges().front()->src;
+  FastNodeTopoChecker alloc_checker(alloc_node);
+  EXPECT_EQ(alloc_checker.StrictConnectFrom(
+                std::vector<FastSrcNode>({{"SelectL2Allocator", 0}, {"CalcCopyAllocSize", 0}}), true),
+            "success");
   FastNodeTopoChecker checker_1(ret.out_addrs[1]);
   // src_addr, src_shape, datatype
   EXPECT_EQ(checker_1.StrictConnectFrom(

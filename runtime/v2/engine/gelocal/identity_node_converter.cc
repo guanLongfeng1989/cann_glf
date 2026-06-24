@@ -21,11 +21,16 @@
 
 namespace gert {
 bg::DevMemValueHolderPtr CopyTensor2D(LoweringGlobalData *global_data, const ge::NodePtr &node,
-                                      const bg::ValueHolderPtr &src_addr, const bg::ValueHolderPtr &src_shape,
-                                      const bg::ValueHolderPtr &data_type, const bg::ValueHolderPtr &tensor_size) {
+                                      const bg::ValueHolderPtr &src_addr, const bg::ValueHolderPtr &tensor_size) {
   auto allocator = global_data->GetOrCreateAllocator({kOnDeviceHbm, AllocatorUsage::kAllocNodeOutput});
+  auto copy_alloc_size = bg::ValueHolder::CreateSingleDataOutput("CalcCopyAllocSize", {tensor_size});
+  GE_ASSERT_NOTNULL(copy_alloc_size);
+  auto alloc_address = bg::DevMemValueHolder::CreateSingleDataOutput("AllocMemHbm", {allocator, copy_alloc_size},
+                                                                     node->GetOpDescBarePtr()->GetStreamId());
+  GE_ASSERT_NOTNULL(alloc_address);
+  alloc_address->SetPlacement(kOnDeviceHbm);
   auto dst_address = bg::DevMemValueHolder::CreateSingleDataOutput(
-      "MakeSureTensorAtDevice", {global_data->GetStream(), allocator, src_addr, tensor_size, src_shape, data_type},
+      "LaunchH2DCopy", {alloc_address, global_data->GetStream(), src_addr, tensor_size},
       node->GetOpDescBarePtr()->GetStreamId());
   GE_ASSERT_NOTNULL(dst_address);
   dst_address->SetPlacement(kOnDeviceHbm);
@@ -91,12 +96,8 @@ bg::DevMemValueHolderPtr CopyTensor(const ge::NodePtr &node, const LowerInput &i
     dst_addr = CopyTensorH2H(node, src_addr, out_shape, data_type_holder, init_allocator[0]);
     ret.order_holders.emplace_back(dst_addr);
   } else {
-    const auto &input_desc = op_desc->GetInputDescPtr(static_cast<uint32_t>(index));
-    GE_ASSERT_NOTNULL(input_desc);
-    auto src_data_type = input_desc->GetDataType();
-    auto data_type_holder = bg::ValueHolder::CreateConst(&src_data_type, sizeof(src_data_type));
     auto tensor_size = bg::CalcOutTensorSize(node, index, out_shape);
-    dst_addr = CopyTensor2D(input.global_data, node, src_addr, src_shape, data_type_holder, tensor_size);
+    dst_addr = CopyTensor2D(input.global_data, node, src_addr, tensor_size);
     ret.order_holders.emplace_back(dst_addr);
   }
   return dst_addr;
