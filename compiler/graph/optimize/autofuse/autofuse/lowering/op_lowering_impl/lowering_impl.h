@@ -13,7 +13,6 @@
 
 #include <functional>
 #include <vector>
-#include <iostream>
 #include <cstdio>
 #include "graph/node.h"
 #include "common/checker.h"
