@@ -18,6 +18,10 @@
 using namespace std;
 using namespace ge;
 
+extern "C" const char *__lsan_default_suppressions() {
+  return "leak:libpython3\n";
+}
+
 int main(int argc, char **argv) {
   map<AscendString, AscendString> options;
   options.insert({AscendString("ge.exec.opWaitTimeout"), AscendString("11")});
