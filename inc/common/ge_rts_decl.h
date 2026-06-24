@@ -19,7 +19,6 @@
 #include "rt_external_mem.h"
 #include "rt_external_ffts_define.h"
 
-#ifndef CCE_RUNTIME_KERNEL_H
 typedef struct rtFunctionInfo {
   void *pcAddr;
   uint32_t prefetchCnt;
@@ -45,50 +44,24 @@ typedef struct tagRtKernelInfo {
 typedef rtSmDesc_t rtL2Ctrl_t;
 
 typedef struct {
+    uint32_t addrOffset;
+    uint32_t dataOffset;
+} rtPlaceHolderInfo_t;
+
+typedef struct {
     rtAicpuArgsEx_t baseArgs;
     size_t cpuParamHeadOffset;
     uint32_t rsv[4];
 } rtCpuKernelArgs_t;
 
-typedef enum rtKernelType {
-    KERNEL_TYPE_CCE = 0,
-    KERNEL_TYPE_FWK = 1,
-    KERNEL_TYPE_AICPU = 2,
-    KERNEL_TYPE_AICPU_CUSTOM = 4,
-    KERNEL_TYPE_AICPU_KFC = 5,
-    KERNEL_TYPE_CUSTOM_KFC = 6,
-    KERNEL_TYPE_HWTS = 10,
-    KERNEL_TYPE_RESERVED = 99,
-} rtKernelType_t;
-#endif
-
-#ifndef CCE_RUNTIME_RTS_RTS_KERNEL_H
-typedef struct {
-    uint32_t addrOffset;
-    uint32_t dataOffset;
-} rtPlaceHolderInfo_t;
-#endif
-
-#ifndef CCE_RUNTIME_DEVICE_H
 typedef enum tagRtMemRequestFeature {
   MEM_REQUEST_FEATURE_DEFAULT = 0,
   MEM_REQUEST_FEATURE_OPP,
   MEM_REQUEST_FEATURE_RESERVED
 } rtMemRequestFeature_t;
 
-typedef enum tagRtAicpuDeployType {
-    AICPU_DEPLOY_CROSS_OS = 0x0,
-    AICPU_DEPLOY_CROSS_PROCESS,
-    AICPU_DEPLOY_CROSS_THREAD,
-    AICPU_DEPLOY_RESERVED
-} rtAicpuDeployType_t;
-
-#define RT_CAPABILITY_SUPPORT (0x1U)
-#endif
-
 #define RT_MQ_QUERY_QUES_ATTR_ENTITY_TYPE ((rtMemQueueQueryCmd_t)2)
 
-#ifndef CCE_RUNTIME_RT_MODEL_H
 typedef struct tagNodeInfo_t {
     uint32_t nodeIdx;
     uint32_t reserved[1];
@@ -111,16 +84,25 @@ typedef struct tagLabelDevInfo_t {
         uint16_t reserved[5];
     }u;
 } rtLabelDevInfo;
-#endif
 
-#ifndef CCE_RUNTIME_STREAM_H
 #define RT_STREAM_FAST_LAUNCH (0x200U)
 #define RT_STREAM_FAST_SYNC   (0x400U)
-#endif
 
-#ifndef CCE_RUNTIME_BASE_H
 typedef void (*rtCallback_t)(void *fnData);
-#endif
+
+typedef enum rtKernelType {
+    KERNEL_TYPE_CCE = 0,
+    KERNEL_TYPE_FWK = 1,
+    KERNEL_TYPE_AICPU = 2,
+    KERNEL_TYPE_AICPU_CUSTOM = 4,
+    KERNEL_TYPE_AICPU_KFC = 5,
+    KERNEL_TYPE_CUSTOM_KFC = 6,
+    KERNEL_TYPE_HWTS = 10,
+    KERNEL_TYPE_RESERVED = 99,
+} rtKernelType_t;
+
+
+#define RT_CAPABILITY_SUPPORT (0x1U)
 
 #if defined(__cplusplus)
 extern "C" {
