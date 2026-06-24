@@ -5336,16 +5336,9 @@ TEST_F(UTEST_ACL_Model, aclmdlGetDescFromFile_Om2Model_PopulatesDescAndMap)
 
 TEST_F(UTEST_ACL_Model, PopulateDescFromOm2Data_ValidOm2Data_PopulatesOpAttrValueMap)
 {
-    // Test PopulateDescFromOm2Data creates temporary executor and fills opAttrValueMap
+    // Test PopulateDescFromOm2Data uses lightweight GetOm2ModelMetadata (no full model loading)
     aclmdlDesc *desc = aclmdlCreateDesc();
     EXPECT_NE(desc, nullptr);
-
-    // Mock aclrtGetDevice to return success with valid deviceId (required by SetOm2ModelLoadArgDevice)
-    EXPECT_CALL(MockFunctionTest::aclStubInstance(), aclrtGetDevice(_))
-        .WillRepeatedly(Invoke([](int32_t *deviceId) {
-            *deviceId = 0; // Set valid deviceId
-            return ACL_SUCCESS;
-        }));
 
     // Mock IsOm2Model to return true for OM2 detection (const char* version for file path)
     EXPECT_CALL(MockFunctionTest::aclStubInstance(), IsOm2Model(An<const char *>(), _))
@@ -5357,7 +5350,6 @@ TEST_F(UTEST_ACL_Model, PopulateDescFromOm2Data_ValidOm2Data_PopulatesOpAttrValu
     // Mock LoadOm2DataFromFile to return valid ModelData with real allocation
     EXPECT_CALL(MockFunctionTest::aclStubInstance(), LoadOm2DataFromFile(_, _))
         .WillOnce(Invoke([](const std::string &path, ge::ModelData &model_data) {
-            // Allocate real memory that can be safely freed by shared_ptr guard
             model_data.model_data = new (std::nothrow) uint8_t[1024];
             if (model_data.model_data == nullptr) {
                 return ge::FAILED;
@@ -5367,29 +5359,39 @@ TEST_F(UTEST_ACL_Model, PopulateDescFromOm2Data_ValidOm2Data_PopulatesOpAttrValu
             return ge::SUCCESS;
         }));
 
-    // Mock LoadOm2ExecutorFromData to return executor
-    EXPECT_CALL(MockFunctionTest::aclStubInstance(), LoadOm2ExecutorFromData(_, _, _))
-        .WillOnce(Invoke([](ge::ModelData &model_data, const gert::Om2ModelLoadArg &load_arg, ge::graphStatus &status) {
-            auto executor = std::make_unique<gert::Om2ModelExecutor>();
-            status = ge::SUCCESS;
-            return executor;
+    // Mock GetOm2ModelMetadata to return valid tensor descs (lightweight metadata parsing)
+    EXPECT_CALL(MockFunctionTest::aclStubInstance(),
+                GetOm2ModelMetadata(An<const void *>(), _, _, _, _, _))
+        .WillOnce(Invoke([](const void *model_data, size_t model_size,
+                            std::vector<ge::Om2TensorDesc> &input_desc,
+                            std::vector<ge::Om2TensorDesc> &input_desc_v2,
+                            std::vector<ge::Om2TensorDesc> &output_desc,
+                            std::vector<ge::Om2TensorDesc> &output_desc_v2) {
+            ge::Om2TensorDesc in_desc;
+            in_desc.SetName("input");
+            in_desc.SetDataType(ge::DT_FLOAT);
+            in_desc.SetFormat(ge::FORMAT_ND);
+            in_desc.SetShape({1});
+            in_desc.SetShapeRange({});
+            in_desc.SetSize(sizeof(float));
+            input_desc.push_back(in_desc);
+            input_desc_v2.push_back(in_desc);
+
+            ge::Om2TensorDesc out_desc;
+            out_desc.SetName("output");
+            out_desc.SetDataType(ge::DT_FLOAT);
+            out_desc.SetFormat(ge::FORMAT_ND);
+            out_desc.SetShape({1});
+            out_desc.SetShapeRange({});
+            out_desc.SetSize(sizeof(float));
+            output_desc.push_back(out_desc);
+            output_desc_v2.push_back(out_desc);
+            return ge::SUCCESS;
         }));
-
-    // Mock Om2ModelExecutor::GetOpAttr to return preset map
-    std::map<std::string, std::map<std::string, std::string>> test_map;
-    test_map["test_op"]["_datadump_original_op_names"] = "[\"op1\",\"op2\"]";
-
-    // Note: Om2ModelExecutor::GetOpAttr is called within PopulateDescFromOm2Data
-    // Need to mock GetOpAttr in ge_stub or through Om2ModelExecutor mock
-    // For now, rely on default stub behavior
 
     // Call aclmdlGetDescFromFile to trigger PopulateDescFromOm2Data flow
     const char *testPath = "/tmp/test.om";
     aclError ret = aclmdlGetDescFromFile(desc, testPath);
-
-    // Note: This test verifies the flow is triggered, actual opAttrValueMap verification
-    // requires proper mock of Om2ModelExecutor::GetOpAttr method
-    // In current implementation, default stub returns SUCCESS with empty map
 
     aclmdlDestroyDesc(desc);
 }
