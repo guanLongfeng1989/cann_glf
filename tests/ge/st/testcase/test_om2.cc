@@ -2364,6 +2364,22 @@ TEST_F(Om2St, HostEnvNonArmTarget_DoesNotInjectCrossCompiler) {
   EXPECT_EQ(SaveAicoreOm2WithGraphOptions(test_work_dir, options, "host_env_riscv.om2"), SUCCESS);
 }
 
+TEST_F(Om2St, GenerateOfflineModel_DynamicDefaultOmInvalidHostEnv_FailsDeferredCheck) {
+  const auto compute_graph = CreateUnknownShapeBuildableGraph();
+  ASSERT_NE(compute_graph, nullptr);
+  const Graph graph = GraphUtilsEx::CreateGraphFromComputeGraph(compute_graph);
+  const std::map<std::string, std::string> options = {
+      {std::string(OPTION_HOST_ENV_OS), "linux"},
+      {std::string(OPTION_HOST_ENV_CPU), "riscv64"}};
+  GeGenerator generator;
+  ASSERT_EQ(generator.Initialize({}), SUCCESS);
+  ScopedGraphOptions guard(options);
+
+  const std::string output_file = PathUtils::Join({test_work_dir, "dynamic_invalid_host_env.om"});
+  EXPECT_EQ(generator.GenerateOfflineModel(graph, output_file), PARAM_INVALID);
+  EXPECT_EQ(generator.Finalize(), SUCCESS);
+}
+
 TEST_F(Om2St, CrossCompileSystemCompiler_Ok) {
   if (GetNativeMachine() != "x86_64") {
     GTEST_SKIP() << "cross-compile injection coverage runs on x86 host only";
