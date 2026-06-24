@@ -775,8 +775,9 @@ TEST_F(DAGAdapterGEIntegrationTest, ConvertNodes_DuplicateNode) {
 
   auto dag = std::make_shared<minidag::DAGGraph>("test_dag");
   dag->AddNode("data1", "Data");
+  bool has_profiled_node_cost = false;
 
-  auto ret = DAGAdapter::ConvertNodes(ge_graph, *dag);
+  auto ret = DAGAdapter::ConvertNodes(ge_graph, *dag, has_profiled_node_cost);
   EXPECT_NE(ret, ge::GRAPH_SUCCESS);
 }
 
@@ -800,7 +801,8 @@ TEST_F(DAGAdapterGEIntegrationTest, ConvertNodes_EmptyGraph) {
   ASSERT_NE(ge_graph, nullptr);
 
   auto dag = std::make_shared<minidag::DAGGraph>("empty_dag");
-  auto ret = DAGAdapter::ConvertNodes(ge_graph, *dag);
+  bool has_profiled_node_cost = false;
+  auto ret = DAGAdapter::ConvertNodes(ge_graph, *dag, has_profiled_node_cost);
   EXPECT_EQ(ret, GRAPH_SUCCESS);
   EXPECT_EQ(dag->GetNodeCount(), 0);
 }
