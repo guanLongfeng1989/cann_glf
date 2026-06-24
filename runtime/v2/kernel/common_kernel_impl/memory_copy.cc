@@ -387,6 +387,7 @@ ge::graphStatus LaunchH2DCopy(KernelContext *context) {
   out_tensor_data->ShareFrom(*dst_tensor_data);
   return ge::GRAPH_SUCCESS;
 }
+// Legacy mixed CopyH2D is replaced by CalcCopyAllocSize + AllocMemHbm + LaunchH2DCopy + FreeMemory.
 REGISTER_KERNEL(CopyH2D)
     .RunFunc(CopyH2D)
     .OutputsCreator(CreateTensorDataAtDeviceHbm)
@@ -404,6 +405,7 @@ REGISTER_KERNEL(MakeSureTensorAtHostWithoutSync)
     .RunFunc(MakeSureTensorAtHostWithoutSync)
     .OutputsCreator(CreateTensorDataAtHost)
     .ConcurrentCriticalSectionKey(kKernelUseMemory);
+// Legacy mixed MakeSureTensorAtDevice is replaced by CalcCopyAllocSize + AllocMemHbm + LaunchH2DCopy + FreeMemory.
 REGISTER_KERNEL(MakeSureTensorAtDevice)
     .RunFunc(MakeSureTensorAtDevice)
     .OutputsCreator(CreateTensorDataAtDeviceHbm)
@@ -459,7 +461,10 @@ ge::graphStatus CopyD2D(KernelContext *context) {
   dst_tensor_data->SetPlacement(kOnDeviceHbm);
   return ge::GRAPH_SUCCESS;
 }
-REGISTER_KERNEL(CopyD2D).RunFunc(CopyD2D).OutputsCreator(CreateTensorDataAtDeviceHbm);
+REGISTER_KERNEL(CopyD2D)
+    .RunFunc(CopyD2D)
+    .OutputsCreator(CreateTensorDataAtDeviceHbm)
+    .ConcurrentCriticalSectionKey(kKernelLaunch);
 
 static auto g_copy_type = TableDriven2<kTensorPlacementEnd, kTensorPlacementEnd, aclrtMemcpyKind>(ACL_MEMCPY_DEFAULT)
     .Add(kOnHost, kOnDeviceHbm, ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE)
@@ -598,7 +603,7 @@ graphStatus CalcStringTensorSize(KernelContext *context) {
   GELOGD("[Calc][String], tensor_size is %zu, aline_size is %zu", tensor_data->GetSize(), *string_tensor_size_ptr);
   return ge::GRAPH_SUCCESS;
 }
-REGISTER_KERNEL(CalcStringTensorSize).RunFunc(CalcStringTensorSize);
+REGISTER_KERNEL(CalcStringTensorSize).RunFunc(CalcStringTensorSize).ConcurrentCriticalSectionKey(kKernelLaunch);
 
 ge::graphStatus SinkWeightData(KernelContext *context) {
   auto src_info = context->GetInputPointer<GertTensorData>(static_cast<size_t>(SinkWeightDataInputs::kWeightData));

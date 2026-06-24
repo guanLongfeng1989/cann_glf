@@ -301,6 +301,7 @@ ge::graphStatus CopyFlowLaunch(KernelContext *context) {
   GE_ASSERT_GRAPH_SUCCESS(args->AlignHostInputSize());
   return ge::GRAPH_SUCCESS;
 }
+// Legacy mixed CopyFlowLaunch is replaced by CalcCopyFlowAllocSizes + AllocBatchHbm + UpdateLaunchArgsAndCopy.
 REGISTER_KERNEL(CopyFlowLaunch)
     .RunFunc(CopyFlowLaunch)
     .OutputsCreator(CreateCopyFlowLaunchTensorData)

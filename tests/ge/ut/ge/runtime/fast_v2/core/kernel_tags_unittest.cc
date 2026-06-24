@@ -143,4 +143,19 @@ TEST_F(KernelTagsUT, UpdateLaunchArgsAndCopyTaggedAsLaunch) {
 
   EXPECT_EQ(tags.GetByNode(&node), ExecTaskType::LAUNCH);
 }
+
+TEST_F(KernelTagsUT, AsyncStreamSubmitKernelsTaggedAsLaunch) {
+  const std::vector<std::string> launch_kernels = {
+      "LaunchCmoTask", "GenerateSqeAndLaunchTask", "NpuGetFloatStatus", "NpuClearFloatStatus",
+      "NpuGetFloatDebugStatus", "NpuClearFloatDebugStatus", "CopyD2D", "CalcStringTensorSize"};
+
+  KernelTags tags;
+  tags.Reset(1U, 3U);
+
+  for (const auto &kernel_type : launch_kernels) {
+    KernelRunContextHolder context_holder;
+    auto node = BuildNode(1U, context_holder, kernel_type.c_str());
+    EXPECT_EQ(tags.GetByNode(&node), ExecTaskType::LAUNCH) << kernel_type;
+  }
+}
 }  // namespace gert

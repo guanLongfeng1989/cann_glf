@@ -178,6 +178,7 @@ REGISTER_KERNEL(PrepareSendEventMemoryState)
     .RunFunc(DoEvents<PrepareSendEventMemoryState>)
     .ConcurrentCriticalSectionKey(kKernelUseMemory);
 REGISTER_KERNEL(RecordEvent).RunFunc(DoRtsEvents<CallRtsSendEvent>).ConcurrentCriticalSectionKey(kKernelLaunch);
+// Legacy mixed SendEvents is replaced by PrepareSendEventMemoryState + RecordEvent in split lowering.
 REGISTER_KERNEL(SendEvents).RunFunc(DoEvents<SendEvent>).ConcurrentCriticalSectionKey(kKernelUseMemory);
 
 ge::graphStatus CallRtsWaitEvent(KernelContext *context, GertEvent &event, aclrtEvent rt_event, aclrtStream stream,
@@ -236,6 +237,7 @@ REGISTER_KERNEL(WaitEvent).RunFunc(DoRtsEvents<CallRtsWaitEvent>).ConcurrentCrit
 REGISTER_KERNEL(ApplyWaitEventMemoryState)
     .RunFunc(DoEvents<ApplyWaitEventMemoryState>)
     .ConcurrentCriticalSectionKey(kKernelUseMemory);
+// Legacy mixed WaitEvents is replaced by WaitEvent + ApplyWaitEventMemoryState in split lowering.
 REGISTER_KERNEL(WaitEvents).RunFunc(DoEvents<WaitEvent>).ConcurrentCriticalSectionKey(kKernelUseMemory);
 
 ge::graphStatus FinalizeEventMemoryState(TypedContinuousVector<memory::MultiStreamL2Allocator *> *allocators) {
@@ -290,6 +292,7 @@ ge::graphStatus FinalizeEventMemoryState(KernelContext *context) {
 }
 REGISTER_KERNEL(LastWaitEvent).RunFunc(LastWaitEvent).ConcurrentCriticalSectionKey(kKernelLaunch);
 REGISTER_KERNEL(FinalizeEventMemoryState).RunFunc(FinalizeEventMemoryState).ConcurrentCriticalSectionKey(kKernelUseMemory);
+// Legacy mixed LastWaitEvents is replaced by LastWaitEvent + FinalizeEventMemoryState in split lowering.
 REGISTER_KERNEL(LastWaitEvents).RunFunc(LastWaitEvents).ConcurrentCriticalSectionKey(kKernelUseMemory);
 }  // namespace kernel
 }  // namespace gert
