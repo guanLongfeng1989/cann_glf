@@ -521,6 +521,92 @@ TEST_F(DAGAdapterIntegrationTest, FromGEGraph_WithProfilingData_UsesProfilingCos
 }
 
 /**
+ * 用例描述：测试 profiling 命中节点时，FromGEGraph 输出 has_profiled_node_cost 为 true
+ * 预置条件：
+ *   1. Fake AIcoreEngine 及 Add 算子信息
+ *   2. 创建 add1 节点命中的 profiling CSV 文件
+ * 测试步骤：
+ *   1. 设置 MINIDAG_PROFILING_PATH 环境变量
+ *   2. 调用带 has_profiled_node_cost 出参的新 FromGEGraph 签名
+ *   3. 校验转换成功且命中标志为 true
+ * 预期结果：
+ *   1. 返回 GRAPH_SUCCESS
+ *   2. has_profiled_node_cost 为 true
+ */
+TEST_F(DAGAdapterIntegrationTest, FromGEGraph_WithProfilingData_SetsProfiledCostFlag) {
+  const char *profiling_path = "/tmp/test_minidag_profiled_flag.csv";
+  struct ProfilingPathGuard {
+    explicit ProfilingPathGuard(const char *path) : path(path) {}
+    ~ProfilingPathGuard() {
+      unsetenv("MINIDAG_PROFILING_PATH");
+      std::remove(path);
+    }
+    const char *path;
+  } guard(profiling_path);
+  std::ofstream file(profiling_path);
+  file << "Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
+       << "add1,AI_CORE,123.0,8,0\n";
+  file.close();
+
+  setenv("MINIDAG_PROFILING_PATH", profiling_path, 1);
+
+  auto compute_graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
+  ASSERT_NE(compute_graph, nullptr);
+  auto ge_graph = ToConstGraphPtr(compute_graph);
+  ASSERT_NE(ge_graph, nullptr);
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  bool has_profiled_node_cost = false;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag, has_profiled_node_cost);
+  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+  ASSERT_NE(dag, nullptr);
+  EXPECT_TRUE(has_profiled_node_cost);
+}
+
+/**
+ * 用例描述：测试 profiling 文件存在但节点未命中时，FromGEGraph 输出 has_profiled_node_cost 为 false
+ * 预置条件：
+ *   1. Fake AIcoreEngine 及 Add 算子信息
+ *   2. 创建节点名不匹配的 profiling CSV 文件
+ * 测试步骤：
+ *   1. 设置 MINIDAG_PROFILING_PATH 环境变量
+ *   2. 调用带 has_profiled_node_cost 出参的新 FromGEGraph 签名
+ *   3. 校验转换成功且命中标志为 false
+ * 预期结果：
+ *   1. 返回 GRAPH_SUCCESS
+ *   2. has_profiled_node_cost 为 false
+ */
+TEST_F(DAGAdapterIntegrationTest, FromGEGraph_WithUnmatchedProfiling_KeepsProfiledCostFlagFalse) {
+  const char *profiling_path = "/tmp/test_minidag_profiled_unmatched.csv";
+  struct ProfilingPathGuard {
+    explicit ProfilingPathGuard(const char *path) : path(path) {}
+    ~ProfilingPathGuard() {
+      unsetenv("MINIDAG_PROFILING_PATH");
+      std::remove(path);
+    }
+    const char *path;
+  } guard(profiling_path);
+  std::ofstream file(profiling_path);
+  file << "Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n"
+       << "other_node,AI_CORE,55.0,4,0\n";
+  file.close();
+
+  setenv("MINIDAG_PROFILING_PATH", profiling_path, 1);
+
+  auto compute_graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
+  ASSERT_NE(compute_graph, nullptr);
+  auto ge_graph = ToConstGraphPtr(compute_graph);
+  ASSERT_NE(ge_graph, nullptr);
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  bool has_profiled_node_cost = true;
+  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag, has_profiled_node_cost);
+  ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+  ASSERT_NE(dag, nullptr);
+  EXPECT_FALSE(has_profiled_node_cost);
+}
+
+/**
  * 场景 4-2: ProfilingOptions 设置 output 目录自动拼接路径
  * 用例描述：测试 profilingOptions 的 output 字段设置后，自动拼接完整的 op_summary.csv 路径
  * 预置条件：

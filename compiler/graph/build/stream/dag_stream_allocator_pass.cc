@@ -26,6 +26,19 @@ namespace {
 constexpr int32_t kMaxStreamLimit = 64;
 constexpr int32_t kDefaultMaxPhysicalStreams = 8;
 
+const char_t *GetStrategyName(const minidag::StreamMergeStrategy strategy) {
+  switch (strategy) {
+    case minidag::StreamMergeStrategy::kLoadBalance:
+      return "LoadBalance";
+    case minidag::StreamMergeStrategy::kMainStream:
+      return "MainStream";
+    case minidag::StreamMergeStrategy::kWeightedLoadBalance:
+      return "WeightedLoadBalance";
+    default:
+      return "Unknown";
+  }
+}
+
 bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_stream_id,
                        minidag::StreamMergeStrategy &out_strategy) {
   auto readable = GetContext().GetReadableName("ge.autoMultistreamParallelMode");
@@ -74,9 +87,7 @@ bool ParseStreamConfig(const std::string &multi_stream_mode, int64_t &out_max_st
   }
 
   out_max_stream_id = static_cast<int64_t>(max_val_int32) - 1;
-  GELOGI("Parsed config: strategy=%s, max_stream_id=%ld.",
-         (out_strategy == minidag::StreamMergeStrategy::kMainStream ? "MainStream" : "LoadBalance"),
-         out_max_stream_id);
+  GELOGI("Parsed config: strategy=%s, max_stream_id=%ld.", GetStrategyName(out_strategy), out_max_stream_id);
   return true;
 }
 
@@ -88,11 +99,21 @@ Status RunMiniDAGStreamPassForComputGraph(const ConstGraphPtr &graph, StreamPass
 
   // 2. 构建DAG
   std::shared_ptr<minidag::DAGGraph> dag;
-  GE_ASSERT_GRAPH_SUCCESS(DAGAdapter::FromGEGraph(graph, dag), "MiniDAGStreamPass failed: FromGEGraph returned error");
+  bool has_profiled_node_cost = false;
+  GE_ASSERT_GRAPH_SUCCESS(DAGAdapter::FromGEGraph(graph, dag, has_profiled_node_cost),
+                          "MiniDAGStreamPass failed: FromGEGraph returned error");
 
   // 3. 执行ByPathCover
   minidag::StreamAllocConfig config{effective_max_stream_id, 0, base_stream_id};
-  config.merge_strategy = strategy;
+  const auto final_strategy = has_profiled_node_cost ? minidag::StreamMergeStrategy::kWeightedLoadBalance : strategy;
+  config.merge_strategy = final_strategy;
+  if (has_profiled_node_cost) {
+    GELOGI("MiniDAGStreamPass graph %s final strategy=%s, reason=matched profiling node cost (override from %s).",
+           dag->GetName().c_str(), GetStrategyName(final_strategy), GetStrategyName(strategy));
+  } else {
+    GELOGD("MiniDAGStreamPass graph %s final strategy=%s, reason=no matched profiling node cost.",
+           dag->GetName().c_str(), GetStrategyName(final_strategy));
+  }
   minidag::DagStreamAllocator::ByPathCover(*dag, config);
 
   // 4. 分配物理流并更新context
