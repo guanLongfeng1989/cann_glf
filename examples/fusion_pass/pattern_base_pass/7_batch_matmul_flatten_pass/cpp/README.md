@@ -88,6 +88,12 @@
    make install
    ```
 
+5. 编译过程中会在 build 目录下生成 pass so 依赖的 es so（位于 `build/es_output/lib64`，文件名为 `libes_all.so`）。`make install` 仅安装 pass so，需将 es so 一并拷贝到 pass so 的安装目录（即 `${ASCEND_PATH}/opp/vendors/${PASS_SO_DIR}/custom_fusion_passes`），与 pass so 同目录存放。CMakeLists.txt 中已通过 `$ORIGIN` 配置运行时查找路径，pass so 运行时会从其所在目录加载同目录的 es so，无需额外设置 `LD_LIBRARY_PATH`。
+
+   ```
+   cp build/es_output/lib64/libes_all.so ${ASCEND_PATH}/opp/vendors/${PASS_SO_DIR}/custom_fusion_passes/
+   ```
+
    样例验证完成后，执行如下命令清理安装到 CANN 包下的自定义 pass so，避免影响后续 UT/ST：
 
    ```
