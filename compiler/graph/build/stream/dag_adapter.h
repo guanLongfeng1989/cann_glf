@@ -28,8 +28,6 @@ class DAGAdapter {
   static graphStatus FromGEGraph(const ConstGraphPtr &ge_graph,
                                  std::shared_ptr<minidag::DAGGraph> &dag,
                                  bool &has_profiled_node_cost);
-  static graphStatus FromGEGraph(const ConstGraphPtr &ge_graph,
-                                 std::shared_ptr<minidag::DAGGraph> &dag);
   static graphStatus RefreshStreamIdsToGE(
       const minidag::DAGGraph &dag,
       const ConstGraphPtr &ge_graph,

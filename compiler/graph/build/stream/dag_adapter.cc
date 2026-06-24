@@ -84,12 +84,6 @@ graphStatus DAGAdapter::FromGEGraph(const ConstGraphPtr &ge_graph,
   return GRAPH_SUCCESS;
 }
 
-graphStatus DAGAdapter::FromGEGraph(const ConstGraphPtr &ge_graph,
-                                    std::shared_ptr<minidag::DAGGraph> &dag) {
-  bool has_profiled_node_cost = false;
-  return FromGEGraph(ge_graph, dag, has_profiled_node_cost);
-}
-
 graphStatus DAGAdapter::ConvertNodes(const ConstGraphPtr &ge_graph,
                                      minidag::DAGGraph &dag,
                                      bool &has_profiled_node_cost) {
@@ -139,6 +133,9 @@ graphStatus DAGAdapter::ConvertNodes(const ConstGraphPtr &ge_graph,
 }
 
 std::string DAGAdapter::ResolveProfilingPath() {
+  // Environment variable for explicitly specifying the op_summary.csv path. MiniDAG switches to the
+  // weighted algorithm in the later stream merge stage only when at least one node in the current
+  // graph matches profiling data from this file; otherwise it keeps the original non-weighted strategy.
   const char *env_minidag_path = std::getenv("MINIDAG_PROFILING_PATH");
   if (env_minidag_path == nullptr || strlen(env_minidag_path) == 0) {
     return "";

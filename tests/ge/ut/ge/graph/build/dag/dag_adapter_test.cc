@@ -39,6 +39,12 @@ namespace ge {
 
 // 测试辅助函数 - 模拟 dag_adapter.cc 中的私有函数
 namespace {
+graphStatus CallFromGEGraph(const ConstGraphPtr &ge_graph,
+                            std::shared_ptr<minidag::DAGGraph> &dag) {
+  bool has_profiled_node_cost = false;
+  return DAGAdapter::FromGEGraph(ge_graph, dag, has_profiled_node_cost);
+}
+
 std::string FindLatestFileInDir(const std::string &dir_path, const std::string &prefix) {
   DIR *dir = opendir(dir_path.c_str());
   if (dir == nullptr) {
@@ -280,7 +286,7 @@ TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_NodeCount) {
   ASSERT_NE(ge_graph, nullptr);
 
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  auto ret = CallFromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
   EXPECT_EQ(dag->GetNodeCount(), 3);
@@ -294,7 +300,7 @@ TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_ControlEdgeCount) {
   ASSERT_NE(ge_graph, nullptr);
 
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  auto ret = CallFromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
   EXPECT_EQ(dag->GetEdgeCount(), 2);
@@ -308,7 +314,7 @@ TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_TopoOrder) {
   ASSERT_NE(ge_graph, nullptr);
 
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  auto ret = CallFromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
 
@@ -327,7 +333,7 @@ TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_NodeTypes) {
   ASSERT_NE(ge_graph, nullptr);
 
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  auto ret = CallFromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
 
@@ -348,7 +354,7 @@ TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_MultiNodeGraph) {
   ASSERT_NE(ge_graph, nullptr);
 
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  auto ret = CallFromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
   EXPECT_EQ(dag->GetNodeCount(), 5);
@@ -363,7 +369,7 @@ TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_StreamLabelConvertedToSerialFlag
   ASSERT_NE(ge_graph, nullptr);
 
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  auto ret = CallFromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
 
@@ -396,7 +402,7 @@ TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_EmptyGraph) {
   ASSERT_NE(ge_graph, nullptr);
 
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  auto ret = CallFromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
   EXPECT_EQ(dag->GetNodeCount(), 0);
@@ -408,7 +414,7 @@ TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_EmptyGraph) {
  */
 TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_NullInput) {
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(nullptr, dag);
+  auto ret = CallFromGEGraph(nullptr, dag);
   EXPECT_NE(ret, ge::GRAPH_SUCCESS);
 }
 
@@ -450,7 +456,7 @@ TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_ControlEdgePortValues) {
   ASSERT_NE(ge_graph, nullptr);
 
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  auto ret = CallFromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
 
@@ -475,7 +481,7 @@ TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_NodeInputOutputCount) {
   ASSERT_NE(ge_graph, nullptr);
 
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  auto ret = CallFromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
 
@@ -498,7 +504,7 @@ TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_MultiNodeConnections) {
   ASSERT_NE(ge_graph, nullptr);
 
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  auto ret = CallFromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
 
@@ -525,7 +531,7 @@ TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_NodeStreamIdDefault) {
   ASSERT_NE(ge_graph, nullptr);
 
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  auto ret = CallFromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
 
@@ -630,7 +636,7 @@ TEST_F(DAGAdapterGEIntegrationTest, RefreshStreamIdsToGE_NormalFlow) {
   ASSERT_NE(ge_graph, nullptr);
 
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  auto ret = CallFromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
 
@@ -652,7 +658,7 @@ TEST_F(DAGAdapterGEIntegrationTest, RefreshStreamIdsToGE_InvalidStreamId) {
   ASSERT_NE(ge_graph, nullptr);
 
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  auto ret = CallFromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
 
@@ -690,7 +696,7 @@ TEST_F(DAGAdapterGEIntegrationTest, RefreshStreamIdsToGE_StreamIdOutOfRange) {
   ASSERT_NE(ge_graph, nullptr);
 
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  auto ret = CallFromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
 
@@ -731,7 +737,7 @@ TEST_F(DAGAdapterGEIntegrationTest, RefreshStreamIdsToGE_OriginStreamIdInvalid) 
 
   // 转换为 DAG
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  auto ret = CallFromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
 
@@ -973,7 +979,7 @@ TEST_F(DAGAdapterDataEdgeTest, FromGEGraph_DataEdges) {
   ASSERT_NE(ge_graph, nullptr);
 
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  auto ret = CallFromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
 
@@ -996,7 +1002,7 @@ TEST_F(DAGAdapterDataEdgeTest, FromGEGraph_DataEdgeCount) {
   ASSERT_NE(ge_graph, nullptr);
 
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  auto ret = CallFromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
 
@@ -1056,7 +1062,7 @@ TEST_F(DAGAdapterGEIntegrationTest, FromGEGraph_FillDeviceResourceSuccess) {
   ASSERT_NE(ge_graph, nullptr);
 
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  auto ret = CallFromGEGraph(ge_graph, dag);
   EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
   const auto &resource = dag->GetDeviceResource();
@@ -1318,7 +1324,7 @@ TEST_F(DAGAdapterProfilingPriorityTest, GEOptionsIgnored) {
   ASSERT_NE(ge_graph, nullptr);
   
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  auto ret = CallFromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
   
@@ -1350,7 +1356,7 @@ TEST_F(DAGAdapterProfilingPriorityTest, GEEnvIgnored) {
   ASSERT_NE(ge_graph, nullptr);
   
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  auto ret = CallFromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
   
@@ -1399,7 +1405,7 @@ TEST_F(DAGAdapterProfilingPriorityTest, OnlyMinidagProfilingPathIsEffective) {
   ASSERT_NE(ge_graph, nullptr);
   
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  auto ret = CallFromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   ASSERT_NE(dag, nullptr);
   
@@ -1427,7 +1433,7 @@ TEST_F(DAGAdapterProfilingPriorityTest, InvalidProfilingCsvUsesDefaultCost) {
   ASSERT_NE(ge_graph, nullptr);
 
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  auto ret = CallFromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   auto add_node = dag->FindNode("add1");
   ASSERT_NE(add_node, nullptr);
@@ -1448,7 +1454,7 @@ TEST_F(DAGAdapterProfilingPriorityTest, BlockDimFallbackForAicNode) {
   ASSERT_TRUE(AttrUtils::SetStr(add_node->GetOpDesc(), ATTR_NAME_CUBE_VECTOR_CORE_TYPE, "AIC"));
 
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  auto ret = CallFromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   auto dag_add_node = dag->FindNode("add1");
   ASSERT_NE(dag_add_node, nullptr);
@@ -1467,7 +1473,7 @@ TEST_F(DAGAdapterProfilingPriorityTest, BlockDimFallbackForAivNode) {
   ASSERT_TRUE(AttrUtils::SetStr(add_node->GetOpDesc(), ATTR_NAME_CUBE_VECTOR_CORE_TYPE, "AIV"));
 
   std::shared_ptr<minidag::DAGGraph> dag;
-  auto ret = DAGAdapter::FromGEGraph(ge_graph, dag);
+  auto ret = CallFromGEGraph(ge_graph, dag);
   ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
   auto dag_add_node = dag->FindNode("add1");
   ASSERT_NE(dag_add_node, nullptr);
