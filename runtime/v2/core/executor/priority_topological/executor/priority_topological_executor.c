@@ -9,6 +9,8 @@
  */
 
 #include "priority_topological_executor.h"
+#include <time.h>
+#include <stdio.h>
 #include "core/executor/topological/execution_data/topological_execution_data.h"
 #include "core/priority_queue_impl.h"
 #include "core/executor_error_code.h"
@@ -31,6 +33,11 @@ static void RecoverNodeInDegrees(TopologicalExecutionData *execution_data) {
 }
 
 KernelStatus PriorityTopologicalExecute(void *arg) {
+  // 3. 纳秒级（clock_gettime）
+  struct timespec ts;
+  clock_gettime(CLOCK_REALTIME, &ts);
+  long long ns = (long long)ts.tv_sec * 1000000000 + ts.tv_nsec;
+  printf("PriorityTopologicalExecute Timestamp ns:  %lld\n", ns);
   TopologicalExecutionData *execution_data = (TopologicalExecutionData *)arg;
   // todo warning if the ready queue is not empty
   Clear(execution_data);

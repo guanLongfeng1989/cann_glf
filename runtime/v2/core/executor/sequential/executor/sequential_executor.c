@@ -9,12 +9,19 @@
  */
 
 #include "sequential_executor.h"
+#include <time.h>
+#include <stdio.h>
 #include "core/executor/sequential/execution_data/sequential_execution_data.h"
 #include "core/executor_error_code.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
 KernelStatus SequentialExecute(void *arg) {
+  // 3. 纳秒级（clock_gettime）
+  struct timespec ts;
+  clock_gettime(CLOCK_REALTIME, &ts);
+  long long ns = (long long)ts.tv_sec * 1000000000 + ts.tv_nsec;
+  printf("SequentialExecute Timestamp ns:  %lld\n", ns);
   SequentialExecutionData *execution_data = (SequentialExecutionData *)arg;
 
   for (size_t i = 0U; i < execution_data->node_num; ++i) {
