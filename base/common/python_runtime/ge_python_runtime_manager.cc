@@ -276,9 +276,7 @@ void GePythonRuntimeManager::ReleaseInitThreadGilLocked() {
 
 void GePythonRuntimeManager::ResetStateLocked() {
   if (libpython_handle_ != nullptr) {
-    if (dlclose(libpython_handle_) != 0) {
-      GELOGW("[GePythonRuntime] dlclose libpython failed: %s.", dlerror());
-    }
+    // GE 初始化/反初始化是进程级的，因此这里不主动 dlclose，直到进程退出时系统统一回收
     libpython_handle_ = nullptr;
   }
   ResetPythonCApi();
