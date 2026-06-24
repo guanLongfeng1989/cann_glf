@@ -12,6 +12,7 @@
 #include "runtime/exe_graph_executor.h"
 
 #include <utility>
+#include <unistd.h>
 #include "framework/common/debug/ge_log.h"
 #include "builder/model_v2_executor_builder.h"
 #include "register/kernel_registry.h"
@@ -245,8 +246,10 @@ ge::graphStatus ModelV2Executor::Execute(const ModelExecuteArg &arg, Tensor **in
   GE_RETURN_IF_ERROR(graph_executor.SpecifyOutputs(reinterpret_cast<void *const *>(outputs), output_num));
 
   if (subscribers_.IsEnable()) {
+    printf("*************** start to graph_executor.Execute scriber\n");
     return graph_executor.Execute(kMainExeGraph, &subscribers_.GetSubscriber(kMainExeGraph));
   } else {
+    printf("*************** start to graph_executor.Execute\n");
     return graph_executor.Execute();
   }
 }
@@ -314,6 +317,8 @@ ModelV2Executor::ModelV2Executor()
     : resource_guard_(), graphs_(), model_desc_(nullptr), default_stream_(nullptr), subscribers_() {}
 
 ge::graphStatus ExeGraphExecutor::Execute() const {
+  printf("*************** start to execute_func_\n");
+  usleep(100000);
   auto ret = execute_func_(execution_data_);
   if (ret != kStatusSuccess) {
     return ret;
@@ -321,6 +326,8 @@ ge::graphStatus ExeGraphExecutor::Execute() const {
   return ge::GRAPH_SUCCESS;
 }
 ge::graphStatus ExeGraphExecutor::Execute(SubExeGraphType sub_graph_type, ExecutorSubscriber *callback) const {
+  printf("*************** start to execute_with_callback_func_\n");
+  usleep(100000);
   auto ret = execute_with_callback_func_(sub_graph_type, execution_data_, callback);
   if (ret != kStatusSuccess) {
     return ret;
