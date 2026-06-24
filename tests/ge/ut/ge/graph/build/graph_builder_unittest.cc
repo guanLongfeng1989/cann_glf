@@ -10,7 +10,9 @@
 
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
+#include <fstream>
 #include <set>
+#include <unistd.h>
 #include "ge_graph_dsl/graph_dsl.h"
 
 #include "macro_utils/dt_public_scope.h"
@@ -49,6 +51,13 @@ Status InitRuntimePlanForTest(DavinciModel &model, const domi::ModelTaskDef &mod
                                              model.has_no_tiling_input_, model.model_id_, model.runtime_param_,
                                              model.stream_to_first_task_id_, model.logical_mem_allocations_,
                                              model.input_indexes_to_copy_info_, model.input_index_to_allocation_ids_);
+}
+
+std::string WriteInputH2DOverlapEmptyConfigForTest(const std::string &name) {
+  const std::string path = "/tmp/" + name + "_" + std::to_string(getpid()) + ".json";
+  std::ofstream file(path);
+  file << "{}";
+  return path;
 }
 }  // namespace
 
@@ -795,7 +804,7 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapDynamicShapeGraphFails) {
   EXPECT_EQ(ret, UNSUPPORTED);
 }
 
-TEST_F(GraphBuilderTest, BuildInputH2DOverlapAutoSingleGroupSkipsFeaturePlan) {
+TEST_F(GraphBuilderTest, BuildInputH2DOverlapDefaultSingleGroupSkipsFeaturePlan) {
   GraphBuilder graph_builder;
   auto root_graph = BuildInputH2DOverlapSingleGroupGraph();
   AttrUtils::SetStr(root_graph, ATTR_NAME_SESSION_GRAPH_ID, kSessionId);
@@ -821,7 +830,7 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapAutoSingleGroupSkipsFeaturePlan) {
   EXPECT_FALSE(AttrUtils::GetNamedAttrs(ge_model, input_h2d_overlap_test::kPlanAttrName, plan_attr));
 }
 
-TEST_F(GraphBuilderTest, BuildInputH2DOverlapAutoSingleGroupCanInitDavinciModelNoPlan) {
+TEST_F(GraphBuilderTest, BuildInputH2DOverlapDefaultSingleGroupCanInitDavinciModelNoPlan) {
   GraphBuilder graph_builder;
   auto root_graph = BuildInputH2DOverlapSingleGroupGraph();
   AttrUtils::SetStr(root_graph, ATTR_NAME_SESSION_GRAPH_ID, kSessionId);
@@ -852,14 +861,15 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapAutoSingleGroupCanInitDavinciModelN
   EXPECT_FALSE(davinci_model.input_h2d_overlap_plan_->Enabled());
 }
 
-TEST_F(GraphBuilderTest, BuildInputH2DOverlapForceSingleGroupWritesFeaturePlan) {
+TEST_F(GraphBuilderTest, BuildInputH2DOverlapConfigSingleGroupWritesFeaturePlan) {
   GraphBuilder graph_builder;
   auto root_graph = BuildInputH2DOverlapSingleGroupGraph();
   AttrUtils::SetStr(root_graph, ATTR_NAME_SESSION_GRAPH_ID, kSessionId);
 
   const auto old_graph_options = GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  graph_options["ge.compile.inputH2DOverlap"] = "force";
+  const auto config_path = WriteInputH2DOverlapEmptyConfigForTest("input_h2d_overlap_single_group");
+  graph_options["ge.compile.inputH2DOverlap"] = config_path;
   GetThreadLocalContext().SetGraphOption(graph_options);
   GeRootModelPtr root_model;
   const auto ret = graph_builder.Build(root_graph, root_model);
@@ -885,14 +895,15 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapForceSingleGroupWritesFeaturePlan) 
   EXPECT_EQ(plan.groups[0].wait_points.size(), 1U);
 }
 
-TEST_F(GraphBuilderTest, BuildInputH2DOverlapForceDirectOutputSkipsFeaturePlan) {
+TEST_F(GraphBuilderTest, BuildInputH2DOverlapConfigDirectOutputSkipsFeaturePlan) {
   GraphBuilder graph_builder;
   auto root_graph = BuildInputH2DOverlapDirectOutputGraph();
   AttrUtils::SetStr(root_graph, ATTR_NAME_SESSION_GRAPH_ID, kSessionId);
 
   const auto old_graph_options = GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  graph_options["ge.compile.inputH2DOverlap"] = "force";
+  const auto config_path = WriteInputH2DOverlapEmptyConfigForTest("input_h2d_overlap_direct_output");
+  graph_options["ge.compile.inputH2DOverlap"] = config_path;
   GetThreadLocalContext().SetGraphOption(graph_options);
   GeRootModelPtr root_model;
   const auto ret = graph_builder.Build(root_graph, root_model);
