@@ -12,8 +12,8 @@ Files modified:
 - `docs/architecture/features/profiling.md`
 
 Verification:
-- Ran `bash build.sh --ge_compiler -j8`
-- Result: failed before compile due to missing `ASCEND_HOME_PATH`
+- Ran `ASCEND_HOME_PATH=/home/lenovo/Ascend/cann-9.1.0 bash build.sh --ge_compiler -j8`
+- Result: success, `ge-compiler` package generated
 
 Review fix:
 - Added logging around `MsprofCheckOpSwitch()` results so skipped ops are no longer silent.
@@ -27,4 +27,4 @@ Self-review:
 - Added `<algorithm>` include only because it is needed.
 
 Concerns:
-- Compilation could not be fully verified in the current environment because `ASCEND_HOME_PATH` is unset.
+- None
