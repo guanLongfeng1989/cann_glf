@@ -640,10 +640,9 @@ void CleanupBridgeStateForUt(const PythonFusionPassBridgeApi &api) {
   ScopedEnvVar scoped_python_path("PYTHONPATH", GetBridgeConfigDirForUt());
   ScopedPythonPathForUt scoped_sys_path(GetBridgeConfigDirForUt());
   RestoreBridgeConfigForUt(api);
-  if (api.shutdown_bridge != nullptr) {
-    api.shutdown_bridge();
+  if (api.reset_bridge_state != nullptr) {
+    api.reset_bridge_state();
   }
-  ShutdownPythonPassesForProcess();
   ForgetNativeModuleForUt();
 }
 
@@ -801,14 +800,17 @@ class UtestFusionPassExecutor : public testing::Test {
         const std::string new_python_path = std::string(ST_FUSION_PASS_PY_INSTALL_DIR) + ":" + python_path_bak_;
         (void)setenv("PYTHONPATH", new_python_path.c_str(), 1);
       }
+      PrependPythonPathForUt(ST_FUSION_PASS_PY_INSTALL_DIR);
       return;
     }
     (void)setenv("PYTHONPATH", ST_FUSION_PASS_PY_INSTALL_DIR, 1);
+    PrependPythonPathForUt(ST_FUSION_PASS_PY_INSTALL_DIR);
 #endif
   }
 
   void RestorePythonPathForSt() {
 #ifdef ST_FUSION_PASS_PY_INSTALL_DIR
+    RemovePythonPathForUt(ST_FUSION_PASS_PY_INSTALL_DIR);
     if (has_python_path_bak_) {
       (void)setenv("PYTHONPATH", python_path_bak_.c_str(), 1);
     } else {
