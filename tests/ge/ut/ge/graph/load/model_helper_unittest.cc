@@ -2724,6 +2724,13 @@ TEST_F(UtestModelHelper, SaveToOm_for_SubPkg_Opp) {
   host_env_cpu = "aarch64";
 #elif defined(__x86_64__) || defined(__amd64__)
   host_env_cpu = "x86_64";
+  std::string host_env_cpu;
+#if defined(__aarch64__) || defined(__arm64__)
+  host_env_cpu = "aarch64";
+#elif defined(__x86_64__) || defined(__amd64__)
+  host_env_cpu = "x86_64";
+#else
+  host_env_cpu = "x86_64";
 #endif
   std::map<string, string> env_options;
   env_options["ge.host_env_os"] = "linux";
