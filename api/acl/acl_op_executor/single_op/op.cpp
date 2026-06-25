@@ -740,7 +740,7 @@ aclError aclopInferShapeImpl(const char *opType,
     std::vector<ge::Operator> constOps;
     for (int32_t i = 0; i < numInputs; ++i) {
         // need to update format because infershape only updte shape and dtype
-        const auto desc = opDesc->MutableInputDesc(static_cast<uint32_t>(i));
+        const auto &desc = opDesc->MutableInputDesc(static_cast<uint32_t>(i));
         const auto &aclFormat = inputDesc[i]->format;
         const ge::Format format = (aclFormat == ACL_FORMAT_UNDEFINED) ?
             ge::FORMAT_RESERVED : static_cast<ge::Format>(aclFormat);
