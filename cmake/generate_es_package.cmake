@@ -175,6 +175,8 @@ function(_add_es_library_impl)
     # 0. 生成辅助 shell 脚本（自包含，无需外部文件）
     # 在首次调用时创建 run_gen_esb_with_lock.sh 到构建目录
     set(ES_LOCK_SCRIPT "${CMAKE_BINARY_DIR}/cmake/run_gen_esb_with_lock.sh")
+    # 记录上次生成脚本时所用的 ASAN 模式，用于检测开关变化
+    set(ES_LOCK_ASAN_MARKER "${CMAKE_BINARY_DIR}/cmake/.es_lock_asan_marker")
     # 将 ENABLE_ASAN 归一化为 "true" 或空字符串
     # CMake if() 自动识别 TRUE/True/ON/On/on/YES/yes/1 等真值，无需逐一枚举
     if(ENABLE_ASAN)
@@ -182,7 +184,22 @@ function(_add_es_library_impl)
     else()
         set(ENABLE_ASAN_NORMALIZED "")
     endif()
+    # 仅当脚本不存在，或 ASAN 开关与上次生成时不同，才（重新）生成脚本。
+    # 此前用 `if (NOT EXISTS ${ES_LOCK_SCRIPT})` 保护，导致首次配置后 ASAN 开关被
+    # 烘焙进脚本内容、切换 --asan 不会重新生成，--asan=false 形同虚设（必须 rm -rf build_ut）。
+    set(_ES_NEED_REGENERATE FALSE)
     if (NOT EXISTS ${ES_LOCK_SCRIPT})
+        set(_ES_NEED_REGENERATE TRUE)
+    elseif (NOT EXISTS ${ES_LOCK_ASAN_MARKER})
+        set(_ES_NEED_REGENERATE TRUE)
+    else()
+        file(READ ${ES_LOCK_ASAN_MARKER} _ES_PREV_ASAN_MODE)
+        string(STRIP "${_ES_PREV_ASAN_MODE}" _ES_PREV_ASAN_MODE)
+        if (NOT "${_ES_PREV_ASAN_MODE}" STREQUAL "${ENABLE_ASAN_NORMALIZED}")
+            set(_ES_NEED_REGENERATE TRUE)
+        endif()
+    endif()
+    if (_ES_NEED_REGENERATE)
         file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/cmake")
         file(WRITE ${ES_LOCK_SCRIPT} "#!/bin/bash
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
@@ -400,7 +417,9 @@ exit 1
 ")
         # 设置脚本可执行权限
         execute_process(COMMAND chmod +x ${ES_LOCK_SCRIPT})
-        message(STATUS "Generated helper script: ${ES_LOCK_SCRIPT}")
+        # 记录本次生成所用的 ASAN 模式，供下次配置比对
+        file(WRITE ${ES_LOCK_ASAN_MARKER} "${ENABLE_ASAN_NORMALIZED}")
+        message(STATUS "Generated helper script: ${ES_LOCK_SCRIPT} (ASAN=${ENABLE_ASAN_NORMALIZED})")
     endif ()
 
     # 1. 解析函数参数
