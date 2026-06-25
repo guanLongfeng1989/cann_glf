@@ -15,8 +15,9 @@
 #include "securec.h"
 #include "mmpa/mmpa_api.h"
 #include "runtime_stub.h"
-#include "runtime/rt.h"
-#include "runtime/rt_preload_task.h"
+#include "rt_external.h"
+#include "acl/acl_rt.h"
+#include "rt_external_preload.h"
 
 extern std::string g_runtime_stub_mock;
 std::string g_runtime_stub_mock = "";
@@ -265,8 +266,11 @@ rtError_t rtGetDevice(int32_t *device) {
 ADD_STUB_RETURN_VALUE(rtGetDeviceCapability, rtError_t);
 ADD_STUB_OUTBOUND_VALUE(rtGetDeviceCapability, int32_t, value);
 rtError_t rtGetDeviceCapability(int32_t device, int32_t moduleType, int32_t featureType, int32_t *value) {
-  *value = GET_STUB_OUTBOUND_VALUE(rtGetDeviceCapability, int32_t, value, RT_AICPU_BLOCKING_OP_SUPPORT);
-  return GET_STUB_RETURN_VALUE(rtGetDeviceCapability, rtError_t, RT_ERROR_NONE);
+  (void) device;
+  (void) moduleType;
+  (void) featureType;
+  *value = 16;
+  return RT_ERROR_NONE;
 }
 
 ADD_STUB_RETURN_VALUE(rtStreamWaitEvent, rtError_t);
@@ -302,18 +306,6 @@ rtError_t rtQueryFunctionRegistered(const char *stub_name) {
   return GET_STUB_RETURN_VALUE(rtQueryFunctionRegistered, rtError_t, RT_ERROR_NONE);
 }
 
-rtError_t rtCtxSetCurrent(rtContext_t ctx)
-{
-  const char * const kEnvRecordPath = "SET_TRANS_VAR_DATA";
-  char record_path[MMPA_MAX_PATH] = {};
-  (void)mmGetEnv(kEnvRecordPath, &record_path[0], static_cast<uint32_t>(MMPA_MAX_PATH));
-
-  if (std::string(&record_path[0]).find("mock_fail") != std::string::npos) {
-    return -1;
-  }
-  return RT_ERROR_NONE;
-}
-
 rtError_t rtGetAvailStreamNum(const uint32_t streamType, uint32_t * const streamCount) {
   (void)streamType;
   if (streamCount != nullptr) {
@@ -333,17 +325,6 @@ rtError_t aclrtStreamGetId(rtStream_t stream, int32_t *stream_id) {
   *stream_id = 0;
   return RT_ERROR_NONE;
 }
-
-rtError_t rtCtxGetCurrent(rtContext_t *ctx) {
-  if (__FUNCTION__ == g_runtime_stub_mock) {
-    return -1;
-  }
-  uintptr_t x = 1;
-  *ctx = (rtContext_t *)x;
-  return RT_ERROR_NONE;
-}
-
-rtError_t rtCtxSetDryRun(rtContext_t ctx, rtDryRunFlag_t enable, uint32_t flag) { return RT_ERROR_NONE; }
 
 rtError_t rtEventGetTimeStamp(uint64_t *time, rtEvent_t event) {
   *time = 12345;
@@ -504,18 +485,12 @@ rtError_t rtKernelLaunchWithFlagV2(const void *stubFunc, uint32_t blockDim, rtAr
   return ge::RuntimeStub::GetInstance()->rtKernelLaunchWithFlagV2(
       stubFunc, blockDim, argsInfo, smDesc, stm, flags, cfgInfo);
 }
-rtError_t rtKernelGetAddrAndPrefCntV2(void *handle, const uint64_t tilingKey, const void *const stubFunc,
-                                      const uint32_t flag, rtKernelDetailInfo_t *kernelInfo) {
-  return ge::RuntimeStub::GetInstance()->rtKernelGetAddrAndPrefCntV2(handle, tilingKey, stubFunc, flag, kernelInfo);
-}
 rtError_t rtSetupArgument(const void *arg, uint32_t size, uint32_t offset) { return RT_ERROR_NONE; }
 rtError_t rtLaunch(const void *stub_func) { return RT_ERROR_NONE; }
 rtError_t rtDevBinaryUnRegister(void *handle) { return RT_ERROR_NONE; }
 rtError_t rtConfigureCall(uint32_t num_blocks, rtSmDesc_t *sm_desc, rtStream_t stream) { return RT_ERROR_NONE; }
 
 rtError_t rtSetProfDir(char *prof_dir) { return RT_ERROR_NONE; }
-
-rtError_t rtAiCoreMemorySizes(rtAiCoreMemorySize_t *aicore_memory_size) { return RT_ERROR_NONE; }
 
 rtError_t rtMemAdvise(void *ptr, uint64_t size, uint32_t advise) { return RT_ERROR_NONE; }
 
@@ -531,12 +506,6 @@ rtError_t rtKernelFusionStart(rtStream_t stream) { return RT_ERROR_NONE; }
 /// @return RT_ERROR_NONE for ok, errno for failed
 rtError_t rtKernelFusionEnd(rtStream_t stream) { return RT_ERROR_NONE; }
 rtError_t rtMemGetInfo(size_t *free, size_t *total) {
-  *free = 16UL * 1024UL * 1024UL * 1024UL;
-  *total = 32UL * 1024UL * 1024UL * 1024UL;
-  return RT_ERROR_NONE;
-}
-
-rtError_t rtMemGetInfoEx(rtMemInfoType_t memInfoType, size_t *free, size_t *total) {
   *free = 16UL * 1024UL * 1024UL * 1024UL;
   *total = 32UL * 1024UL * 1024UL * 1024UL;
   return RT_ERROR_NONE;
@@ -558,7 +527,6 @@ rtError_t rtMetadataRegister(void *handle, const char *meta_data) {
   }
   return RT_ERROR_NONE;
 }
-rtError_t rtSetTaskGenCallback(rtTaskGenCallback callback) { return RT_ERROR_NONE; }
 
 rtError_t rtGetDeviceInfo(uint32_t device_id, int32_t module_type, int32_t info_type, int64_t *val) {
   *val = 8;
@@ -572,8 +540,6 @@ rtError_t rtGetAddrByFun(const void *stubFunc, void **addr) {
   *(char **)addr = (char *)("dev_func");
   return RT_ERROR_NONE;
 }
-
-rtError_t rtCtxCreate(rtContext_t *ctx, uint32_t flags, int32_t device) { return RT_ERROR_NONE; }
 
 rtError_t rtKernelLaunchEx(void *args, uint32_t args_size, uint32_t flags, rtStream_t stream_) {
   const char * const kEnvRecordPath = "CONSTANT_FOLDING_PASS_6";
@@ -607,8 +573,6 @@ rtError_t rtModelGetTaskId(void *handle, uint32_t *task_id, uint32_t *stream_id)
 rtError_t rtProfilerStop(uint64_t profConfig, int32_t numsDev, uint32_t *deviceList) {
   return RT_ERROR_NONE;
 }
-
-rtError_t rtCtxDestroy(rtContext_t ctx) { return RT_ERROR_NONE; }
 
 rtError_t rtProfilerStart(uint64_t profConfig, int32_t numsDev, uint32_t *deviceList) {
   return RT_ERROR_NONE;
@@ -729,29 +693,6 @@ rtError_t rtSetTaskFailCallback(rtTaskFailCallback callback)
   return RT_ERROR_NONE;
 }
 
-rtError_t rtMallocHostSharedMemory(rtMallocHostSharedMemoryIn *in,
-                                   rtMallocHostSharedMemoryOut *out)
-{
-  out->ptr = new uint8_t[in->size];
-  out->devPtr = new uint8_t[in->size];
-  return RT_ERROR_NONE;
-}
-
-rtError_t rtFreeHostSharedMemory(rtFreeHostSharedMemoryIn *in)
-{
-  delete[] (uint8_t*)in->ptr;
-  delete[] (uint8_t*)in->devPtr;
-  return RT_ERROR_NONE;
-}
-
-ADD_STUB_RETURN_VALUE(rtGetAicpuDeploy, rtError_t);
-ADD_STUB_OUTBOUND_VALUE(rtGetAicpuDeploy, rtAicpuDeployType_t, value);
-rtError_t rtGetAicpuDeploy(rtAicpuDeployType_t *deplyType)
-{
-  *deplyType = GET_STUB_OUTBOUND_VALUE(rtGetAicpuDeploy, rtAicpuDeployType_t, value, AICPU_DEPLOY_CROSS_PROCESS);
-  return GET_STUB_RETURN_VALUE(rtGetAicpuDeploy, rtError_t, RT_ERROR_NONE);
-}
-
 rtError_t rtSetCtxINFMode(bool mode)
 {
   return RT_ERROR_NONE;
@@ -769,6 +710,12 @@ rtError_t rtGetRtCapability(rtFeatureType_t featureType, int32_t featureInfo, in
 
   return RT_ERROR_NONE;
 }
+
+typedef enum tagRtMemRequestFeature {
+  MEM_REQUEST_FEATURE_DEFAULT = 0,
+  MEM_REQUEST_FEATURE_OPP,
+  MEM_REQUEST_FEATURE_RESERVED
+} rtMemRequestFeature_t;
 
 uint32_t rtGetTsMemType(rtMemRequestFeature_t featureType, uint32_t memSize) {
   return RT_MEMORY_HBM;
@@ -794,10 +741,6 @@ rtError_t rtDebugRegisterForStream(rtStream_t stream, uint32_t flag, const void 
 }
 
 rtError_t rtDebugUnRegisterForStream(rtStream_t stream) {
-  return RT_ERROR_NONE;
-}
-
-rtError_t rtFftsTaskLaunch(rtFftsTaskInfo_t *fftsTaskInfo, rtStream_t stream) {
   return RT_ERROR_NONE;
 }
 
@@ -831,10 +774,6 @@ rtError_t rtUnsetDeviceIdByGeModelIdx(uint32_t modelIdx, uint32_t deviceId) {
 }
 
 rtError_t rtProfRegisterCtrlCallback(uint32_t logId, rtProfCtrlHandle callback) {
-  return RT_ERROR_NONE;
-}
-
-rtError_t rtFftsTaskLaunchWithFlag(rtFftsTaskInfo_t *fftsTaskInfo, rtStream_t stream, uint32_t flag) {
   return RT_ERROR_NONE;
 }
 
