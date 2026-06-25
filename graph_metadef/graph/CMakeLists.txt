@@ -545,17 +545,10 @@ set_target_properties(fwk_stub_graph PROPERTIES
 )
 add_subdirectory(expression)
 
-############ install ############
-install(TARGETS atc_stub_graph ${INSTALL_OPTIONAL}
-    LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}/${CMAKE_SYSTEM_PROCESSOR}/stub
-)
-
-install(TARGETS fwk_stub_graph ${INSTALL_OPTIONAL}
-    LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}/${CMAKE_SYSTEM_PROCESSOR}/fwk_stub
-)
-
 ######### stub/libgraph_base.so ############
-add_library(atc_stub_graph_base SHARED ${STUB_SRC_LIST})
+add_library(atc_stub_graph_base SHARED ${STUB_SRC_LIST}
+    ${CMAKE_CURRENT_SOURCE_DIR}/stub/stub_operator_factory_impl.cc
+)
 
 add_dependencies(atc_stub_graph_base graph_stub)
 
@@ -610,6 +603,15 @@ if (NOT ENABLE_OPEN_SRC)
         ARCHIVE_OUTPUT_DIRECTORY atc_stub
     )
 endif ()
+
+############ install ############
+install(TARGETS atc_stub_graph ${INSTALL_OPTIONAL}
+    LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}/${CMAKE_SYSTEM_PROCESSOR}/stub
+)
+
+install(TARGETS fwk_stub_graph ${INSTALL_OPTIONAL}
+    LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}/${CMAKE_SYSTEM_PROCESSOR}/fwk_stub
+)
 
 install(TARGETS atc_stub_graph_base ${INSTALL_OPTIONAL}
     LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}/${CMAKE_SYSTEM_PROCESSOR}/stub
