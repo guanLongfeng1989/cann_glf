@@ -2420,7 +2420,7 @@ TEST_F(UtestMemoryAssignerTest, graph_memory_assign_src_const) {
 
 TEST_F(UtestMemoryAssignerTest, graph_memory_assign_set_input_offset) {
   ge::ComputeGraphPtr graph = MakeRefNodeGraph();
-  auto assign = graph->FindNode("assign");
+  auto assgin = graph->FindNode("assign");
   EXPECT_EQ(assgin->GetOpDesc()->GetOutputOffset()[0], 10000);
   EXPECT_EQ(assgin->GetOpDesc()->GetInputOffset()[0], 100);
   EXPECT_EQ(assgin->GetOpDesc()->GetInputOffset()[1], 0);
