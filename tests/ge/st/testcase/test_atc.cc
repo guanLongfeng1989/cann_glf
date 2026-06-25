@@ -31,6 +31,8 @@
 #include "register/amct_interface.h"
 #include "register/amct_registry.h"
 
+#include <dirent.h>
+#include <cstring>
 #include <fstream>
 #include <vector>
 
@@ -3507,5 +3509,107 @@ TEST_F(AtcCommonSTest, TestAtc_Ok_Om2) {
   CHECK_GRAPH(PreRunBegin) {
     EXPECT_EQ(graph->GetDirectNodesSize(), 4);
   };
+}
+
+class StLegacySoPartition : public AtcTest {
+ protected:
+  void SetUp() override {
+    AtcTest::SetUp();
+    test_dir_ = "/tmp/st_legacy_so_test_" + std::to_string(getpid());
+    std::string cmd = "mkdir -p " + test_dir_;
+    system(cmd.c_str());
+  }
+
+  void TearDown() override {
+    std::string cmd = "rm -rf " + test_dir_;
+    system(cmd.c_str());
+    AtcTest::TearDown();
+  }
+
+  void CreateFakeSoFile(const std::string &name) {
+    std::string path = test_dir_ + "/" + name;
+    std::ofstream ofs(path, std::ios::binary);
+    ofs << "fake_so_content";
+    ofs.close();
+  }
+
+  std::vector<std::string> ListFilesInDir() {
+    std::vector<std::string> files;
+    DIR *dir = opendir(test_dir_.c_str());
+    if (dir == nullptr) {
+      return files;
+    }
+    struct dirent *entry;
+    while ((entry = readdir(dir)) != nullptr) {
+      std::string name = entry->d_name;
+      if (name.size() > 3 && name.substr(name.size() - 3) == ".so") {
+        files.push_back(test_dir_ + "/" + name);
+      }
+    }
+    closedir(dir);
+    return files;
+  }
+
+  std::string test_dir_;
+};
+
+TEST_F(StLegacySoPartition, MixedFilesInDirectory_LegacySortedToEnd) {
+  CreateFakeSoFile("libcustom_op1.so");
+  CreateFakeSoFile("libcustom_op2_legacy.so");
+  CreateFakeSoFile("libcustom_op3.so");
+  CreateFakeSoFile("libcustom_op4_legacy.so");
+  CreateFakeSoFile("libcustom_op5.so");
+
+  auto fileList = ListFilesInDir();
+  ASSERT_EQ(fileList.size(), 5u);
+
+  const char *const kLegacySoSuffixSt = "_legacy.so";
+  std::stable_partition(fileList.begin(), fileList.end(), [kLegacySoSuffixSt](const std::string &file_path) {
+    return file_path.size() < std::strlen(kLegacySoSuffixSt) ||
+           file_path.compare((file_path.size() - std::strlen(kLegacySoSuffixSt)),
+                             std::strlen(kLegacySoSuffixSt), kLegacySoSuffixSt) != 0;
+  });
+
+  for (size_t i = 0; i < 3u; ++i) {
+    EXPECT_TRUE(fileList[i].find("_legacy.so") == std::string::npos)
+        << "Non-legacy file expected at index " << i << ", got: " << fileList[i];
+  }
+  for (size_t i = 3u; i < 5u; ++i) {
+    EXPECT_TRUE(fileList[i].find("_legacy.so") != std::string::npos)
+        << "Legacy file expected at index " << i << ", got: " << fileList[i];
+  }
+}
+
+TEST_F(StLegacySoPartition, AllLegacyFiles_AllAtEnd) {
+  CreateFakeSoFile("libop_a_legacy.so");
+  CreateFakeSoFile("libop_b_legacy.so");
+  CreateFakeSoFile("libop_c.so");
+
+  auto fileList = ListFilesInDir();
+  ASSERT_EQ(fileList.size(), 3u);
+
+  const char *const kLegacySoSuffixSt = "_legacy.so";
+  std::stable_partition(fileList.begin(), fileList.end(), [kLegacySoSuffixSt](const std::string &file_path) {
+    return file_path.size() < std::strlen(kLegacySoSuffixSt) ||
+           file_path.compare((file_path.size() - std::strlen(kLegacySoSuffixSt)),
+                             std::strlen(kLegacySoSuffixSt), kLegacySoSuffixSt) != 0;
+  });
+
+  EXPECT_TRUE(fileList[0].find("_legacy.so") == std::string::npos);
+  EXPECT_TRUE(fileList[1].find("_legacy.so") != std::string::npos);
+  EXPECT_TRUE(fileList[2].find("_legacy.so") != std::string::npos);
+}
+
+TEST_F(StLegacySoPartition, EmptyDirectory_NoCrash) {
+  auto fileList = ListFilesInDir();
+  EXPECT_TRUE(fileList.empty());
+
+  const char *const kLegacySoSuffixSt = "_legacy.so";
+  std::stable_partition(fileList.begin(), fileList.end(), [kLegacySoSuffixSt](const std::string &file_path) {
+    return file_path.size() < std::strlen(kLegacySoSuffixSt) ||
+           file_path.compare((file_path.size() - std::strlen(kLegacySoSuffixSt)),
+                             std::strlen(kLegacySoSuffixSt), kLegacySoSuffixSt) != 0;
+  });
+  EXPECT_TRUE(fileList.empty());
 }
 }
