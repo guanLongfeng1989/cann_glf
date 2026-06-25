@@ -11,6 +11,7 @@
 #include "framework/common/helper/om2_package_helper.h"
 #include "common/helper/om2/zip_archive_writer.h"
 #include "common/helper/om2/json_file.h"
+#include "framework/omg/omg.h"
 #include "framework/runtime/om2_model_executor.h"
 #include "ge/ge_ir_build.h"
 #include "api/aclgrph/option_utils.h"
@@ -36,6 +37,7 @@
 #include "graph/utils/tensor_utils.h"
 #include "graph/utils/file_utils.h"
 #include "graph_metadef/depends/checker/tensor_check_utils.h"
+#include "proto/ge_ir.pb.h"
 
 #include "graph/ge_local_context.h"
 #include "ge_runtime_stub/include/common/share_graph.h"
@@ -60,6 +62,15 @@ using AicpuExtInfo = aicpu::FWKAdapter::ExtInfo;
 using AsyncWaitInfo = aicpu::FWKAdapter::AsyncWait;
 using WorkSpaceInfo = aicpu::FWKAdapter::WorkSpaceInfo;
 using AicpuSessionInfo = SessionInfo;
+
+bool IsFileNonEmpty(const std::string &path) {
+  std::ifstream input(path, std::ios::in | std::ios::binary);
+  if (!input.is_open()) {
+    return false;
+  }
+  input.seekg(0, std::ios::end);
+  return input.good() && (input.tellg() > 0);
+}
 
 class ScopedEnvVar {
  public:
@@ -1003,6 +1014,37 @@ void CreateFakeOm2File(const std::string &work_dir, const std::string &output_fi
   ASSERT_EQ(mmAccess2(output_file.c_str(), M_F_OK), EOK);
 }
 
+std::string BuildValidOm2ProtoTxt() {
+  ge::proto::ModelDef model_def;
+  model_def.set_name("st_om2_model");
+  auto *graph = model_def.add_graph();
+  graph->set_name("main_graph");
+  auto *op = graph->add_op();
+  op->set_name("data0");
+  op->set_type("Data");
+  return model_def.DebugString();
+}
+
+void CreateMinimalOm2File(const std::string &path, const std::string &proto_content) {
+  ZipArchiveWriter writer(path);
+  ASSERT_TRUE(writer.IsMemFileOpened());
+  const std::string manifest = R"({"om2_version":"0","model_num":1})";
+  ASSERT_TRUE(writer.WriteBytes("manifest.json", manifest.data(), manifest.size(), false));
+  ASSERT_TRUE(writer.WriteBytes("data/model_0/debug/ge_proto_00000000_graph_1_test.txt", proto_content.data(),
+                                proto_content.size(), true));
+  ASSERT_TRUE(writer.SaveModelDataToFile());
+  ASSERT_EQ(mmAccess2(path.c_str(), M_F_OK), EOK);
+}
+
+void CreateMinimalOm2FileWithoutProto(const std::string &path) {
+  ZipArchiveWriter writer(path);
+  ASSERT_TRUE(writer.IsMemFileOpened());
+  const std::string manifest = R"({"om2_version":"0","model_num":1})";
+  ASSERT_TRUE(writer.WriteBytes("manifest.json", manifest.data(), manifest.size(), false));
+  ASSERT_TRUE(writer.SaveModelDataToFile());
+  ASSERT_EQ(mmAccess2(path.c_str(), M_F_OK), EOK);
+}
+
 void ConstructOm2IoTensors(std::vector<gert::Tensor> &input_tensors, std::vector<gert::Tensor> &output_tensors,
                            std::vector<gert::Tensor *> &inputs, std::vector<gert::Tensor *> &outputs) {
   input_tensors.resize(2U);
@@ -1321,6 +1363,43 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAicoreNode) {
   };
   ExpectOm2ArchiveFiles(archive, expect_files);
   ExpectGeneratedMakefileSupportsEnvCompiler(archive, kZipFileBaseName);
+}
+
+TEST_F(Om2St, ConvertOm2Model_Ok_ConvertGeneratedOm2ToJson) {
+  Om2PackageHelper om2_packager;
+  const auto ge_root_model = CreateGeRootModelWithAicoreOp();
+  ASSERT_NE(ge_root_model, nullptr);
+  ModelBufferData model_data;
+  const std::string output_file = PathUtils::Join({test_work_dir, kZipFileBaseName + "_json.om2"});
+  const std::string json_file = PathUtils::Join({test_work_dir, kZipFileBaseName + "_json.json"});
+  SyncKernelNameForAllModels(ge_root_model);
+  ASSERT_EQ(om2_packager.SaveToOmRootModel(ge_root_model, output_file, model_data, false), SUCCESS);
+
+  EXPECT_EQ(ConvertOm(output_file.c_str(), json_file.c_str(), true), SUCCESS);
+  EXPECT_TRUE(IsFileNonEmpty(json_file));
+}
+
+TEST_F(Om2St, ConvertOm2Model_Fail_DisplayModelInfoNotSupported) {
+  const std::string output_file = PathUtils::Join({test_work_dir, "minimal_no_display.om2"});
+  CreateMinimalOm2File(output_file, BuildValidOm2ProtoTxt());
+
+  EXPECT_NE(ConvertOm(output_file.c_str(), nullptr, false), SUCCESS);
+}
+
+TEST_F(Om2St, ConvertOm2Model_Fail_ConvertJsonNoProtoTxt) {
+  const std::string output_file = PathUtils::Join({test_work_dir, "minimal_no_proto.om2"});
+  const std::string json_file = PathUtils::Join({test_work_dir, "minimal_no_proto.json"});
+  CreateMinimalOm2FileWithoutProto(output_file);
+
+  EXPECT_NE(ConvertOm(output_file.c_str(), json_file.c_str(), true), SUCCESS);
+}
+
+TEST_F(Om2St, ConvertOm2Model_Fail_ConvertJsonInvalidProtoTxt) {
+  const std::string output_file = PathUtils::Join({test_work_dir, "minimal_bad_proto.om2"});
+  const std::string json_file = PathUtils::Join({test_work_dir, "minimal_bad_proto.json"});
+  CreateMinimalOm2File(output_file, "this is not valid proto text {{{}}}");
+
+  EXPECT_NE(ConvertOm(output_file.c_str(), json_file.c_str(), true), SUCCESS);
 }
 
 TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAtomicAicoreNode) {

@@ -355,27 +355,16 @@ std::string GetRootGraphName(const GeModelPtr &ge_model) {
   return (graph == nullptr) ? "" : graph->GetName();
 }
 
-// Mirror ModelHelper::GetOppVersion() for OM2 JSON compatibility.
-Status GetOppVersion(std::string &version) {
-  std::string opp_path;
-  PluginManager::GetOppPath(opp_path);
-  const std::string version_path = opp_path + "/version.info";
-  if (!PluginManager::GetVersionFromPathWithName(version_path, version, "Version=")) {
-    GELOGW("[OM2] Get opp version information from %s unsuccessful!", version_path.c_str());
-    return FAILED;
-  }
-  return SUCCESS;
-}
-
-// Mirror ModelHelper::SaveSizeToModelDef() for OM2 JSON compatibility.
-Status SetOmSizeInfo(const GeModelPtr &ge_model) {
+Status SetOm2CompatibleOmInfoList(const GeModelPtr &ge_model) {
   std::vector<int64_t> om_info;
   om_info.push_back(static_cast<int64_t>(ge_model->GetWeightSize()));
   om_info.push_back(static_cast<int64_t>(ge_model->GetTBEKernelStore().DataSize()));
   om_info.push_back(static_cast<int64_t>(ge_model->GetCustAICPUKernelStore().DataSize()));
   const auto &task_def = ge_model->GetModelTaskDefPtr();
   om_info.push_back(task_def != nullptr ? static_cast<int64_t>(task_def->ByteSizeLong()) : 0);
-  om_info.push_back(0);  // so_store_size: OM2 does not build ModelHelper::op_so_store_ on this path.
+  // Keep the OM om_info_list schema for JSON compatibility. OM2 stores resources as ZIP entries and does not
+  // build the legacy SO_STORE partition, so so_store_size is recorded as 0.
+  om_info.push_back(0);
   GE_CHK_BOOL_EXEC(ge::AttrUtils::SetListInt(*(ge_model.get()), "om_info_list", om_info),
                    GELOGE(FAILED, "[OM2] SetListInt of om_info_list failed.");
                    return FAILED);
@@ -407,14 +396,17 @@ Status Om2PackageHelper::SaveToOmModel(const GeModelPtr &ge_model, const std::st
   GE_ASSERT_NOTNULL(ge_model, "ge_model is nullptr");
   GE_ASSERT_TRUE(!output_file.empty(), "[OM2] Empty path of the output file is invalid");
 
-  // Set model-level attrs for JSON conversion (mirror OM's ModelHelper::SetModelAttributes)
+  // Set model-level attrs for OM2 JSON compatibility.
   const bool set_atc_cmdline =
       ge::AttrUtils::SetStr(*(ge_model.get()), ATTR_MODEL_ATC_CMDLINE, domi::GetContext().atc_cmdline);
   GE_CHK_BOOL_EXEC(set_atc_cmdline,
                    GELOGE(FAILED, "[OM2] SetStr for atc_cmdline failed.");
                    return FAILED);
   std::string opp_version;
-  if ((GetOppVersion(opp_version) != SUCCESS) ||
+  std::string opp_path;
+  (void)PluginManager::GetOppPath(opp_path);
+  const std::string version_path = opp_path + "/version.info";
+  if ((!PluginManager::GetVersionFromPath(version_path, opp_version)) ||
       (!ge::AttrUtils::SetStr(*(ge_model.get()), ATTR_MODEL_OPP_VERSION, opp_version))) {
     GELOGW("[OM2] Ge model set opp version unsuccessful!");
   }
@@ -755,8 +747,8 @@ Status Om2PackageHelper::SaveGeGraphProtoTxt(std::shared_ptr<ZipArchiveWriter> &
   const auto &graph = ge_model->GetGraph();
   GE_ASSERT_NOTNULL(graph, "[OM2] ComputeGraph is nullptr");
 
-  // Set om_info_list before copying attrs, mirroring ModelHelper::SaveModelDef and SaveSizeToModelDef.
-  GE_ASSERT_SUCCESS(SetOmSizeInfo(ge_model));
+  // Set om_info_list before copying attrs so OM2 JSON keeps the OM-compatible size summary.
+  GE_ASSERT_SUCCESS(SetOm2CompatibleOmInfoList(ge_model));
 
   const ModelPtr model_tmp = ge::MakeShared<ge::Model>(ge_model->GetName(), ge_model->GetPlatformVersion());
   GE_ASSERT_NOTNULL(model_tmp, "[OM2] Failed to create Model");
