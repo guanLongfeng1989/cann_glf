@@ -330,7 +330,10 @@ graphStatus CompileGuardCheckFunc(const CodePrinter &printer, const ComputeGraph
   file.seekg(0, std::ios::beg);
   std::vector<char_t> buffer(file_size);
   file.read(buffer.data(), file_size);
-  GE_ASSERT_TRUE(AttrUtils::SetStr(graph, kGuardCheckSoDataResult, std::string(buffer.data(), buffer.size())));
+  GELOGD("[AFOFFLINE-17] Guard check so compiled, so_file_size=%zd, buffer_size=%zu.", file_size, buffer.size());
+  std::string guard_data(buffer.data(), buffer.size());
+  GE_ASSERT_TRUE(AttrUtils::SetStr(graph, kGuardCheckSoDataResult, guard_data));
+  GELOGD("[AFOFFLINE-17] Guard check so set to graph attr, attr_size=%zu.", guard_data.size());
   return GRAPH_SUCCESS;
 }
 }  // namespace
