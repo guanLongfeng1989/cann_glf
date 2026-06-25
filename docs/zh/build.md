@@ -61,7 +61,7 @@ cat /usr/local/Ascend/cann/<arch>-linux/ascend_ops_install.info
 
 - bash >= 5.1.16 
 
-- ccache/asan/autoconf/automake/libtool/gperf/lcov/libasan/patch/perl/graph-easy(其中graph-easy可选)
+- ccache/asan/autoconf/automake/libtool/gperf/lcov/libasan/patch/perl/graph-easy(其中 lcov 与 graph-easy 为可选，lcov 仅在使用 `tests/run_test.sh -c` 统计代码覆盖率时需要，不影响核心编译与普通 UT/ST 执行)
 
   ```bash
   # Ubuntu操作系统安装命令示例如下，其他操作系统依赖可能有部分差异，请自行安装
@@ -134,6 +134,13 @@ bash scripts/check_env.sh
   ```
 
   --ut（必选）：可以指定`${TARGET}`编译特定对象的ut测试用例，取值可通过`bash tests/run_test.sh -h`查看。
+
+  > [!NOTE] 关于 ASAN
+  > `tests/run_test.sh` 在 x86 架构下**默认自动开启 AddressSanitizer（ASAN）**。若 UT 编译阶段因 ASAN 触发问题（如 `gen_esb` 相关生成步骤报段错误），可通过 `--asan=false` 关闭：
+  > ```bash
+  > bash tests/run_test.sh --ut=${TARGET} --asan=false
+  > ```
+  > 更多参数可通过 `bash tests/run_test.sh -h` 查看。
 
 - 编译执行`ST`测试用例：
 
