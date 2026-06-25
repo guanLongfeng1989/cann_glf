@@ -22,8 +22,7 @@ ge::graphStatus SyncStream(KernelContext *context) {
   return DoRtStreamSyncWithTimeout(stream);
 }
 REGISTER_KERNEL(SyncStream)
-    .RunFunc(SyncStream)
-    .ConcurrentCriticalSectionKey(kKernelLaunch);
+    .RunFunc(SyncStream);
 /**
  * Get rts stream from logic stream id.
  *
