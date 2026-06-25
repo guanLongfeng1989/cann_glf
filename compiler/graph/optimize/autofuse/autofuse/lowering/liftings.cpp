@@ -32,6 +32,7 @@ constexpr size_t kMinComputeNodes = 2U;
 constexpr size_t kMinOneNodeInData = 64U;
 constexpr size_t kMatmulMinInputNum = 2U;
 constexpr size_t kNumOne = 1U;
+constexpr int32_t kConvFilterInputIndex = 1;
 const char *const kMatmulSubgraph = "matmul_subgraph";
 const char *const kConvSubgraph = "conv_subgraph";
 const char *const kMMV3Type = "MatMulV3";
@@ -69,8 +70,6 @@ graphStatus CreateConvSubgraphAttr(const NodePtr &node, vector<const Node *> &co
       const auto &op_desc = GraphUtils::CopyOpDesc(org_node->GetOpDesc(), nullptr);
       GE_ASSERT_NOTNULL(op_desc);
       op_desc->SetName(org_node->GetName());
-      auto conv_output_desc = op_desc->MutableOutputDesc(0);
-      const auto data_format = conv_output_desc->GetFormat(); // 1.单算子在自动融合后formatJudge更新format，自动融合需在subgraph更新format
       auto conv_node = sub_graph->AddNode(op_desc);
       GE_ASSERT_NOTNULL(conv_node);
       const auto &org_in_anchors = org_node->GetAllInDataAnchors();
@@ -84,11 +83,9 @@ graphStatus CreateConvSubgraphAttr(const NodePtr &node, vector<const Node *> &co
         }
         auto conv_input_desc = op_desc->MutableInputDesc(org_input_index);
         GE_ASSERT_NOTNULL(conv_input_desc);
-        const auto old_format = conv_input_desc->GetFormat();
-        conv_input_desc->SetFormat(data_format); // 2.conv节点的输入更新为与输出一致（filter输入会不一样，单算子执行时tiling会校验这个format一致）
-        const auto new_shape = TransferShapeBetweenHwcnNchw(conv_input_desc->GetShape(), old_format, data_format);
-        conv_input_desc->SetShape(new_shape);
-        conv_input_desc->SetOriginShape(new_shape);
+        if (org_input_index == kConvFilterInputIndex) {
+          conv_input_desc->SetFormat(FORMAT_FRACTAL_Z);
+        }
         auto peer_node = peer_anchor->GetOwnerNode();
         GE_ASSERT_NOTNULL(peer_node);
         const auto &peer_op_desc = GraphUtils::CopyOpDesc(peer_node->GetOpDesc(), nullptr);

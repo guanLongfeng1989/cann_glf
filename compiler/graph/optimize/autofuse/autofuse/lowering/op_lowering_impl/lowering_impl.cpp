@@ -1236,15 +1236,12 @@ void SetExtendConv2DFixpipeParams(const NodePtr &node, const OpDescPtr &op_desc,
   }
 }
 
-std::vector<ge::InDataAnchorPtr> CollectConv2DInputs(const NodePtr &node, bool collect_empty_input_index,
-                                                     std::vector<int64_t> &nullptr_inputs_index) {
+std::vector<ge::InDataAnchorPtr> CollectConv2DInputs(const NodePtr &node, std::vector<int64_t> &nullptr_inputs_index) {
   std::vector<ge::InDataAnchorPtr> inputs;
   for (const auto &in_anchor : node->GetAllInDataAnchors()) {
     GE_ASSERT_NOTNULL(in_anchor);
     if (in_anchor->GetPeerOutAnchor() == nullptr) {
-      if (collect_empty_input_index) {
-        nullptr_inputs_index.emplace_back(static_cast<int64_t>(in_anchor->GetIdx()));
-      }
+      nullptr_inputs_index.emplace_back(static_cast<int64_t>(in_anchor->GetIdx()));
       continue;
     }
     inputs.emplace_back(in_anchor);
@@ -1277,7 +1274,7 @@ graphStatus InnerLowerConv2D(const NodePtr &node, bool is_extend_conv2d) {
   GE_ASSERT_NOTNULL(output_desc);
   conv2d_attr.output_dtype = output_desc->GetDataType();
 
-  auto inputs = CollectConv2DInputs(node, is_extend_conv2d, conv2d_attr.nullptr_inputs_index);
+  auto inputs = CollectConv2DInputs(node, conv2d_attr.nullptr_inputs_index);
 
   GELOGI("Conv2D lowering: output_dtype=%s, strides=[%s], pads=[%s], dilations=[%s], "
          "groups=%ld, data_format=%s, offset_x=%ld, pad_mode=%s, enable_hf32=%d, has_bias=%d, has_scale0=%d, "
