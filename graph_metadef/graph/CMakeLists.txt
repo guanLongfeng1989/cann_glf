@@ -553,3 +553,60 @@ install(TARGETS atc_stub_graph ${INSTALL_OPTIONAL}
 install(TARGETS fwk_stub_graph ${INSTALL_OPTIONAL}
     LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}/${CMAKE_SYSTEM_PROCESSOR}/fwk_stub
 )
+
+######### stub/libgraph_base.so ############
+add_library(atc_stub_graph_base SHARED ${STUB_SRC_LIST})
+
+add_dependencies(atc_stub_graph_base graph_stub)
+
+target_include_directories(atc_stub_graph_base PRIVATE
+    ${CMAKE_CURRENT_LIST_DIR}
+    ${CMAKE_BINARY_DIR}
+    ${METADEF_DIR}
+    ${GE_METADEF_DIR}
+    ${AIR_CODE_DIR}/inc
+    ${AIR_CODE_DIR}/inc/graph_metadef
+    ${TOP_DIR}/runtime/include/external
+    ${TOP_DIR}/runtime/include/external/acl
+)
+
+target_compile_options(atc_stub_graph_base PRIVATE
+    -Os
+    -fno-common
+    -Werror=return-type
+    -Wno-unused-parameter
+)
+
+target_link_libraries(atc_stub_graph_base
+    PRIVATE
+        ge_intf_pub_Os
+        mmpa_headers
+        c_sec
+        slog_headers
+        error_manager_headers
+        runtime_headers
+        $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
+        -ldl
+    PUBLIC
+        ge_metadef_headers
+)
+
+set_target_properties(atc_stub_graph_base PROPERTIES
+    OUTPUT_NAME graph_base
+    LIBRARY_OUTPUT_DIRECTORY atc_stub
+)
+
+######### stub/libgraph_base.a ############
+if (NOT ENABLE_OPEN_SRC)
+    target_clone(atc_stub_graph_base atc_stub_graph_base_static STATIC)
+    add_dependencies(atc_stub_graph_base_static graph_stub)
+    target_compile_options(atc_stub_graph_base_static PRIVATE
+        -ffunction-sections
+        -fdata-sections
+        -Wno-unused-parameter
+    )
+    set_target_properties(atc_stub_graph_base_static PROPERTIES
+        OUTPUT_NAME graph_base
+        ARCHIVE_OUTPUT_DIRECTORY atc_stub
+    )
+endif ()

@@ -150,19 +150,6 @@ void SetBuildGraphModeOffline(std::map<std::string, std::string> &options) {
   options[OPTION_BUILD_GRAPH_MODE] = kOffline;
 }
 
-// input_hint_shape暂不支持
-Status CheckInputHintShape(const std::map<std::string, std::string> &global_options) {
-  auto iter = global_options.find(INPUT_HINT_SHAPE);
-  if (iter != global_options.end() && !iter->second.empty()) {
-    const std::string reason = "Option[input_hint_shape: " +
-      iter->second + "] is not supported in ge_ir_build. Please do not set it.";
-    REPORT_PREDEFINED_ERR_MSG("E10055", std::vector({"reason"}), std::vector({reason.c_str()}));
-    GELOGE(GRAPH_PARAM_INVALID, "[Check][Param] %s", reason.c_str());
-    return GRAPH_PARAM_INVALID;
-  }
-  return GRAPH_SUCCESS;
-}
-
 graphStatus ParseOfflineMode(const std::map<std::string, std::string> &options, int32_t &offline_mode) {
   offline_mode = kOfflineModeOm;
   const auto iter = options.find(kOfflineModeOption);
@@ -447,7 +434,6 @@ static graphStatus aclgrphBuildInitializeImpl(std::map<std::string, std::string>
            "tuning.");
     return GRAPH_FAILED;
   }
-  GE_ASSERT_GRAPH_SUCCESS(CheckInputHintShape(global_options));
   // print global option map
   ge::PrintOptionMap(global_options, "global option");
   GE_ASSERT_GRAPH_SUCCESS(OpLibRegistry::GetInstance().PreProcessForCustomOp());
@@ -1080,7 +1066,6 @@ graphStatus Impl::BuildModel(const Graph &graph, const std::map<std::string, std
     GELOGE(ret, "[Check][option] AutoTune mode is not supported!");
     return ret;
   }
-  GE_ASSERT_SUCCESS(CheckInputHintShape(options));
   int32_t offline_mode = kOfflineModeOm;
   ret = ParseOfflineMode(options, offline_mode);
   if (ret != GRAPH_SUCCESS) {

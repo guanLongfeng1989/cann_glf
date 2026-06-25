@@ -2739,4 +2739,57 @@ TEST_F(UtestModelHelper, SaveToOm_for_SubPkg_Opp) {
   }
 }
 
+// 验证Repack路径下SaveAutofuseSoBin的正确性：
+// 当根图ExtAttr("bin_file_buffer")已存在时（LoadOpSoBin从SO_BINS分区恢复的场景），
+// SaveAutofuseSoBin应遍历ExtAttr map并将其中的autofuse OpSoBin写入ModelHelper::op_so_store_，
+// 确保后续op_so_store_.Build()能包含autofuse SO数据。
+TEST_F(UtestModelHelper, SaveAutofuseSoBinWithExtAttrPopulatesOpSoStore) {
+  auto root_graph = std::make_shared<ComputeGraph>("root_graph_ext_attr");
+  auto ge_root_model = std::make_shared<GeRootModel>();
+  ASSERT_EQ(ge_root_model->Initialize(root_graph), SUCCESS);
+
+  const auto autofuse_so_bin = BuildOpSoBinForModelHelperUt("libautofuse_repack_ut.so", "autofuse_vendor_ut",
+                                                            {0xAAU, 0xBBU, 0xCCU}, SoBinType::kAutofuse);
+  ASSERT_NE(autofuse_so_bin, nullptr);
+  std::map<std::string, ge::OpSoBinPtr> ext_attr_buf;
+  ext_attr_buf["autofuse_vendor_ut/libautofuse_repack_ut.so"] = autofuse_so_bin;
+  root_graph->SetExtAttr<std::map<std::string, ge::OpSoBinPtr>>("bin_file_buffer", ext_attr_buf);
+
+  ModelHelper model_helper;
+  ASSERT_EQ(model_helper.SaveAutofuseSoBin(ge_root_model), SUCCESS);
+
+  const auto so_bins = model_helper.op_so_store_.GetSoBin();
+  ASSERT_EQ(so_bins.size(), 1U);
+  EXPECT_EQ(so_bins[0U]->GetSoName(), "libautofuse_repack_ut.so");
+  EXPECT_EQ(so_bins[0U]->GetVendorName(), "autofuse_vendor_ut");
+  EXPECT_EQ(so_bins[0U]->GetSoBinType(), SoBinType::kAutofuse);
+}
+
+// 边界用例：ExtAttr("bin_file_buffer")存在但map为空时不应异常，
+// op_so_store_应保持空。
+TEST_F(UtestModelHelper, SaveAutofuseSoBinWithEmptyExtAttrDoesNotAddToStore) {
+  auto root_graph = std::make_shared<ComputeGraph>("root_graph_empty_ext");
+  auto ge_root_model = std::make_shared<GeRootModel>();
+  ASSERT_EQ(ge_root_model->Initialize(root_graph), SUCCESS);
+
+  std::map<std::string, ge::OpSoBinPtr> empty_buf;
+  root_graph->SetExtAttr<std::map<std::string, ge::OpSoBinPtr>>("bin_file_buffer", empty_buf);
+
+  ModelHelper model_helper;
+  ASSERT_EQ(model_helper.SaveAutofuseSoBin(ge_root_model), SUCCESS);
+  EXPECT_EQ(model_helper.op_so_store_.GetKernelNum(), 0U);
+}
+
+// 回归用例：无ExtAttr且无Autofuse flag时应走原有分支，
+// 直接返回SUCCESS且不向op_so_store_添加任何kernel。
+TEST_F(UtestModelHelper, SaveAutofuseSoBinWithoutExtAttrAndWithoutFlagReturnsSuccess) {
+  auto root_graph = std::make_shared<ComputeGraph>("root_graph_no_autofuse");
+  auto ge_root_model = std::make_shared<GeRootModel>();
+  ASSERT_EQ(ge_root_model->Initialize(root_graph), SUCCESS);
+
+  ModelHelper model_helper;
+  ASSERT_EQ(model_helper.SaveAutofuseSoBin(ge_root_model), SUCCESS);
+  EXPECT_EQ(model_helper.op_so_store_.GetKernelNum(), 0U);
+}
+
 }  // namespace ge
