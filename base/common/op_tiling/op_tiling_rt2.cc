@@ -71,6 +71,7 @@ const std::string kConvSubgraphName = "conv_subgraph";
 const std::string kMatMulNodeType = "MatMulV3";
 const std::string kMatMulBatchMatmulNodeType = "BatchMatMulV3";
 const std::string kConv2DNodeType = "Conv2DV2";
+const std::string kExtendConv2DNodeType = "ExtendConv2D";
 constexpr int32_t kSocVersionLen = 50;
 
 gert::KernelContextHolder BuildTilingParseContextHolder(const ge::OpDescPtr &op_desc, const char_t * const compile_info,
@@ -825,12 +826,14 @@ ge::graphStatus AutofuseNodeWithConvTiling(const ge::Operator &op, const fe::Pla
 
 ge::graphStatus AicoreRtParseAndTiling(const ge::Operator &op, const fe::PlatFormInfos &platform_infos,
                                        OpRunInfoV2 &run_info) {
+  GELOGI("mdc AicoreRtParseAndTiling");
   const auto callback = [&run_info](gert::KernelContext *kernel_context) -> ge::graphStatus {
     return ConvertFromContextToRunInfo(kernel_context, run_info);
   };
   auto op_desc = ge::OpDescUtils::GetOpDescFromOperator(op);
   if (ge::OpTypeUtils::IsAutofuseNode(op_desc)) {
-    fe::PlatFormInfos ge_platform_infos;
+  GELOGI("mdc AicoreRtParseAndTiling ge::OpTypeUtils::IsAutofuseNode(op_desc) true");
+  fe::PlatFormInfos ge_platform_infos;
     fe::OptionalInfos opti_compilation_info;
     GE_ASSERT_GRAPH_SUCCESS(fe::PlatformInfoManager::GeInstance()
                                 .GetPlatformInfoWithOutSocVersion(ge_platform_infos, opti_compilation_info));
@@ -848,10 +851,12 @@ ge::graphStatus AicoreRtParseAndTiling(const ge::Operator &op, const fe::PlatFor
     }
     ge::ComputeGraphPtr conv_subgraph = nullptr;
     conv_subgraph = op_desc->TryGetExtAttr(kConvSubgraphName, conv_subgraph);
+    GELOGI("mdc AicoreRtParseAndTiling conv_subgraph %p", conv_subgraph.get());
     if (conv_subgraph != nullptr) {
       GELOGI("Get autofuse conv node: %s", op_desc->GetName().c_str());
       for (auto &node : conv_subgraph->GetAllNodes()) {
-        if (node->GetType() == kConv2DNodeType.c_str()) {
+        if (node->GetType() == kConv2DNodeType.c_str() || node->GetType() == kExtendConv2DNodeType.c_str()) {
+          GELOGI("mdc node->GetType() %s", node->GetType());
           GE_ASSERT_GRAPH_SUCCESS(AutofuseNodeWithConvTiling(op, ge_platform_infos, run_info, node));
           return ge::GRAPH_SUCCESS;
         }

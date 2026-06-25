@@ -32,12 +32,14 @@ constexpr size_t kMinComputeNodes = 2U;
 constexpr size_t kMinOneNodeInData = 64U;
 constexpr size_t kMatmulMinInputNum = 2U;
 constexpr size_t kNumOne = 1U;
+constexpr int32_t kConvFilterInputIndex = 1;
 const char *const kMatmulSubgraph = "matmul_subgraph";
 const char *const kConvSubgraph = "conv_subgraph";
 const char *const kMMV3Type = "MatMulV3";
 const char *const kBMMV3Type = "BatchMatMulV3";
 const char *const kConv2DType = "Conv2D";
 const char *const kConv2DV2Type = "Conv2DV2";
+const char *const kExtendConv2DType = "ExtendConv2D";
 
 GeShape TransferShapeBetweenHwcnNchw(const GeShape& old_shape, const Format& old_format, const Format& new_format) {
   if (old_shape.GetDimNum() != 4U) {
@@ -58,29 +60,32 @@ GeShape TransferShapeBetweenHwcnNchw(const GeShape& old_shape, const Format& old
 
 graphStatus CreateConvSubgraphAttr(const NodePtr &node, vector<const Node *> &compute_ops,
                                    size_t &cube_real_inputs) {
+  (void)cube_real_inputs;
   const auto &sub_graph = ComGraphMakeShared<ComputeGraph>(kConvSubgraph + node->GetName());
   GE_ASSERT_NOTNULL(sub_graph);
+  GELOGI("autofuse conv_subgraph compute_ops size %zu", compute_ops.size());
   for (auto *org_node : compute_ops) {
-    if (org_node->GetType() == kConv2DV2Type) {
+    GELOGI("autofuse conv_subgraph org_node->GetType() %s", org_node->GetType().c_str());
+    if (org_node->GetType() == kConv2DV2Type || org_node->GetType() == kExtendConv2DType) {
       const auto &op_desc = GraphUtils::CopyOpDesc(org_node->GetOpDesc(), nullptr);
       GE_ASSERT_NOTNULL(op_desc);
       op_desc->SetName(org_node->GetName());
-      auto conv_output_desc = op_desc->MutableOutputDesc(0);
-      const auto data_format = conv_output_desc->GetFormat(); // 1.单算子在自动融合后formatJudge更新format，自动融合需在subgraph更新format
       auto conv_node = sub_graph->AddNode(op_desc);
       GE_ASSERT_NOTNULL(conv_node);
-      for (auto i = 0U; i < cube_real_inputs; i++) {
-        auto conv_input_desc = op_desc->MutableInputDesc(i);
+      const auto &org_in_anchors = org_node->GetAllInDataAnchors();
+      for (const auto &org_in_anchor : org_in_anchors) {
+        GE_ASSERT_NOTNULL(org_in_anchor);
+        const auto org_input_index = org_in_anchor->GetIdx();
+        auto peer_anchor = org_in_anchor->GetPeerOutAnchor();
+        if (peer_anchor == nullptr) {
+          // Keep empty optional inputs as nullptr; do not compact/remove slots.
+          continue;
+        }
+        auto conv_input_desc = op_desc->MutableInputDesc(org_input_index);
         GE_ASSERT_NOTNULL(conv_input_desc);
-        const auto old_format = conv_input_desc->GetFormat();
-        conv_input_desc->SetFormat(data_format); // 2.conv节点的输入更新为与输出一致（filter输入会不一样，单算子执行时tiling会校验这个format一致）
-        const auto new_shape = TransferShapeBetweenHwcnNchw(conv_input_desc->GetShape(), old_format, data_format);
-        conv_input_desc->SetShape(new_shape);
-        conv_input_desc->SetOriginShape(new_shape);
-        const auto &src_anchor = node->GetInDataAnchor(i);
-        GE_ASSERT_NOTNULL(src_anchor);
-        auto peer_anchor = src_anchor->GetPeerOutAnchor();
-        GE_ASSERT_NOTNULL(peer_anchor);
+        if (org_input_index == kConvFilterInputIndex) {
+          conv_input_desc->SetFormat(FORMAT_FRACTAL_Z);
+        }
         auto peer_node = peer_anchor->GetOwnerNode();
         GE_ASSERT_NOTNULL(peer_node);
         const auto &peer_op_desc = GraphUtils::CopyOpDesc(peer_node->GetOpDesc(), nullptr);
@@ -90,7 +95,7 @@ graphStatus CreateConvSubgraphAttr(const NodePtr &node, vector<const Node *> &co
         GE_ASSERT_NOTNULL(conv_peer_node);
         const auto &peer_node_out_anchor = conv_peer_node->GetOutDataAnchor(peer_anchor->GetIdx());
         GE_ASSERT_NOTNULL(peer_node_out_anchor);
-        GE_ASSERT_GRAPH_SUCCESS(GraphUtils::AddEdge(peer_node_out_anchor, conv_node->GetInDataAnchor(i)));
+        GE_ASSERT_GRAPH_SUCCESS(GraphUtils::AddEdge(peer_node_out_anchor, conv_node->GetInDataAnchor(org_input_index)));
       }
       break;
     }
@@ -175,7 +180,10 @@ bool IsCubeSkipLifting(const NodePtr &node, const size_t min_compute_nodes,
       continue;
     }
     if (asc_node->GetType() == kConv2DType || asc_node->GetType() == kConv2DBias ||
-        asc_node->GetType() == kConv2DOffset || asc_node->GetType() == kConv2DOffsetBias) {
+        asc_node->GetType() == kConv2DOffset || asc_node->GetType() == kConv2DOffsetBias ||
+        asc_node->GetType() == kExtendConv2D || asc_node->GetType() == kExtendConv2DBias ||
+        asc_node->GetType() == kExtendConv2DScale ||
+        asc_node->GetType() == kExtendConv2DBiasScale) {
       has_conv = true;
     } else {
       // 当前cube只有matmul和conv，非conv就是matmul
