@@ -1493,9 +1493,9 @@ Status CallAmctInterface(Graph &graph, std::map<std::string, std::string> &optio
     if (handle == nullptr) {
       const char_t *error = mmDlerror();
       error = (error == nullptr) ? "" : error;
-      string errmsg = "AMCT is not installed. error: " + string(error);
-      (void)REPORT_PREDEFINED_ERR_MSG("E13001", std::vector<const char *>({"file", "errmsg"}),
-                       std::vector<const char *>({kAmctSo, errmsg.c_str()}));
+      string errmsg = "AMCT is not installed, error: " + string(error);
+      (void)REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char *>({"parameter", "value", "reason"}),
+            std::vector<const char *>({"--build_graph_already_initialized", "1", errmsg.c_str()}));
       GELOGE(FAILED, "[Open][AmctSo] %s failed, error: %s", kAmctSo, error);
       return FAILED;
     }
