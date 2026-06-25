@@ -391,6 +391,8 @@ void ResetPatternFusionRuntimeSnapshot() {
 
 std::atomic<bool> g_force_py_is_initialized_init_failure{false};
 std::atomic<uint32_t> g_py_is_initialized_call_count{0U};
+std::atomic<bool> g_force_py_get_version_probe_failure{false};
+constexpr const char *kProbeFailurePyVersion = "invalid-runtime";
 
 int QueryRealPyIsInitializedForUt() {
   using PyIsInitializedFn = int (*)();
@@ -406,6 +408,19 @@ extern "C" int Py_IsInitialized() {
   return QueryRealPyIsInitializedForUt();
 }
 
+const char *QueryRealPyGetVersionForUt() {
+  using PyGetVersionFn = const char *(*)();
+  auto *py_get_version = reinterpret_cast<PyGetVersionFn>(dlsym(RTLD_NEXT, "Py_GetVersion"));
+  return (py_get_version == nullptr) ? "" : py_get_version();
+}
+
+extern "C" const char *Py_GetVersion() {
+  if (g_force_py_get_version_probe_failure.load(std::memory_order_acquire)) {
+    return kProbeFailurePyVersion;
+  }
+  return QueryRealPyGetVersionForUt();
+}
+
 class ScopedPyIsInitializedInitFailureForUt {
  public:
   ScopedPyIsInitializedInitFailureForUt() {
@@ -414,6 +429,21 @@ class ScopedPyIsInitializedInitFailureForUt {
   }
 
   ~ScopedPyIsInitializedInitFailureForUt() {
+    g_force_py_is_initialized_init_failure.store(false, std::memory_order_release);
+    g_py_is_initialized_call_count.store(0U, std::memory_order_release);
+  }
+};
+
+class ScopedPyRuntimeProbeFailureForUt {
+ public:
+  ScopedPyRuntimeProbeFailureForUt() {
+    g_force_py_is_initialized_init_failure.store(true, std::memory_order_release);
+    g_py_is_initialized_call_count.store(0U, std::memory_order_release);
+    g_force_py_get_version_probe_failure.store(true, std::memory_order_release);
+  }
+
+  ~ScopedPyRuntimeProbeFailureForUt() {
+    g_force_py_get_version_probe_failure.store(false, std::memory_order_release);
     g_force_py_is_initialized_init_failure.store(false, std::memory_order_release);
     g_py_is_initialized_call_count.store(0U, std::memory_order_release);
   }
@@ -1431,6 +1461,7 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeLoader_ProbesPathPythonRuntime) 
   ASSERT_EQ(chmod(fake_python.c_str(), 0700), 0);
 
   ScopedEnvVar scoped_path("PATH", temp_dir.FilePath(""));
+  ScopedPyRuntimeProbeFailureForUt scoped_probe_failure;
   EXPECT_EQ(RegisterPythonPassesFromPlugin(), FAILED);
   ShutdownPythonPassesForProcess();
 }
