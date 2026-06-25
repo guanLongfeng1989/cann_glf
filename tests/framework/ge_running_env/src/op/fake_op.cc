@@ -100,7 +100,7 @@ void FakeOp::InstallTo(std::map<string, OpsKernelInfoStorePtr> &info_stores) con
 }
 
 void FakeOp::Install() const {
-  FakeOpRepo::Register(
+  FakeOpRepo::Regist(
       op_type_,
       [op_type = this->op_type_, inputs = this->inputs_, outputs = this->outputs_, attrs = this->attrs_,
        ext_attrs = this->ext_attrs_](const std::string &) -> Operator {
@@ -108,7 +108,7 @@ void FakeOp::Install() const {
             ext_attrs);
       });
   if (info_fun_) {
-    FakeOpRepo::Register(op_type_, info_fun_);
+    FakeOpRepo::Regist(op_type_, info_fun_);
   }
 }
 

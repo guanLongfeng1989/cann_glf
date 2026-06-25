@@ -23,10 +23,10 @@ void FakeOpRepo::Reset() {
   }
 }
 
-void FakeOpRepo::Register(const std::string &operator_type, const OpCreator creator) {
+void FakeOpRepo::Regist(const std::string &operator_type, const OpCreator creator) {
   OperatorFactoryImpl::RegisterOperatorCreator(operator_type, creator);
 }
-void FakeOpRepo::Register(const std::string &operator_type, const InferShapeFunc infer_fun) {
+void FakeOpRepo::Regist(const std::string &operator_type, const InferShapeFunc infer_fun) {
   OperatorFactoryImpl::RegisterInferShapeFunc(operator_type, infer_fun);
 }
 
