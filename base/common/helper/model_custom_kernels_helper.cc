@@ -283,9 +283,17 @@ Status ModelHelper::LoadOpSoBin(const OmFileLoadHelper &om_load_helper, const Ge
           continue;
         }
         if (op_so_bin_ptr->GetSoBinType() == SoBinType::kAutofuse) {
-          std::string so_path = op_so_bin_ptr->GetVendorName() + "/" + op_so_bin_ptr->GetSoName();
-          bin_file_buffer[so_path] = op_so_bin_ptr;
-          GELOGD("Added autofuse so_path:%s", so_path.c_str());
+          if (op_so_bin_ptr->GetSoName() == "guard_check.so") {
+            GELOGD("[AFOFFLINE-16] Found guard_check.so in om, size=%zu.", op_so_bin_ptr->GetBinDataSize());
+            std::string guard_data(reinterpret_cast<const char_t *>(op_so_bin_ptr->GetBinData()),
+                                    op_so_bin_ptr->GetBinDataSize());
+            (void)AttrUtils::SetStr(root_graph, "_guard_check_so_data", guard_data);
+            GELOGD("[AFOFFLINE-16] Restored guard check so data to graph attr, size=%zu.", guard_data.size());
+          } else {
+            std::string so_path = op_so_bin_ptr->GetVendorName() + "/" + op_so_bin_ptr->GetSoName();
+            bin_file_buffer[so_path] = op_so_bin_ptr;
+            GELOGD("Added autofuse so_path:%s", so_path.c_str());
+          }
         } else if (op_so_bin_ptr->GetSoBinType() == SoBinType::kCustomOp) {
           custom_op_so_bins.emplace_back(op_so_bin_ptr);
         }
