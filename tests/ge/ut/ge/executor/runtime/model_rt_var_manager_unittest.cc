@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -24,10 +24,10 @@ static uint64_t default_session_id = 0xff66ff;
 class UtestRtVarManager : public testing::Test {
  protected:
   void SetUp() {
-    VarManagerPool::Instance().Destory();
+    VarManagerPool::Instance().Destroy();
   }
   void TearDown() {
-    VarManagerPool::Instance().Destory();
+    VarManagerPool::Instance().Destroy();
   }
 };
 
@@ -69,7 +69,7 @@ TEST(UtestRtVarManager, restore_varibles) {
   EXPECT_EQ(rt_var_manager->GetVarShapeAndMemory("var0", rt_shape, rt_tensor_data), SUCCESS);
   EXPECT_NE(rt_var_manager->GetVarShapeAndMemory("constant", rt_shape, rt_tensor_data), SUCCESS);
   rt_var_manager->name_to_var_info_.clear();
-  VarManager::Instance(default_session_id)->Destory();
+  VarManager::Instance(default_session_id)->Destroy();
 }
 
 TEST(UtestRtVarManager, restore_varibles_auto_malloc) {
@@ -103,7 +103,7 @@ TEST(UtestRtVarManager, restore_varibles_auto_malloc) {
   gert::TensorData rt_tensor_data;
   EXPECT_EQ(rt_var_manager->GetVarShapeAndMemory("var0", rt_shape, rt_tensor_data), SUCCESS);
   EXPECT_NE(rt_var_manager->GetVarShapeAndMemory("constant", rt_shape, rt_tensor_data), SUCCESS);
-  VarManager::Instance(default_session_id)->Destory();
+  VarManager::Instance(default_session_id)->Destroy();
 }
 
 TEST(UtestRtVarManager, restore_varibles_auto_malloc_helper_enable) {
@@ -137,7 +137,7 @@ TEST(UtestRtVarManager, restore_varibles_auto_malloc_helper_enable) {
   gert::TensorData rt_tensor_data;
   EXPECT_EQ(rt_var_manager->GetVarShapeAndMemory("var0", rt_shape, rt_tensor_data), SUCCESS);
   EXPECT_NE(rt_var_manager->GetVarShapeAndMemory("constant", rt_shape, rt_tensor_data), SUCCESS);
-  VarManager::Instance(default_session_id)->Destory();
+  VarManager::Instance(default_session_id)->Destroy();
 }
 
 TEST(UtestRtVarManager, restore_varibles_external_var) {
@@ -174,6 +174,6 @@ TEST(UtestRtVarManager, restore_varibles_external_var) {
   EXPECT_EQ(rt_var_manager->GetVarShapeAndMemory("var0", rt_shape, rt_tensor_data), SUCCESS);
   EXPECT_NE(rt_var_manager->GetVarShapeAndMemory("constant", rt_shape, rt_tensor_data), SUCCESS);
   aclrtFree(var_addr);
-  VarManager::Instance(default_session_id)->Destory();
+  VarManager::Instance(default_session_id)->Destroy();
 }
 }  // namespace ge
