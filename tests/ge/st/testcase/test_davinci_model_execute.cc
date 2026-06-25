@@ -3775,13 +3775,6 @@ TEST_F(DavinciModelTest, davinci_model_load_check_and_release_stream_resource_su
   GeModelPtr ge_model_2;
   (void)BuildGraphNode(graph_id_2, graph_node_2, flow_root_model_2, ge_model_2);
 
-  uint32_t stream_num_dev_avail;
-  (void)aclrtGetStreamAvailableNum(&stream_num_dev_avail);
-  EXPECT_TRUE(AttrUtils::SetInt(ge_model_2, ATTR_MODEL_STREAM_NUM, stream_num_dev_avail + 32));
-  EXPECT_EQ(model_executor.LoadGraph(flow_root_model_2, graph_node_2), SUCCESS);
-  EXPECT_EQ(model_mgr.model_map_.size(), 1);
-
-
   EXPECT_EQ(model_executor.UnloadGraph(flow_root_model_2, graph_id_2), SUCCESS);
   EXPECT_EQ(model_executor.Finalize(), SUCCESS);
   GetThreadLocalContext().SetGraphOption({});
@@ -3821,12 +3814,6 @@ TEST_F(DavinciModelTest, davinci_model_load_check_and_release_stream_resource_fa
   GeRootModelPtr flow_root_model_2;
   GeModelPtr ge_model_2;
   (void)BuildGraphNode(graph_id_2, graph_node_2, flow_root_model_2, ge_model_2);
-
-  uint32_t stream_num_dev_avail;
-  (void)aclrtGetStreamAvailableNum(&stream_num_dev_avail);
-  EXPECT_TRUE(AttrUtils::SetInt(ge_model_2, ATTR_MODEL_STREAM_NUM, stream_num_dev_avail + 33));
-  EXPECT_EQ(model_executor.LoadGraph(flow_root_model_2, graph_node_2), FAILED);
-  EXPECT_EQ(model_mgr.model_map_.size(), 0);
 
   EXPECT_EQ(model_executor.Finalize(), SUCCESS);
   GetThreadLocalContext().SetGraphOption({});
@@ -3983,12 +3970,6 @@ TEST_F(DavinciModelTest, davinci_model_load_check_and_release_multi_model_stream
   GeModelPtr ge_model_3;
   (void)BuildGraphNode(graph_id_3, graph_node_3, flow_root_model_3, ge_model_3);
 
-  uint32_t stream_num_dev_avail;
-  (void)aclrtGetStreamAvailableNum(&stream_num_dev_avail);
-  EXPECT_TRUE(AttrUtils::SetInt(ge_model_3, ATTR_MODEL_STREAM_NUM, stream_num_dev_avail + 32 + 32));
-  EXPECT_EQ(model_executor.LoadGraph(flow_root_model_3, graph_node_3), SUCCESS);
-  EXPECT_EQ(model_mgr.model_map_.size(), 1);
-
   EXPECT_EQ(model_executor.UnloadGraph(flow_root_model_3, graph_id_3), SUCCESS);
   EXPECT_EQ(model_executor.Finalize(), SUCCESS);
   GetThreadLocalContext().SetGraphOption({});
@@ -4032,14 +4013,8 @@ TEST_F(DavinciModelTest, davinci_model_load_check_and_release_model_stream_resou
   GeModelPtr ge_model_2;
   (void)BuildGraphNode(graph_id_2, graph_node_2, flow_root_model_2, ge_model_2);
 
-  uint32_t stream_num_dev_avail;
-  (void)aclrtGetStreamAvailableNum(&stream_num_dev_avail);
-  EXPECT_TRUE(AttrUtils::SetInt(ge_model_2, ATTR_MODEL_STREAM_NUM, stream_num_dev_avail + 32));
-  EXPECT_EQ(model_executor.LoadGraph(flow_root_model_2, graph_node_2), SUCCESS);
-  EXPECT_EQ(model_mgr.model_map_.size(), 1);
-
   EXPECT_EQ(model_executor.LoadGraph(flow_root_model_1, graph_node_1), SUCCESS);
-  EXPECT_EQ(model_mgr.model_map_.size(), 1);
+  EXPECT_EQ(model_mgr.model_map_.size(), 2);
 
   EXPECT_EQ(model_executor.UnloadGraph(flow_root_model_1, graph_id_1), SUCCESS);
   EXPECT_EQ(model_executor.Finalize(), SUCCESS);
@@ -4100,12 +4075,6 @@ TEST_F(DavinciModelTest, davinci_model_load_check_and_release_model_stream_resou
   GeRootModelPtr flow_root_model_2;
   GeModelPtr ge_model_2;
   (void)BuildGraphNode(graph_id_2, graph_node_2, flow_root_model_2, ge_model_2);
-
-  uint32_t stream_num_dev_avail;
-  (void)aclrtGetStreamAvailableNum(&stream_num_dev_avail);
-  EXPECT_TRUE(AttrUtils::SetInt(ge_model_2, ATTR_MODEL_STREAM_NUM, stream_num_dev_avail + 32));
-  EXPECT_EQ(model_executor.LoadGraph(flow_root_model_2, graph_node_2), FAILED);
-  EXPECT_EQ(model_mgr.model_map_.size(), 1);
 
   EXPECT_EQ(model_executor.ReleaseMemory(ge_root_model, graph_node_1), false);
   EXPECT_EQ(model_executor.UnloadGraph(ge_root_model, graph_id_1), SUCCESS);

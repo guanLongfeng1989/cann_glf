@@ -146,6 +146,7 @@ uint64_t ConcatFusionStrategy::GetMaxFusionNodesSize(const NodePtr &node1, const
   return max_fusion_size;
 }
 
+
 uint32_t ConcatFusionStrategy::GetMaxFusionNodeInputSize(const NodePtr &node1, const NodePtr &node2) {
   const auto &config = AutoFuseConfig::Config().GetFusionStrategySolver();
   uint32_t max_input_nums_after_fuse = config.max_input_nums_after_fuse;

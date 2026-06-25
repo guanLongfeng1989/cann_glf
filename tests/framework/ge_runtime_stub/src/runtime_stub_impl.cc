@@ -562,22 +562,6 @@ aclError AclRuntimeStubImpl::aclrtDestroyStreamForce(aclrtStream stream) {
   stream_stub_.DestoryStream(stream);
   return ACL_SUCCESS;
 }
-aclError AclRuntimeStubImpl::aclrtGetStreamAvailableNum(uint32_t *streamCount) {
-  const char *const kEnvRecordPath = "MOCK_AVAIL_STREAM_NUM";
-  char record_path[8] = {};
-  int32_t ret = mmGetEnv(kEnvRecordPath, &record_path[0], static_cast<uint32_t>(8));
-  if ((ret != EN_OK) || (strlen(record_path) == 0)) {
-    *streamCount = 2048;
-    return ACL_SUCCESS;
-  }
-  try {
-    *streamCount = std::stoi(std::string(record_path));
-    return ACL_SUCCESS;
-  } catch (...) {
-  }
-  *streamCount = 2048;
-  return ACL_SUCCESS;
-}
 
 aclError AclRuntimeStubImpl::aclrtSetStreamResLimit(aclrtStream stream, aclrtDevResLimitType type, uint32_t value) {
   const std::lock_guard<std::mutex> lk(mtx_);

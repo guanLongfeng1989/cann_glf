@@ -18,6 +18,11 @@ file(GLOB_RECURSE ASC_SRC_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
 
+foreach (file_name ${ASC_SRC_FILES})
+        message(WARNING ${file_name})
+endforeach ()
+
+
 add_library(ascir_ops_headers INTERFACE)
 target_include_directories(ascir_ops_headers INTERFACE
         ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/ascir
@@ -110,4 +115,11 @@ target_link_libraries(aihacb_autofusion_stub PRIVATE
         )
 
 #stub_module(aihacb_autofusion aihacb_autofusion_stub)
+
+if (TARGET aihac_autofusion)
+        message(WARNING "existed")
+else ()
+        message(WARNING "non existed")
+endif ()
+
 stub_module(aihac_autofusion aihacb_autofusion_stub)
