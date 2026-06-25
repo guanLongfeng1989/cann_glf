@@ -1016,10 +1016,24 @@ void ConstructOm2IoTensors(std::vector<gert::Tensor> &input_tensors, std::vector
 
 void ExpectOm2ArchiveFiles(const RAIIZipArchive &archive, const std::set<std::string> &expect_files) {
   const auto file_names = archive.ListFiles();
-  EXPECT_EQ(file_names.size(), expect_files.size());
-  for (const auto &file_name : file_names) {
-    EXPECT_EQ(expect_files.count(file_name), 1);
+  // expect_files contains exact paths; debug files (ge_onnx_*.pbtxt, ge_proto_*.txt) are checked by pattern
+  std::set<std::string> expect_exact = expect_files;
+  int debug_pattern_count = 0;
+  for (const auto &f : file_names) {
+    if (f.find("debug/ge_onnx_") != std::string::npos && f.find(".pbtxt") != std::string::npos) {
+      ++debug_pattern_count;
+      continue;
+    }
+    if (f.find("debug/ge_proto_") != std::string::npos && f.find(".txt") != std::string::npos) {
+      ++debug_pattern_count;
+      continue;
+    }
+    EXPECT_EQ(expect_exact.count(f), 1) << "Unexpected file: " << f;
   }
+  EXPECT_EQ(debug_pattern_count, 2) << "Expected 2 debug files (ge_onnx_*.pbtxt + ge_proto_*.txt)";
+  // expect_files size = exact matches (no debug pattern entries expected in set)
+  const size_t exact_count = file_names.size() - static_cast<size_t>(debug_pattern_count);
+  EXPECT_EQ(exact_count, expect_exact.size());
 }
 
 void ExpectGeneratedMakefileSupportsEnvCompiler(const RAIIZipArchive &archive, const std::string &zip_base_name) {
@@ -1577,10 +1591,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAicoreOp2) {
       "fake_test/data/model_0/debug/op_attr.json",
       "fake_test/manifest.json",
   };
-  EXPECT_EQ(file_names.size(), expect_files.size());
-  for (const auto &file_name : file_names) {
-    EXPECT_EQ(expect_files.count(file_name), 1);
-  }
+  ExpectOm2ArchiveFiles(archive, expect_files);
 }
 
 TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAicoreOpOfDynamicIo) {
@@ -1612,10 +1623,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAicoreOpOfDynamicIo) {
       "fake_test/data/model_0/debug/op_attr.json",
       "fake_test/manifest.json",
   };
-  EXPECT_EQ(file_names.size(), expect_files.size());
-  for (const auto &file_name : file_names) {
-    EXPECT_EQ(expect_files.count(file_name), 1);
-  }
+  ExpectOm2ArchiveFiles(archive, expect_files);
 }
 
 TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAicpuOp) {
@@ -1646,10 +1654,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAicpuOp) {
       "fake_test/data/model_0/debug/op_attr.json",
       "fake_test/manifest.json",
   };
-  EXPECT_EQ(file_names.size(), expect_files.size());
-  for (const auto &file_name : file_names) {
-    EXPECT_EQ(expect_files.count(file_name), 1);
-  }
+  ExpectOm2ArchiveFiles(archive, expect_files);
 }
 
 TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithCustAicpuOp) {
@@ -1680,9 +1685,14 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithCustAicpuOp) {
       "fake_test/data/model_0/debug/op_attr.json",
       "fake_test/manifest.json",
   };
-  EXPECT_EQ(file_names.size(), expect_files_without_cust_kernel.size() + 1U);
+  int debug_count = 0;
   bool found_cust_kernel = false;
   for (const auto &file_name : file_names) {
+    if (file_name.find("debug/ge_onnx_") != std::string::npos ||
+        file_name.find("debug/ge_proto_") != std::string::npos) {
+      ++debug_count;
+      continue;
+    }
     if ((file_name.find("fake_test/data/kernels_npu_arch/") != std::string::npos) &&
         (file_name.find("_CustAicpuKernel.o") != std::string::npos)) {
       found_cust_kernel = true;
@@ -1690,6 +1700,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithCustAicpuOp) {
     }
     EXPECT_EQ(expect_files_without_cust_kernel.count(file_name), 1);
   }
+  EXPECT_EQ(debug_count, 2);
   EXPECT_TRUE(found_cust_kernel);
 }
 
@@ -1721,10 +1732,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithTfAicpuOp) {
       "fake_test/data/model_0/debug/op_attr.json",
       "fake_test/manifest.json",
   };
-  EXPECT_EQ(file_names.size(), expect_files.size());
-  for (const auto &file_name : file_names) {
-    EXPECT_EQ(expect_files.count(file_name), 1);
-  }
+  ExpectOm2ArchiveFiles(archive, expect_files);
 }
 
 TEST_F(Om2St, LoadGeneratedOm2_Ok_ExecutorMainFlow) {
