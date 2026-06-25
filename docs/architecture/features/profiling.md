@@ -312,6 +312,10 @@ ProfilerCollector::RecordEnd(stream) 记录模型结束
 
 `ProfilerCollector::RecordEnd` 方法在模型执行结束时调用，上报 StepTrace End Tag、`kModelExecute` 事件以及 graph_id 到 model_id 的映射关系，最后 step_id 自增。
 
+### 4.7 V1 Static Model Profiling
+
+`DavinciModel::ReportTaskTimeL1Info()` 和 `DavinciModel::ReportTaskTimeL0Info()` 在 `ProfilingType::kScale` 使能时，会先按 `op_type` 调用 `MsprofCheckOpSwitch(0U, op_type, len)` 过滤未使能算子，再继续上报 L1/L0 信息。
+
 ---
 
 ## 5. Profiling 数据流全景
