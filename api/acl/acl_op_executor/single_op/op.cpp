@@ -10,8 +10,10 @@
 
 #include "acl/acl_op.h"
 
+#include <array>
 #include <mutex>
 #include <fstream>
+#include <vector>
 
 #include "common/log_inner.h"
 #include "types/acl_op_inner.h"
@@ -54,8 +56,8 @@ aclError aclopSetModelDirImpl(const char *modelDir)
 {
     ACL_LOG_INFO("start to execute aclopSetModelDir");
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelDir);
-    char_t trustedPath[MMPA_MAX_PATH] = {};
-    const int32_t checkPathRet = mmRealPath(modelDir, trustedPath, static_cast<int32_t>(sizeof(trustedPath)));
+    std::array<char_t, MMPA_MAX_PATH> trustedPath{};
+    const int32_t checkPathRet = mmRealPath(modelDir, trustedPath.data(), static_cast<int32_t>(trustedPath.size()));
     if (checkPathRet != EN_OK) {
         const auto formatErrMsg = acl::AclGetErrorFormatMessage(mmGetErrorCode());
         ACL_LOG_ERROR("[Check][modelDir]path %s is invalid, errMessage is %s.", modelDir, formatErrMsg.c_str());
@@ -72,7 +74,7 @@ aclError aclopSetModelDirImpl(const char *modelDir)
         return ACL_ERROR_REPEAT_INITIALIZE;
     }
 
-    const aclError ret = acl::AclOpResourceManager::GetInstance().LoadAllModels(trustedPath);
+    const aclError ret = acl::AclOpResourceManager::GetInstance().LoadAllModels(trustedPath.data());
     if (ret == ACL_SUCCESS) {
         g_aclInitFlag = true;
     }
@@ -734,8 +736,7 @@ aclError aclopInferShapeImpl(const char *opType,
             (void)(opDesc->SetAttr(it.first, it.second));
         }
     }
-    std::unique_ptr<uint8_t[]> *constData = new(std::nothrow) std::unique_ptr<uint8_t[]>[numInputs];
-    ACL_CHECK_MALLOC_RESULT(constData);
+    std::vector<std::unique_ptr<uint8_t[]>> constData(numInputs);
     std::vector<ge::Operator> constOps;
     for (int32_t i = 0; i < numInputs; ++i) {
         // need to update format because infershape only updte shape and dtype
@@ -750,7 +751,6 @@ aclError aclopInferShapeImpl(const char *opType,
         const aclError ret = acl::AddDataInput(inputDesc[i], inputs[i], constData[i], constOp);
         if (ret != ACL_SUCCESS) {
             ACL_LOG_INNER_ERROR("[Add][Data]add data fail, index = %d", i);
-            ACL_DELETE_ARRAY_AND_SET_NULL(constData);
             return ret;
         }
         ACL_LOG_INFO("opDesc.GetInputNameByIndex, index = %d", i);
@@ -763,7 +763,6 @@ aclError aclopInferShapeImpl(const char *opType,
     if (retInfer != ge::GRAPH_SUCCESS) {
         ACL_LOG_CALL_ERROR("[Infer][ShapeAndType]the op:%s inferShape failed. ge result = %u",
             opType, retInfer);
-        ACL_DELETE_ARRAY_AND_SET_NULL(constData);
         return ACL_GET_ERRCODE_GE(retInfer);
     }
     for (size_t i = 0UL; i < constOps.size(); ++i) {
@@ -773,11 +772,9 @@ aclError aclopInferShapeImpl(const char *opType,
     const aclError ret = acl::UpdateOutPutDesc(inferOp, numOutputs, outputDesc);
     if (ret != ACL_SUCCESS) {
         ACL_LOG_INNER_ERROR("[Update][OutPutDesc]the op:%s update outputDesc failed", opType);
-        ACL_DELETE_ARRAY_AND_SET_NULL(constData);
         return ret;
     }
     ACL_LOG_INFO("the op:%s update outputDesc success", opType);
     inferOp.BreakConnect();
-    ACL_DELETE_ARRAY_AND_SET_NULL(constData);
     return ACL_SUCCESS;
 }
