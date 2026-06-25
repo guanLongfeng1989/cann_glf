@@ -1488,7 +1488,14 @@ Status CallAmctInterface(Graph &graph, std::map<std::string, std::string> &optio
   if ((it != options.end()) && (!it->second.empty())) {
     options.insert(std::pair<std::string, std::string>("build_graph_already_initialized", "1"));
     void* handle = mmDlopen(kAmctSo, static_cast<int32_t>(MMPA_RTLD_NOW));
-    GE_CHECK_NOTNULL(handle);
+    if (handle == nullptr) {
+      const char_t *error = mmDlerror();
+      error = (error == nullptr) ? "" : error;
+      REPORT_INNER_ERR_MSG("E19999",
+          "Open AMCT so[%s] failed, please ensure AMCT is installed. error: %s", kAmctSo, error);
+      GELOGE(FAILED, "[Open][AmctSo] %s failed, error: %s", kAmctSo, error);
+      return FAILED;
+    }
     GE_MAKE_GUARD(close_handle, [&handle]() {
       // dlClose 前先析构 IAmctCalibration
       GeAmctRegistry::GetInstance().Unregister();
