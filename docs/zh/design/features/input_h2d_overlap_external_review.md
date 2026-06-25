@@ -17,20 +17,20 @@
 - 离线 atc 编译生成的静态 Shape OM。
 - 在线编译加载的静态 Shape v1 模型。
 - `RunGraph`、`RunGraphWithStreamAsync`、`RunGraphAsync` 三类 GE Session 执行入口。
-- 执行期 placement 为 host 的模型输入；正式性能路径要求源地址来自 page-locked host 内存，典型方式是用户通过 `aclrtMallocHost` 申请输入 buffer，并按本章 Run 接口生命周期要求保持有效。
+- 执行期 placement 为 host 的模型输入；host buffer 需要按本章 Run 接口生命周期要求保持有效。
 
 不支持范围：
 
 - 动态 Shape RT2 主执行流程。
 - 动态 Shape 中的静态子图透传本特性 plan。
 - device placement 输入的 D2D overlap。
-- 普通 `malloc/new` 或框架默认 pageable host buffer 的正式性能路径；这类地址可能让 async H2D 在 RTS API 层退化为同步拷贝，不承诺 overlap 收益。
+- 模型首个消费点过早、关键同步链上没有足够前序计算覆盖 H2D 的场景不承诺收益；这类模型需要结合 profiling 通过配置收窄 planned 输入或关闭特性。
 
 首期实现选择：
 
 - 用户 host 输入 H2D 不表达为模型内 memcpy task；本次执行的 host src 由 `DavinciModel` 在执行期取得。
-- 执行期单线程 direct async H2D 路径：执行线程在模型执行触发前，将 planned H2D 和 record event 入队到内部 copy stream。
-- 双线程 sync worker 路径由临时环境变量控制，用于验证 host 侧 H2D 下发与模型执行触发并行化是否能改善端到端耗时。
+- 加载期解析到有效 plan 后创建常驻 H2D worker。
+- 执行期主线程处理未 planned 输入后提交 worker 请求并触发模型执行；worker 按 copy group 执行同步 H2D，完成后在内部 copy stream 上 record event，模型内 `EventWait` 保证消费前等待。
 
 ## 实现路径取舍
 
@@ -39,10 +39,10 @@
 | 方案 | 核心流程 | 优点 | 当前限制 |
 | --- | --- | --- | --- |
 | 全下沉 | 编译期把 H2D copy 表达为模型内 copy task；加载时随模型 task 下发；执行期只刷新本轮输入地址并调用 `rtModelExecute`。 | 最接近 Task Sink 语义，H2D task 和 compute task 都由模型流调度，host 主线程不逐个下发 H2D API。 | 现有 GE/runtime 的可刷新 memcpy task 只支持 D2D 地址刷新，无法完成每轮 host src 的 H2D 二级地址刷新；需要 runtime 提供 H2D refreshable memcpy task。 |
-| 执行期单线程下发 | 执行线程先在内部 copy stream 调 `aclrtMemcpyAsync`/batch copy 和 record event，再调用 `rtModelExecute`。 | 不依赖新增 runtime task 类型；page-locked host 输入下具备 copy stream 与 compute stream 流水的基础。 | host 侧 H2D enqueue 和 record event 仍串在 `rtModelExecute` 前；若模型很快到首个 wait，device 侧 copy/compute overlap 窗口不足，端到端收益可能被抵消。普通 `malloc/new` pageable host 输入还可能让 async H2D 在 RTS API 层退化为同步行为。 |
-| 执行期双线程 | 加载期创建常驻 H2D worker；执行期主线程提交模型执行，worker 线程按 copy group 负责同步 H2D copy 和 record event，模型内 wait 保证依赖。 | H2D API 阻塞主要发生在 worker，主执行线程可以更早触发模型；可验证 host 侧 H2D 下发与模型执行触发并行化的收益。 | 增加线程生命周期、错误回传、event 顺序和输入生命周期管理复杂度；收益仍取决于模型内 wait 前是否有足够 compute 覆盖 H2D。 |
+| 未采用：执行期单线程下发 | 执行线程先在内部 copy stream 调 `aclrtMemcpyAsync`/batch copy 和 record event，再调用 `rtModelExecute`。 | 不依赖新增 runtime task 类型；page-locked host 输入下具备 copy stream 与 compute stream 流水的基础。 | host 侧 H2D enqueue 和 record event 仍串在 `rtModelExecute` 前；若模型很快到首个 wait，device 侧 copy/compute overlap 窗口不足，端到端收益可能被抵消。普通 `malloc/new` pageable host 输入还可能让 async H2D 在 RTS API 层退化为同步行为。 |
+| 执行期双线程 worker | 加载期创建常驻 H2D worker；执行期主线程提交模型执行，worker 按 copy group 负责同步 H2D copy 和 record event，模型内 wait 保证依赖。 | H2D API 阻塞主要发生在 worker，主执行线程可以更早触发模型；普通 pageable host 输入也不会把主执行线程卡在逐个 H2D API 上。 | 增加线程生命周期、错误回传、event 顺序和输入生命周期管理复杂度；收益仍取决于模型内 wait 前是否有足够 compute 覆盖 H2D。 |
 
-当前阶段以第二、第三种方案的数据对比作为收敛依据。第一种方案依赖 runtime 补齐 H2D 可刷新模型 task 能力；第二种方案实现简单但未并发 host 侧下发链路；第三种方案需要补齐工程化约束，但在样例上已经体现出验证价值。
+当前方案选择执行期双线程 worker。第一种方案依赖 runtime 补齐 H2D 可刷新模型 task 能力；第二种方案实现简单但未并发 host 侧下发链路，仅作为已评估对比方案保留数据结论。
 
 # 总体概述
 
@@ -61,15 +61,15 @@ GE 静态 Shape v1 执行器采用 Task Sink 模式。模型加载时 task 已�
 | 阶段 | 功能 |
 | --- | --- |
 | 编译期 | 分析输入 first consumer，按消费时机划分 copy group，插入模型内 `EventWait`，写入 `_ge_input_h2d_overlap_plan`。 |
-| 加载期 | `DavinciModel` 解析 plan，校验 copy stream、event、wait task 和输入目标内存。 |
-| 执行期 | 未 planned 输入走原路径；正式 direct async 路径在内部 copy stream 上按 group 入队 H2D 和 record event；sync worker 穿刺路径由 worker 完成 H2D 后再 record event。 |
+| 加载期 | `DavinciModel` 解析 plan，校验 copy stream、event、wait task 和输入目标内存，并创建常驻 H2D worker。 |
+| 执行期 | 未 planned 输入走原路径；主线程提交 planned H2D 请求后触发模型执行；worker 按 group 完成同步 H2D，并在 copy stream 上 record event。 |
 
 ## 设计约束
 
 - 默认关闭，用户必须通过编译期 option 允许生成优化计划。
 - 不新增用户 Run API，不要求用户传入额外 stream。
 - `rtModelExecute` 仍然只调用一次。
-- copy stream 和 event 随模型资源统一创建和释放。
+- copy stream、event 和 H2D worker 随模型资源统一创建和释放。
 - plan 一旦写入 OM，执行期不能静默忽略；加载或执行发现不一致时直接报错。
 - planned 输入执行期必须是 host placement。
 
@@ -78,8 +78,7 @@ GE 静态 Shape v1 执行器采用 Task Sink 模式。模型加载时 task 已�
 - 编译期能够证明某个输入的 first consumer，并能在该 consumer 之前插入 `EventWait`。
 - 输入目标 device slice 能在加载期解析到稳定的模型内存位置。
 - planned host 输入需要保持到用户可见的模型执行完成边界：`RunGraphWithStreamAsync` 为用户对传入执行 stream 调用 `aclrtSynchronizeStream` 成功返回；`RunGraphAsync` 为本次 callback 触发。
-- 首期正式支持 GE Session 前端，并要求 planned host 输入来自 page-locked host 内存，例如用户通过 `aclrtMallocHost` 申请的地址。
-- sync worker 为临时验证路径，不改变对外生命周期要求，也不替代正式 pinned host 性能路径。
+- 首期正式支持 GE Session 前端；page-locked host 内存通常能降低 H2D API 开销，但不是正确性前提。
 - 老 runtime 不承诺加载带本特性 plan 的 feature OM。
 
 # 特性1需求分析&设计
@@ -92,9 +91,11 @@ GE 静态 Shape v1 执行器采用 Task Sink 模式。模型加载时 task 已�
 
 优化路径：
   编译期写入 plan 和 EventWait
+  加载期创建 H2D worker
   执行期先处理未 planned 输入
-  direct async 路径：copy stream 入队 planned H2D 和 record event
+  主线程提交 planned H2D 请求
   rtModelExecute 触发模型
+  worker 完成 planned H2D 后 record event
   compute stream 在 first consumer 前 wait event
 ```
 
@@ -103,42 +104,43 @@ GE 静态 Shape v1 执行器采用 Task Sink 模式。模型加载时 task 已�
 ```mermaid
 sequenceDiagram
     participant Host
+    participant Worker as H2D worker
     participant Copy as copy stream
     participant Compute as compute stream
 
     Host->>Host: 处理未 planned 输入
-    Host->>Copy: 入队 H2D(group0)
-    Host->>Copy: 入队 record(event0)
-    Host->>Copy: 入队 H2D(group1)
-    Host->>Copy: 入队 record(event1)
+    Host->>Worker: 提交 planned H2D groups
     Host->>Compute: rtModelExecute
 
-    Copy-->>Copy: H2D(group0)
-    Copy-->>Copy: record(event0)
+    par worker H2D
+        Worker-->>Worker: aclrtMemcpy(group0)
+        Worker->>Copy: record(event0)
+    and 前序计算
+        Compute-->>Compute: compute stage0
+    end
+
     Compute-->>Compute: wait(event0)
     Compute-->>Compute: consume group0
 
-    par 后续输入 H2D
-        Copy-->>Copy: H2D(group1)
-        Copy-->>Copy: record(event1)
-    and 前序计算
-        Compute-->>Compute: compute stage0
+    par 后续 worker H2D
+        Worker-->>Worker: aclrtMemcpy(group1)
+        Worker->>Copy: record(event1)
+    and 后续前序计算
+        Compute-->>Compute: compute stage1
     end
 
     Compute-->>Compute: wait(event1)
     Compute-->>Compute: consume group1
 ```
 
-收益来自后续 copy group 的 H2D 与前序 compute 并行。它不是让多个 H2D 互相并行，也不是把多个输入合成一段连续 memcpy；多输入 group 通过 batch API 一次入队多个 copy item。
-
-sync worker 穿刺路径保持相同的模型内 wait 依赖，但 H2D API 在 worker 线程执行；单输入 group 调同步 `aclrtMemcpy`，多输入 group 调同步 `aclrtMemcpyBatch`，主要用于验证 pageable host 输入下 host API 并发是否有效。
+收益来自 worker 线程中的 H2D 与模型前序 compute 并行。它不是让多个 H2D 互相并行，也不是把多个输入合成一段连续 memcpy；多输入 group 通过 batch API 一次处理多个 copy item。
 
 ## 功能需求
 
 | 需求 | 设计 | 边界 |
 | --- | --- | --- |
 | 输入依赖分析 | 从模型输入向后追踪，找到真正读取该输入 device 数据的 first consumer；同一 stream 只保留最早 wait point。 | 若编译期追踪不到会读取该输入 device 数据的具体模型 task，或不能把 `EventWait` 插到该 task 之前，该输入不进入 plan。 |
-| 分批 H2D 调度 | 按 first consumer 时机划分 copy group；正式 direct async 路径在内部 copy stream 上按 group 顺序入队。 | group 是同步单位和 H2D API 调用单位；direct async 路径单输入 group 调 `aclrtMemcpyAsync`、多输入 group 调 `aclrtMemcpyBatchAsync`；sync worker 穿刺路径单输入 group 调同步 `aclrtMemcpy`、多输入 group 调同步 `aclrtMemcpyBatch`。 |
+| 分批 H2D 调度 | 按 first consumer 时机划分 copy group；执行期 worker 按 group 顺序发起 H2D。 | group 是同步单位和 H2D API 调用单位；单输入 group 调同步 `aclrtMemcpy`，多输入 group 调同步 `aclrtMemcpyBatch`，若同步 batch copy 不支持则回退为逐输入同步 `aclrtMemcpy`。 |
 | 局部等待 | 在 first consumer 前插入 `EventWait`，让未消费该输入的前序计算先执行。 | 不同 compute stream 使用独立 event，避免 event reset 互相影响。 |
 
 ## 非功能需求
@@ -147,9 +149,9 @@ sync worker 穿刺路径保持相同的模型内 wait 依赖，但 H2D API 在 w
 | --- | --- |
 | 可维护性 | 编译期 plan 生成、模型内 wait 插入、运行期 H2D 调度分层实现；运行期不持有编译期图对象。 |
 | 可测试性 | 依赖分析、plan 序列化、runtime plan 解析、H2D 入队、event wait、错误路径分别测试；性能收益通过端到端耗时和 msprof timeline 验证。 |
-| 可移植性 | 不按芯片型号写分支；平台能力不足或 `auto` 准入失败时不生成 feature OM。 |
-| 可靠性 | plan 解析失败、stream/event 索引非法、wait task 不匹配、direct async planned H2D 入队失败都直接报错，不降级成普通 OM 执行。 |
-| 平台化要求 | direct async H2D 与 staging H2D 的可用性和性能差异以 ACL/RTS 正式契约和性能验证为准。 |
+| 可移植性 | 不按芯片型号写分支；平台能力不足、默认策略或用户配置筛选后没有有效 plan 时不生成 feature OM。 |
+| 可靠性 | plan 解析失败、stream/event 索引非法、wait task 不匹配、worker H2D 或 record event 失败都直接报错，不降级成普通 OM 执行。 |
+| 平台化要求 | 同步 H2D、同步 batch H2D 和 event record 的可用性以 ACL/RTS 正式契约和性能验证为准。 |
 
 ### 特性交叉分析
 
@@ -159,7 +161,7 @@ sync worker 穿刺路径保持相同的模型内 wait 依赖，但 H2D API 在 w
 | 动态 Shape | 不适用 | 首期不改 RT2 主执行流程。 |
 | 动态 Shape 静态子图 | 暂不适用 | 首期不跨 v2 到 v1 传递 plan；后续扩展需补充边界传递。 |
 | 离线场景 | 适用 | 编译 option 开启且 plan 通过准入后，OM 携带 plan attr、wait task、copy stream/event 资源。 |
-| 在线场景 | 适用 | GE Session 在线编译执行路径适用；框架 Adapter 若要纳入首期正式支持，需要透传编译 option，并向 GE 传入 page-locked host 输入。 |
+| 在线场景 | 适用 | GE Session 在线编译执行路径适用；框架 Adapter 若要纳入首期正式支持，需要透传编译 option，并保证 planned host 输入生命周期满足 Run 接口要求。 |
 
 # 性能
 
@@ -173,7 +175,7 @@ feature OM 会增加 plan attr、`EventWait` task、event 和一条 copy stream 
 
 ### 执行性能
 
-`auto` 策略按固定准入规则决定是否生成 feature OM。当前没有单独的 `planned_input_count` 阈值；输入个数只通过 copy group 数、总字节数和 copy stream 入队数间接影响准入。
+开启 option 后，编译器按默认准入规则决定是否生成 feature OM。当前没有单独的 `planned_input_count` 阈值；输入个数只通过 copy group 数、总字节数和执行期调度数量间接影响准入。
 
 | 指标 | 当前阈值 | 不满足时的处理 |
 | --- | --- | --- |
@@ -181,10 +183,10 @@ feature OM 会增加 plan attr、`EventWait` task、event 和一条 copy stream 
 | `planned_total_bytes` | 至少 128 bytes | 不生成 feature OM。 |
 | `non_first_group_bytes` | 至少 128 bytes | 不生成 feature OM。 |
 | `first_group_bytes / planned_total_bytes` | 不超过 75% | 不生成 feature OM。 |
-| `event_wait_count` | `auto` 不超过 512 | `auto` 不生成 feature OM；`force` 可绕过该策略阈值。 |
-| `copy_stream_enqueue_count` | 不超过 normal stream 单流 task 上限 | 不生成 feature OM；`force` 也不能绕过。 |
+| `event_wait_count` | 默认不超过 512 | 不生成 feature OM；可通过配置缩小 planned 范围后重新编译。 |
+| `copy_stream_record_count` | 不超过 normal stream 单流 task 上限 | 不生成 feature OM；该硬件资源上限不能绕过。 |
 
-其中 `copy_stream_enqueue_count = copy_group_count + event_wait_count`。运行期以 copy group 为 H2D API 调用单元：单输入 group 调 `aclrtMemcpyAsync`，多输入 group 调 `aclrtMemcpyBatchAsync`；每个 wait point 对应一次 record event。当前编译期会对单 wait point、同 logical stream、距离较近且规模受控的相邻 copy group 做保守合并，减少 event/wait 数。`force` 只绕过收益阈值和 512 个 event/wait 的 `auto` 策略阈值，不绕过正确性检查和可查询硬件限制。
+其中 `copy_stream_record_count = event_wait_count`。运行期以 copy group 为 H2D API 调用单元：单输入 group 调同步 `aclrtMemcpy`，多输入 group 调同步 `aclrtMemcpyBatch`；每个 wait point 对应一次 copy stream 上的 record event。当前编译期会对单 wait point、同 logical stream、距离较近且规模受控的相邻 copy group 做保守合并，减少 event/wait 数。配置文件可进一步选择 include/exclude 输入或 group，用于基于 profiling 收窄 planned 范围；正确性检查和可查询硬件限制不能绕过。
 
 相邻 copy group 合并约束如下：
 
@@ -196,7 +198,7 @@ feature OM 会增加 plan attr、`EventWait` task、event 和一条 copy stream 
 | merged input count | 不超过 8 | 限制单次 batch copy item 数和等待范围。 |
 | merged group bytes | 不超过 1 MB | 避免较早 consumer 被过大的后续 H2D 一起阻塞。 |
 
-正式路径默认使用 `ACL_MEMCPY_HOST_TO_DEVICE` direct async H2D。`HOST_TO_BUF_TO_DEVICE` staging 能缩短 host 输入生命周期要求，但可能把主要耗时压到 `rtModelExecute` 前的 API 调用阶段，不作为 `auto` 默认性能路径。sync worker 路径使用临时环境变量打开，仅用于验证 pageable host 场景，不进入 `auto` 准入语义。
+最终执行路径使用 worker 同步 H2D。`HOST_TO_BUF_TO_DEVICE` staging 能缩短 host 输入生命周期要求，但可能把主要耗时压到模型执行触发前的 API 调用阶段，不作为当前方案。
 
 ### 数据展示
 
@@ -208,20 +210,20 @@ feature OM 会增加 plan attr、`EventWait` task、event 和一条 copy stream 
 
 | 模式 | 关键设置 | 平均耗时 |
 | --- | --- | --- |
-| 不开启 overlap | `INPUTH2D_OVERLAP=0` | 7127 us |
-| direct async | `INPUTH2D_OVERLAP=force` | 7162 us |
-| sync worker | `INPUTH2D_OVERLAP=force INPUTH2D_OVERLAP_SYNC_WORKER=1` | 5565 us |
+| 不开启 overlap | 关闭 option | 7127 us |
+| 未采用对比：单线程 direct async | 开启 option，H2D API 在主执行线程下发 | 7162 us |
+| worker 方案 | 开启 option，H2D API 在常驻 worker 下发 | 5565 us |
 
-该样例说明：即使输入来自 page-locked host 内存，当前 direct async 路径也可能因为 H2D enqueue 和 record event 串在模型执行触发前、以及模型内 wait 前 compute 覆盖窗口不足，端到端收益不明显。sync worker 通过并发 host 侧 H2D 下发和模型执行触发，在该样例上相对不开 overlap 约降低 21.9% callback 耗时。该结论是方案选择的重要依据，但不代表 sync worker 对所有模型都有收益；真实模型仍需结合执行期 summary 和 profiling timeline 判断 H2D 是否被前序 compute 覆盖。
+该样例说明：即使输入来自 page-locked host 内存，未采用的单线程 direct async 路径也可能因为 H2D enqueue 和 record event 串在模型执行触发前、以及模型内 wait 前 compute 覆盖窗口不足，端到端收益不明显。worker 方案通过并发 host 侧 H2D 下发和模型执行触发，在该样例上相对不开 overlap 约降低 21.9% callback 耗时。该结论是方案选择的重要依据，但不代表 worker 对所有模型都有收益；真实模型仍需结合执行期 summary 和 profiling timeline 判断 H2D 是否被前序 compute 覆盖。
 
 #### PB1 网络
 
-PB1 是 TensorFlow 前端真实网络，输入数量多。该网络在 `force + sync worker` 下可以生成并执行 H2D overlap plan，但端到端表现为劣化：
+PB1 是 TensorFlow 前端真实网络，输入数量多。该网络开启 worker 方案后可以生成并执行 H2D overlap plan，但端到端表现为劣化：
 
 | 模式 | TF `session.run` 平均耗时 | profiling 汇总 `h2d+d2h+execute` | H2D/InputCopy 区间 | ModelExecute/NN 区间 | D2H 区间 |
 | --- | --- | --- | --- | --- | --- |
 | 不开启 overlap | 36.181 ms | 13.188 ms | 约 4.7-5.0 ms | 约 8.0 ms | 约 0.25 ms |
-| `force + sync worker` | 39.569 ms | 16.750 ms | 约 0.73-0.80 ms | 约 15.2-16.2 ms | 约 0.25 ms |
+| worker 方案 | 39.569 ms | 16.750 ms | 约 0.73-0.80 ms | 约 15.2-16.2 ms | 约 0.25 ms |
 
 执行期 TEMP_DFX summary 显示该网络 planned 输入和 worker 成本如下：
 
@@ -243,10 +245,83 @@ PB1 是 TensorFlow 前端真实网络，输入数量多。该网络在 `force + 
 
 分析结论：
 
-- sync worker 路径下 copy stream 上主要承载 record event；同步 H2D 在 worker 线程通过 `aclrtMemcpy`/`aclrtMemcpyBatch` 完成，不表现为 copy stream 上的 `MEMCPY_ASYNC` task。
+- worker 方案下 copy stream 上主要承载 record event；同步 H2D 在 worker 线程通过 `aclrtMemcpy`/`aclrtMemcpyBatch` 完成，不表现为 copy stream 上的 `MEMCPY_ASYNC` task。
 - 开启后 H2D/InputCopy 区间明显下降，但 ModelExecute/NN 区间增加更多，说明 planned H2D 成本被模型内 `EventWait` 吃回到模型执行时间里。
 - worker H2D + record 约 6.6 ms，没有被 wait 前的 compute 覆盖；同时 planned 路径为了按消费时机同步，把原本更聚合的输入准备拆成 63 个 copy group 和 63 个 record event，这是 overlap 的结构性成本。
-- PB1 当前不适合 `force` 全量 planned overlap。后续优化重点不是继续微调单次 H2D API，而是改进 `auto` 准入和 plan 策略：对早消费 group 保持 legacy InputCopy，或只 plan 能被前序 compute 覆盖的后续 group。
+- PB1 当前不适合默认全量 planned overlap。后续优化重点不是继续微调单次 H2D API，而是提供 profiling 驱动的配置能力：用户基于开启和关闭两份 profiling 对比，排除拖慢关键同步链的输入或 group，保留能被前序 compute 覆盖的部分。
+
+#### 基于 profiling 配置 planned 范围的方法
+
+配置调优的目标不是让编译器静态预测所有收益，而是把“全量 planned 后拖慢关键同步链”的 group 排除掉。建议流程：
+
+1. 先不开 config 跑一次 overlap，打开 INFO 日志查看 plan summary，或查看 build dump 中的 `_ge_input_h2d_overlap_plan`，记录 `first_consumer_topo`、`bytes`、`inputs` 和 `wait_points`。日志中的 `plan group[n]` 只用于人工定位，不作为对外配置字段。
+2. 用相同迭代范围分别采集关闭 overlap 和开启 overlap 的 msprof timeline，对比 `Model@InputCopy`、`Model@ModelExecute`、device `EVENT_WAIT`、compute task 和端到端 `session.run` 耗时。
+3. 找出开启后新增或明显变长的 `EVENT_WAIT` 节点，再用 wait point 节点名反查 plan summary 中对应的 planned 输入。
+4. 若某个 wait point 位于模型很早位置，或该 wait 的增量接近 worker H2D/record 成本，说明对应 planned 输入没被前序 compute 覆盖，优先用 `exclude_wait_points` 或 `exclude_input_indexes` 排除。
+5. 若收益主要来自后段大输入，优先用 `min_first_consumer_topo`、`min_group_bytes`、`include_wait_points` 或 `include_input_indexes` 只保留后段大输入。
+6. 每次改 config 后重新编译 OM，再用同一套 profiling 脚本比较端到端耗时和关键 `EVENT_WAIT` 增量。
+
+PB1 的现有数据支撑需要 config：全量 planned 时 `Model@InputCopy` 下降，但 `Model@ModelExecute` 上涨更多；`EVENT_WAIT` 对比显示既有等待点和新增等待点各贡献一部分劣化。这类模型很难靠单一静态阈值判断全部输入是否收益，需要用户根据 profiling 保留能被覆盖的 group。
+
+PB1 采用 config 收窄 planned 范围后，端到端已有收益，但 profiling 执行段仍有轻微劣化。以下数据中 Target3 使用
+`min_first_consumer_topo=1300`，并启用 worker 方案：
+
+| 场景 | 配置 | TF `session.run` 平均耗时 | profiling 汇总 `h2d+d2h+execute` | EVENT_WAIT 总量 | 有 WAIT 节点数 | 中位迭代 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Baseline off4 | 关闭 overlap | 35.529 ms | 11.829 ms | 2,614 ms | 295 | 8,316 us |
+| Target3 | `min_first_consumer_topo=1300` | 34.771 ms | 12.293 ms | 2,859 ms | 313 | 8,532 us |
+
+Target3 相比 Baseline off4：端到端 `session.run` 约收益 `0.76 ms`，但 `h2d+d2h+execute` 仍劣化约
+`0.46 ms`，EVENT_WAIT 总量增加约 `9%`。这说明按 topo 截断能规避全量 planned 的主要劣化，但仍需排除少数拖慢关键同步链的 wait point。
+
+Target3 执行期 summary：
+
+| 指标 | 观测值 |
+| --- | --- |
+| `group_count` | 19 |
+| `input_count` | 58 |
+| `copy_call_count` | 19 |
+| `single_copy_call_count` | 6 |
+| `batch_copy_call_count` | 13 |
+| `batch_copy_item_count` | 52 |
+| `planned_bytes / copy_bytes` | 17034560 / 17032704 |
+| `record_event_count` | 19 |
+| worker `host_launch_us` | 约 3.5 ms |
+| worker `host_memcpy_sync_us` | 约 3.2 ms |
+| worker `host_record_event_us` | 约 0.24 ms |
+
+Target3 中新增或劣化较明显的 EVENT_WAIT：
+
+| 排名 | 节点名 | Baseline Wait | Target3 Wait | 增量 | 说明 |
+| --- | --- | ---: | ---: | ---: | --- |
+| 1 | `imported/VxZF4oyTQG` | 26,365 us | 78,220 us | +51,855 us | 原有 WAIT 变长 |
+| 2 | `imported/B3tRd1q9z6` | 0 | 23,623 us | +23,623 us | 新插入 planned WAIT |
+| 3 | `imported/tdQ48ZNG7W` | 140,091 us | 161,372 us | +21,281 us | 原有 WAIT 变长 |
+| 4 | `imported/c3GvBIMxSP` | 0 | 18,647 us | +18,647 us | 新插入 planned WAIT |
+| 5 | `imported/OWiR1vboGa` | 0 | 8,826 us | +8,826 us | 新插入 planned WAIT |
+| 6 | `imported/VoYkaFzsSR` | 2,634 us | 10,452 us | +7,818 us | 原有 WAIT 变长 |
+| 7 | `imported/FipJSslhAv` | 0 | 7,612 us | +7,612 us | 新插入 planned WAIT |
+| 8 | `imported/Pa0SAXZsqJ` | 0 | 4,306 us | +4,306 us | 新插入 planned WAIT |
+| 9 | `imported/Yr3Hkzp6m1` | 0 | 3,852 us | +3,852 us | 新插入 planned WAIT |
+| 10 | `imported/SsoeuQnxtf` | 0 | 1,902 us | +1,902 us | 新插入 planned WAIT |
+
+其中“新插入 planned WAIT”的节点名就是 plan summary 中的 `wait_points` consumer 节点名，可直接用于
+`exclude_wait_points`。例如下一步可先排除新增 WAIT 中增量最大的几个：
+
+```json
+{
+  "min_first_consumer_topo": 1300,
+  "exclude_wait_points": [
+    "imported/B3tRd1q9z6",
+    "imported/c3GvBIMxSP",
+    "imported/OWiR1vboGa"
+  ]
+}
+```
+
+同时建议用 `min_first_consumer_topo=1440` 做边界实验，判断 `imported/VxZF4oyTQG`、
+`imported/tdQ48ZNG7W`、`imported/VoYkaFzsSR` 这类原有 WAIT 变长是否由 `1300~1440`
+区间 planned group 间接触发。
 
 # 接口设计
 
@@ -255,36 +330,79 @@ PB1 是 TensorFlow 前端真实网络，输入数量多。该网络在 `force + 
 不新增用户 Run API。新增编译期 GE option：
 
 ```text
-ge.compile.inputH2DOverlap=auto
+ge.compile.inputH2DOverlap=1
 ```
 
 ATC 命令行对应参数：
 
 ```text
---input_h2d_overlap=auto
+--input_h2d_overlap=1
 ```
 
-兼容写法：
+取值语义：
+
+| 取值 | 语义 |
+| --- | --- |
+| `0` / 空值 | 关闭，不生成 feature OM。 |
+| `1` | 开启，编译期按默认策略尝试生成 feature OM；开启不承诺性能收益。 |
+| 文件路径 | 开启，并使用该 JSON 配置文件过滤 planned 范围。 |
+
+ATC 命令行可以直接传同一个参数：
 
 ```text
-ge.compile.inputH2DOverlap=1
+--input_h2d_overlap=1
+--input_h2d_overlap=/path/to/input_h2d_overlap.json
 ```
 
-`1` 按 `auto` 语义处理。`force` 可作为专家调试策略保留：只绕过收益阈值，不绕过正确性检查和资源硬上限。
+raw options 示例：
 
-正式加载执行阶段不提供单独 runtime 开关。OM 携带 `_ge_input_h2d_overlap_plan` 时启用；没有该 attr 时走旧路径。sync worker 使用临时环境变量，仅用于穿刺验证。
+```json
+{
+  "compile options": {
+    "global": {
+      "ge.compile.inputH2DOverlap": "/path/to/input_h2d_overlap.json"
+    }
+  }
+}
+```
+
+正式加载执行阶段不提供单独 runtime 开关。OM 携带 `_ge_input_h2d_overlap_plan` 时启用；没有该 attr 时走旧路径。
+
+配置文件只影响编译期 planned group 选择，不影响单输入正确性检查和硬件资源上限。过滤发生在 copy group 合并之后、写 plan 之前；配置命中的 group 才会写入 OM。显式配置时跳过默认收益阈值，便于基于 profiling 做单点或范围实验；但 `copy_stream_record_count` 等可查询硬件上限仍然不能绕过。worker sync 方案下，H2D 由常驻 host worker 调同步拷贝 API，copy stream 上动态入队的是 record event，因此该硬件 task 上限按 `record_event_count` 检查，不把 H2D API 调用次数计入 copy stream task。
+
+配置文件字段如下：
+
+| 字段 | 类型 | 语义 |
+| --- | --- | --- |
+| `min_first_consumer_topo` / `max_first_consumer_topo` | 非负整数 | 保留 first consumer topo 范围内的 group。 |
+| `min_group_bytes` / `max_group_bytes` | 非负整数 | 保留 group 字节数范围内的 group；`max_group_bytes=0` 表示不限制。 |
+| `include_input_indexes` | 整数数组 | 保留包含指定输入 index 的 group。 |
+| `exclude_input_indexes` | 整数数组 | 排除包含指定输入 index 的 group。 |
+| `include_wait_points` | 字符串数组 | 保留包含指定 wait point 节点名的 group。 |
+| `exclude_wait_points` | 字符串数组 | 排除包含指定 wait point 节点名的 group。 |
+
+include 字段为空时表示不按 include 收窄；多个 include 字段之间任一命中即可。min/max 范围字段与 include/exclude 结果为“与”关系。配置按 group 粒度生效，不拆分已合并 group，但对外不暴露 group index 配置，避免 group 合并策略变化或过滤后重编号导致配置漂移。
+
+示例配置：
+
+```json
+{
+  "min_first_consumer_topo": 1300,
+  "min_group_bytes": 262144,
+  "exclude_wait_points": ["imported/Vn7qBHdZzK"],
+  "include_input_indexes": [181, 254, 250]
+}
+```
 
 ### Run 接口影响
 
 | 接口 | 内部路径 | planned H2D 行为 | host 输入生命周期 |
 | --- | --- | --- | --- |
-| `RunGraph` | `NnExecute(async_mode=false)` | direct async 路径在 `rtModelExecute` 前入队 H2D 和 record event | 保持到 `RunGraph` 返回 |
-| `RunGraphWithStreamAsync` | `NnExecute(async_mode=true)` | 使用内部 copy stream，不复用用户传入 stream 做 H2D | 保持到用户对传入执行 stream 调用 `aclrtSynchronizeStream` 成功返回 |
-| `RunGraphAsync` | 后台 `DavinciModel::Run` | 后台线程触发 planned H2D；callback 前模型执行完成 | 保持到 callback |
+| `RunGraph` | `NnExecute(async_mode=false)` | 主执行线程提交 worker 请求后触发模型执行；worker 完成 H2D 后 record event | 保持到 `RunGraph` 返回 |
+| `RunGraphWithStreamAsync` | `NnExecute(async_mode=true)` | 主执行线程提交 worker 请求后触发模型执行；copy stream 仅用于 record event，不复用用户传入 stream 做 H2D | 保持到用户对传入执行 stream 调用 `aclrtSynchronizeStream` 成功返回 |
+| `RunGraphAsync` | 后台 `DavinciModel::Run` | 后台执行线程提交 worker 请求并触发模型执行；callback 前模型执行完成 | 保持到 callback |
 
-ACL 同步/异步模型执行入口最终也会进入 `NnExecute`，按同步或异步完成边界处理。
-
-sync worker 穿刺路径下，主线程提交 worker 请求后触发模型执行，worker 按 group 完成同步 H2D 后 record event，模型内 `EventWait` 保证消费前等待 H2D 完成；host 输入生命周期仍按上表的用户可见完成边界要求。
+ACL 同步/异步模型执行入口最终也会进入 `NnExecute`，按同步或异步完成边界处理。worker 按 group 完成同步 H2D 后 record event，模型内 `EventWait` 保证消费前等待 H2D 完成；host 输入生命周期仍按上表的用户可见完成边界要求。
 
 ### 接口检查项
 
@@ -334,8 +452,8 @@ plan 只保存模型内逻辑资源索引和输入 index，不保存用户 host 
 
 1. H2D 下发在执行期完成。用户 host src 每次执行才知道，首期由 `DavinciModel` 在执行期下发 H2D，模型内 task 只负责等待 ready event。
 2. 等待点放在 first consumer 前。这样未消费到该输入的前序计算可以先执行。
-3. `auto` 不是强制优化。只有通过收益阈值和资源上限后才生成 feature OM。
-4. sync worker 不改变编译期 plan，只替换执行期 H2D API 所在线程。
+3. 开启 option 不等于收益承诺。只有通过默认策略和资源上限后才生成 feature OM；真实收益依赖模型结构，必要时通过配置收窄 planned 范围。
+4. worker 不改变编译期 plan，只替换执行期 H2D API 所在线程。
 
 ### 流程设计
 
@@ -351,15 +469,16 @@ Build:
 Load:
   创建模型 stream/event
   解析和校验 runtime plan
+  创建常驻 H2D worker
 
 Execute:
   刷新模型参数
   原路径处理未 planned 输入
-  direct async 路径下发 planned H2D 和 record event
+  提交 planned H2D 请求给 worker
   rtModelExecute
 ```
 
-sync worker 穿刺路径在 Execute 阶段把 planned H2D 请求提交给 worker，worker 按 copy group 执行同步 `aclrtMemcpy` 或同步 `aclrtMemcpyBatch`，完成 H2D 后 record event，模型内 wait task 负责依赖同步。
+worker 按 copy group 执行同步 `aclrtMemcpy` 或同步 `aclrtMemcpyBatch`，完成 H2D 后 record event，模型内 wait task 负责依赖同步。
 
 ### 对子模块的修改
 
@@ -375,8 +494,7 @@ sync worker 穿刺路径在 Execute 阶段把 planned H2D 请求提交给 worker
 - 编译期单输入不满足正确性条件：该输入不进 plan。
 - 整图不满足收益或资源条件：不生成 feature OM。
 - feature OM 加载期校验失败：加载失败。
-- direct async 路径中 planned H2D 或 record event 入队失败：本次执行失败，不触发模型执行。
-- sync worker 穿刺路径的 worker 内部 H2D 或 record event 失败：记录错误并阻止后续请求继续提交；该路径不作为正式错误语义。
+- worker 内部 H2D 或 record event 失败：记录错误并阻止后续请求继续提交；异步入口在用户同步执行 stream 或 callback 前返回失败。
 
 #### 接口错误
 
@@ -395,7 +513,7 @@ sync worker 穿刺路径在 Execute 阶段把 planned H2D 请求提交给 worker
 | 检查项 | 是否涉及 | 说明 |
 | --- | --- | --- |
 | 资源生命周期管理 | 是 | copy stream/event 随 `DavinciModel` 资源创建和释放。 |
-| 新线程 | 条件涉及 | 正式单线程路径不新增线程；双线程穿刺方案会新增加载期常驻 H2D worker，需独立评估生命周期和错误回传。 |
+| 新线程 | 是 | feature OM 加载期创建常驻 H2D worker；worker 生命周期绑定 `DavinciModel`，执行失败需要回传到对应 Run 调用。 |
 | 高频日志 | 是 | 执行期不按 input 打 INFO；每轮 planned H2D summary 使用 DEBUG；编译期只在 plan 准入时打印摘要。 |
 | 数值安全 | 是 | plan 字段解析需校验范围和溢出。 |
 
@@ -410,20 +528,20 @@ sync worker 穿刺路径在 Execute 阶段把 planned H2D 请求提交给 worker
 
 ### 测试边界
 
-入口覆盖静态 Shape 模型编译、加载、`RunGraph`、`RunGraphWithStreamAsync`、`RunGraphAsync`。出口检查结果正确、direct async H2D 入队顺序正确、event wait 生效、direct async 错误路径不触发模型执行。
+入口覆盖静态 Shape 模型编译、加载、`RunGraph`、`RunGraphWithStreamAsync`、`RunGraphAsync`。出口检查结果正确、worker H2D 顺序正确、event wait 生效、worker 错误能回传。
 
 ### 测试设计
 
 - Analyzer UT：多输入、多 consumer、多 stream、透传节点、无法证明 first consumer、收益不满足。
-- Builder UT：option off、copy group 少于 2、总 planned 字节小于 128、非首批字节小于 128、首批占比超过 75%、`auto` event/wait 超过 512、copy stream 入队超过 normal stream 单流 task 上限、`force` 绕过收益阈值但不绕过资源上限、plan attr 写出。
-- Runtime UT：plan 解析、planned 输入跳过旧 H2D、非 host placement 报错、direct async H2D/record 失败不执行模型、多次顺序执行。
+- Builder UT：option off/on、copy group 少于 2、总 planned 字节小于 128、非首批字节小于 128、首批占比超过 75%、event/wait 超过 512、copy stream record 超过 normal stream 单流 task 上限、配置 include/exclude 生效、plan attr 写出。
+- Runtime UT：plan 解析、planned 输入跳过旧 H2D、非 host placement 报错、worker H2D/record 失败可回传、多次顺序执行。
 - ST：三类 RunGraph 接口、同步和异步输入生命周期、大输入可 overlap、首批次占比过高不生成 feature OM。
-- 性能：比较 option 开关下端到端耗时，结合 ACL API timeline 和 msprof device timeline 判断是否真实 overlap；sync worker 只作为 pageable host 对照实验。
+- 性能：比较 option 开关下端到端耗时，结合 ACL API timeline、worker summary 和 msprof device timeline 判断是否真实 overlap；覆盖收益样例和 PB1 这类负收益样例。
 
 # 一致性校验
 
 - 概念一致性：planned H2D、copy group、copy stream、wait point 在全文含义一致。
-- 状态完备性：普通 OM、feature OM、加载失败、direct async 执行失败都有明确处理；sync worker 明确为穿刺验证路径。
+- 状态完备性：普通 OM、feature OM、加载失败、worker 执行失败都有明确处理。
 - 接口完备性：编译 option、OM attr、三类 RunGraph 入口、异步输入生命周期均已说明。
 - 层次一致性：编译期负责分析和生成 plan，运行期只消费 plan 和本次输入地址，不反向依赖 `ComputeGraph`。
 - 交叉特性：静态执行、流分配、zero-copy、内存约束、RT2 边界均已检查。
@@ -439,23 +557,24 @@ sync worker 穿刺路径在 Execute 阶段把 planned H2D 请求提交给 worker
 
 ## 377 输入实测记录
 
-- 场景：实际网络在 group 合并和 batch H2D 优化前，`force` 使能后生成 377 个 copy group、377 个 planned input、377 个 wait point，planned H2D 约 20.9 MB。
-- 现象：运行期 plan 加载成功，执行期下发 377 次 H2D API 和 377 次 record event；host 侧 launch 约 61.7 ms，其中 memcpy async API 累计约 42.2 ms，record event 累计约 13.9 ms。
+- 场景：实际网络在 group 合并和 batch H2D 优化前，开启后生成 377 个 copy group、377 个 planned input、377 个 wait point，planned H2D 约 20.9 MB。
+- 现象：运行期 plan 加载成功，执行期下发 377 次 H2D API 和 377 次 record event；未采用的单线程 direct async 对比路径 host 侧 launch 约 61.7 ms，其中 memcpy async API 累计约 42.2 ms，record event 累计约 13.9 ms。
 - 指针属性：summary 诊断显示 377 个 planned src 全部为 `ACL_MEM_LOCATION_TYPE_UNREGISTERED`，`host/host_numa/device` 计数均为 0。
 - mbuf 观测：`ENABLE_MBUF_ALLOCATOR=1` 后 TF adapter 有大块 `MbufAllocator` 分配，但 GE 收到的 planned src 仍全部 unregistered。
 - pinned 验证：adapter 侧临时 `aclrtMallocHost` 后，377 个 planned src 全部变为 `ACL_MEM_LOCATION_TYPE_HOST`；host launch 降至约 31.4 ms，memcpy async API 累计降至约 17.9 ms，record event 仍约 12.7 ms。
-- group 合并和 batch H2D 验证：替换 `libge_compiler.so` 和 `libdavinci_executor.so` 后，同一网络 `group_count` 从 377 降至 63，`record_event_count` 降至 63，执行期 H2D API `copy_call_count` 降至 63，其中 8 次单输入 `aclrtMemcpyAsync`，55 次 `aclrtMemcpyBatchAsync` 覆盖 369 个 input item；host launch 约 17.7 ms，memcpy async API 累计约 15.2 ms，record event 约 2.2 ms。
+- group 合并和 batch H2D 验证：替换 `libge_compiler.so` 和 `libdavinci_executor.so` 后，同一网络 `group_count` 从 377 降至 63，`record_event_count` 降至 63。未采用的单线程 direct async 对比路径执行期 H2D API `copy_call_count` 降至 63，其中 8 次单输入 `aclrtMemcpyAsync`，55 次 `aclrtMemcpyBatchAsync` 覆盖 369 个 input item；host launch 约 17.7 ms，memcpy async API 累计约 15.2 ms，record event 约 2.2 ms。
 - 判断：这不是 GE load/DoTaskSink 未完成导致的毛刺；planned H2D 路径已工作。unregistered/pageable host 输入是 memcpy async API 偏慢的重要原因；group 合并显著降低 record event 固定开销，batch H2D 继续减少 H2D API 次数，但 batch API 自身仍有固定开销，收益不按调用次数线性下降。
-- 跟进：正式方案优先评估 adapter/前端侧 pinned buffer 池，避免每轮 malloc/free；GE 侧已按 copy group 接入 batch async H2D，并先落地受限同 stream 相邻 copy group 合并以减少 event/wait 数。后续继续根据实测评估是否需要更强的 wait/event 数量削减。
+- 跟进：最终方案采用 worker 同步 H2D；GE 侧已按 copy group 接入 batch H2D，并先落地受限同 stream 相邻 copy group 合并以减少 event/wait 数。PB1 当前建议先用 `ge.compile.inputH2DOverlap=/path/to/config.json` 收窄中后段 group，例如 `min_first_consumer_topo` 从 1316、1442、1492 三档逐步试验，避免把关键同步链变慢。
 
 | 日期 | 变更内容 | 原因 |
 | --- | --- | --- |
 | 2026-06-11 | 新增外部评审简化版 | 原设计文档信息较全，但实现细节偏多，不适合评审快速阅读 |
-| 2026-06-11 | 精简重复段落，明确 `auto` 准入阈值 | 避免“太少/太小”等不可验证表述 |
+| 2026-06-11 | 精简重复段落，明确默认准入阈值 | 避免“太少/太小”等不可验证表述 |
 | 2026-06-11 | 增加 planned H2D 与 compute stream 并行时序图 | 说明 copy group 与 first consumer wait 的关系 |
 | 2026-06-17 | 记录 377 输入实测 case | 补充大输入数场景下的 profiling 现象和后续诊断口径 |
 | 2026-06-18 | 更新 pinned host 验证结论 | 确认 pageable host 与 copy/event 数量分别对应 memcpy API 和固定调度开销 |
 | 2026-06-18 | 增加受限相邻 group 合并说明 | 先减少同 stream 小跨度 group 的 event/wait 调度开销 |
 | 2026-06-22 | 增加按 copy group 的 batch async H2D 说明 | 使 copy group 同时作为同步单元和 H2D API 调用单元 |
 | 2026-06-22 | 补充 377 输入 group 合并和 batch H2D 实测结果 | 确认 copy/event 次数下降和 host 侧耗时变化 |
-| 2026-06-23 | 补充全下沉、单线程下发、双线程下发三种实现路径取舍 | 明确 H2D 二级地址刷新和 pageable host fallback 对方案选择的影响 |
+| 2026-06-23 | 补充全下沉、未采用单线程下发、worker 三种实现路径取舍 | 明确 H2D 二级地址刷新和 pageable host fallback 对方案选择的影响 |
+| 2026-06-24 | 外部口径收敛到 worker 方案，移除策略分层描述 | 当前处于临时代码开发阶段，无历史兼容包袱，接口语义收敛为关闭/开启/配置调优 |
