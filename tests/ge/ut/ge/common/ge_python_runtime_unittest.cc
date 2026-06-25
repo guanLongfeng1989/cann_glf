@@ -187,8 +187,9 @@ TEST_F(UtestGePythonRuntimeManager, EnsureReadyInitializesOwnedInterpreterAndShu
 }
 TEST_F(UtestGePythonRuntimeManager, FinalizeOwnedInterpreterSkipsWhenNotInitialized) {
   auto &manager = GePythonRuntimeManager::Instance();
-  manager.manager_is_owner_ = true;
-  manager.ready_ = true;
+  EXPECT_EQ(manager.EnsureReady(), SUCCESS);
+  EXPECT_TRUE(manager.manager_is_owner_);
+
   g_py_initialized = 0;
 
   EXPECT_EQ(manager.ShutdownProcess(), SUCCESS);
