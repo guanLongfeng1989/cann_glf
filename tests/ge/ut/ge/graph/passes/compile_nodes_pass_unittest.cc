@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include <cstdlib>
 #include <string>
 #include <map>
 #include "macro_utils/dt_public_scope.h"
@@ -27,6 +28,33 @@ using namespace std;
 using namespace ge;
 
 namespace {
+class ScopedUnsetLdPreload {
+ public:
+  ScopedUnsetLdPreload() {
+    const char *ld_preload = std::getenv("LD_PRELOAD");
+    if (ld_preload != nullptr) {
+      has_ld_preload_ = true;
+      ld_preload_ = ld_preload;
+      (void)unsetenv("LD_PRELOAD");
+    }
+  }
+
+  ~ScopedUnsetLdPreload() {
+    if (has_ld_preload_) {
+      (void)setenv("LD_PRELOAD", ld_preload_.c_str(), 1);
+    }
+  }
+
+ private:
+  bool has_ld_preload_{false};
+  std::string ld_preload_;
+};
+
+static Status GEInitializeWithoutLdPreload(const std::map<AscendString, AscendString> &options) {
+  ScopedUnsetLdPreload guard;
+  return GEInitialize(options);
+}
+
 class TestOpsKernelInfoStore : public OpsKernelInfoStore {
  public:
   TestOpsKernelInfoStore() = default;
@@ -81,7 +109,7 @@ class UtestCompileNodesPass : public testing::Test {
  protected:
   void SetUp() {
     std::map<AscendString, AscendString> options;
-    GEInitialize(options);
+    GEInitializeWithoutLdPreload(options);
     ge::GELib::GetInstance()->OpsKernelManagerObj().ops_kernel_store_.clear();
   }
   void TearDown() {
@@ -132,7 +160,7 @@ TEST_F(UtestCompileNodesPass, not_init_fail) {
   EXPECT_EQ(pass_.Run(graph_), GE_CLI_GE_NOT_INITIALIZED);
   EXPECT_EQ(graph_->GetDirectNodesSize(), 3);
   std::map<AscendString, AscendString> options;
-  GEInitialize(options);
+  GEInitializeWithoutLdPreload(options);
 }
 
 TEST_F(UtestCompileNodesPass, no_kernel_fail) {
