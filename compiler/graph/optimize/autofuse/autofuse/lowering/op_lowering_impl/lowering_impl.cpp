@@ -651,6 +651,7 @@ graphStatus LowerPointwise(const NodePtr &node,
                            const std::function<loop::LoopVar(const std::vector<loop::LoopVar> &)> &kernel) {
   std::vector<loop::Index> indices;
   std::vector<ge::DataType> dtypes;
+  GELOGI("testllp LowerPointwise");
   for (auto &in_anchor : node->GetAllInDataAnchors()) {
     auto src = in_anchor->GetPeerOutAnchor();
     GE_ASSERT_NOTNULL(src);
@@ -1288,6 +1289,11 @@ graphStatus LowerConv2D(const NodePtr &node) {
 
 REGISTER_POINTWISE_LOWER(Abs, loop::Abs);
 REGISTER_POINTWISE_LOWER(Add, loop::Add);
+REGISTER_POINTWISE_LOWER(Acos, loop::Acos);
+REGISTER_POINTWISE_LOWER(Asin, loop::Asin);
+REGISTER_POINTWISE_LOWER(Atan, loop::Atan);
+REGISTER_POINTWISE_LOWER(Cos, loop::Cos);
+REGISTER_POINTWISE_LOWER(Sin, loop::Sin);
 REGISTER_POINTWISE_LOWER(AddV2, loop::Add);
 REGISTER_POINTWISE_LOWER(BitwiseAnd, loop::BitwiseAnd);
 REGISTER_POINTWISE_LOWER(Div, loop::Div);
@@ -1309,6 +1315,7 @@ REGISTER_POINTWISE_LOWER(Mul, loop::Mul);
 REGISTER_POINTWISE_LOWER(NotEqual, loop::Ne);
 REGISTER_POINTWISE_LOWER(Neg, loop::Neg);
 REGISTER_POINTWISE_LOWER(Pow, loop::Pow);
+REGISTER_POINTWISE_LOWER(Atan2, loop::Atan2);
 REGISTER_POINTWISE_LOWER(RealDiv, loop::TrueDiv);
 REGISTER_POINTWISE_LOWER(Reciprocal, loop::Reciprocal);
 REGISTER_POINTWISE_LOWER(Relu, loop::Relu);
