@@ -149,7 +149,7 @@ sequenceDiagram
 | --- | --- |
 | 可维护性 | 编译期 plan 生成、模型内 wait 插入、运行期 H2D 调度分层实现；运行期不持有编译期图对象。 |
 | 可测试性 | 依赖分析、plan 序列化、runtime plan 解析、H2D 入队、event wait、错误路径分别测试；性能收益通过端到端耗时和 msprof timeline 验证。 |
-| 可移植性 | 不按芯片型号写分支；平台能力不足、默认策略或用户配置筛选后没有有效 plan 时不生成 feature OM。 |
+| 可移植性 | 不按芯片型号写分支；平台能力不足或用户配置筛选后没有有效 plan 时不生成 feature OM。 |
 | 可靠性 | plan 解析失败、stream/event 索引非法、wait task 不匹配、worker H2D 或 record event 失败都直接报错，不降级成普通 OM 执行。 |
 | 平台化要求 | 同步 H2D、同步 batch H2D 和 event record 的可用性以 ACL/RTS 正式契约和性能验证为准。 |
 
@@ -175,18 +175,14 @@ feature OM 会增加 plan attr、`EventWait` task、event 和一条 copy stream 
 
 ### 执行性能
 
-开启 option 后，编译器按默认准入规则决定是否生成 feature OM。当前没有单独的 `planned_input_count` 阈值；输入个数只通过 copy group 数、总字节数和执行期调度数量间接影响准入。
+开启 option 后，编译器尝试为 eligible host 输入生成 feature OM。当前不做默认收益阈值判断，是否收益依赖模型消费位置、copy group 切分和 wait 前 compute 覆盖窗口；用户可通过 config 收窄 planned 范围。硬件资源上限仍然不能绕过。
 
-| 指标 | 当前阈值 | 不满足时的处理 |
+| 指标 | 当前约束 | 不满足时的处理 |
 | --- | --- | --- |
-| `copy_group_count` | 至少 2 个 | 不生成 feature OM，保持原输入准备路径。 |
-| `planned_total_bytes` | 至少 128 bytes | 不生成 feature OM。 |
-| `non_first_group_bytes` | 至少 128 bytes | 不生成 feature OM。 |
-| `first_group_bytes / planned_total_bytes` | 不超过 75% | 不生成 feature OM。 |
-| `event_wait_count` | 默认不超过 512 | 不生成 feature OM；可通过配置缩小 planned 范围后重新编译。 |
+| `event_wait_count` | 不超过软件保守上限和硬件 event 上限 | 不生成 feature OM；可通过配置缩小 planned 范围后重新编译。 |
 | `copy_stream_record_count` | 不超过 normal stream 单流 task 上限 | 不生成 feature OM；该硬件资源上限不能绕过。 |
 
-其中 `copy_stream_record_count = event_wait_count`。运行期以 copy group 为 H2D API 调用单元：单输入 group 调同步 `aclrtMemcpy`，多输入 group 调同步 `aclrtMemcpyBatch`；每个 wait point 对应一次 copy stream 上的 record event。当前编译期会对单 wait point、同 logical stream、距离较近且规模受控的相邻 copy group 做保守合并，减少 event/wait 数。配置文件可进一步选择 include/exclude 输入或 group，用于基于 profiling 收窄 planned 范围；正确性检查和可查询硬件限制不能绕过。
+其中 `copy_stream_record_count = event_wait_count`。运行期以 copy group 为 H2D API 调用单元：单输入 group 调同步 `aclrtMemcpy`，多输入 group 调同步 `aclrtMemcpyBatch`；每个 wait point 对应一次 copy stream 上的 record event。当前编译期会对单 wait point、同 logical stream、距离较近且规模受控的相邻 copy group 做保守合并，减少 event/wait 数。配置文件可进一步选择 include/exclude 输入或按 topo/bytes 过滤 group，用于基于 profiling 收窄 planned 范围；正确性检查和可查询硬件限制不能绕过。
 
 相邻 copy group 合并约束如下：
 
@@ -252,7 +248,7 @@ PB1 是 TensorFlow 前端真实网络，输入数量多。该网络开启 worker
 
 #### 基于 profiling 配置 planned 范围的方法
 
-配置调优的目标不是让编译器静态预测所有收益，而是把“全量 planned 后拖慢关键同步链”的 group 排除掉。建议流程：
+配置调优的目标不是让编译器静态预测所有收益，而是把“全量 planned 后拖慢关键同步链”的输入排除掉，只保留能被前序计算覆盖的 planned 输入。建议流程：
 
 1. 先不开 config 跑一次 overlap，打开 INFO 日志查看 plan summary，或查看 build dump 中的 `_ge_input_h2d_overlap_plan`，记录 `first_consumer_topo`、`bytes`、`inputs` 和 `wait_points`。日志中的 `plan group[n]` 只用于人工定位，不作为对外配置字段。
 2. 用相同迭代范围分别采集关闭 overlap 和开启 overlap 的 msprof timeline，对比 `Model@InputCopy`、`Model@ModelExecute`、device `EVENT_WAIT`、compute task 和端到端 `session.run` 耗时。
@@ -344,7 +340,7 @@ ATC 命令行对应参数：
 | 取值 | 语义 |
 | --- | --- |
 | `0` / 空值 | 关闭，不生成 feature OM。 |
-| `1` | 开启，编译期按默认策略尝试生成 feature OM；开启不承诺性能收益。 |
+| `1` | 开启，编译期尝试生成 feature OM；开启不承诺性能收益。 |
 | 文件路径 | 开启，并使用该 JSON 配置文件过滤 planned 范围。 |
 
 ATC 命令行可以直接传同一个参数：
@@ -368,20 +364,29 @@ raw options 示例：
 
 正式加载执行阶段不提供单独 runtime 开关。OM 携带 `_ge_input_h2d_overlap_plan` 时启用；没有该 attr 时走旧路径。
 
-配置文件只影响编译期 planned group 选择，不影响单输入正确性检查和硬件资源上限。过滤发生在 copy group 合并之后、写 plan 之前；配置命中的 group 才会写入 OM。显式配置时跳过默认收益阈值，便于基于 profiling 做单点或范围实验；但 `copy_stream_record_count` 等可查询硬件上限仍然不能绕过。worker sync 方案下，H2D 由常驻 host worker 调同步拷贝 API，copy stream 上动态入队的是 record event，因此该硬件 task 上限按 `record_event_count` 检查，不把 H2D API 调用次数计入 copy stream task。
+配置文件只影响编译期 planned 输入选择，不影响单输入正确性检查和硬件资源上限。过滤分两层：先在 candidate input 阶段按 input 和 wait point 条件筛选 planned 输入，再在 copy group 合并后按 topo/bytes 条件筛选 group。`copy_stream_record_count` 等可查询硬件上限不能绕过。worker sync 方案下，H2D 由常驻 host worker 调同步拷贝 API，copy stream 上动态入队的是 record event，因此该硬件 task 上限按 `record_event_count` 检查，不把 H2D API 调用次数计入 copy stream task。
 
 配置文件字段如下：
 
 | 字段 | 类型 | 语义 |
 | --- | --- | --- |
-| `min_first_consumer_topo` / `max_first_consumer_topo` | 非负整数 | 保留 first consumer topo 范围内的 group。 |
-| `min_group_bytes` / `max_group_bytes` | 非负整数 | 保留 group 字节数范围内的 group；`max_group_bytes=0` 表示不限制。 |
-| `include_input_indexes` | 整数数组 | 保留包含指定输入 index 的 group。 |
-| `exclude_input_indexes` | 整数数组 | 排除包含指定输入 index 的 group。 |
-| `include_wait_points` | 字符串数组 | 保留包含指定 wait point 节点名的 group。 |
-| `exclude_wait_points` | 字符串数组 | 排除包含指定 wait point 节点名的 group。 |
+| `include_input_indexes` | 整数数组 | input 白名单。命中输入 index 的 input 允许进入 plan。 |
+| `exclude_input_indexes` | 整数数组 | input 黑名单。命中输入 index 的 input 不进入 plan。 |
+| `include_input_names` | 字符串数组 | input 白名单。命中 Data 节点名的 input 允许进入 plan。 |
+| `exclude_input_names` | 字符串数组 | input 黑名单。命中 Data 节点名的 input 不进入 plan。 |
+| `include_wait_points` | 字符串数组 | wait point 白名单。若某 input 的任一 first consumer 节点名命中，则该 input 允许进入 plan；该 input 的所有 first consumer wait 仍完整保留。 |
+| `exclude_wait_points` | 字符串数组 | wait point 黑名单。若某 input 的任一 first consumer 节点名命中，则该 input 整体不进入 plan。 |
+| `min_first_consumer_topo` / `max_first_consumer_topo` | 非负整数 | group 范围过滤。保留 first consumer topo 在范围内的 group。 |
+| `min_group_bytes` / `max_group_bytes` | 非负整数 | group 字节数过滤；`max_group_bytes=0` 表示不限制。 |
 
-include 字段为空时表示不按 include 收窄；多个 include 字段之间任一命中即可。min/max 范围字段与 include/exclude 结果为“与”关系。配置按 group 粒度生效，不拆分已合并 group，但对外不暴露 group index 配置，避免 group 合并策略变化或过滤后重编号导致配置漂移。
+组合规则：
+
+- input 黑名单和 wait point 黑名单优先；任一命中都会剔除对应 input。
+- 未配置任何 include 字段时，所有未命中黑名单的 input 都可进入 plan。
+- 配置任一 include 字段时，input 需要命中 input 白名单或 wait point 白名单之一，才可进入 plan。
+- wait point 白名单只决定 input 是否进入 plan，不会裁剪 wait point 集合；一个 input 进入 plan 后，其所有 first consumer 都会添加 wait，保证正确性。
+- topo/bytes 范围字段在重新成组后生效，与 input/wait 过滤结果为“与”关系。
+- 不暴露 group index 配置，避免 group 合并策略变化或过滤后重编号导致配置漂移。
 
 示例配置：
 
@@ -390,7 +395,8 @@ include 字段为空时表示不按 include 收窄；多个 include 字段之间
   "min_first_consumer_topo": 1300,
   "min_group_bytes": 262144,
   "exclude_wait_points": ["imported/Vn7qBHdZzK"],
-  "include_input_indexes": [181, 254, 250]
+  "include_input_indexes": [181, 254, 250],
+  "exclude_input_names": ["_arg_imported/fsm0Ck1QGl_0_254_0_arg"]
 }
 ```
 
@@ -452,7 +458,7 @@ plan 只保存模型内逻辑资源索引和输入 index，不保存用户 host 
 
 1. H2D 下发在执行期完成。用户 host src 每次执行才知道，首期由 `DavinciModel` 在执行期下发 H2D，模型内 task 只负责等待 ready event。
 2. 等待点放在 first consumer 前。这样未消费到该输入的前序计算可以先执行。
-3. 开启 option 不等于收益承诺。只有通过默认策略和资源上限后才生成 feature OM；真实收益依赖模型结构，必要时通过配置收窄 planned 范围。
+3. 开启 option 不等于收益承诺。编译期只保证依赖和资源检查，真实收益依赖模型结构，必要时通过配置收窄 planned 范围。
 4. worker 不改变编译期 plan，只替换执行期 H2D API 所在线程。
 
 ### 流程设计
@@ -532,10 +538,10 @@ worker 按 copy group 执行同步 `aclrtMemcpy` 或同步 `aclrtMemcpyBatch`，
 
 ### 测试设计
 
-- Analyzer UT：多输入、多 consumer、多 stream、透传节点、无法证明 first consumer、收益不满足。
-- Builder UT：option off/on、copy group 少于 2、总 planned 字节小于 128、非首批字节小于 128、首批占比超过 75%、event/wait 超过 512、copy stream record 超过 normal stream 单流 task 上限、配置 include/exclude 生效、plan attr 写出。
+- Analyzer UT：多输入、多 consumer、多 stream、透传节点、无法证明 first consumer。
+- Builder UT：option off/on、单 group/小 planned 字节可生成 plan、event/wait 超过资源上限、copy stream record 超过 normal stream 单流 task 上限、配置 include/exclude input 和 wait point 生效、plan attr 写出。
 - Runtime UT：plan 解析、planned 输入跳过旧 H2D、非 host placement 报错、worker H2D/record 失败可回传、多次顺序执行。
-- ST：三类 RunGraph 接口、同步和异步输入生命周期、大输入可 overlap、首批次占比过高不生成 feature OM。
+- ST：三类 RunGraph 接口、同步和异步输入生命周期、大输入可 overlap、配置收窄 planned 范围。
 - 性能：比较 option 开关下端到端耗时，结合 ACL API timeline、worker summary 和 msprof device timeline 判断是否真实 overlap；覆盖收益样例和 PB1 这类负收益样例。
 
 # 一致性校验
