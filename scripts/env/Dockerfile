@@ -8,7 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-FROM ubuntu:18.04
+FROM ubuntu:22.04
 ENV PROJECT_HOME=/code/Turing/graphEngine
 ARG all_proxy=socks://127.0.0.1:8080
 ARG http_proxy=http://127.0.0.1:8081
