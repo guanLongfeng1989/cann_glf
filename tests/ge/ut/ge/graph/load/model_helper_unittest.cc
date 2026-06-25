@@ -2719,9 +2719,15 @@ TEST_F(UtestModelHelper, SaveToOm_for_SubPkg_Opp) {
   EXPECT_EQ(ge_root_model->CheckAndSetNeedSoInOM(), SUCCESS);
   EXPECT_EQ(ge_root_model->GetSoInOmFlag(), 0x8000);
   FillModelTaskDef(ge_model);
+  std::string host_env_cpu;
+#if defined(__aarch64__) || defined(__arm64__)
+  host_env_cpu = "aarch64";
+#elif defined(__x86_64__) || defined(__amd64__)
+  host_env_cpu = "x86_64";
+#endif
   std::map<string, string> env_options;
   env_options["ge.host_env_os"] = "linux";
-  env_options["ge.host_env_cpu"] = "x86_64";
+  env_options["ge.host_env_cpu"] = host_env_cpu;
   (void)GetThreadLocalContext().SetGlobalOption(env_options);
 
   ModelHelper model_helper;
