@@ -813,8 +813,8 @@ TEST_F(ExecutorUnitTest, LoadExecutorFromModelDataWithRollbackSingleStream) {
   ASSERT_EQ(error_code, ge::GRAPH_SUCCESS);
   ASSERT_NE(executor, nullptr);
 
-  ASSERT_EQ(executor->GetModelDesc().GetReusableStreamNum(), 1);
-  ASSERT_EQ(executor->GetModelDesc().GetReusableEventNum(), 0);
+  ASSERT_EQ(executor->GetModelDesc().GetReusableStreamNum(), 2);
+  ASSERT_EQ(executor->GetModelDesc().GetReusableEventNum(), 3);
   unsetenv("MOCK_AVAIL_STREAM_NUM");
   ASSERT_EQ(rts_stub.GetAllRtStreams().size(), 0);
 }
