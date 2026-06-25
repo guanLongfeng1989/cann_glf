@@ -46,7 +46,7 @@ aclError ReadOpModelFromFile(const std::string &path, OpModel &opModel)
         return ACL_ERROR_READ_MODEL_FAILURE;
     }
 
-    const std::shared_ptr<void> p_data(data, [](const char_t *const p) { delete[]p; });
+    const std::shared_ptr<void> p_data(data, [](void *const p) { delete[] static_cast<char_t *>(p); });
     opModel.data = p_data;
     opModel.size = static_cast<uint32_t>(fileSize);
     opModel.name = path;
