@@ -1040,8 +1040,9 @@ bool OpRegistry::Register(const OpRegistrationData &reg_data, bool is_custom_op)
   if (reg_data.impl_ == nullptr) {
     return false;
   }
+  const std::string om_ori_type = GetParserKey(reg_data.impl_->om_optype_,
+                                                std::to_string(static_cast<int32_t>(reg_data.impl_->fmk_type_)));
   for (const auto &ori_type : reg_data.impl_->ori_optype_set_) {
-    const std::string om_ori_type = GetParserKey(reg_data.impl_->om_optype_, ori_type);
     if ((op_parse_params_fn_map_.find(om_ori_type) != op_parse_params_fn_map_.end()) && !is_custom_op) {
       GELOGI("[Register][Check] Plugin of op type:%s, original type:%s already registered, skip",
              reg_data.impl_->om_optype_.c_str(), ori_type.c_str());
@@ -1061,27 +1062,29 @@ bool OpRegistry::Register(const OpRegistrationData &reg_data, bool is_custom_op)
     }
   }
 
-  if ((op_run_mode_map_.find(reg_data.impl_->om_optype_) != op_run_mode_map_.end()) && !is_custom_op) {
-    GELOGI("[Register][Check] Plugin of %s already registered, skip", reg_data.impl_->om_optype_.c_str());
+  if ((op_run_mode_map_.find(om_ori_type) != op_run_mode_map_.end()) && !is_custom_op) {
+    GELOGI("[Register][Check] Plugin of %s already registered, skip", om_ori_type.c_str());
     return true;
   }
-  op_run_mode_map_[reg_data.impl_->om_optype_] = reg_data.impl_->imply_type_;
-  op_types_to_parse_subgraph_post_func_[reg_data.impl_->om_optype_] = reg_data.impl_->parse_subgraph_post_fn_;
-  op_types_to_parse_subgraph_post_func_v2_[reg_data.impl_->om_optype_] = reg_data.impl_->parse_subgraph_post_fn_v2_;
+  op_run_mode_map_[om_ori_type] = reg_data.impl_->imply_type_;
+  op_types_to_parse_subgraph_post_func_[om_ori_type] = reg_data.impl_->parse_subgraph_post_fn_;
+  op_types_to_parse_subgraph_post_func_v2_[om_ori_type] = reg_data.impl_->parse_subgraph_post_fn_v2_;
   return true;
 }
 
-domi::ImplyType OpRegistry::GetImplyTypeByOriOpType(const std::string &ori_optype) {
+domi::ImplyType OpRegistry::GetImplyTypeByOriOpType(const std::string &ori_optype,
+                                                     domi::FrameworkType fmk_type) {
   domi::ImplyType result = domi::ImplyType::BUILDIN;
   const auto iter = origin_type_to_om_type_.find(ori_optype);
   if (iter != origin_type_to_om_type_.end()) {
-    result = GetImplyType(iter->second);
+    result = GetImplyType(iter->second, fmk_type);
   }
   return result;
 }
 
-domi::ImplyType OpRegistry::GetImplyType(const std::string &op_type) {
-  const auto it_find = op_run_mode_map_.find(op_type);
+domi::ImplyType OpRegistry::GetImplyType(const std::string &op_type, domi::FrameworkType fmk_type) {
+  const std::string key = GetParserKey(op_type, std::to_string(static_cast<int32_t>(fmk_type)));
+  const auto it_find = op_run_mode_map_.find(key);
   if (it_find == op_run_mode_map_.end()) {
     return domi::ImplyType::BUILDIN;
   }
@@ -1131,17 +1134,20 @@ domi::FusionParseParamByOpFunc OpRegistry::GetFusionParseParamByOpFunc(const std
   return it_find->second;
 }
 
-domi::ParseSubgraphFunc OpRegistry::GetParseSubgraphPostFunc(const std::string &op_type) {
-  const auto it_find = op_types_to_parse_subgraph_post_func_.find(op_type);
+domi::ParseSubgraphFunc OpRegistry::GetParseSubgraphPostFunc(const std::string &op_type,
+                                                             domi::FrameworkType fmk_type) {
+  const std::string key = GetParserKey(op_type, std::to_string(static_cast<int32_t>(fmk_type)));
+  const auto it_find = op_types_to_parse_subgraph_post_func_.find(key);
   if (it_find == op_types_to_parse_subgraph_post_func_.end()) {
     return nullptr;
   }
   return it_find->second;
 }
 
-Status OpRegistry::GetParseSubgraphPostFunc(const std::string &op_type,
+Status OpRegistry::GetParseSubgraphPostFunc(const std::string &op_type, domi::FrameworkType fmk_type,
                                             domi::ParseSubgraphFuncV2 &parse_subgraph_func) {
-  const auto it_find = op_types_to_parse_subgraph_post_func_v2_.find(op_type);
+  const std::string key = GetParserKey(op_type, std::to_string(static_cast<int32_t>(fmk_type)));
+  const auto it_find = op_types_to_parse_subgraph_post_func_v2_.find(key);
   if (it_find == op_types_to_parse_subgraph_post_func_v2_.end()) {
     return FAILED;
   }
