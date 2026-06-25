@@ -1,10 +1,10 @@
 #!/bin/bash
 # -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
@@ -359,13 +359,13 @@ else
     log_info "安装 (Ubuntu): sudo apt-get install gperf"
 fi
 
-# --- lcov ---
+# --- lcov --- (可选: 仅 tests/run_test.sh -c 覆盖率统计时需要, 不影响核心编译与普通 UT/ST 执行)
 if check_command lcov; then
     LCOV_RAW=$(lcov --version 2>&1 | head -n1)
     LCOV_VER=$(extract_version "$LCOV_RAW")
     log_pass "lcov $LCOV_VER"
 else
-    log_error "未安装 lcov (build.md 要求)"
+    log_warn "未安装 lcov (可选, 仅覆盖率统计需要, 不影响核心编译)"
     log_info "安装 (Ubuntu): sudo apt-get install lcov"
 fi
 

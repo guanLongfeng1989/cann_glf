@@ -61,7 +61,7 @@ Developers can download the source code of this repository through the following
 
 - bash >= 5.1.16
 
-- ccache/asan/autoconf/automake/libtool/gperf/lcov/libasan/patch/perl/graph-easy (graph-easy is optional)
+- ccache/asan/autoconf/automake/libtool/gperf/lcov/libasan/patch/perl/graph-easy (lcov and graph-easy are optional; lcov is only required when collecting code coverage with `tests/run_test.sh -c`, and does not affect core compilation or normal UT/ST execution)
 
   ```bash
   # Ubuntu operating system installation command example as follows, other operating system dependencies may have some differences, please install yourself
@@ -134,6 +134,13 @@ After compilation is complete, users can perform developer testing.
   ```
 
   --ut (required): You can specify `${TARGET}` to compile specific object's UT test cases. Available values can be viewed through `bash tests/run_test.sh -h`.
+
+  > [!NOTE] About ASAN
+  > `tests/run_test.sh` **enables AddressSanitizer (ASAN) by default on x86 architecture**. If ASAN triggers issues during the UT build phase (e.g. segfaults in `gen_esb`-related generation steps), you can disable it with `--asan=false`:
+  > ```bash
+  > bash tests/run_test.sh --ut=${TARGET} --asan=false
+  > ```
+  > For more parameters, run `bash tests/run_test.sh -h`.
 
 - Compile and execute `ST` test cases:
 
