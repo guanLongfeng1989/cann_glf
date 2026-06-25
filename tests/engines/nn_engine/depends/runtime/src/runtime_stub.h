@@ -12,7 +12,7 @@
 #define __INC_LLT_RUNTIME_STUB_H
 
 #include <vector>
-#include "runtime/rt.h"
+#include "acl/acl_rt.h"
 #include <memory>
 
 namespace ge {

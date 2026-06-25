@@ -15,8 +15,8 @@
 #include "securec.h"
 #include "mmpa/mmpa_api.h"
 #include "runtime_stub.h"
-#include "runtime/rt.h"
-#include "runtime/rt_preload_task.h"
+#include "acl/acl_rt.h"
+#include "rt_external_preload.h"
 
 extern std::string g_runtime_stub_mock;
 std::string g_runtime_stub_mock = "";
