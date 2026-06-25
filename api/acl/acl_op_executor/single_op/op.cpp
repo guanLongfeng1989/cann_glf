@@ -650,7 +650,7 @@ aclError aclopSetKernelWorkspaceSizesImpl(aclopKernelDesc *kernelDesc, int numWo
     }
 
     for (int32_t i = 0; i < numWorkspaces; ++i) {
-        kernelDesc->workspaceSizes.emplace_back(workspaceSizes[i]);
+        (void)kernelDesc->workspaceSizes.emplace_back(workspaceSizes[i]);
     }
 
     return ACL_SUCCESS;

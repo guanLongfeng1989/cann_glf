@@ -16,6 +16,7 @@
 #include "ge_common/ge_common_api_types.h"
 #include "graph/gnode.h"
 #include "graph/node.h"
+#include "ge_api_types.h"
 
 namespace af {
 class Counter {
