@@ -198,14 +198,14 @@ aclError AclOpResourceManager::LoadModelFromMem(const void *const model, const s
     ACL_LOG_INFO("Load op model begin. modelSize = %zu", modelSize);
     ACL_REQUIRES_NOT_NULL(model);
     ACL_REQUIRES_POSITIVE(modelSize);
-    auto *const aclModelData = new (std::nothrow) char_t[modelSize];
+    std::unique_ptr<char_t[]> aclModelData(new (std::nothrow) char_t[modelSize]);
     ACL_REQUIRES_NOT_NULL(aclModelData);
-    std::shared_ptr<void> modelData;
-    modelData.reset(aclModelData, [](void *const p) { delete[] static_cast<char_t *>(p); });
-    if (memcpy_s(aclModelData, modelSize, model, modelSize) != EOK) {
+    if (memcpy_s(aclModelData.get(), modelSize, model, modelSize) != EOK) {
         ACL_LOG_INNER_ERROR("[Copy][Data]Copy model data failed. size = %zu", modelSize);
         return ACL_ERROR_FAILURE;
     }
+    std::shared_ptr<void> modelData(aclModelData.release(),
+                                    [](void *const p) { delete[] static_cast<char_t *>(p); });
     return LoadModelFromSharedMem(modelData, modelSize, nullptr, isStatic);
 }
 
