@@ -592,7 +592,8 @@ Status ModelHelper::SaveAutofuseSoBin(const GeRootModelPtr &ge_root_model) {
                                                         std::move(data_ptr), data_len, SoBinType::kAutofuse);
     GE_ASSERT_NOTNULL(guard_so_bin);
     op_so_store_.AddKernel(guard_so_bin);
-    GELOGD("[AFOFFLINE-15] Guard check so saved to OpSoStore, size=%u.", data_len);
+    GELOGD("[AFOFFLINE-15] Guard check so saved to OpSoStore, graph_attr_size=%zu, op_so_bin_size=%u.",
+           guard_so_data->size(), guard_so_bin->GetBinDataSize());
   }
 
   auto bin_file_buffer = root_graph->GetExtAttr<std::map<std::string, ge::OpSoBinPtr>>("bin_file_buffer");
