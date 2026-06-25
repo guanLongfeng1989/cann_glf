@@ -257,12 +257,12 @@ aclError AclOpResourceManager::RegisterModel(OpModelDef &&modelConfig,
     const auto numInputs = modelConfig.inputDescArr.size();
     std::vector<const aclTensorDesc *> inputDesc;
     for (size_t i = 0U; i < numInputs; ++i) {
-        inputDesc.emplace_back(&modelConfig.inputDescArr[i]);
+        (void)inputDesc.emplace_back(&modelConfig.inputDescArr[i]);
     }
     std::vector<const aclTensorDesc *> outputDesc;
     const auto numOutputs = modelConfig.outputDescArr.size();
     for (size_t i = 0U; i < numOutputs; ++i) {
-        outputDesc.emplace_back(&modelConfig.outputDescArr[i]);
+        (void)outputDesc.emplace_back(&modelConfig.outputDescArr[i]);
     }
 
     AclOp aclOp;
@@ -540,7 +540,7 @@ aclError AclOpResourceManager::ReadModelDefs(const std::string &configPath,
             continue;
         }
 
-        configList.emplace_back(std::move(modelDef));
+        (void)configList.emplace_back(std::move(modelDef));
         ACL_LOG_INFO("Add model: %s", configList.back().modelPath.c_str());
         ACL_REQUIRES_OK(modelCache_.Add(configList.back().opModelId, opModel));
     }
