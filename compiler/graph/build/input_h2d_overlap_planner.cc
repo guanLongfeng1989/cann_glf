@@ -380,16 +380,6 @@ Status LoadInputH2DOverlapConfig(const std::string &config_path, InputH2DOverlap
   return SUCCESS;
 }
 
-bool HasAnyWaitPointInSet(const InputH2DOverlapCopyGroup &group,
-                          const std::unordered_set<std::string> &wait_points) {
-  for (const auto &wait_point : group.wait_points) {
-    if (wait_points.find(wait_point.consumer_node_name) != wait_points.end()) {
-      return true;
-    }
-  }
-  return false;
-}
-
 bool IsInputMatchedByIndexOrName(const uint32_t input_index, const std::string &input_name,
                                  const std::unordered_set<uint32_t> &input_indexes,
                                  const std::unordered_set<std::string> &input_names) {
