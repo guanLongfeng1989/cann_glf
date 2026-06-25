@@ -99,6 +99,14 @@ constexpr const char_t *kUndefinedOptype = "Undefined";
 constexpr const char_t *kStaticModelAddrFixed = "ge.exec.static_model_addr_fixed";
 constexpr const char_t *kAscendHomePath = "ASCEND_HOME_PATH";
 
+bool IsProfilingOpEnabled(const std::string &op_type) {
+  const bool enabled = MsprofCheckOpSwitch(0U, op_type.c_str(), op_type.length());
+  if (!enabled) {
+    GELOGW("MsprofCheckOpSwitch failed or op_type %s is not enabled.", op_type.c_str());
+  }
+  return enabled;
+}
+
 constexpr const char* K_INPUT = "Input";
 constexpr const char* K_OUTPUT = "Output";
 constexpr int64_t kOverflowUserSize = INT64_MAX - kDataMemAlignSizeCompare;
@@ -4764,8 +4772,7 @@ Status DavinciModel::ReportTaskTimeL1Info() {
   GE_CHK_STATUS_RET(ReportFusionOpInfo(), "Report profiling fusion op info failed");
   for (auto &node_basic_info : node_basic_infos_) {
     if (gert::GlobalProfilingWrapper::GetInstance()->IsEnabled(gert::ProfilingType::kScale)) {
-      const bool enabled = MsprofCheckOpSwitch(0U, node_basic_info.op_type.c_str(), node_basic_info.op_type.length());
-      if (!enabled) {
+      if (!IsProfilingOpEnabled(node_basic_info.op_type)) {
         continue;
       }
     }
@@ -4805,8 +4812,7 @@ Status DavinciModel::ReportTaskTimeL0Info(const uint32_t prof_model_id) {
                                      return info.op_name == context_info_id.op_name;
                                    });
       if (it != node_basic_infos_.end()) {
-        const bool enabled = MsprofCheckOpSwitch(0U, it->op_type.c_str(), it->op_type.length());
-        if (!enabled) {
+        if (!IsProfilingOpEnabled(it->op_type)) {
           continue;
         }
       }
@@ -4826,8 +4832,7 @@ Status DavinciModel::ReportTaskTimeL0Info(const uint32_t prof_model_id) {
                                      return info.op_name == launch_api.op_name;
                                    });
       if (it != node_basic_infos_.end()) {
-        const bool enabled = MsprofCheckOpSwitch(0U, it->op_type.c_str(), it->op_type.length());
-        if (!enabled) {
+        if (!IsProfilingOpEnabled(it->op_type)) {
           continue;
         }
       }

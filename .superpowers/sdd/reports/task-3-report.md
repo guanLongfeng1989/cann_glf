@@ -15,8 +15,11 @@ Verification:
 - Ran `bash build.sh --ge_compiler -j8`
 - Result: failed before compile due to missing `ASCEND_HOME_PATH`
 
+Review fix:
+- Added logging around `MsprofCheckOpSwitch()` results so skipped ops are no longer silent.
+
 Commit:
-- not created yet
+- 31834a263 feat: add op-level filtering in V1 profiling reports
 
 Self-review:
 - Filtering matches the brief and uses `MsprofCheckOpSwitch(0U, op_type, len)`.
