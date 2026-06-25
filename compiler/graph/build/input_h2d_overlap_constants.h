@@ -20,11 +20,6 @@ namespace ge {
 constexpr const char_t *kInputH2DOverlapOptionName = "ge.compile.inputH2DOverlap";
 constexpr char kInputH2DOverlapPlanAttrName[] = "_ge_input_h2d_overlap_plan";
 constexpr uint32_t kInputH2DOverlapDefaultFeatureMapAllocationId = 0U;
-constexpr size_t kInputH2DOverlapMinDefaultCopyGroupCount = 2U;
-constexpr uint64_t kInputH2DOverlapMinDefaultPlannedBytes = 128U;
-constexpr uint64_t kInputH2DOverlapMinDefaultNonFirstGroupBytes = 128U;
-constexpr uint64_t kInputH2DOverlapMaxDefaultFirstGroupBytesRatioPercent = 75U;
-constexpr size_t kInputH2DOverlapMaxDefaultEventWaitCount = 512U;
 constexpr size_t kInputH2DOverlapMaxMergedGroupInputCount = 8U;
 constexpr uint64_t kInputH2DOverlapMaxMergedGroupBytes = 1024U * 1024U;
 constexpr int64_t kInputH2DOverlapMaxMergedGroupTopoSpan = 64;

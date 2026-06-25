@@ -627,7 +627,7 @@ class GFlagUtils {
         "  --static_model_ops_lower_limit    Set the lower limit of static subgraph op count in dynamic shape "
         "partition. The value must be an integer greater than or equal to -1.\n"
         "  --input_h2d_overlap    Enable input H2D overlap for static shape models. "
-        "0(default): disable; 1: enable with default policy; file path: enable with config.\n"
+        "0(default): disable; 1: enable; file path: enable with config.\n"
         "  --op_select_implmode    Set op select implmode. Support high_precision, high_performance, "
         "high_precision_for_all, high_performance_for_all. default: high_performance\n"
         "  --optypelist_for_implmode    Appoint which op to select implmode, cooperated with op_select_implmode.\n"
