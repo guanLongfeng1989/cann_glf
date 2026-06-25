@@ -26,6 +26,7 @@ struct ProfExtendInfo {
   uint64_t node_name_idx;
   uint64_t node_type_idx;
   uint64_t kernel_type_idx;
+  const char *node_type = nullptr;
   uint32_t engine_type;
   uint32_t block_dim_input_idx = UINT32_MAX;
   uint64_t origin_name_hash_for_hash = UINT64_MAX;

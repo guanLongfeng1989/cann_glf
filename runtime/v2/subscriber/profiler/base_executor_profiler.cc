@@ -50,6 +50,7 @@ ge::graphStatus BaseExecutorProfiler::InitNameAndTypeWithHash(const ExecutionDat
     if (compute_node_info != nullptr) {
       node_type = compute_node_info->GetNodeType();
       node_name = compute_node_info->GetNodeName();
+      prof_extend_infos[node->node_id].node_type = node_type;
       for (const auto suffix : KAtomicSuffix) {
         const char *find_pos = strstr(node_name, suffix);
         if (find_pos != nullptr) {

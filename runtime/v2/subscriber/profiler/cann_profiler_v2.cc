@@ -847,9 +847,10 @@ ge::Status CannProfilerV2::RecordTensorInfo(const uint64_t prof_time, const int3
 }
 
 ge::Status CannProfilerV2::DoProfByNodeId(NodeIdentity report_node, uint64_t prof_time, uint32_t tid) {
-  const std::string &op_type = GetOpType(report_node);
+  const auto op_type = prof_extend_infos_[report_node].node_type;
+  const char *const prof_op_type = (op_type != nullptr) ? op_type : "";
   if (GetGlobalProf()->IsEnabled(ProfilingType::kScale)) {
-    const bool enabled = MsprofCheckOpSwitch(0U, op_type.c_str(), op_type.length());
+    const bool enabled = MsprofCheckOpSwitch(0U, prof_op_type, strlen(prof_op_type));
     if (!enabled) {
       return ge::SUCCESS;
     }

@@ -63,7 +63,7 @@ runtime/v2/
 
 v1 保障存量 OM 模型的兼容性，v2 为动态 shape 场景提供更灵活的基础设施。
 
-在 `runtime/v2/engine/` 的 launch kernel 路径中，AICore 和 AICPU 会在下发前基于 `ComputeNodeInfo::GetNodeType()` 计算 `rtTaskCfgInfo_t.enableProfiling`，并通过 `GetGlobalProf()->IsEnabled(ProfilingType::kScale)` 和 `MsprofCheckOpSwitch` 控制逐算子 profiling 开关。
+在 `runtime/v2/engine/aicore/launch_kernel/` 的 launch 路径中，AICore 会在下发前基于 `ComputeNodeInfo::GetNodeType()` 计算 `rtTaskCfgInfo_t.enableProfiling`，并通过 `GlobalProfilingWrapper::GetInstance()->IsEnabled(ProfilingType::kScale)` 和 `MsprofCheckOpSwitch` 控制逐算子 profiling 开关。
 
 ---
 

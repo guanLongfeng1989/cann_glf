@@ -10,6 +10,7 @@
 
 #include "framework/common/debug/log.h"
 #include "common/profiling_definitions.h"
+#include "runtime/subscriber/global_profiler.h"
 #include "common/tbe_handle_store/tbe_handle_store.h"
 #include "common/op_tiling/op_tiling_rt2.h"
 #include "common/checker.h"
@@ -625,6 +626,9 @@ Status AiCoreOpTask::UpdateArgs(TaskContext &task_context) {
 Status AiCoreOpTask::LaunchKernel(const rtStream_t stream) {
   rtTaskCfgInfo_t cfg = {};
   cfg.localMemorySize = local_memory_size_;
+  if (gert::GlobalProfilingWrapper::GetInstance()->IsEnabled(gert::ProfilingType::kScale)) {
+    cfg.enableProfiling = MsprofCheckOpSwitch(0U, op_type_.c_str(), op_type_.length()) ? 1U : 0U;
+  }
 
   if (handle_ != nullptr) {
     GELOGD("AiCoreOpTask rtKernelLaunchWithHandleV2(tiling key = %lu, block dim = %u, local memory size = %u).",

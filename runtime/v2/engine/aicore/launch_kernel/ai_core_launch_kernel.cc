@@ -28,6 +28,7 @@
 #include "core/debug/kernel_tracing.h"
 #include "common/dump/kernel_tracing_utils.h"
 #include "common/checker.h"
+#include "runtime/subscriber/global_profiler.h"
 #include "runtime/mem.h"
 #include "runtime/context.h"
 #include "exe_graph/runtime/gert_tensor_data.h"
@@ -260,7 +261,7 @@ const char *GetOpTypeFromContext(const KernelContext *context) {
 
 void SetEnableProfiling(const KernelContext *context, rtTaskCfgInfo_t &cfg) {
   cfg.enableProfiling = 0U;
-  if (!GetGlobalProf()->IsEnabled(ProfilingType::kScale)) {
+  if (!GlobalProfilingWrapper::GetInstance()->IsEnabled(ProfilingType::kScale)) {
     return;
   }
   const std::string op_type = GetOpTypeFromContext(context);
