@@ -48,6 +48,7 @@ namespace gert {
 namespace kernel {
 namespace {
 constexpr uint32_t k2BitsMask = 0x00000003U;   // 2  bits, 0000,0011
+constexpr const char *kUnknownOpType = "Unknown";
 enum class MixKernel {
   kMixArgs,  // begin at kIoAddrs + 2 * kIoNum
   kNotifyIds
@@ -247,6 +248,24 @@ struct ArgsSizeInfo
   uint32_t size;
   bool is_mix;
 };
+
+const char *GetOpTypeFromContext(const KernelContext *context) {
+  FE_ASSERT_NOTNULL(context);
+  const auto compute_node_info = static_cast<const ComputeNodeInfo *>(context->GetComputeNodeExtend());
+  if ((compute_node_info == nullptr) || (compute_node_info->GetNodeType() == nullptr)) {
+    return kUnknownOpType;
+  }
+  return compute_node_info->GetNodeType();
+}
+
+void SetEnableProfiling(const KernelContext *context, rtTaskCfgInfo_t &cfg) {
+  cfg.enableProfiling = 0U;
+  if (!GetGlobalProf()->IsEnabled(ProfilingType::kScale)) {
+    return;
+  }
+  const std::string op_type = GetOpTypeFromContext(context);
+  cfg.enableProfiling = MsprofCheckOpSwitch(0U, op_type.c_str(), op_type.length()) ? 1U : 0U;
+}
 }  // namespace
 
 ge::graphStatus UpdateOverflowAddr(RtKernelLaunchArgsEx &args) {
@@ -629,6 +648,7 @@ ge::graphStatus AiCoreLaunchKernelWithHandle(KernelContext *context) {
   auto args = context->MutableInputPointer<RtKernelLaunchArgsEx>(static_cast<size_t>(InputCommon::kRtArg));
   auto local_mem_size = context->GetInputValue<uint32_t>(static_cast<uint32_t>(InputCommon::kLocalMemSize));
   FE_ASSERT_NOTNULL(args);
+  SetEnableProfiling(context, *cfg);
   cfg->schemMode = static_cast<uint8_t>(schedule_mode & k2BitsMask);
   cfg->localMemorySize = local_mem_size;
   int32_t addr_start = static_cast<int32_t>(WithHandle::kIoAddrs);
@@ -661,6 +681,7 @@ ge::graphStatus AiCoreLaunchMixKernelWithHandle(KernelContext *context) {
   auto local_mem_size = context->GetInputValue<uint32_t>(static_cast<uint32_t>(InputCommon::kLocalMemSize));
   cfg->localMemorySize = local_mem_size;
   FE_ASSERT_NOTNULL(args);
+  SetEnableProfiling(context, *cfg);
   cfg->schemMode = static_cast<uint8_t>(schedule_mode & k2BitsMask);
   int32_t addr_start = static_cast<int32_t>(WithHandle::kIoAddrs);
   FE_RETURN_IF_ERROR(UpdateArgs(context, addr_start, *args));

@@ -50,6 +50,7 @@ constexpr size_t kTensorListStreamIdx = 0;
 constexpr size_t kTensorListPushBackDataIdx = 2;
 constexpr size_t kTensorListPushBackOutputHandleIdx = 3;
 constexpr size_t kTensorListPopBackInputHandleIdx = 1;
+constexpr const char *kUnknownOpType = "Unknown";
 
 using CustAICPUKernelPtr = std::shared_ptr<ge::OpKernelBin>;
 
@@ -57,6 +58,24 @@ enum class AllocHostCpuOutputMemoryInputs {
   kSize,
   kAllocator
 };
+
+const char *GetOpTypeFromContext(const KernelContext *context) {
+  GE_ASSERT_NOTNULL(context);
+  const auto compute_node_info = static_cast<const ComputeNodeInfo *>(context->GetComputeNodeExtend());
+  if ((compute_node_info == nullptr) || (compute_node_info->GetNodeType() == nullptr)) {
+    return kUnknownOpType;
+  }
+  return compute_node_info->GetNodeType();
+}
+
+void SetEnableProfiling(const KernelContext *context, rtTaskCfgInfo_t &cfg) {
+  cfg.enableProfiling = 0U;
+  if (!GetGlobalProf()->IsEnabled(ProfilingType::kScale)) {
+    return;
+  }
+  const std::string op_type = GetOpTypeFromContext(context);
+  cfg.enableProfiling = MsprofCheckOpSwitch(0U, op_type.c_str(), op_type.length()) ? 1U : 0U;
+}
 
 inline int64_t CeilDivisor(const int64_t x, const int64_t base) {
   int64_t ret = 0;
@@ -273,6 +292,8 @@ ge::graphStatus AicpuLaunchTfKernel(KernelContext *context) {
   auto node_type = context->GetInputValue<char_t *>(static_cast<size_t>(AicpuTfLaunch::kNodeType));
   GE_ASSERT_NOTNULL(node_type);
   const auto &op_name = args_handler->GetNodeName();
+  rtTaskCfgInfo_t cfg = {};
+  SetEnableProfiling(context, cfg);
   if (!OpJsonBinHandler::IsSupportBinHandle() || *bin_handle == nullptr) {
     GELOGI("launch tf kernel %s with compatable.", op_name.c_str());
     const auto &arg_ex = args_handler->GetArgsEx();
@@ -290,18 +311,19 @@ ge::graphStatus AicpuLaunchTfKernel(KernelContext *context) {
     GELOGI("launch tf kernel %s with new interface, place_size=%lu, args_size=%lu, node_type=%s",
       op_name.c_str(), placeHolder_info.size(), args_handler->GetArgsEx().argsSize, node_type);
     aclrtLaunchKernelAttr launch_attr = {};
-    aclrtLaunchKernelCfg cfg = {&launch_attr, 0UL};
+    aclrtLaunchKernelCfg launch_cfg = {&launch_attr, 0UL};
+    launch_cfg.rtTaskCfgInfo = &cfg;
     aclrtFuncHandle func_handle = nullptr;
     GE_ASSERT_SUCCESS(aclrtBinaryGetFunction(*bin_handle, node_type, &func_handle));
     GE_ASSERT_NOTNULL(func_handle);
-    GE_ASSERT_RT_OK(aclrtLaunchKernelWithHostArgs(func_handle, 1U, stream, &cfg, args_handler->GetArgsEx().args,
+    GE_ASSERT_RT_OK(aclrtLaunchKernelWithHostArgs(func_handle, 1U, stream, &launch_cfg, args_handler->GetArgsEx().args,
       args_handler->GetArgsEx().argsSize, placeHolder_info.data(), placeHolder_info.size()));
   }
   return DistributeAsyncWaitTask(stream, op_name, args_handler);
 }
 REGISTER_KERNEL(AicpuLaunchTfKernel).RunFunc(AicpuLaunchTfKernel).TracePrinter(PrintTfLaunchArgs);
 
-ge::graphStatus AicpuLaunchCCKernelWithNewInterface(const KernelContext *context) {
+ge::graphStatus AicpuLaunchCCKernelWithNewInterface(const KernelContext *context, rtTaskCfgInfo_t *task_cfg) {
   auto args_handler = context->GetInputPointer<AicpuArgsHandler>(static_cast<size_t>(AicpuLaunchCommon::kArgsHandler));
   auto stream = context->GetInputValue<rtStream_t>(static_cast<size_t>(AicpuLaunchCommon::kStream));
   auto block_dim = context->GetInputValue<uint32_t>(static_cast<size_t>(AicpuCCLaunch::kBlockDim));
@@ -322,6 +344,7 @@ ge::graphStatus AicpuLaunchCCKernelWithNewInterface(const KernelContext *context
     op_name.c_str(), block_dim, placeHolder_info.size(), args_handler->GetArgsEx().argsSize, node_type);
   aclrtLaunchKernelAttr launch_attr = {};
   aclrtLaunchKernelCfg cfg = {&launch_attr, 0UL};
+  cfg.rtTaskCfgInfo = task_cfg;
   aclrtFuncHandle func_handle = nullptr;
   GE_ASSERT_SUCCESS(aclrtBinaryGetFunction(*bin_handle, node_type, &func_handle));
   GE_ASSERT_NOTNULL(func_handle);
@@ -343,6 +366,8 @@ ge::graphStatus AicpuLaunchCCKernel(KernelContext *context) {
   uint32_t flag = RT_KERNEL_DEFAULT;
   uint32_t rt_kernel_type = static_cast<uint32_t>(rtKernelType_t::KERNEL_TYPE_AICPU);
   const auto &op_name = args_handler->GetNodeName();
+  rtTaskCfgInfo_t cfg = {};
+  SetEnableProfiling(context, cfg);
   if ((kernel_type == ccKernelType::CUST_AI_CPU) || (!OpJsonBinHandler::IsSupportBinHandle()) || (*bin_handle == nullptr)) {
     if (kernel_type == ccKernelType::CUST_AI_CPU) {
       flag |= static_cast<uint32_t>(RT_KERNEL_CUSTOM_AICPU);
@@ -353,7 +378,7 @@ ge::graphStatus AicpuLaunchCCKernel(KernelContext *context) {
     GE_ASSERT_RT_OK(rtAicpuKernelLaunchExWithArgs(rt_kernel_type,
                     op_name.c_str(), block_dim, &arg_ex, nullptr, stream, flag));
   } else {
-    GE_ASSERT_SUCCESS(AicpuLaunchCCKernelWithNewInterface(context));
+    GE_ASSERT_SUCCESS(AicpuLaunchCCKernelWithNewInterface(context, &cfg));
   }
 
   return DistributeAsyncWaitTask(stream, op_name, args_handler);
