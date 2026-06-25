@@ -82,6 +82,13 @@ std::string WriteInputH2DOverlapEmptyConfigForTest(const std::string &name) {
   return path;
 }
 
+std::string WriteInputH2DOverlapConfigForTest(const std::string &name, const std::string &content) {
+  const std::string path = "/tmp/" + name + "_" + std::to_string(getpid()) + ".json";
+  std::ofstream file(path);
+  file << content;
+  return path;
+}
+
 class UtestModelBuilderTest : public testing::Test {
  public:
   ge::OpDescPtr CreateOpWithWsSize(const string &name, int64_t wsByte, const string &type = "some") {
@@ -932,7 +939,7 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_SubMemOffsetsUsesRuntimeRes
   EXPECT_EQ(saved_plan.groups[1].inputs[0].allocation_offset, 0U);
 }
 
-TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_DefaultRejectsSingleCopyGroup) {
+TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_OptionOneAllowsSingleCopyGroup) {
   auto graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_default_single_group");
   auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 128, 64);
   auto add = AddInputH2DOverlapOpNode(graph, "add", "Add", 1U, 1U, 0, 64);
@@ -956,11 +963,11 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_DefaultRejectsSingleCopyGro
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
 
   ASSERT_EQ(ret, SUCCESS);
-  EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty());
+  EXPECT_EQ(builder.stream_allocator_.GetStandaloneWaitEvents().size(), 1U);
   EXPECT_EQ(graph->FindNode("input_h2d_model_builder_default_single_group_Recv_0"), nullptr);
 }
 
-TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_DefaultRejectsSmallPlannedBytes) {
+TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_OptionOneAllowsSmallPlannedBytes) {
   for (const bool use_config : {false, true}) {
     auto graph = std::make_shared<ComputeGraph>(
         std::string("input_h2d_model_builder_small_bytes_") + (use_config ? "config" : "default"));
@@ -991,15 +998,11 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_DefaultRejectsSmallPlannedB
     ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
 
     ASSERT_EQ(ret, SUCCESS) << use_config;
-    if (!use_config) {
-      EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty()) << use_config;
-    } else {
-      EXPECT_EQ(builder.stream_allocator_.GetStandaloneWaitEvents().size(), 2U) << use_config;
-    }
+    EXPECT_EQ(builder.stream_allocator_.GetStandaloneWaitEvents().size(), 2U) << use_config;
   }
 }
 
-TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_DefaultRejectsSmallNonFirstGroupBytes) {
+TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_OptionOneAllowsSmallNonFirstGroupBytes) {
   for (const bool use_config : {false, true}) {
     auto graph = std::make_shared<ComputeGraph>(
         std::string("input_h2d_model_builder_small_non_first_bytes_") + (use_config ? "config" : "default"));
@@ -1030,15 +1033,11 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_DefaultRejectsSmallNonFirst
     ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
 
     ASSERT_EQ(ret, SUCCESS) << use_config;
-    if (!use_config) {
-      EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty()) << use_config;
-    } else {
-      EXPECT_EQ(builder.stream_allocator_.GetStandaloneWaitEvents().size(), 2U) << use_config;
-    }
+    EXPECT_EQ(builder.stream_allocator_.GetStandaloneWaitEvents().size(), 2U) << use_config;
   }
 }
 
-TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_DefaultRejectsLargeFirstGroupRatio) {
+TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_OptionOneAllowsLargeFirstGroupRatio) {
   for (const bool use_config : {false, true}) {
     auto graph = std::make_shared<ComputeGraph>(
         std::string("input_h2d_model_builder_large_first_group_") + (use_config ? "config" : "default"));
@@ -1069,15 +1068,11 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_DefaultRejectsLargeFirstGro
     ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
 
     ASSERT_EQ(ret, SUCCESS) << use_config;
-    if (!use_config) {
-      EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty()) << use_config;
-    } else {
-      EXPECT_EQ(builder.stream_allocator_.GetStandaloneWaitEvents().size(), 2U) << use_config;
-    }
+    EXPECT_EQ(builder.stream_allocator_.GetStandaloneWaitEvents().size(), 2U) << use_config;
   }
 }
 
-TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_DefaultAllowsEarlyFirstConsumerTopoIndex) {
+TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_OptionOneAllowsEarlyFirstConsumerTopoIndex) {
   for (const bool use_config : {false, true}) {
     auto graph = std::make_shared<ComputeGraph>(
         std::string("input_h2d_model_builder_early_first_consumer_") + (use_config ? "config" : "default"));
@@ -1112,7 +1107,7 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_DefaultAllowsEarlyFirstCons
   }
 }
 
-TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_DefaultRejectsEventWaitOverflow) {
+TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_OptionOneAllowsEventWaitOverflowWithinHardwareLimit) {
   for (const bool use_config : {false, true}) {
     auto graph = std::make_shared<ComputeGraph>(
         std::string("input_h2d_model_builder_event_limit_") + (use_config ? "config" : "default"));
@@ -1147,11 +1142,7 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_DefaultRejectsEventWaitOver
     ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
 
     ASSERT_EQ(ret, SUCCESS) << use_config;
-    if (!use_config) {
-      EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty()) << use_config;
-    } else {
-      EXPECT_EQ(builder.stream_allocator_.GetStandaloneWaitEvents().size(), kConsumerCount) << use_config;
-    }
+    EXPECT_EQ(builder.stream_allocator_.GetStandaloneWaitEvents().size(), kConsumerCount) << use_config;
   }
 }
 
@@ -1189,6 +1180,151 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_ConfigRejectsCopyStreamTask
 
   ASSERT_EQ(ret, SUCCESS);
   EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty());
+}
+
+TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_ConfigFiltersInputInsideGroupByName) {
+  auto graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_filter_input_name");
+  auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 128, 64);
+  auto data1 = AddInputH2DOverlapDataNode(graph, "data1", 1, 256, 128);
+  auto add = AddInputH2DOverlapOpNode(graph, "add", "Add", 2U, 1U, 0, 128);
+  auto netoutput = AddInputH2DOverlapOpNode(graph, "netoutput", NETOUTPUT, 1U, 0U, 0);
+
+  ASSERT_EQ(GraphUtils::AddEdge(data0->GetOutDataAnchor(0), add->GetInDataAnchor(0)), GRAPH_SUCCESS);
+  ASSERT_EQ(GraphUtils::AddEdge(data1->GetOutDataAnchor(0), add->GetInDataAnchor(1)), GRAPH_SUCCESS);
+  ASSERT_EQ(GraphUtils::AddEdge(add->GetOutDataAnchor(0), netoutput->GetInDataAnchor(0)), GRAPH_SUCCESS);
+  ASSERT_EQ(graph->TopologicalSorting(), GRAPH_SUCCESS);
+
+  Graph2SubGraphInfoList subgraphs;
+  std::map<std::string, int32_t> stream_max_parallel_num;
+  ModelBuilder builder(0U, graph, subgraphs, stream_max_parallel_num, false);
+  builder.mem_type_to_mem_offset_[RT_MEMORY_HBM] = 512U;
+  builder.zero_copy_mem_size_ = 0U;
+
+  const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
+  auto graph_options = old_graph_options;
+  const auto config_path = WriteInputH2DOverlapConfigForTest(
+      "input_h2d_filter_input_name", "{\"include_input_names\":[\"data1\"]}");
+  graph_options["ge.compile.inputH2DOverlap"] = config_path;
+  ge::GetThreadLocalContext().SetGraphOption(graph_options);
+  const auto build_ret = builder.PrepareInputH2DOverlap();
+  ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
+  ASSERT_EQ(build_ret, SUCCESS);
+  ASSERT_EQ(builder.stream_allocator_.GetStandaloneWaitEvents().size(), 1U);
+
+  ASSERT_EQ(builder.stream_allocator_.AssignStandaloneWaitEvents(), SUCCESS);
+  builder.stream_num_ = 2;
+  builder.event_num_ = 1;
+  ASSERT_EQ(builder.AddInputH2DOverlapCopyStream(), SUCCESS);
+
+  domi::ModelTaskDef model_task_def;
+  auto wait_task = model_task_def.add_task();
+  wait_task->set_type(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_EVENT_WAIT));
+  wait_task->set_stream_id(0U);
+  wait_task->set_event_id(0U);
+
+  ge::Model model;
+  const size_t task_size = model_task_def.ByteSizeLong();
+  ge::Buffer serial_buff(task_size);
+  ASSERT_TRUE(model_task_def.SerializeToArray(serial_buff.GetData(), static_cast<int32_t>(serial_buff.GetSize())));
+  ASSERT_TRUE(AttrUtils::SetZeroCopyBytes(model, MODEL_ATTR_TASKS, std::move(serial_buff)));
+  ASSERT_EQ(builder.SaveInputH2DOverlapPlan(model), SUCCESS);
+
+  InputH2DOverlapFinalPlan saved_plan;
+  ASSERT_TRUE(input_h2d_overlap_test::GetPlanAttr(model, saved_plan));
+  ASSERT_EQ(saved_plan.groups.size(), 1U);
+  ASSERT_EQ(saved_plan.groups[0].inputs.size(), 1U);
+  EXPECT_EQ(saved_plan.groups[0].inputs[0].input_index, 1U);
+  EXPECT_EQ(saved_plan.groups[0].inputs[0].size, 128U);
+  ASSERT_EQ(saved_plan.groups[0].wait_points.size(), 1U);
+}
+
+TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_ConfigExcludeWaitPointFiltersWholeInput) {
+  auto graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_exclude_wait_point");
+  auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 128, 64);
+  auto relu0 = AddInputH2DOverlapOpNode(graph, "relu0", "Relu", 1U, 1U, 0, 64);
+  auto relu1 = AddInputH2DOverlapOpNode(graph, "relu1", "Relu", 1U, 1U, 1, 64);
+  auto netoutput = AddInputH2DOverlapOpNode(graph, "netoutput", NETOUTPUT, 2U, 0U, 0);
+
+  ASSERT_EQ(GraphUtils::AddEdge(data0->GetOutDataAnchor(0), relu0->GetInDataAnchor(0)), GRAPH_SUCCESS);
+  ASSERT_EQ(GraphUtils::AddEdge(data0->GetOutDataAnchor(0), relu1->GetInDataAnchor(0)), GRAPH_SUCCESS);
+  ASSERT_EQ(GraphUtils::AddEdge(relu0->GetOutDataAnchor(0), netoutput->GetInDataAnchor(0)), GRAPH_SUCCESS);
+  ASSERT_EQ(GraphUtils::AddEdge(relu1->GetOutDataAnchor(0), netoutput->GetInDataAnchor(1)), GRAPH_SUCCESS);
+  ASSERT_EQ(graph->TopologicalSorting(), GRAPH_SUCCESS);
+
+  Graph2SubGraphInfoList subgraphs;
+  std::map<std::string, int32_t> stream_max_parallel_num;
+  ModelBuilder builder(0U, graph, subgraphs, stream_max_parallel_num, false);
+  builder.mem_type_to_mem_offset_[RT_MEMORY_HBM] = 512U;
+  builder.zero_copy_mem_size_ = 0U;
+
+  const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
+  auto graph_options = old_graph_options;
+  const auto config_path = WriteInputH2DOverlapConfigForTest(
+      "input_h2d_exclude_wait_point", "{\"exclude_wait_points\":[\"relu0\"]}");
+  graph_options["ge.compile.inputH2DOverlap"] = config_path;
+  ge::GetThreadLocalContext().SetGraphOption(graph_options);
+  const auto build_ret = builder.PrepareInputH2DOverlap();
+  ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
+  ASSERT_EQ(build_ret, SUCCESS);
+  EXPECT_TRUE(builder.stream_allocator_.GetStandaloneWaitEvents().empty());
+}
+
+TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_ConfigIncludeWaitPointKeepsWholeInputWaitSet) {
+  auto graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_include_wait_point");
+  auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 128, 64);
+  auto relu0 = AddInputH2DOverlapOpNode(graph, "relu0", "Relu", 1U, 1U, 0, 64);
+  auto relu1 = AddInputH2DOverlapOpNode(graph, "relu1", "Relu", 1U, 1U, 1, 64);
+  auto netoutput = AddInputH2DOverlapOpNode(graph, "netoutput", NETOUTPUT, 2U, 0U, 0);
+
+  ASSERT_EQ(GraphUtils::AddEdge(data0->GetOutDataAnchor(0), relu0->GetInDataAnchor(0)), GRAPH_SUCCESS);
+  ASSERT_EQ(GraphUtils::AddEdge(data0->GetOutDataAnchor(0), relu1->GetInDataAnchor(0)), GRAPH_SUCCESS);
+  ASSERT_EQ(GraphUtils::AddEdge(relu0->GetOutDataAnchor(0), netoutput->GetInDataAnchor(0)), GRAPH_SUCCESS);
+  ASSERT_EQ(GraphUtils::AddEdge(relu1->GetOutDataAnchor(0), netoutput->GetInDataAnchor(1)), GRAPH_SUCCESS);
+  ASSERT_EQ(graph->TopologicalSorting(), GRAPH_SUCCESS);
+
+  Graph2SubGraphInfoList subgraphs;
+  std::map<std::string, int32_t> stream_max_parallel_num;
+  ModelBuilder builder(0U, graph, subgraphs, stream_max_parallel_num, false);
+  builder.mem_type_to_mem_offset_[RT_MEMORY_HBM] = 512U;
+  builder.zero_copy_mem_size_ = 0U;
+
+  const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
+  auto graph_options = old_graph_options;
+  const auto config_path = WriteInputH2DOverlapConfigForTest(
+      "input_h2d_include_wait_point", "{\"include_wait_points\":[\"relu0\"]}");
+  graph_options["ge.compile.inputH2DOverlap"] = config_path;
+  ge::GetThreadLocalContext().SetGraphOption(graph_options);
+  const auto build_ret = builder.PrepareInputH2DOverlap();
+  ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
+  ASSERT_EQ(build_ret, SUCCESS);
+  ASSERT_EQ(builder.stream_allocator_.GetStandaloneWaitEvents().size(), 2U);
+
+  ASSERT_EQ(builder.stream_allocator_.AssignStandaloneWaitEvents(), SUCCESS);
+  builder.stream_num_ = 3;
+  builder.event_num_ = 2;
+  ASSERT_EQ(builder.AddInputH2DOverlapCopyStream(), SUCCESS);
+
+  domi::ModelTaskDef model_task_def;
+  for (uint32_t i = 0U; i < 2U; ++i) {
+    auto wait_task = model_task_def.add_task();
+    wait_task->set_type(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_EVENT_WAIT));
+    wait_task->set_stream_id(i);
+    wait_task->set_event_id(i);
+  }
+
+  ge::Model model;
+  const size_t task_size = model_task_def.ByteSizeLong();
+  ge::Buffer serial_buff(task_size);
+  ASSERT_TRUE(model_task_def.SerializeToArray(serial_buff.GetData(), static_cast<int32_t>(serial_buff.GetSize())));
+  ASSERT_TRUE(AttrUtils::SetZeroCopyBytes(model, MODEL_ATTR_TASKS, std::move(serial_buff)));
+  ASSERT_EQ(builder.SaveInputH2DOverlapPlan(model), SUCCESS);
+
+  InputH2DOverlapFinalPlan saved_plan;
+  ASSERT_TRUE(input_h2d_overlap_test::GetPlanAttr(model, saved_plan));
+  ASSERT_EQ(saved_plan.groups.size(), 1U);
+  ASSERT_EQ(saved_plan.groups[0].inputs.size(), 1U);
+  EXPECT_EQ(saved_plan.groups[0].inputs[0].input_index, 0U);
+  ASSERT_EQ(saved_plan.groups[0].wait_points.size(), 2U);
 }
 
 TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_RegistersWaits) {
