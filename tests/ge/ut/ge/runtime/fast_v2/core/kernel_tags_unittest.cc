@@ -51,14 +51,14 @@ TEST_F(KernelTagsUT, KernelWithLaunchCriticalSectionTaggedAsLaunch) {
   EXPECT_EQ(tags.GetByNode(&node), ExecTaskType::LAUNCH);
 }
 
-TEST_F(KernelTagsUT, SyncStreamTaggedAsLaunch) {
+TEST_F(KernelTagsUT, SyncStreamTaggedAsNormal) {
   KernelRunContextHolder context_holder;
   auto node = BuildNode(1U, context_holder, "SyncStream");
 
   KernelTags tags;
   tags.Reset(1U, 3U);
 
-  EXPECT_EQ(tags.GetByNode(&node), ExecTaskType::LAUNCH);
+  EXPECT_EQ(tags.GetByNode(&node), ExecTaskType::NORMAL);
 }
 
 TEST_F(KernelTagsUT, LaunchKernelsRegisterLaunchCriticalSection) {
