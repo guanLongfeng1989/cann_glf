@@ -13,6 +13,8 @@
 #include <cstdlib>
 #include <mutex>
 #include <string>
+#include <thread>
+#include <chrono>
 
 #include "analyzer/analyzer.h"
 #include "common/compile_profiling/ge_trace_wrapper.h"
@@ -225,7 +227,9 @@ Status GELib::InnerInitialize(std::map<std::string, std::string> &options) {
     return initOpsStatus;
   }
 
-  GELOGI("opsBuilderManager initial.");
+  GELOGI("jmmmmmmmmmmm opsBuilderManager initial.");
+  std::this_thread::sleep_for(std::chrono::seconds(100));
+
   GE_TRACE_START(OpsKernelBuilderManagerInitialize);
   Status initOpsBuilderStatus = OpsKernelBuilderManager::Instance().Initialize(options, path_base);
   GE_INIT_TRACE_TIMESTAMP_END(OpsKernelBuilderManagerInitialize, "InnerInitialize::OpsKernelBuilderManager");
