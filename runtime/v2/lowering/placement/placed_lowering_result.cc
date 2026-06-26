@@ -18,6 +18,7 @@
 #include "exe_graph/lowering/value_holder_utils.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/graph_utils.h"
+#include "exe_graph/runtime/tensor_data_utils.h"
 
 #include "lowering/placement/placed_lowering_register.h"
 namespace gert {
@@ -38,25 +39,27 @@ bg::ValueHolderPtr GetTensorSize(LoweringGlobalData &global_data, ge::DataType d
   return tensor_size;
 }
 
+bg::ValueHolderPtr GetCopyTensorSize(LoweringGlobalData &global_data, ge::DataType data_type,
+                                     const OutputLowerResult &src, bg::ValueHolderPtr &dt_holder) {
+  if (data_type != ge::DT_STRING) {
+    return bg::ValueHolder::CreateSingleDataOutput("CalcUnalignedTensorSizeFromStorage", {dt_holder, src.shape});
+  }
+
+  std::vector<bg::ValueHolderPtr> calc_string_input{dt_holder};
+  calc_string_input.emplace_back(src.shape);
+  calc_string_input.emplace_back(src.address);
+  calc_string_input.emplace_back(global_data.GetStream());
+  return bg::ValueHolder::CreateSingleDataOutput("CalcStringTensorSize", calc_string_input);
+}
+
 ge::graphStatus HostToDevice(bg::ValueHolderPtr &dst_allocator, LoweringGlobalData &global_data, ge::DataType data_type,
                              const OutputLowerResult &src, int64_t dst_logic_stream_id, OutputLowerResult &dst) {
   // 因为当前host计算是同步的、不是基于流的，因此H2D拷贝不需要流同步，调度到时直接拷贝就可以了
   auto dt_holder = bg::ValueHolder::CreateConst(&data_type, sizeof(data_type));
-  bg::ValueHolderPtr tensor_size;
-  if (data_type != ge::DT_STRING) {
-    tensor_size = bg::ValueHolder::CreateSingleDataOutput("CalcUnalignedTensorSizeFromStorage", {dt_holder, src.shape});
-  } else {
-    std::vector<bg::ValueHolderPtr> calc_string_input{dt_holder};
-    calc_string_input.emplace_back(src.shape);
-    calc_string_input.emplace_back(src.address);
-    calc_string_input.emplace_back(global_data.GetStream());
-
-    tensor_size = bg::ValueHolder::CreateSingleDataOutput("CalcStringTensorSize", calc_string_input);
-  }
+  auto tensor_size = GetCopyTensorSize(global_data, data_type, src, dt_holder);
   auto dst_stream = global_data.GetStreamById(dst_logic_stream_id);
-  auto copy_alloc_size = bg::ValueHolder::CreateSingleDataOutput("CalcCopyAllocSize", {tensor_size});
-  auto alloc_address = bg::DevMemValueHolder::CreateSingleDataOutput("AllocMemHbm", {dst_allocator, copy_alloc_size},
-                                                                     dst_logic_stream_id);
+  auto alloc_address = bg::DevMemValueHolder::CreateSingleDataOutput("AllocMemHbm", {dst_allocator, tensor_size},
+                                                                      dst_logic_stream_id);
   GE_ASSERT_NOTNULL(alloc_address);
   alloc_address->SetPlacement(dst_allocator->GetPlacement());
   auto dst_address = bg::DevMemValueHolder::CreateSingleDataOutput(
@@ -190,13 +193,38 @@ ge::graphStatus MakeSureAtHostDDR(const ge::Node *node, LoweringGlobalData &glob
   return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus ShareDeviceTensorToDevice(const OutputLowerResult &src, OutputLowerResult &dst) {
+  dst.shape = src.shape;
+  dst.order_holders = src.order_holders;
+  dst.address = src.address;
+  dst.has_init = true;
+  return ge::GRAPH_SUCCESS;
+}
+
+bool IsNeedMallocWhenMakeSureAtDevice(const TensorPlacement src_placement, const TensorPlacement dst_placement) {
+  if (TensorPlacementUtils::IsOnHost(src_placement)) {
+    return true;
+  }
+  if (TensorPlacementUtils::IsOnDevice(src_placement) && IsPlacementSrcToDstNeedCopy(src_placement, dst_placement)) {
+    return true;
+  }
+  return false;
+}
+
 ge::graphStatus MakeSureAtDevice(const ge::Node *node, LoweringGlobalData &global_data, ge::DataType data_type,
                                  const OutputLowerResult &src, bg::ValueHolderPtr &allocator, OutputLowerResult &dst) {
+  const auto src_placement = static_cast<TensorPlacement>(src.address->GetPlacement());
+  const auto dst_placement = static_cast<TensorPlacement>(allocator->GetPlacement());
+  if (!IsNeedMallocWhenMakeSureAtDevice(src_placement, dst_placement)) {
+    if (TensorPlacementUtils::IsOnDevice(src_placement)) {
+      return ShareDeviceTensorToDevice(src, dst);
+    }
+  }
+
   auto dt_holder = bg::ValueHolder::CreateConst(&data_type, sizeof(data_type));
-  auto tensor_size = GetTensorSize(global_data, data_type, src, dt_holder);
+  auto tensor_size = GetCopyTensorSize(global_data, data_type, src, dt_holder);
   const int64_t stream_id = node->GetOpDescBarePtr()->GetStreamId();
-  auto copy_alloc_size = bg::ValueHolder::CreateSingleDataOutput("CalcCopyAllocSize", {tensor_size});
-  auto alloc_address = bg::DevMemValueHolder::CreateSingleDataOutput("AllocMemHbm", {allocator, copy_alloc_size},
+  auto alloc_address = bg::DevMemValueHolder::CreateSingleDataOutput("AllocMemHbm", {allocator, tensor_size},
                                                                      stream_id);
   GE_ASSERT_NOTNULL(alloc_address);
   alloc_address->SetPlacement(allocator->GetPlacement());
