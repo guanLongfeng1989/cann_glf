@@ -205,10 +205,6 @@ rtError_t HandleCtrlSwitch(const MsprofCommandHandle &prof_command_handle) {
     return RT_ERROR;
   }
 
-  if ((prof_command_handle.profSwitch & PROF_OP_MASK) == PROF_OP_MASK) {
-    diagnoseSwitch::EnableScaleProfiling();
-  }
-
   GELOGD("Type is %u", prof_command_handle.type);
   std::vector<std::string> prof_params;
   const auto type = static_cast<ProfCommandHandleType>(prof_command_handle.type);
@@ -220,11 +216,18 @@ rtError_t HandleCtrlSwitch(const MsprofCommandHandle &prof_command_handle) {
   std::string run_mode;
   if ((type == ProfCommandHandleType::kProfCommandHandleModelSubscribe) &&
       (GetContext().GetOption(ge::OPTION_GRAPH_RUN_MODE, run_mode) == SUCCESS) && (!run_mode.empty())) {
+    if ((prof_command_handle.profSwitch & PROF_OP_MASK) == PROF_OP_MASK) {
+      diagnoseSwitch::EnableScaleProfiling();
+    }
     GELOGD("Subscribe in training.");
     ProfilingProperties::Instance().SetSubscribeInfo(prof_command_handle.profSwitch, prof_command_handle.modelId, true);
     return RT_ERROR_NONE;
   }
   SubscribeInfoToParam(type, prof_command_handle, prof_params);
+  if ((type == ProfCommandHandleType::kProfCommandHandleModelSubscribe) &&
+      ((prof_command_handle.profSwitch & PROF_OP_MASK) == PROF_OP_MASK)) {
+    diagnoseSwitch::EnableScaleProfiling();
+  }
 
   // GraphId is actually stored in prof_command_handle
   const uint32_t graph_id = prof_command_handle.modelId;
