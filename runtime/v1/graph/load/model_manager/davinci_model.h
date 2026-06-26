@@ -279,6 +279,12 @@ class DavinciModel {
   /// @return SUCCESS handle successfully / others handle failed
   Status CopyModelData(const std::vector<gert::Tensor> &input_tensor, const std::vector<gert::Tensor> &output_tensor);
 
+  Status PrepareModelData(InputData &input_data, OutputData &output_data,
+                          const std::vector<gert::Tensor> &input_tensor,
+                          const std::vector<gert::Tensor> &output_tensor);
+
+  Status CopyLegacyInputData(const InputData &input_data, const std::vector<gert::Tensor> &input_tensor);
+
   void GetGeTensorBlobs(InputData &input_data, const std::vector<gert::Tensor> &input_tensor) const;
 
   Status UpdateAllNodeArgs(const InputData &input_data, const OutputData &output_data,
@@ -1101,6 +1107,12 @@ class DavinciModel {
   /// @return SUCCESS handle successfully / others handle failed
   Status CopyModelData(InputData &input_data, OutputData &output_data, const std::vector<GeTensor> &input_tensor,
                        const std::vector<GeTensor> &output_tensor);
+
+  Status PrepareModelData(InputData &input_data, OutputData &output_data,
+                          const std::vector<GeTensor> &input_tensor,
+                          const std::vector<GeTensor> &output_tensor);
+
+  Status CopyLegacyInputData(const InputData &input_data, const std::vector<GeTensor> &input_tensor);
 
   Status ConstructZeroCopyIoActiveBaseAddrs(
       std::vector<std::pair<uint32_t, uint32_t>> &refreshable_index_to_allocation_ids,
