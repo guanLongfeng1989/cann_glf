@@ -82,7 +82,6 @@ const std::string kOffline = "offline";
 const std::string kOfflineModeOption = "ge.offlineMode";
 constexpr int32_t kOfflineModeOm = 0;
 constexpr int32_t kOfflineModeOm2 = 7;
-const std::unordered_set<std::string> kSupportedOfflineMode = {"0"};
 constexpr size_t kZipMagicSize = 4U;
 const uint8_t kZipLocalFileHeaderMagic[kZipMagicSize] = {0x50U, 0x4BU, 0x03U, 0x04U};
 const std::set<std::string> kOm2UnsupportedOptions = {
@@ -170,22 +169,8 @@ graphStatus ParseOfflineMode(const std::map<std::string, std::string> &options, 
   if (iter == options.end()) {
     return GRAPH_SUCCESS;
   }
-  if (iter->second.empty()) {
-    GELOGE(GRAPH_PARAM_INVALID, "[Check][Param]Option[%s] cannot be empty.", kOfflineModeOption.c_str());
-    return GRAPH_PARAM_INVALID;
-  }
-  GE_ASSERT_SUCCESS(CheckOptionValidValues(options, kOfflineModeOption, kSupportedOfflineMode));
-  if (ge::ConvertToInt32(iter->second, offline_mode) != SUCCESS) {
-    GELOGE(GRAPH_PARAM_INVALID, "[Check][Param]Option[%s] value[%s] is invalid.",
-           kOfflineModeOption.c_str(), iter->second.c_str());
-    return GRAPH_PARAM_INVALID;
-  }
-  if ((offline_mode != kOfflineModeOm) && (offline_mode != kOfflineModeOm2)) {
-    GELOGE(GRAPH_PARAM_INVALID, "[Check][Param]Option[%s] value[%s] is not supported.",
-           kOfflineModeOption.c_str(), iter->second.c_str());
-    return GRAPH_PARAM_INVALID;
-  }
-  return GRAPH_SUCCESS;
+  GELOGE(GRAPH_PARAM_INVALID, "[Check][Options] unsupported option(%s), Please check!", kOfflineModeOption.c_str());
+  return GRAPH_PARAM_INVALID;
 }
 
 bool IsOm2BuildMode(const int32_t offline_mode) {
