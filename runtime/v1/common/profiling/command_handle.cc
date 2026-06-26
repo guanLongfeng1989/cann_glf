@@ -207,6 +207,10 @@ rtError_t HandleCtrlSwitch(const MsprofCommandHandle &prof_command_handle) {
     return RT_ERROR;
   }
 
+  if ((prof_command_handle.profSwitch & PROF_OP_MASK) == PROF_OP_MASK) {
+    diagnoseSwitch::EnableScaleProfiling();
+  }
+
   GELOGD("Type is %u", prof_command_handle.type);
   std::vector<std::string> prof_params;
   const auto type = static_cast<ProfCommandHandleType>(prof_command_handle.type);
