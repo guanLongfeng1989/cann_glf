@@ -29,6 +29,7 @@ struct OutputModelIoItem {
   uint32_t index{0U};
   int64_t memory_offset{0};
   int64_t addr_offset{0};
+  bool is_addr_refreshable{true};
 };
 
 class Om2CodegenModelBuilder {
