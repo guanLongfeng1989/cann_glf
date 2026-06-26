@@ -13,6 +13,10 @@
 #include <cstdlib>
 #include <mutex>
 #include <string>
+#include <thread>
+#include <chrono>
+  #include <Python.h>
+#include <iostream>
 
 #include "analyzer/analyzer.h"
 #include "common/compile_profiling/ge_trace_wrapper.h"
@@ -169,6 +173,49 @@ Status GELib::Initialize(const std::map<std::string, std::string> &options) {
   return SUCCESS;
 }
 
+void print_python_stack() {
+    // 获取当前帧
+    PyFrameObject* frame = PyEval_GetFrame();
+    
+    if (frame == NULL) {
+        std::cout << "No active Python frame." << std::endl;
+        return;
+    }
+    
+    std::cout << "Python stack trace (most recent call last):" << std::endl;
+    
+    int depth = 0;
+    while (frame != NULL) {
+        // 获取 code object
+        PyCodeObject* code = PyFrame_GetCode(frame);
+        
+        // 获取函数名、文件名、行号
+        PyObject* name = PyCode_GetName(code);
+        PyObject* filename = PyCode_GetFilename(code);
+        int lineno = PyFrame_GetLineNumber(frame);
+        
+        // 转换为 C 字符串并打印
+        const char* name_str = PyUnicode_AsUTF8(name);
+        const char* filename_str = PyUnicode_AsUTF8(filename);
+        
+        std::cout << "  File \"" << filename_str 
+                  << "\", line " << lineno 
+                  << ", in " << name_str << std::endl;
+        
+        // 释放引用
+        Py_DECREF(name);
+        Py_DECREF(filename);
+        Py_DECREF(code);
+        
+        // 移动到上一级帧
+        PyFrameObject* next_frame = PyFrame_GetBack(frame);
+        Py_DECREF(frame);
+        frame = next_frame;
+        
+        depth++;
+    }
+}
+
 Status GELib::InnerInitialize(std::map<std::string, std::string> &options) {
   // Multiple initializations are not allowed
   if (init_flag_) {
@@ -225,7 +272,12 @@ Status GELib::InnerInitialize(std::map<std::string, std::string> &options) {
     return initOpsStatus;
   }
 
-  GELOGI("opsBuilderManager initial.");
+
+
+print_python_stack();
+  GELOGI("jmmmmmmmmmmm opsBuilderManager initial.");
+  std::this_thread::sleep_for(std::chrono::seconds(100));
+
   GE_TRACE_START(OpsKernelBuilderManagerInitialize);
   Status initOpsBuilderStatus = OpsKernelBuilderManager::Instance().Initialize(options, path_base);
   GE_INIT_TRACE_TIMESTAMP_END(OpsKernelBuilderManagerInitialize, "InnerInitialize::OpsKernelBuilderManager");
