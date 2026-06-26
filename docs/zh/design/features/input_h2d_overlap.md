@@ -67,7 +67,7 @@ GE 静态 Shape 执行器采用 Task Sink 模式，加载阶段预下发模型 t
 
 ### 当前实现切片
 
-当前代码已落地首期运行时、序列化基础、编译期 option gate、候选 plan 分析、copy-only 准入、默认单 feature map copy-info 桥接、分段 feature map runtime-resolved 目标解析、相同 wait point 集合 copy group 合并、受限同 stream 相邻 copy group 合并、按最早 consumer topo index 排序 copy group 的初始 deadline-aware 调度、按 copy group 的执行期 batch H2D 下发、plan summary 日志、pending plan、wait request 登记、copy stream 追加、最终 plan 回填、正常 known-shape 构建路径接线、默认策略下最小 copy group 数准入、planned total bytes/non-first group bytes/first group bytes ratio 初始准入阈值、event/wait count 临时策略阈值，以及 copy stream record event 硬件 task 上限拦截。不代表完整收益准入和系统级端到端验证已经完成：
+当前代码已落地首期运行时、序列化基础、编译期 option gate、候选 plan 分析、copy-only 准入、默认单 feature map copy-info 桥接、分段 feature map runtime-resolved 目标解析、相同 wait point 集合 copy group 合并、受限同 stream 相邻 copy group 合并、按最早 consumer topo index 排序 copy group 的初始 deadline-aware 调度、按 copy group 的执行期 batch H2D 下发、默认策略下的静态评分过滤、plan summary 日志、pending plan、wait request 登记、copy stream 追加、最终 plan 回填、正常 known-shape 构建路径接线，以及 copy stream record event 硬件 task 上限拦截。不代表完整收益准入和系统级端到端验证已经完成：
 
 - `ModelTaskDef` 不新增 typed 字段；plan 使用 `_ge_input_h2d_overlap_plan` `NamedAttrs` attr 承载，内部 `copy_group` 表示运行时调度批次。
 - 为控制主流程文件复杂度，编译期公共常量已集中到 `compiler/graph/build/input_h2d_overlap_constants.h`；编译期 plan 分析、准入、wait 登记和最终 attr 写入逻辑已收敛到 `compiler/graph/build/input_h2d_overlap_plan.cc` 与 `compiler/graph/build/input_h2d_overlap_planner.cc`；`DavinciModel` 侧 plan 初始化、planned input buffer 获取和 planned H2D 下发逻辑已收敛到 `runtime/v1/graph/load/model_manager/davinci_model_input_h2d_overlap_plan.cc`。
@@ -77,13 +77,13 @@ GE 静态 Shape 执行器采用 Task Sink 模式，加载阶段预下发模型 t
 - `ModelBuilder::BuildModelForGetTask` 已在 `CompileSingleOp` 之后、`InsertSyncNodesByLogicStream` 之前接入 feature gate。option 开启时会构建 pending plan，并把 wait request 登记到 `StreamAllocator`。
 - 动态 shape 和 unknown shape 不支持本特性。`GraphBuilder::Build` 在动态根图入口显式返回 `UNSUPPORTED`；动态根图拆出的 known 子图若进入 known-shape build，`InputH2DOverlapPlanner` 会沿父图链路识别动态标记并返回 `UNSUPPORTED`，避免生成运行时才失败的 feature OM。
 - compiler plan builder 基于 Data index、Data output offset/size、下游 consumer 逻辑 stream 和拓扑顺序，筛选每条 consumer stream 的最早 wait point；显式 `_no_task=true` 和 `kEngineNameGeLocal` 节点会作为透明节点继续向后查找真实消费点，避免 wait 落在不生成 task 的节点上。
-- copy-only 目标映射已覆盖默认单 feature map 场景；带 `sub_mem_offsets_` 的分段 feature map 场景不在编译期写死 allocation id/offset，因为加载期 `logical_mem_allocations_` 顺序可能与编译期分段信息不一致，planned 输入会作为 runtime-resolved 输入写入 plan，由加载期从 `input_index_to_allocation_ids_` 或 `input_indexes_to_copy_info_` 解析真实目标 allocation/slice。copy group 会先合并 wait point 集合完全相同的多个输入，再按组内最早 `consumer_topo_index` 升序排列；排序后对单 wait point、同 logical stream、consumer topo 距离不超过 64、合并后不超过 8 个输入且不超过 1 MB 的相邻 group 做保守合并。该合并减少 event/wait 数，并让运行期以合并后的 group 作为 batch H2D 单元；它不会把多个 host buffer 或 device slice 合成一段连续 memcpy。`1` 模式当前已做最小收益准入：copy group 数少于 2 时不生成 feature OM，planned total bytes 小于 128 时不生成 feature OM，non-first group bytes 小于 128 时不生成 feature OM，首批次字节占比超过 75% 时不生成 feature OM，event/wait count 超过 512 时不生成 feature OM；copy stream record count 复用 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 返回的 normal stream 单流 task 上限做硬件拦截。配置文件路径可跳过默认收益阈值，但不能绕过正确性准入和可查询硬件限制。真实 `wait_task_id` 位置校准仍未实现。
+- copy-only 目标映射已覆盖默认单 feature map 场景；带 `sub_mem_offsets_` 的分段 feature map 场景不在编译期写死 allocation id/offset，因为加载期 `logical_mem_allocations_` 顺序可能与编译期分段信息不一致，planned 输入会作为 runtime-resolved 输入写入 plan，由加载期从 `input_index_to_allocation_ids_` 或 `input_indexes_to_copy_info_` 解析真实目标 allocation/slice。copy group 会先合并 wait point 集合完全相同的多个输入，再按组内最早 `consumer_topo_index` 升序排列；排序后对单 wait point、同 logical stream、consumer topo 距离不超过 64、合并后不超过 8 个输入且不超过 1 MB 的相邻 group 做保守合并。该合并减少 event/wait 数，并让运行期以合并后的 group 作为 batch H2D 单元；它不会把多个 host buffer 或 device slice 合成一段连续 memcpy。`1` 模式当前按 group 静态评分过滤：拓扑位置和依赖 level 越靠后表示越可能被前序 compute 覆盖，input/wait/bytes 越多表示 H2D 和同步成本越高，早期 wait、低 level 和多 wait point 会增加风险分。copy stream record count 复用 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 返回的 normal stream 单流 task 上限做硬件拦截。配置文件路径可跳过默认评分，但不能绕过正确性准入和可查询硬件限制。真实 `wait_task_id` 位置校准仍未实现。
 - `StreamAllocator` 已提供通用 external wait request：外部调用可登记 consumer node，由 `InsertSyncNodesByLogicStream` 分配连续 event id，并在生成同步节点阶段只插入 standalone `Recv` wait 节点，不生成配对 `Send`。
 - `ModelBuilder::RefreshRealStream` 已在 stream split 刷新后追加一条无模型 task 的 copy stream，并把 `copy_stream_id` 保存到 builder 内 pending plan。
 - `GraphBuilder::BuildForKnownShapeGraph` 已在 `ReGetTaskInfo` 之后、`SaveDataToModel` 之前调用 `ModelBuilder::SaveInputH2DOverlapPlan`，基于最终 `ModelTaskDef` 回填 plan attr。
 - `ModelBuilder` 已在 plan 通过准入后打印一次编译期 INFO summary，日志前缀为 `[InputH2DOverlap] plan admitted` 和 `[InputH2DOverlap] plan group[...]`，用于观察实际采用的 group 顺序、输入、字节数、最早 consumer topo index、wait point、planned total bytes、non-first group bytes 和 copy stream record count。INFO 级别保留 option、准入/拒绝、copy group 合并前后数量、pending plan、copy stream、save/load plan、sync worker 线程启动/退出等低频状态日志；执行期每轮 planned H2D launch summary 为 DEBUG，不在 `NnExecute` 每次执行路径逐 input 打印 INFO。
-- option 关闭、没有可准入 plan，或默认策略未达到最小收益准入时，编译期保持 no-op；一旦编译期已经插入本特性 wait 并追加 copy stream，final plan 构建或序列化失败直接返回错误，不再做 late rollback。
-- 已补 builder 级 option-on 最小 feature plan LLT，覆盖 pending plan、standalone `Recv` wait 插入、copy stream id 追加和 plan attr 写出；已补 copy group deadline-aware 排序 LLT，覆盖 input index 顺序与 first consumer 拓扑顺序不一致时按更早 consumer group 先拷贝；已补 full `GraphBuilder` 级正向 LLT，覆盖正常 `GraphBuilder::Build` 自动写出 feature OM；已补 compiler 生成 feature OM 到 runtime loader 的最小契约 LLT，覆盖 `GraphBuilder::Build` 产出的 plan attr 可被 `InputH2DOverlapRuntimePlan::Init` 初始化；已补 `GraphBuilder` option-off、single-copy-group no-op、compiler no-plan 到 runtime loader no-op 契约、配置文件路径 single-copy-group 正向和 no-wait no-op LLT，覆盖 option 关闭或默认策略单 copy group 无收益时不写 plan attr，no-plan `ModelTaskDef` 可被 runtime loader 按 disabled plan 接受，配置文件路径可写出单 copy group feature OM，但不能在无真实 wait point 时写 feature OM；已补 `ModelBuilder` planned total bytes、non-first group bytes、first group ratio 初始阈值 LLT，覆盖默认策略小总字节/小后续批次/首批次占比过高 plan no-op、首个 consumer 较早但其它收益阈值满足时仍可准入，以及配置文件路径跳过默认收益阈值；已补 `ModelBuilder` event/wait count 策略阈值和 copy stream enqueue 硬件 task 上限 LLT，覆盖默认策略超过 512 个 event/wait 时保持 no-op、配置文件路径不受该默认收益阈值限制，但超过 normal stream 单流 task 上限时保持 no-op；已补 `ModelBuilder` finalization 缺失 wait task 失败 LLT；已补 runtime `NnExecute` no-plan 和 feature plan 执行路径 LLT，覆盖空 `ModelTaskDef` 初始化后沿用原 copy-only 拷贝到 compute stream，copy-only planned H2D 和 refreshable host planned H2D 在 `rtModelExecute` 前入队、planned 输入非 host placement 直接失败、同一 plan 可重复执行、H2D/record event 入队失败时不调用 `rtModelExecute`，且不污染后续执行。系统级端到端执行验证仍待补齐。
+- option 关闭、没有可准入 plan，或默认评分没有留下 planned group 时，编译期保持 no-op；一旦编译期已经插入本特性 wait 并追加 copy stream，final plan 构建或序列化失败直接返回错误，不再做 late rollback。
+- 已补 builder 级 option-on 最小 feature plan LLT，覆盖 pending plan、standalone `Recv` wait 插入、copy stream id 追加和 plan attr 写出；已补 copy group deadline-aware 排序 LLT，覆盖 input index 顺序与 first consumer 拓扑顺序不一致时按更早 consumer group 先拷贝；已补 full `GraphBuilder` 级正向 LLT，覆盖正常 `GraphBuilder::Build` 自动写出 feature OM；已补 compiler 生成 feature OM 到 runtime loader 的最小契约 LLT，覆盖 `GraphBuilder::Build` 产出的 plan attr 可被 `InputH2DOverlapRuntimePlan::Init` 初始化；已补 `GraphBuilder` option-off、compiler no-plan 到 runtime loader no-op 契约、配置文件路径正向和 no-wait no-op LLT，覆盖 option 关闭或默认评分过滤后不写 plan attr，no-plan `ModelTaskDef` 可被 runtime loader 按 disabled plan 接受，配置文件路径可写出 feature OM，但不能在无真实 wait point 时写 feature OM；已补 `ModelBuilder` 默认评分和 copy stream record 硬件 task 上限 LLT，覆盖默认策略按 group 静态评分选择 planned group、配置文件路径跳过默认评分，但超过 normal stream 单流 task 上限时保持 no-op；已补 `ModelBuilder` finalization 缺失 wait task 失败 LLT；已补 runtime `NnExecute` no-plan 和 feature plan 执行路径 LLT，覆盖空 `ModelTaskDef` 初始化后沿用原 copy-only 拷贝到 compute stream，copy-only planned H2D 和 refreshable host planned H2D 在 `rtModelExecute` 前入队、planned 输入非 host placement 直接失败、同一 plan 可重复执行、H2D/record event 入队失败时不调用 `rtModelExecute`，且不污染后续执行。系统级端到端执行验证仍待补齐。
 
 ## 性能
 
@@ -91,12 +91,13 @@ GE 静态 Shape 执行器采用 Task Sink 模式，加载阶段预下发模型 t
 
 ### 执行性能
 
-收益来自后续输入 H2D 与前序 compute overlap。风险来自额外 event、copy stream 调度和拷贝批次管理开销。默认策略需要设置内部启用阈值：
+收益来自后续输入 H2D 与前序 compute overlap。风险来自额外 event、copy stream 调度和拷贝批次管理开销。默认策略采用静态评分：
 
-- 输入数量和 H2D 总量不足时不生成 feature OM，模型保持原有输入准备流程。
-- 首批次字节占比过高，或全部输入汇聚到首个可执行 task 时不生成 feature OM，模型保持原有输入准备流程。
-- event 数量超限或拷贝批次过碎时，优先合并批次；合并后仍超过上限则不生成 feature OM，不能生成不一致的优化模型。
-- copy stream 每次执行的 H2D 和 record event 入队数量超限时，优先合并批次减少 record event；合并后仍超限则不生成 feature OM。
+- `first_consumer_topo` 越靠后、first consumer 依赖 level 越深，认为 first consumer 前可遮盖窗口越大，cover score 越高。
+- input 个数、wait point 个数和 group 字节数越大，认为 H2D/API/event 成本越高，cost score 越高。
+- first consumer 太早、level 太浅或一个 group 对应多个 wait point 时，提高 risk score。
+- 只有 `cover_score > cost_score + risk_score` 的 group 进入默认 plan；配置文件路径跳过该默认评分，用于 profiling 调优。
+- copy stream record event 数超出 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 返回的 normal stream 单流 task 上限时不生成 feature OM；该硬件上限不能绕过。
 - 用户输入 staging 成本过高时不作为预期收益场景；RTS `HOST_TO_BUF_TO_DEVICE` 的 H2H 快照成本见 [RTS 能力与 host 内存限制](#rts-能力与-host-内存限制)。
 
 #### 关键发现：staging copy kind 与性能目标冲突
@@ -143,11 +144,11 @@ H2D overlap 的性能目标是把输入 H2D 推迟到模型执行期，并用前
 
 | 场景 | 退化原因 | 首期处理 |
 | --- | --- | --- |
-| 大部分输入都被首个可执行 task 消费 | planned H2D 基本都落在首批次，模型启动后马上 wait，后续可 overlap 的 H2D 很少 | 不生成 feature OM |
-| 首批次字节数占比过高 | 即使后续还有批次，主要拷贝耗时仍发生在模型计算前或第一个 wait 前 | 超过阈值时不生成 feature OM |
-| 输入很多但单个输入很小 | H2D API 调用、event record、wait task 的固定开销可能超过 overlap 收益 | 合并调度批次；合并后仍过碎则不生成 feature OM |
-| 同一个输入被很多 compute stream 消费 | 同一批次需要多个独立 event，EventWait 数量增加，调度开销上升 | 默认策略当前先以 512 作为 event/wait count 临时性能阈值；配置文件路径可跳过该默认收益阈值，后续结合 runtime event 上限查询和批次合并校准 |
-| copy group 数量过多 | copy stream 串行提交大量小拷贝和 record event，host 下发和设备调度开销上升 | 设置 copy group 上限和最小 group 字节数 |
+| 大部分输入都被首个可执行 task 消费 | planned H2D 基本都落在首批次，模型启动后马上 wait，后续可 overlap 的 H2D 很少 | 默认评分降低早期 group 的 cover score，并增加早期 wait 风险分 |
+| 首批次字节数占比过高 | 即使后续还有批次，主要拷贝耗时仍发生在模型计算前或第一个 wait 前 | 默认评分逐 group 选择，避免整图比例把后段 group 一起误拒绝 |
+| 输入很多但单个输入很小 | H2D API 调用、event record、wait task 的固定开销可能超过 overlap 收益 | 合并调度批次；评分中按 input/wait 个数计入固定成本 |
+| 同一个输入被很多 compute stream 消费 | 同一批次需要多个独立 event，EventWait 数量增加，调度开销上升 | 评分中按 wait point 个数计入成本，多 wait point 额外增加风险分 |
+| copy group 数量过多 | copy stream 串行提交大量 record event，host 下发和设备调度开销上升 | 受限相邻 group 合并减少 record event；硬件上限按 record event 数检查 |
 | copy stream record event 过多 | worker sync 方案下 H2D 由常驻 host worker 调同步拷贝 API，copy stream 上执行期动态入队的是 record event；record 过多可能触发 runtime 资源限制或增加调度开销 | 复用 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 获取 normal stream 单流 task 上限；record 数超限时不生成 feature OM，配置文件路径也不能绕过 |
 | 用户输入 staging 成本过高 | `HOST_TO_BUF_TO_DEVICE` 会在调用返回前完成用户 host 输入的暂存快照，再由 copy stream 执行 H2D；H2H 快照和内部 buffer 管理会进入执行期下发成本，且可能直接推迟模型启动 | 默认路径不依赖 staging copy kind；若无法使用 direct async H2D，不承诺 overlap 性能收益 |
 
@@ -165,36 +166,34 @@ H2D overlap 的性能目标是把输入 H2D 推迟到模型执行期，并用前
 
 整图收益和资源准入：
 
-1. `planned_input_count` 和 `planned_total_bytes` 达到最小阈值，否则拷贝总量太小。
-2. `copy_group_count >= 2`，且非首批次字节数达到最小阈值，否则没有足够的后续 H2D 可与计算并行。
-3. `first_group_bytes / planned_total_bytes` 低于阈值，否则主要拷贝集中在首批次。
-4. `copy_stream_record_count` 不超过 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 返回的 normal stream 单流 task 上限；该上限属于可查询硬件限制，不能被配置文件路径覆盖。
-5. copy group 数、planned H2D 调用数和平均单次 H2D 字节数满足阈值，避免把大量小输入拆成高开销的小拷贝。
-6. `1` 默认策略下 `new_event_count` 和新增 `EventWait` task 数不超过临时策略阈值 512；当前尚无可靠的编译期 event 总数硬件查询，配置文件路径可跳过该默认收益阈值。
+1. `1` 默认策略按 copy group 打分，分数来自静态图结构：`first_consumer_topo` 和 first consumer 依赖 level 近似 first consumer 前可遮盖的计算窗口，input 个数、wait point 个数和 group 字节数近似 H2D/API/event 成本，早期 wait、低 level 和多 wait point 作为风险项。得分不足的 group 不进入 plan。
+2. 该思路借鉴 DAG 多流默认策略：没有 profiling cost 时，不做精确性能承诺，而是用拓扑位置、依赖层级、负载和同步开销等静态信号做启发式选择；有真实 profiling 后仍建议通过配置文件收窄或放开 group。
+3. `copy_stream_record_count` 不超过 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 返回的 normal stream 单流 task 上限；worker sync 方案下 copy stream 执行期动态入队的是 record event，H2D 同步 API 发生在 host worker 线程，不计入 copy stream task 数。该硬件上限不能被配置文件路径覆盖。
 
-配置文件路径只跳过默认收益阈值，不绕过正确性准入和资源硬上限。执行期如果 planned 输入不是 host placement，属于已经生成 feature OM 后的接口错误，`InputH2DOverlapRuntimePlan::Launch` 返回 `PARAM_INVALID`，不属于本节的编译期 no-op 回退。
+配置文件路径只跳过默认评分，不绕过正确性准入和资源硬上限。执行期如果 planned 输入不是 host placement，属于已经生成 feature OM 后的接口错误，`InputH2DOverlapRuntimePlan::Launch` 返回 `PARAM_INVALID`，不属于本节的编译期 no-op 回退。
 
 收益准入指标说明如下：
 
 | 指标 | 含义 | 编译期来源 | 性能意义 |
 | --- | --- | --- | --- |
 | `planned_input_count` | 纳入 plan 的输入个数 | 输入依赖分析结果 | 输入过少时，额外 stream/event/wait 开销难以被摊薄。 |
-| `planned_total_bytes` | 纳入 plan 的输入总字节数 | 模型输入描述和内存分配结果 | 总拷贝量太小时，优化空间有限；当前默认策略初始阈值为 128 bytes。 |
+| `planned_total_bytes` | 纳入 plan 的输入总字节数 | 模型输入描述和内存分配结果 | 总拷贝量影响 group 的 cost score；字节越大越需要更靠后的 first consumer 才容易被遮盖。 |
 | `copy_group_count` | planned H2D 拆成的拷贝批次数 | 拷贝批次划分结果 | 过少表示缺少后续批次可并行，过多表示 record/wait 和小拷贝开销过大。 |
 | `copy_group_order` | copy stream 上各批次的 H2D 入队顺序 | 每个 group 的最早 first consumer | 更早消费的 group 应更早拷贝，避免 compute stream 先到 wait 后才发现对应 H2D 排在 copy stream 后面。当前实现用最早 `consumer_topo_index` 升序作为初始 EDF 代理。 |
+| `first_consumer_level` | 首批次最早 wait point 的依赖层级 | direct graph 输入数据边和控制边的最长前驱链 | level 越深，通常表示 first consumer 前可执行依赖链越长；当前只作为默认评分内部指标和日志诊断，不作为配置字段。 |
 | `first_group_bytes` | 首批次输入总字节数 | 拷贝批次划分结果 | 首批次通常会阻塞模型最早消费点，字节数过大时难以被计算遮盖。 |
-| `non_first_group_bytes` | 除首批次外的输入总字节数 | `planned_total_bytes - first_group_bytes` | 这是最可能与前序计算 overlap 的 H2D 规模，太小时收益不足；当前默认策略初始阈值为 128 bytes。 |
-| `first_group_bytes / planned_total_bytes` | 首批次字节占比 | 由前两个字节数计算 | 占比越高，越接近“仍然在模型开始前拷完大部分输入”；当前默认策略初始上限为 75%。 |
+| `non_first_group_bytes` | 除首批次外的输入总字节数 | `planned_total_bytes - first_group_bytes` | 用于 plan summary 和调优观察；默认策略不再用固定阈值硬拒绝。 |
+| `first_group_bytes / planned_total_bytes` | 首批次字节占比 | 由前两个字节数计算 | 用于 plan summary 和调优观察；默认策略改为逐 group 打分，避免首批次比例把后段大输入整体误拒绝。 |
 | `first_consumer_task_index` | 首批次最早 wait point 对应的模型 task list 位置 | wait 节点插入和 GenTask 结果 | 位置越靠前，模型启动后越早等待 H2D，可用于遮盖首批次的计算越少。当前实现不再把 analyzer 阶段的 `first_consumer_topo_index` 作为独立拒绝条件，仅保留在 plan summary 中用于排障和后续真实 `wait_task_id` 阈值校准。 |
-| `new_event_count` | 本特性新增 event 数 | 每个 copy group 的去重 consumer stream 集合 | event 多会增加 record/wait/reset 开销，并消耗模型 event 资源；当前默认策略临时阈值为 512，配置文件路径可跳过该默认收益阈值。 |
-| `new_wait_task_count` | 新增 `EventWait` task 数 | wait point 数量 | wait task 多会增加模型 task 数和调度开销；当前默认策略临时阈值为 512，配置文件路径可跳过该默认收益阈值。 |
+| `new_event_count` | 本特性新增 event 数 | 每个 copy group 的去重 consumer stream 集合 | event 多会增加 record/wait/reset 开销，并消耗模型 event 资源；默认评分把 wait point 数计入 cost/risk，硬件上限仍按 record 数检查。 |
+| `new_wait_task_count` | 新增 `EventWait` task 数 | wait point 数量 | wait task 多会增加模型 task 数和调度开销；默认评分把 wait point 数计入 cost/risk。 |
 | `planned_h2d_call_count` | 执行期 planned H2D API 调用次数 | copy group 数；direct async 路径单输入 group 调 `aclrtMemcpyAsync`、多输入 group 调 `aclrtMemcpyBatchAsync`；sync worker 路径单输入 group 调同步 `aclrtMemcpy`、多输入 group 调同步 `aclrtMemcpyBatch` | 调用次数过多时，host 下发和 runtime 调度固定开销变高。 |
 | `planned_h2d_item_count` | 执行期 planned H2D item 数 | plan 中输入数 | batch copy 后 item 数不等于 API 调用次数，用于观察实际 planned 输入规模。 |
 | `record_event_count` | 执行期 copy stream 上 record event 调用次数 | `new_event_count` | record 太多会增加 copy stream 动态入队数量和 event 调度开销。 |
 | `copy_stream_record_count` | 每次执行向 copy stream 入队的 record event 数 | `record_event_count` | worker sync 方案下 copy stream 上只有 record event 需要受 normal stream 单流 task 上限控制；H2D 同步 API 调用发生在 host worker 线程，不按 copy stream task 计数。 |
 | `avg_h2d_bytes` | 平均单次 planned H2D 字节数 | `planned_total_bytes / planned_h2d_call_count` | 平均值过小表示大量小拷贝，容易被 API 调用和 event 开销抵消。 |
 
-这些指标在编译期可获得：输入大小来自模型输入描述和内存分配结果，first consumer 和 wait point 来自依赖分析，最终 stream/event 信息在 `RefreshRealStream` 后回填，wait task 信息在 `ReGetTaskInfo` 补齐或更新 task def 后回填，copy group、新增 event 数、planned H2D 调用数和 copy stream record 数在序列化 plan 前已经确定。当前实现已把 copy group 顺序调整为按最早 `consumer_topo_index` 升序，并把 `planned_total_bytes >= 128`、`non_first_group_bytes >= 128`、`first_group_bytes / planned_total_bytes <= 75%` 和 `new_event_count/new_wait_task_count <= 512` 作为 `1` 默认策略的初始收益阈值；配置文件路径可跳过这些默认收益阈值，用于 profiling 调优。资源硬上限方面，当前实现用 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 获取 normal stream 单流 task 上限，并要求 `copy_stream_record_count = record_event_count` 不超过该上限，配置文件路径也不能绕过该硬件限制。当前尚未接入可靠的编译期 event 总数硬件查询。
+这些指标在编译期可获得：输入大小来自模型输入描述和内存分配结果，first consumer 和 wait point 来自依赖分析，最终 stream/event 信息在 `RefreshRealStream` 后回填，wait task 信息在 `ReGetTaskInfo` 补齐或更新 task def 后回填，copy group、新增 event 数、planned H2D 调用数和 copy stream record 数在序列化 plan 前已经确定。当前实现已把 copy group 顺序调整为按最早 `consumer_topo_index` 升序；`1` 默认策略在此基础上逐 group 计算 `cover_score > cost_score + risk_score`，其中 cover 来自 first consumer topo 和 level，cost 来自 input/wait/bytes，risk 来自过早 wait、低 level 和多 wait point。配置文件路径跳过默认评分，用于 profiling 调优。资源硬上限方面，当前实现用 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 获取 normal stream 单流 task 上限，并要求 `copy_stream_record_count = record_event_count` 不超过该上限，配置文件路径也不能绕过该硬件限制。当前尚未接入可靠的编译期 event 总数硬件查询。
 
 首期不能给出“生成 plan 必然收益”的绝对保证，因为实际收益还受用户 host 内存类型、PCIe/HCCS 带宽竞争、算子真实执行时长和运行时调度影响；其中用户 host 内存类型只有执行期才能判断。设计目标是通过默认策略把明显不收益的模型排除掉，使生成 feature OM 的场景大概率满足：拷贝总量足够大、后续批次占比足够高、首批次占比不过高、同步开销受控。`HOST_TO_BUF_TO_DEVICE` staging 成本不是单纯编译期阈值能可靠判断的问题；最终阈值和 copy kind 策略需要用 ACL API timeline、msprof device timeline 和端到端耗时一起校准，并作为默认策略的内部实现参数固化。
 
@@ -206,7 +205,7 @@ H2D overlap 的性能目标是把输入 H2D 推迟到模型执行期，并用前
 ge.compile.inputH2DOverlap=/path/to/input_h2d_overlap.json
 ```
 
-配置只在编译期过滤 copy group，不影响单输入正确性检查和 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 等硬件上限。过滤发生在 copy group 合并之后、写 plan 之前；显式配置时跳过默认收益阈值，便于定位单个 group 或一段 group 对性能的影响。
+配置只在编译期过滤 copy group，不影响单输入正确性检查和 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 等硬件上限。过滤发生在 copy group 合并之后、写 plan 之前；显式配置时跳过默认评分，便于定位单个 group 或一段 group 对性能的影响。
 
 支持字段：
 
@@ -408,11 +407,11 @@ planned H2D 的收益需要覆盖 H2D 入队和 event 调度成本；如果使�
 2. 按 `earliest_consumer_topo_id` 从小到大排序输入。
 3. 初始批次按相同 `earliest_consumer_topo_id` 归并；若 event 数量超限或批次过碎，再合并相邻批次。这里的“合并批次”只是把多个调度批次合成一个更大的调度批次，不表示把多个输入合成一次连续 memcpy。
 4. 合并批次只能让部分输入更早 enqueue H2D 或让较早输入的 ready event 变晚，不能改变正确性；合并后仍按最终批次顺序在 copy stream 上入队，多输入批次作为一次 batch H2D API 调用下发。
-5. 首批次为最早 consumer 对应的批次。若首批次字节数占 planned input 总字节数比例过高，则认为 overlap 收益不足，不生成 feature OM，模型保持原有输入准备流程。首个 wait point 是否靠近模型最前面的可执行 task 只作为诊断信息和后续阈值校准输入，不作为当前默认策略的硬拒绝条件；即使第一个输入很早被消费，后续输入仍可能与前序计算形成流水。
+5. 首批次为最早 consumer 对应的批次。首批次字节数和首批次占比只作为诊断信息，不作为当前默认策略的硬拒绝条件；默认策略改为逐 group 评分，即使第一个输入很早被消费，后续输入仍可能与前序计算形成流水。
 
 这里的“最前面的可执行 task”不是指图上的 Data 输入节点，而是指模型 task list 中 `rtModelExecute` 触发后最早会执行的计算或系统 task。Data/RefData 本身通常不生成设备 task；如果首个 wait point 已经挡在模型最早的可执行 task 前，模型启动后会立即等待首批 H2D，缺少可用于遮盖首批拷贝的前序计算。但这不能推出整图没有收益，因为后续输入仍可能在首批输入相关计算期间完成 H2D。
 
-阈值使用编译期可获得的代理指标，例如 input 字节数、首批次字节占比、first consumer 对应 task index、批次数和新增 event 数。默认值不影响正确性，按性能基准结论落入实现；用户资料只说明 `1` 会做默认收益准入，不要求用户配置这些细粒度阈值。
+评分使用编译期可获得的代理指标，例如 input 字节数、first consumer 拓扑位置、批次数和新增 event 数。默认评分不影响正确性，按性能基准结论落入实现；用户资料只说明 `1` 会按默认策略选择 planned group，不要求用户配置这些细粒度参数。
 
 #### 局部等待
 
@@ -505,7 +504,7 @@ new_event_count <= copy_group_count * compute_stream_num
 
 含义是：每个拷贝批次 `group` 可能被一个或多个 compute stream 首次消费；由于每个 consumer stream 需要独立 event，所以该批次新增 event 数等于这个批次涉及的去重 consumer stream 数。所有批次求和就是本特性新增 event 数。上界里 `compute_stream_num` 表示承载模型 task 的 stream 数，不包含 copy stream；一个批次最多被所有 compute stream 消费，因此得到 `copy_group_count * compute_stream_num`。
 
-编译期可以知道 planned event/wait 数量。原因是 wait point 在 `RefreshRealStream` 后已回填最终 stream/event 信息，序列化 `InputH2DOverlapPlan` 前已经知道 copy group 数、每个 group 的 consumer stream 集合、已有 `ATTR_MODEL_EVENT_NUM` 和本特性新增 event 数。当前尚未接入可靠的编译期 event 总数硬件查询，因此 `1` 默认策略先用 512 作为 event/wait count 临时性能阈值；配置文件路径可跳过该默认收益阈值。后续仍需补充 runtime event 总数硬件上限查询或等价能力。
+编译期可以知道 planned event/wait 数量。原因是 wait point 在 `RefreshRealStream` 后已回填最终 stream/event 信息，序列化 `InputH2DOverlapPlan` 前已经知道 copy group 数、每个 group 的 consumer stream 集合、已有 `ATTR_MODEL_EVENT_NUM` 和本特性新增 event 数。当前尚未接入可靠的编译期 event 总数硬件查询，因此默认策略把 wait point 数作为评分成本和风险输入；后续仍需补充 runtime event 总数硬件上限查询或等价能力。
 
 worker sync 方案下，planned H2D 由常驻 host worker 调同步 `aclrtMemcpy` 或 `aclrtMemcpyBatch`；copy stream 上动态入队的是 record event，不属于模型 task list，也不参与 `StreamAllocator` 基于模型 task 数的单流拆分。因此还需要单独控制每次执行在 copy stream 上的 record event 数量：
 
@@ -516,7 +515,7 @@ record_event_count = new_event_count
 copy_stream_record_count = record_event_count
 ```
 
-运行期以 copy group 为 H2D API 调用单元：worker 路径中单输入 group 调一次同步 `aclrtMemcpy`，多输入 group 调一次同步 `aclrtMemcpyBatch`，batch item 数等于该 group 的输入数。每个独立 event 需要在 copy stream 上 record 一次，所以 `record_event_count` 等于 `new_event_count`。编译期需要用 `copy_stream_record_count` 对比 normal stream 单流 task 上限；该上限通过现有 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 查询，查询失败时返回错误，避免在未知硬件能力下生成 feature OM。收益阈值方面，当前 `1` 默认策略已先落地 `planned_total_bytes >= 128`、`non_first_group_bytes >= 128`、`first_group_bytes / planned_total_bytes <= 75%`、`new_event_count/new_wait_task_count <= 512`，以及受限相邻批次合并以减少 record event 数；后续还需要继续基于真实 `wait_task_id` 做位置校准。
+运行期以 copy group 为 H2D API 调用单元：worker 路径中单输入 group 调一次同步 `aclrtMemcpy`，多输入 group 调一次同步 `aclrtMemcpyBatch`，batch item 数等于该 group 的输入数。每个独立 event 需要在 copy stream 上 record 一次，所以 `record_event_count` 等于 `new_event_count`。编译期需要用 `copy_stream_record_count` 对比 normal stream 单流 task 上限；该上限通过现有 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 查询，查询失败时返回错误，避免在未知硬件能力下生成 feature OM。收益策略方面，当前 `1` 默认策略采用逐 group 静态评分，并通过受限相邻批次合并减少 record event 数；后续还需要继续基于真实 `wait_task_id` 做位置校准。
 
 ## 接口设计
 

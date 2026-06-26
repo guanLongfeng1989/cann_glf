@@ -175,14 +175,14 @@ feature OM 会增加 plan attr、`EventWait` task、event 和一条 copy stream 
 
 ### 执行性能
 
-开启 option 后，编译器尝试为 eligible host 输入生成 feature OM。当前不做默认收益阈值判断，是否收益依赖模型消费位置、copy group 切分和 wait 前 compute 覆盖窗口；用户可通过 config 收窄 planned 范围。硬件资源上限仍然不能绕过。
+开启 option 后，编译器尝试为 eligible host 输入生成 feature OM。默认策略不做精确 cost model，而是借鉴 DAG 多流在无 profiling cost 时的思路，用静态结构信号做启发式评分：first consumer 拓扑位置越靠后、依赖 level 越深，越可能被前序 compute 覆盖；input/wait/bytes 越多，H2D 和同步成本越高；过早 wait、低 level 和多 wait point 增加风险分。只有评分通过的 group 进入默认 plan。用户可通过 config 覆盖默认评分，显式收窄或放开 planned 范围。硬件资源上限仍然不能绕过。
 
 | 指标 | 当前约束 | 不满足时的处理 |
 | --- | --- | --- |
-| `event_wait_count` | 不超过软件保守上限和硬件 event 上限 | 不生成 feature OM；可通过配置缩小 planned 范围后重新编译。 |
+| 默认评分 | `cover_score > cost_score + risk_score` | group 不进入默认 plan；可通过配置文件显式选择 planned 范围。 |
 | `copy_stream_record_count` | 不超过 normal stream 单流 task 上限 | 不生成 feature OM；该硬件资源上限不能绕过。 |
 
-其中 `copy_stream_record_count = event_wait_count`。运行期以 copy group 为 H2D API 调用单元：单输入 group 调同步 `aclrtMemcpy`，多输入 group 调同步 `aclrtMemcpyBatch`；每个 wait point 对应一次 copy stream 上的 record event。当前编译期会对单 wait point、同 logical stream、距离较近且规模受控的相邻 copy group 做保守合并，减少 event/wait 数。配置文件可进一步选择 include/exclude 输入或按 topo/bytes 过滤 group，用于基于 profiling 收窄 planned 范围；正确性检查和可查询硬件限制不能绕过。
+其中 `copy_stream_record_count = event_wait_count`。运行期以 copy group 为 H2D API 调用单元：单输入 group 调同步 `aclrtMemcpy`，多输入 group 调同步 `aclrtMemcpyBatch`；每个 wait point 对应一次 copy stream 上的 record event。当前编译期会对单 wait point、同 logical stream、距离较近且规模受控的相邻 copy group 做保守合并，减少 event/wait 数。配置文件可进一步选择 include/exclude 输入或按 topo/bytes 过滤 group，并跳过默认评分，用于基于 profiling 收窄 planned 范围；正确性检查和可查询硬件限制不能绕过。
 
 相邻 copy group 合并约束如下：
 
