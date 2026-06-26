@@ -5642,18 +5642,18 @@ void DavinciModel::Run() {
     // Model run indeedly start after received data.
     GE_IF_BOOL_EXEC(is_prof_enabled, SetProfileTime(ModelProcStage::MODEL_PRE_PROC_START));
     GELOGI("Model thread Run begin, model id:%u, data index:%u.", model_id_, 0U);
-    ret = HandleInputData(current_data);
-    if (ret != SUCCESS) {
-      GELOGE(FAILED, "[Call][HandleInputData] handle input data failed, model_id:%u.", model_id_);
-      OnComputeDoneWithResultCallback(args, 0U, INTERNAL_ERROR, outputs);
-      continue;
-    }
     ret = input_h2d_overlap_plan_->Launch(model_id_, stream_list_, event_list_, logical_mem_allocations_,
                                           allocation_ids_to_active_base_addr_, inputs, is_dynamic_,
                                           is_dynamic_aipp_, logLevel_);
     if (ret != SUCCESS) {
       GELOGE(ret, "[Launch][InputH2DOverlap] failed, model_id:%u.", model_id_);
       OnComputeDoneWithResultCallback(args, 0U, ret, outputs);
+      continue;
+    }
+    ret = HandleInputData(current_data);
+    if (ret != SUCCESS) {
+      GELOGE(FAILED, "[Call][HandleInputData] handle input data failed, model_id:%u.", model_id_);
+      OnComputeDoneWithResultCallback(args, 0U, INTERNAL_ERROR, outputs);
       continue;
     }
     GE_IF_BOOL_EXEC(is_prof_enabled, SetProfileTime(ModelProcStage::MODEL_PRE_PROC_END));
@@ -6667,9 +6667,17 @@ void DavinciModel::GetGeTensorBlobs(InputData &input_data,
 
 Status DavinciModel::CopyModelData(const std::vector<gert::Tensor> &input_tensor,
                                    const std::vector<gert::Tensor> &output_tensor) {
-  const bool dynamic_shape_data = is_online_infer_dynamic_ && (!is_getnext_sink_dynamic_);
   InputData input_data;
   OutputData output_data;
+  GE_ASSERT_SUCCESS(PrepareModelData(input_data, output_data, input_tensor, output_tensor));
+  GE_ASSERT_SUCCESS(CopyLegacyInputData(input_data, input_tensor));
+  return SUCCESS;
+}
+
+Status DavinciModel::PrepareModelData(InputData &input_data, OutputData &output_data,
+                                      const std::vector<gert::Tensor> &input_tensor,
+                                      const std::vector<gert::Tensor> &output_tensor) {
+  const bool dynamic_shape_data = is_online_infer_dynamic_ && (!is_getnext_sink_dynamic_);
   if (dynamic_shape_data) {
     cur_dynamic_dims_.clear();
     for (size_t i = 0U; i < input_tensor.size(); i++) {
@@ -6689,6 +6697,10 @@ Status DavinciModel::CopyModelData(const std::vector<gert::Tensor> &input_tensor
   GE_ASSERT_SUCCESS(UpdateAllNodeArgs(input_data, output_data, input_tensor, output_tensor));
   args_manager_.InitDfxStatsticsEnd();
 
+  return SUCCESS;
+}
+
+Status DavinciModel::CopyLegacyInputData(const InputData &input_data, const std::vector<gert::Tensor> &input_tensor) {
   GE_ASSERT_SUCCESS(CopyInputForNoZeroCopy(input_data.blobs, input_indexes_to_copy_info_, input_tensor));
   if (host_pls_input_indexes_to_copy_info_.size() != 0U) {
     GE_ASSERT_SUCCESS(CopyInputForNoZeroCopy(input_data.blobs, host_pls_input_indexes_to_copy_info_,
@@ -6701,6 +6713,17 @@ Status DavinciModel::CopyModelData(const std::vector<gert::Tensor> &input_tensor
 
 Status DavinciModel::CopyModelData(InputData &input_data, OutputData &output_data,
     const std::vector<GeTensor> &input_tensor, const std::vector<GeTensor> &output_tensor) {
+  GE_ASSERT_SUCCESS(PrepareModelData(input_data, output_data, input_tensor, output_tensor));
+  GE_ASSERT_SUCCESS(CopyLegacyInputData(input_data, input_tensor));
+  if (is_online_infer_dynamic_ && (!is_getnext_sink_dynamic_)) {
+    input_data.blobs.pop_back();
+  }
+  return SUCCESS;
+}
+
+Status DavinciModel::PrepareModelData(InputData &input_data, OutputData &output_data,
+                                      const std::vector<GeTensor> &input_tensor,
+                                      const std::vector<GeTensor> &output_tensor) {
   const bool dynamic_shape_data = is_online_infer_dynamic_ && (!is_getnext_sink_dynamic_);
   if (dynamic_shape_data) {
     cur_dynamic_dims_.clear();
@@ -6721,15 +6744,15 @@ Status DavinciModel::CopyModelData(InputData &input_data, OutputData &output_dat
   GE_ASSERT_SUCCESS(UpdateAllNodeArgs(input_data, output_data, input_tensor, output_tensor));
   args_manager_.InitDfxStatsticsEnd();
 
+  return SUCCESS;
+}
+
+Status DavinciModel::CopyLegacyInputData(const InputData &input_data, const std::vector<GeTensor> &input_tensor) {
   GE_ASSERT_SUCCESS(CopyInputForNoZeroCopy(input_data.blobs, input_indexes_to_copy_info_, input_tensor));
   if (host_pls_input_indexes_to_copy_info_.size() != 0U) {
     GE_ASSERT_SUCCESS(CopyInputForNoZeroCopy(input_data.blobs, host_pls_input_indexes_to_copy_info_,
                                              input_tensor));
     host_pls_input_indexes_to_copy_info_.clear();
-  }
-
-  if (dynamic_shape_data) {
-    input_data.blobs.pop_back();
   }
   return SUCCESS;
 }
@@ -7739,10 +7762,11 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode,
   GE_IF_BOOL_EXEC(is_dump_to_std_enable_, davinci_model_stage_time_[kStageBeforeH2D] = std::chrono::system_clock::now());
 
   GetStageTimestampStart(kCopyMdlData);
-  Status ret = CopyModelData(input_tensor, output_tensor);
-  GetStageTimestampEnd(kCopyMdlData);
+  InputData input_data;
+  OutputData output_data;
+  Status ret = PrepareModelData(input_data, output_data, input_tensor, output_tensor);
   if (ret != SUCCESS) {
-    GELOGE(ret, "[Copy][ModelData] failed. model id: %u", model_id_);
+    GELOGE(ret, "[Prepare][ModelData] failed. model id: %u", model_id_);
     return ret;
   }
   ret = input_h2d_overlap_plan_->Launch(model_id_, stream_list_, event_list_, logical_mem_allocations_,
@@ -7750,6 +7774,13 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode,
                                         is_dynamic_aipp_, logLevel_);
   if (ret != SUCCESS) {
     GELOGE(ret, "[Launch][InputH2DOverlap] failed. model id: %u", model_id_);
+    return ret;
+  }
+
+  ret = CopyLegacyInputData(input_data, input_tensor);
+  GetStageTimestampEnd(kCopyMdlData);
+  if (ret != SUCCESS) {
+    GELOGE(ret, "[Copy][ModelData] failed. model id: %u", model_id_);
     return ret;
   }
 
@@ -7849,11 +7880,14 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode, 
   const bool is_prof_enabled = gert::GlobalProfilingWrapper::GetInstance()->IsEnabled(gert::ProfilingType::kTaskTime);
   GE_IF_BOOL_EXEC(is_prof_enabled, SetProfileTime(ModelProcStage::MODEL_PRE_PROC_START));
   GetStageTimestampStart(kCopyMdlData);
-  Status ret = CopyModelData(const_cast<InputData &>(input_data), output_data,
-                             input_tensor, output_tensor);
-  GetStageTimestampEnd(kCopyMdlData);
+  InputData &mutable_input_data = const_cast<InputData &>(input_data);
+  const bool dynamic_shape_data = is_online_infer_dynamic_ && (!is_getnext_sink_dynamic_);
+  Status ret = PrepareModelData(mutable_input_data, output_data, input_tensor, output_tensor);
   if (ret != SUCCESS) {
-    GELOGE(ret, "[Copy][ModelData] failed. model id: %u", model_id_);
+    GELOGE(ret, "[Prepare][ModelData] failed. model id: %u", model_id_);
+    if (dynamic_shape_data) {
+      mutable_input_data.blobs.pop_back();
+    }
     return ret;
   }
   ret = input_h2d_overlap_plan_->Launch(model_id_, stream_list_, event_list_, logical_mem_allocations_,
@@ -7861,6 +7895,19 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode, 
                                         !copy_host_input_indexes_.empty(), is_dynamic_, is_dynamic_aipp_, logLevel_);
   if (ret != SUCCESS) {
     GELOGE(ret, "[Launch][InputH2DOverlap] failed. model id: %u", model_id_);
+    if (dynamic_shape_data) {
+      mutable_input_data.blobs.pop_back();
+    }
+    return ret;
+  }
+
+  ret = CopyLegacyInputData(mutable_input_data, input_tensor);
+  if (dynamic_shape_data) {
+    mutable_input_data.blobs.pop_back();
+  }
+  GetStageTimestampEnd(kCopyMdlData);
+  if (ret != SUCCESS) {
+    GELOGE(ret, "[Copy][ModelData] failed. model id: %u", model_id_);
     return ret;
   }
 
