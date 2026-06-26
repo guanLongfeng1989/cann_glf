@@ -427,7 +427,7 @@ TEST_F(GeIrBuildTest, TestBuildOptions) {
 
 }
 
-TEST_F(GeIrBuildTest, TestBuildModelOm2UnsupportedGlobalOption) {
+TEST_F(GeIrBuildTest, TestBuildModelOfflineModeUnsupported) {
   aclgrphBuildFinalize();
   std::map<std::string, std::string> init_options = {
       {ge::OPTION_HOST_ENV_OS, "linux"},
@@ -441,7 +441,7 @@ TEST_F(GeIrBuildTest, TestBuildModelOm2UnsupportedGlobalOption) {
         {"ge.offlineMode", "7"},
     };
     ModelBufferData model_buffer_data;
-    EXPECT_EQ(aclgrphBuildModel(graph, build_options, model_buffer_data), PARAM_INVALID);
+    EXPECT_EQ(aclgrphBuildModel(graph, build_options, model_buffer_data), GRAPH_PARAM_INVALID);
   }
   aclgrphBuildFinalize();
 }
