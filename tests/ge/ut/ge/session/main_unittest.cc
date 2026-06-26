@@ -1529,6 +1529,10 @@ TEST_F(UtestMain, MainImplTest_Om2Mode_StaticAipp_NotBlocked) {
   AtcFileFactory::RemoveFile(cfg_path.c_str());
 }
 
+namespace ge {
+bool IsLegacySoFile(const std::string &file_path);
+}
+
 class UtestLegacySoPartition : public testing::Test {};
 
 TEST_F(UtestLegacySoPartition, MixedFiles_LegacyMovedToEnd) {

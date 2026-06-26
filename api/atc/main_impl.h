@@ -11,10 +11,8 @@
 #ifndef AIR_CXX_COMPILER_OFFLINE_MAIN_IMPL_H_
 #define AIR_CXX_COMPILER_OFFLINE_MAIN_IMPL_H_
 #include <cstdint>
-#include <string>
 
 namespace ge {
 int32_t main_impl(int32_t argc, char *argv[]);
-bool IsLegacySoFile(const std::string &file_path);
 }  // namespace ge
 #endif  // AIR_CXX_COMPILER_OFFLINE_MAIN_IMPL_H_
