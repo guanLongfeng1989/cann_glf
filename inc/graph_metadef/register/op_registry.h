@@ -48,9 +48,9 @@ class FMK_FUNC_HOST_VISIBILITY FMK_FUNC_DEV_VISIBILITY OpRegistry {
 
   std::vector<OpRegistrationData> registrationDatas;
 
-  bool Register(const OpRegistrationData &reg_data);
+  bool Register(const OpRegistrationData &reg_data, bool is_custom_op = false);
 
-  domi::ImplyType GetImplyType(const std::string &op_type);
+  domi::ImplyType GetImplyType(const std::string &op_type, domi::FrameworkType fmk_type);
 
   void GetOpTypeByImplyType(std::vector<std::string> &vec_op_type, const domi::ImplyType imply_type) const;
 
@@ -63,11 +63,12 @@ class FMK_FUNC_HOST_VISIBILITY FMK_FUNC_DEV_VISIBILITY OpRegistry {
   domi::FusionParseParamByOpFunc GetFusionParseParamByOpFunc(const std::string &op_type,
                                                              const std::string &ori_type);
 
-  domi::ParseSubgraphFunc GetParseSubgraphPostFunc(const std::string &op_type);
+  domi::ParseSubgraphFunc GetParseSubgraphPostFunc(const std::string &op_type, domi::FrameworkType fmk_type);
 
-  Status GetParseSubgraphPostFunc(const std::string &op_type, domi::ParseSubgraphFuncV2 &parse_subgraph_func);
+  Status GetParseSubgraphPostFunc(const std::string &op_type, domi::FrameworkType fmk_type,
+                                  domi::ParseSubgraphFuncV2 &parse_subgraph_func);
 
-  domi::ImplyType GetImplyTypeByOriOpType(const std::string &ori_optype);
+  domi::ImplyType GetImplyTypeByOriOpType(const std::string &ori_optype, domi::FrameworkType fmk_type);
 
   const std::vector<RemoveInputConfigure> &GetRemoveInputConfigure(const std::string &ori_optype) const;
 
