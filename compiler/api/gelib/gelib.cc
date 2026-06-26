@@ -13,6 +13,10 @@
 #include <cstdlib>
 #include <mutex>
 #include <string>
+#include <thread>
+#include <chrono>
+  #include <Python.h>
+#include <iostream>
 
 #include "analyzer/analyzer.h"
 #include "common/compile_profiling/ge_trace_wrapper.h"
@@ -169,6 +173,41 @@ Status GELib::Initialize(const std::map<std::string, std::string> &options) {
   return SUCCESS;
 }
 
+void print_python_stack() {
+    // 获取当前帧
+    PyFrameObject* frame = PyEval_GetFrame();
+
+    if (frame == NULL) {
+        std::cout << "No active Python frame." << std::endl;
+        return;
+    }
+
+    std::cout << "Python stack trace (most recent call last):" << std::endl;
+
+    int depth = 0;
+    while (frame != NULL) {
+        // 获取 code object，兼容 Python 3.10
+        PyCodeObject* code = frame->f_code;
+        if (code == NULL) {
+            break;
+        }
+
+        // 获取函数名、文件名、行号（直接访问 PyCodeObject 结构体字段，兼容 3.10）
+        const char* name_str = PyUnicode_AsUTF8(code->co_name);
+        const char* filename_str = PyUnicode_AsUTF8(code->co_filename);
+        int lineno = PyFrame_GetLineNumber(frame);
+
+        std::cout << "  File \"" << filename_str
+                  << "\", line " << lineno
+                  << ", in " << name_str << std::endl;
+
+        // 移动到上一级帧（直接访问 f_back 字段，兼容 3.10）
+        frame = frame->f_back;
+
+        depth++;
+    }
+}
+
 Status GELib::InnerInitialize(std::map<std::string, std::string> &options) {
   // Multiple initializations are not allowed
   if (init_flag_) {
@@ -225,7 +264,12 @@ Status GELib::InnerInitialize(std::map<std::string, std::string> &options) {
     return initOpsStatus;
   }
 
-  GELOGI("opsBuilderManager initial.");
+
+
+print_python_stack();
+  GELOGI("jmmmmmmmmmmm opsBuilderManager initial.");
+  std::this_thread::sleep_for(std::chrono::seconds(100));
+
   GE_TRACE_START(OpsKernelBuilderManagerInitialize);
   Status initOpsBuilderStatus = OpsKernelBuilderManager::Instance().Initialize(options, path_base);
   GE_INIT_TRACE_TIMESTAMP_END(OpsKernelBuilderManagerInitialize, "InnerInitialize::OpsKernelBuilderManager");
