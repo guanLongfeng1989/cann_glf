@@ -244,7 +244,57 @@ void LoadAndRunFileCodeGenerator::BuildRunBodyCopyOutputs(
   }
 }
 
+Status LoadAndRunFileCodeGenerator::BuildAclrtMallocFunction(std::vector<DeclNode *> &items) const {
+  auto ptr = ast_.Var("void **", "ptr");
+  auto size = ast_.Var("size_t", "size");
+  auto mem_type = ast_.Var("uint32_t", "mem_type");
+  auto module_id = ast_.Var("uint16_t", "module_id");
+  auto attr = ast_.Var("aclrtMallocAttribute", "attr");
+  auto cfg = ast_.Var("aclrtMallocConfig", "cfg");
+
+  std::vector<BodyItem> body;
+  body.push_back(ast_.Assign(ast_.Deref(ptr), Arg(nullptr)));
+  body.push_back(ast_.If(size == ast_.UInt(0), {ast_.Return("ACL_SUCCESS")}));
+  body.push_back(ast_.VarDecl(attr));
+  body.push_back(ast_.Assign(attr.Attr("attr"), "ACL_RT_MEM_ATTR_MODULE_ID"));
+  body.push_back(ast_.Assign(attr.Attr("value").Attr("moduleId"), module_id));
+  body.push_back(ast_.VarDecl(cfg));
+  body.push_back(ast_.Assign(cfg.Attr("attrs"), attr.Addr()));
+  body.push_back(ast_.Assign(cfg.Attr("numAttrs"), ast_.UInt(1)));
+
+  std::vector<BodyItem> switch_body;
+  switch_body.push_back(ast_.Case("RT_MEMORY_TS"));
+  switch_body.push_back(ast_.Return(
+      ast_.Call("aclrtMallocForTaskScheduler",
+                {ptr, size, "ACL_MEM_MALLOC_HUGE_FIRST", cfg.Addr()})));
+  switch_body.push_back(ast_.Case("RT_MEMORY_HOST"));
+  switch_body.push_back(ast_.Return(
+      ast_.Call("aclrtMallocHostWithCfg", {ptr, size, cfg.Addr()})));
+  switch_body.push_back(ast_.Case("RT_MEMORY_P2P_HBM"));
+  switch_body.push_back(ast_.Case("RT_MEMORY_P2P_DDR"));
+  switch_body.push_back(ast_.Return(
+      ast_.Call("aclrtMallocWithCfg",
+                {ptr, size, "ACL_MEM_MALLOC_HUGE_FIRST_P2P", cfg.Addr()})));
+  switch_body.push_back(ast_.Case("RT_MEMORY_DDR"));
+  switch_body.push_back(ast_.Case("RT_MEMORY_DDR_NC"));
+  switch_body.push_back(ast_.Return(
+      ast_.Call("aclrtMallocWithCfg",
+                {ptr, size, "ACL_MEM_TYPE_LOW_BAND_WIDTH", cfg.Addr()})));
+  switch_body.push_back(ast_.Case(Arg(nullptr)));
+  switch_body.push_back(ast_.Return(
+      ast_.Call("aclrtMallocWithCfg",
+                {ptr, size, "ACL_MEM_TYPE_HIGH_BAND_WIDTH", cfg.Addr()})));
+
+  body.push_back(ast_.Switch(mem_type, switch_body));
+
+  items.push_back(ast_.DefineFunction("AclrtMalloc",
+      {ptr, size, mem_type, module_id}, "aclError", ast_.Body(body)));
+  return SUCCESS;
+}
+
 Status LoadAndRunFileCodeGenerator::BuildCommonHelperFunctions(std::vector<DeclNode *> &items) const {
+  GE_ASSERT_SUCCESS(BuildAclrtMallocFunction(items));
+
   auto dev_ptr = ast_.Var("void *&", "dev_ptr");
   auto size = ast_.Var("const size_t", "size");
   auto mem_type = ast_.Var("const uint32_t", "mem_type");
@@ -265,12 +315,12 @@ Status LoadAndRunFileCodeGenerator::BuildCommonHelperFunctions(std::vector<DeclN
                   }),
           ast_.VarDecl(aligned_size, ((size + kMemAlignSize) - 1) / kMemAlignSize * kMemAlignSize),
           ast_.VarDecl(final_block_size, ((aligned_size + block_size) - 1) / block_size * block_size),
-          ast_.VarDecl(rt_ret, RtMalloc(dev_ptr.Addr(), final_block_size, mem_type, "GE_MODULE_NAME_U16")),
-          ast_.If((rt_ret != "RT_ERROR_NONE") || (dev_ptr == nullptr),
+          ast_.VarDecl(rt_ret, AclrtMallocHelper(dev_ptr.Addr(), final_block_size, mem_type, "GE_MODULE_NAME_U16")),
+          ast_.If((rt_ret != "ACL_SUCCESS") || (dev_ptr == nullptr),
                   {
                       ast_.Return("ACL_ERROR_FAILURE"),
                   }),
-          ChkTrue(RtMemset(dev_ptr, block_size, 0, block_size) == "RT_ERROR_NONE"),
+          ChkStatus(AclrtMemset(dev_ptr, block_size, 0, block_size)),
           mem_ptrs.PushBack(dev_ptr),
           ast_.Return("ACL_SUCCESS"),
       }));
