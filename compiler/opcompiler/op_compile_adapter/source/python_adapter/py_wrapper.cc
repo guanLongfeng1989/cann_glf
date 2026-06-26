@@ -25,23 +25,29 @@ bool PyWrapper::InitPyLogger() {
     return true;
   }
 
+  TE_INFOLOG("PythonAdapterManager InitPyLogger.jmmmmmmmmmmmmmmmm get gil lock.");
   PyObjectPtr pyModule = ImportModule("te_fusion.log_util");
+  TE_INFOLOG("PythonAdapterManager InitPyLogger.jmmmmmmmmmmmmmmmm ImportModule.");
   if (pyModule == nullptr) {
     TE_FUSION_LOG_EXEC(TE_FUSION_LOG_ERROR, "Failed to import te_fusion.log_util");
     return false;
   }
   PyObject *pyPrintFunc = HandleManager::Instance().TE_PyObject_GetAttrString(pyModule.get(), "get_py_exception_str");
+  TE_INFOLOG("PythonAdapterManager InitPyLogger.jmmmmmmmmmmmmmmmm get_py_exception_str.");
   PyObject *pyUploadFunc = HandleManager::Instance().TE_PyObject_GetAttrString(pyModule.get(), "get_py_exception_list");
+  TE_INFOLOG("PythonAdapterManager InitPyLogger.jmmmmmmmmmmmmmmmm get_py_exception_list.");
   if (pyPrintFunc == nullptr || pyUploadFunc == nullptr) {
     REPORT_TE_INNER_ERROR("PrintFunc or UploadFunc is nullptr.");
     return false;
   }
   if (PyPrintExceptionFunc) {
     TE_PY_DECREF(PyPrintExceptionFunc);
+    TE_INFOLOG("PythonAdapterManager InitPyLogger.jmmmmmmmmmmmmmmmm get gil lock.");
   }
   PyPrintExceptionFunc = pyPrintFunc;
   if (PyUploadExceptionFunc) {
     TE_PY_DECREF(PyUploadExceptionFunc);
+    TE_INFOLOG("PythonAdapterManager InitPyLogger.jmmmmmmmmmmmmmmmm get gil lock.");
   }
   PyUploadExceptionFunc = pyUploadFunc;
 
