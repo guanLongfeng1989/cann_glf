@@ -877,6 +877,8 @@ TEST_F(ModelHelperTest, SaveAutofuseSoRepackPathPreservesSoBins) {
   auto ge_root_model = builder.BuildGeRootModel();
   EXPECT_EQ(ge_root_model->CheckAndSetNeedSoInOM(), SUCCESS);
 
+  (void)AttrUtils::SetStr(graph, "_guard_check_so_data", "guard_stub_bin_content");
+
   (void)GetThreadLocalContext().SetGlobalOption(
       {{"ge.host_env_os", "linux"}, {"ge.host_env_cpu", "x86_64"}});
 
@@ -908,6 +910,12 @@ TEST_F(ModelHelperTest, SaveAutofuseSoRepackPathPreservesSoBins) {
   ModelBufferData repacked;
   repack.PackSoToModelData(data, actual_output, repacked, false);
   EXPECT_GT(repack.GetOpStoreDataSize(), 0U);
+
+  auto repack_root = repack.GetGeRootModel();
+  ASSERT_NE(repack_root, nullptr);
+  std::string restored_guard_data;
+  EXPECT_TRUE(AttrUtils::GetStr(repack_root->GetRootGraph(), "_guard_check_so_data", restored_guard_data));
+  EXPECT_EQ(restored_guard_data, "guard_stub_bin_content");
 
   (void)GetThreadLocalContext().SetGlobalOption(options);
   for (const auto &path : paths) {
