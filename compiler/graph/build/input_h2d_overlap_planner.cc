@@ -18,6 +18,7 @@
 #include <limits>
 #include <map>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
@@ -51,6 +52,16 @@ enum class InputH2DOverlapOption {
 
 constexpr const char *kInputH2DOverlapEnvName = "INPUTH2D_OVERLAP";
 constexpr int64_t kInputH2DOverlapConfigUnsetInt = -1;
+constexpr uint64_t kInputH2DOverlapScorePerInputCost = 64U;
+constexpr uint64_t kInputH2DOverlapScorePerWaitCost = 48U;
+constexpr uint64_t kInputH2DOverlapScoreMultiWaitPenalty = 96U;
+constexpr uint64_t kInputH2DOverlapScoreEarlyWaitPenalty = 256U;
+constexpr uint32_t kInputH2DOverlapScoreByteShift = 16U;
+constexpr uint64_t kInputH2DOverlapScoreTopoDivisor = 2U;
+constexpr uint64_t kInputH2DOverlapScoreLevelWeight = 64U;
+constexpr uint64_t kInputH2DOverlapScoreEarlyLevelPenalty = 128U;
+constexpr int64_t kInputH2DOverlapScoreEarlyTopoThreshold = 128;
+constexpr int64_t kInputH2DOverlapScoreEarlyLevelThreshold = 4;
 
 struct InputH2DOverlapConfig {
   bool enabled = false;
@@ -66,7 +77,18 @@ struct InputH2DOverlapConfig {
   std::unordered_set<std::string> exclude_wait_points;
 };
 
+struct InputH2DOverlapGroupScore {
+  uint64_t cover_score = 0U;
+  uint64_t cost_score = 0U;
+  uint64_t risk_score = 0U;
+  bool admitted = false;
+};
+
+using InputH2DOverlapNodeLevelMap = std::unordered_map<const Node *, int64_t>;
+
 int64_t GetInputH2DOverlapCopyGroupFirstConsumerTopoIndex(const InputH2DOverlapCopyGroup &group);
+int64_t GetInputH2DOverlapCopyGroupFirstConsumerLevel(const InputH2DOverlapCopyGroup &group,
+                                                      const InputH2DOverlapNodeLevelMap &node_levels);
 std::string BuildInputH2DOverlapInputSummary(const InputH2DOverlapCopyGroup &group);
 std::string BuildInputH2DOverlapWaitSummary(const InputH2DOverlapCopyGroup &group);
 
@@ -502,6 +524,98 @@ void ApplyInputH2DOverlapConfig(const InputH2DOverlapConfig &config,
          before_wait_point_count, group_plan.WaitPointCount());
 }
 
+InputH2DOverlapNodeLevelMap BuildInputH2DOverlapNodeLevels(const ComputeGraphPtr &compute_graph) {
+  InputH2DOverlapNodeLevelMap node_levels;
+  if (compute_graph == nullptr) {
+    return node_levels;
+  }
+  for (const auto &node : compute_graph->GetDirectNode()) {
+    if (node == nullptr) {
+      continue;
+    }
+    int64_t level = 0;
+    for (const auto &in_node : node->GetInAllNodes()) {
+      if (in_node == nullptr) {
+        continue;
+      }
+      const auto iter = node_levels.find(in_node.get());
+      if (iter != node_levels.end()) {
+        level = std::max(level, iter->second + 1);
+      }
+    }
+    node_levels[node.get()] = level;
+  }
+  return node_levels;
+}
+
+InputH2DOverlapGroupScore ScoreInputH2DOverlapCopyGroup(const InputH2DOverlapCopyGroup &group,
+                                                        const InputH2DOverlapNodeLevelMap &node_levels) {
+  InputH2DOverlapGroupScore score;
+  const int64_t first_consumer_topo = GetInputH2DOverlapCopyGroupFirstConsumerTopoIndex(group);
+  const int64_t first_consumer_level = GetInputH2DOverlapCopyGroupFirstConsumerLevel(group, node_levels);
+  if (first_consumer_topo > 0) {
+    score.cover_score += (static_cast<uint64_t>(first_consumer_topo) / kInputH2DOverlapScoreTopoDivisor);
+  }
+  if (first_consumer_level > 0) {
+    score.cover_score += (static_cast<uint64_t>(first_consumer_level) * kInputH2DOverlapScoreLevelWeight);
+  }
+
+  const uint64_t group_bytes = GetInputH2DOverlapCopyGroupBytes(group);
+  score.cost_score = (static_cast<uint64_t>(group.inputs.size()) * kInputH2DOverlapScorePerInputCost) +
+                     (static_cast<uint64_t>(group.wait_points.size()) * kInputH2DOverlapScorePerWaitCost) +
+                     (group_bytes >> kInputH2DOverlapScoreByteShift);
+  if (group.wait_points.size() > 1U) {
+    score.risk_score +=
+        (static_cast<uint64_t>(group.wait_points.size() - 1U) * kInputH2DOverlapScoreMultiWaitPenalty);
+  }
+  if ((first_consumer_topo >= 0) && (first_consumer_topo < kInputH2DOverlapScoreEarlyTopoThreshold)) {
+    score.risk_score += kInputH2DOverlapScoreEarlyWaitPenalty;
+  }
+  if ((first_consumer_level >= 0) && (first_consumer_level < kInputH2DOverlapScoreEarlyLevelThreshold)) {
+    score.risk_score += kInputH2DOverlapScoreEarlyLevelPenalty;
+  }
+  score.admitted = (score.cover_score > (score.cost_score + score.risk_score));
+  return score;
+}
+
+void ApplyInputH2DOverlapDefaultScore(const std::string &graph_name,
+                                      const InputH2DOverlapNodeLevelMap &node_levels,
+                                      InputH2DOverlapCopyGroupPlan &group_plan) {
+  if (group_plan.groups.empty()) {
+    return;
+  }
+
+  const size_t before_group_count = group_plan.groups.size();
+  const size_t before_input_count = group_plan.InputCount();
+  const size_t before_wait_point_count = group_plan.WaitPointCount();
+  const uint64_t before_total_bytes = GetInputH2DOverlapPlannedTotalBytes(group_plan);
+  std::vector<InputH2DOverlapCopyGroup> admitted_groups;
+  admitted_groups.reserve(group_plan.groups.size());
+  for (size_t group_index = 0U; group_index < group_plan.groups.size(); ++group_index) {
+    auto &group = group_plan.groups[group_index];
+    const auto score = ScoreInputH2DOverlapCopyGroup(group, node_levels);
+    if (!score.admitted) {
+      const auto inputs = BuildInputH2DOverlapInputSummary(group);
+      const auto wait_points = BuildInputH2DOverlapWaitSummary(group);
+      GELOGD("[InputH2DOverlap] default score filters group:%zu, bytes:%" PRIu64
+             ", first_consumer_topo:%" PRId64 ", first_consumer_level:%" PRId64
+             ", cover:%" PRIu64 ", cost:%" PRIu64 ", risk:%" PRIu64 ", inputs:%s, wait_points:%s.",
+             group_index, GetInputH2DOverlapCopyGroupBytes(group),
+             GetInputH2DOverlapCopyGroupFirstConsumerTopoIndex(group),
+             GetInputH2DOverlapCopyGroupFirstConsumerLevel(group, node_levels), score.cover_score,
+             score.cost_score, score.risk_score, inputs.c_str(), wait_points.c_str());
+      continue;
+    }
+    admitted_groups.emplace_back(std::move(group));
+  }
+  group_plan.groups = std::move(admitted_groups);
+  GELOGI("[InputH2DOverlap] default score filters copy groups, graph:%s, group_count:%zu->%zu, "
+         "input_count:%zu->%zu, wait_point_count:%zu->%zu, planned_total_bytes:%" PRIu64 "->%" PRIu64 ".",
+         graph_name.c_str(), before_group_count, group_plan.groups.size(), before_input_count,
+         group_plan.InputCount(), before_wait_point_count, group_plan.WaitPointCount(), before_total_bytes,
+         GetInputH2DOverlapPlannedTotalBytes(group_plan));
+}
+
 int64_t GetInputH2DOverlapCopyGroupFirstConsumerTopoIndex(const InputH2DOverlapCopyGroup &group) {
   int64_t first_consumer_topo_index = -1;
   for (const auto &wait_point : group.wait_points) {
@@ -510,6 +624,24 @@ int64_t GetInputH2DOverlapCopyGroupFirstConsumerTopoIndex(const InputH2DOverlapC
     }
   }
   return first_consumer_topo_index;
+}
+
+int64_t GetInputH2DOverlapCopyGroupFirstConsumerLevel(const InputH2DOverlapCopyGroup &group,
+                                                      const InputH2DOverlapNodeLevelMap &node_levels) {
+  int64_t first_consumer_level = -1;
+  for (const auto &wait_point : group.wait_points) {
+    if (wait_point.consumer_node == nullptr) {
+      continue;
+    }
+    const auto iter = node_levels.find(wait_point.consumer_node.get());
+    if (iter == node_levels.end()) {
+      continue;
+    }
+    if ((first_consumer_level < 0) || (iter->second < first_consumer_level)) {
+      first_consumer_level = iter->second;
+    }
+  }
+  return first_consumer_level;
 }
 
 void AppendInputH2DOverlapItem(std::string &items, const std::string &item) {
@@ -539,25 +671,26 @@ std::string BuildInputH2DOverlapWaitSummary(const InputH2DOverlapCopyGroup &grou
 }
 
 void LogInputH2DOverlapPlanSummary(const InputH2DOverlapOption option,
+                                   const InputH2DOverlapNodeLevelMap &node_levels,
                                    const InputH2DOverlapCopyGroupPlan &group_plan,
                                    const std::string &graph_name) {
   const uint64_t planned_total_bytes = GetInputH2DOverlapPlannedTotalBytes(group_plan);
   const uint64_t non_first_group_bytes = GetInputH2DOverlapNonFirstGroupBytes(group_plan);
-  const size_t copy_stream_enqueue_count = group_plan.groups.size() + group_plan.WaitPointCount();
   GELOGI("[InputH2DOverlap] plan admitted graph:%s, mode:%s, group_count:%zu, input_count:%zu, "
          "wait_point_count:%zu, planned_total_bytes:%" PRIu64 ", non_first_group_bytes:%" PRIu64
-         ", copy_stream_enqueue_count:%zu.",
+         ", copy_stream_record_count:%zu.",
          graph_name.c_str(), InputH2DOverlapOptionToString(option), group_plan.groups.size(),
          group_plan.InputCount(), group_plan.WaitPointCount(), planned_total_bytes, non_first_group_bytes,
-         copy_stream_enqueue_count);
+         group_plan.WaitPointCount());
   for (size_t group_index = 0U; group_index < group_plan.groups.size(); ++group_index) {
     const auto &group = group_plan.groups[group_index];
     const auto inputs = BuildInputH2DOverlapInputSummary(group);
     const auto wait_points = BuildInputH2DOverlapWaitSummary(group);
     GELOGI("[InputH2DOverlap] plan group[%zu], bytes:%" PRIu64 ", first_consumer_topo:%" PRId64
-           ", inputs:%s, wait_points:%s.",
+           ", first_consumer_level:%" PRId64 ", inputs:%s, wait_points:%s.",
            group_index, GetInputH2DOverlapCopyGroupBytes(group),
-           GetInputH2DOverlapCopyGroupFirstConsumerTopoIndex(group), inputs.c_str(), wait_points.c_str());
+           GetInputH2DOverlapCopyGroupFirstConsumerTopoIndex(group),
+           GetInputH2DOverlapCopyGroupFirstConsumerLevel(group, node_levels), inputs.c_str(), wait_points.c_str());
   }
 }
 
@@ -566,15 +699,15 @@ Status CheckInputH2DOverlapHardwareLimit(const InputH2DOverlapCopyGroupPlan &gro
                                          const std::string &graph_name,
                                          bool &admitted) {
   admitted = false;
-  const size_t copy_stream_enqueue_count = group_plan.groups.size() + group_plan.WaitPointCount();
+  const size_t copy_stream_record_count = group_plan.WaitPointCount();
   uint32_t max_normal_stream_count = 0U;
   uint32_t max_normal_task_count = 0U;
   GE_CHK_STATUS_RET(stream_allocator.GetMaxStreamAndTask(false, max_normal_stream_count, max_normal_task_count),
                     "[Get][MaxStreamAndTask] failed, graph:%s.", graph_name.c_str());
-  if (copy_stream_enqueue_count > static_cast<size_t>(max_normal_task_count)) {
-    GELOGI("[InputH2DOverlap] hardware rejects graph:%s because copy stream enqueue count:%zu exceeds "
+  if (copy_stream_record_count > static_cast<size_t>(max_normal_task_count)) {
+    GELOGI("[InputH2DOverlap] hardware rejects graph:%s because copy stream record count:%zu exceeds "
            "normal stream task limit:%u. Keep original input copy path.",
-           graph_name.c_str(), copy_stream_enqueue_count, max_normal_task_count);
+           graph_name.c_str(), copy_stream_record_count, max_normal_task_count);
     return SUCCESS;
   }
   admitted = true;
@@ -627,6 +760,10 @@ Status BuildPendingPlanIfEnabled(
   GE_ASSERT_SUCCESS(SelectInputs(candidate_plan, copy_infos, group_plan),
                     "[Select][InputH2DOverlapInputs] failed.");
   ApplyInputH2DOverlapConfig(overlap_config, group_plan);
+  const auto node_levels = BuildInputH2DOverlapNodeLevels(compute_graph);
+  if (!overlap_config.enabled) {
+    ApplyInputH2DOverlapDefaultScore(compute_graph->GetName(), node_levels, group_plan);
+  }
   if (group_plan.empty()) {
     GELOGI("[InputH2DOverlap] compiler feature gate is enabled in %s mode for graph:%s. "
            "Built candidates, input_count:%zu, wait_point_count:%zu, but no input is admitted. "
@@ -642,7 +779,7 @@ Status BuildPendingPlanIfEnabled(
   if (!hardware_admitted) {
     return SUCCESS;
   }
-  LogInputH2DOverlapPlanSummary(selected_option, group_plan, compute_graph->GetName());
+  LogInputH2DOverlapPlanSummary(selected_option, node_levels, group_plan, compute_graph->GetName());
   GE_ASSERT_SUCCESS(BuildPendingPlan(group_plan, pending_plan), "[Build][InputH2DOverlapPendingPlan] failed.");
   GELOGI("[InputH2DOverlap] compiler feature gate is enabled in %s mode for graph:%s. "
          "Built pending plan, version:%u, copy_stream_id:%u, "
