@@ -345,7 +345,8 @@ TEST_F(AutofuseNodeST, BinFileBufferInheritedAfterUnfoldForLowering) {
   std::unique_ptr<char[]> so_bin(new (std::nothrow) char[bin_len]);
   std::string so_bin_str(bin.get(), bin_len);
   (void)memcpy_s(so_bin.get(), bin_len, so_bin_str.c_str(), bin_len);
-  ge::OpSoBinPtr so_bin_ptr = ge::MakeShared<ge::OpSoBin>(so_name, vendor_name, std::move(so_bin), bin_len);
+  ge::OpSoBinPtr so_bin_ptr = ge::MakeShared<ge::OpSoBin>(so_name, vendor_name, std::move(so_bin),
+                                                          bin_len, SoBinType::kAutofuse);
 
   std::map<std::string, ge::OpSoBinPtr> bin_file_buffer_map;
   bin_file_buffer_map[autofuse_stub_so] = so_bin_ptr;
