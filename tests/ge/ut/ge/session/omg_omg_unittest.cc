@@ -824,8 +824,8 @@ std::string CreateMinimalOm2File(const std::string &path, const std::string &pro
   if (!writer.IsMemFileOpened()) { return ""; }
   const std::string manifest = R"({"om2_version":"0","model_num":1})";
   writer.WriteBytes("manifest.json", manifest.data(), manifest.size(), false);
-  const std::string entry = path + "/data/model_0/debug/ge_proto_00000000_graph_1_test.txt";
-  writer.WriteBytes(entry, proto_content.data(), proto_content.size(), true);
+  writer.WriteBytes("data/model_0/debug/ge_proto_00000000_graph_1_test.txt",
+                   proto_content.data(), proto_content.size(), true);
   ModelBufferData buf;
   writer.SaveModelData(buf, true);
   return path;

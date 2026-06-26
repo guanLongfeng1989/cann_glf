@@ -89,21 +89,21 @@ Status ExpandNoTaskContinuousInputOutput(const Node &peer_node, const OpDescPtr 
                    static_cast<size_t>(producer_out_idx) < producer_output_offsets.size(),
                    "[OM2] Producer output anchor index %d out of range for %s",
                    producer_out_idx, producer_op_desc->GetName().c_str());
-    const int64_t peer_input_offset = producer_output_offsets[producer_out_idx];
-    GE_CHK_STATUS_RET(CheckInt64SubOverflow(peer_input_offset, base_output_offset),
-        "[OM2] Overflow computing addr_offset: peer_input_offset=%" PRId64
-        ", base_output_offset=%" PRId64, peer_input_offset, base_output_offset);
-    const int64_t addr_offset = peer_input_offset - base_output_offset;
+    const int64_t producer_output_offset = producer_output_offsets[producer_out_idx];
+    GE_CHK_STATUS_RET(CheckInt64SubOverflow(producer_output_offset, base_output_offset),
+        "[OM2] Overflow computing addr_offset: producer_output_offset=%" PRId64
+        ", base_output_offset=%" PRId64, producer_output_offset, base_output_offset);
+    const int64_t addr_offset = producer_output_offset - base_output_offset;
     if (addr_offset < 0) {
       REPORT_INNER_ERR_MSG("E19999",
           "[OM2] Negative addr_offset %" PRId64 " for no-task node %s input offset %" PRId64
           ", base offset %" PRId64, addr_offset, peer_op_desc->GetName().c_str(),
-          peer_input_offset, base_output_offset);
+          producer_output_offset, base_output_offset);
       GELOGE(PARAM_INVALID, "[OM2] Negative addr_offset %" PRId64, addr_offset);
       return PARAM_INVALID;
     }
-    output_items.push_back(OutputModelIoItem{model_output_index, peer_input_offset, addr_offset, true});
-    (void)io_offsets.emplace(peer_input_offset);
+    output_items.push_back(OutputModelIoItem{model_output_index, producer_output_offset, addr_offset, true});
+    (void)io_offsets.emplace(producer_output_offset);
   }
   return SUCCESS;
 }
