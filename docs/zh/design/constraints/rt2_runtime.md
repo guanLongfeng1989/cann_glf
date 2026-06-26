@@ -11,6 +11,7 @@
 - 调用RT2的加载和执行接口时，必须确保加载和执行使用相同的stream和allocator。如果使用不同的stream和allocator，需要在加载完成后调用流同步接口，以确保加载完成。
 - 在RT2执行器的构造过程中，不应修改计算图。否则，可能会导致多次构造执行器失败。
 - RT2 Lowering生成的执行节点顺序并不代表执行器执行节点的顺序。编写Lowering函数时，务必注意节点依赖关系，以确保执行时序的正确性。
+- Lowering 中张量搬运需要区分“size 计算”和“是否申请/拷贝”。`DT_STRING` 仅决定使用 `CalcStringTensorSize` 还是普通 size 计算；是否生成 `AllocMemHbm`、`LaunchH2DCopy` 或直接复用原地址，应由源/目标 `TensorPlacement` 决定，避免空 Tensor 被 padding size 放大后产生额外申请。
 
 **执行时：**
 - 涉及资源处理时，需要考虑资源规格和限制，以及资源的生命周期。
