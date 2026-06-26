@@ -86,7 +86,6 @@ enum {
 }  // namespace gert
 
 namespace ge {
-constexpr uint64_t PROF_OP_MASK = 0x0000200000000ULL;
 
 namespace profiling {
 enum {
