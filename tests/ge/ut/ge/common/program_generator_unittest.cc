@@ -1288,6 +1288,7 @@ GeRootModelPtr CreateGeRootModelWithNoTaskConcatOutput() {
   (void)AttrUtils::SetBool(concat_desc, ATTR_NAME_NOTASK, true);
   (void)AttrUtils::SetBool(concat_desc, ATTR_NAME_OUTPUT_REUSE_INPUT, true);
   (void)AttrUtils::SetBool(concat_desc, ATTR_NAME_NOPADDING_CONTINUOUS_INPUT, true);
+  (void)AttrUtils::SetInt(concat_desc, ATTR_NAME_REUSE_INPUT_ON_DIM_INDEX, 0);
   auto concat = graph->AddNode(concat_desc);
 
   auto netoutput_desc = std::make_shared<OpDesc>("netoutput", NETOUTPUT);
@@ -1348,6 +1349,30 @@ GeRootModelPtr CreateGeRootModelWithNoTaskConcatOutput() {
   (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_MEMORY_SIZE, 4096);
   (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_WEIGHT_SIZE, weight_size);
   (void)AttrUtils::SetInt(ge_model, ATTR_MODEL_STREAM_NUM, 1);
+  return ge_root_model;
+}
+
+GeRootModelPtr CreateGeRootModelWithNoTaskConcatOutputReuseDimOne() {
+  auto ge_root_model = CreateGeRootModelWithNoTaskConcatOutput();
+  if (ge_root_model == nullptr) {
+    return nullptr;
+  }
+  const auto &name_to_ge_model = ge_root_model->GetSubgraphInstanceNameToModel();
+  if (name_to_ge_model.empty()) {
+    return nullptr;
+  }
+  const auto ge_model = name_to_ge_model.begin()->second;
+  const auto compute_graph = ge_model->GetGraph();
+  if (compute_graph == nullptr) {
+    return nullptr;
+  }
+  for (const auto &node : compute_graph->GetDirectNode()) {
+    auto op_desc = node->GetOpDesc();
+    if ((op_desc != nullptr) && (op_desc->GetName() == "concat_notask")) {
+      (void)AttrUtils::SetInt(op_desc, ATTR_NAME_REUSE_INPUT_ON_DIM_INDEX, 1);
+      break;
+    }
+  }
   return ge_root_model;
 }
 
@@ -5633,6 +5658,33 @@ TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSource_NoTaskConcatOutput_Ok) {
   // OUTPUT_NUM should be 1 (real model output count), INPUT_NUM should be 2
   EXPECT_NE(interface_source.find("OUTPUT_NUM = 1"), std::string::npos);
   EXPECT_NE(interface_source.find("INPUT_NUM = 2"), std::string::npos);
+}
+
+TEST_F(ProgramGeneratorUt, GenerateLoadAndRunSource_NoTaskConcatReuseDimOne_CopyOnly) {
+  auto ge_root_model = CreateGeRootModelWithNoTaskConcatOutputReuseDimOne();
+  ASSERT_NE(ge_root_model, nullptr);
+  auto generator = CreateProgramGenerator(ge_root_model);
+  std::map<GeneratedFileIndex, std::string> outputs;
+  ASSERT_EQ(GenerateProgramFiles(generator, outputs), SUCCESS);
+
+  const auto &load_and_run_source = outputs[GeneratedFileIndex::kLoadingAndRunningFile];
+
+  EXPECT_EQ(load_and_run_source.find(
+      "args_table_.UpdateHostArgs(2, reinterpret_cast<uintptr_t>(output_data_0_tensor->GetAddr()))"),
+      std::string::npos);
+  EXPECT_EQ(load_and_run_source.find(
+      "args_table_.UpdateHostArgs(3, (reinterpret_cast<uintptr_t>(output_data_0_tensor->GetAddr()) + 512))"),
+      std::string::npos);
+
+  const std::string execute_call = "aclmdlRIExecute(model_handle_, stream_sync_timeout)";
+  const std::string copy_call =
+      "aclrtMemcpy(output_data_0_tensor->GetAddr(), output_data_0_tensor->GetSize(), "
+      "dev_output0_ptr, output_data_0_tensor->GetSize(), ACL_MEMCPY_DEVICE_TO_DEVICE)";
+  const auto execute_pos = load_and_run_source.find(execute_call);
+  const auto copy_pos = load_and_run_source.find(copy_call);
+  EXPECT_NE(execute_pos, std::string::npos);
+  EXPECT_NE(copy_pos, std::string::npos);
+  EXPECT_LT(execute_pos, copy_pos);
 }
 
 }  // namespace ge

@@ -33,7 +33,7 @@ const std::string kTfSessionTask = "TfSessionTask";
 // Temporary OM2 workaround: identify no-task continuous-input reuse nodes (Concat/PhonyConcat).
 // This handles Concat/PhonyConcat outputs that reuse multiple input buffers until model-IO refresh
 // metadata can describe segmented output aliases directly.
-bool IsNoTaskContinuousInputReuse(const OpDescPtr &op_desc) {
+bool IsNoTaskContinuousInputReuse(const OpDescPtr &op_desc, int64_t &reuse_dim_index) {
   if (op_desc == nullptr) {
     return false;
   }
@@ -43,7 +43,9 @@ bool IsNoTaskContinuousInputReuse(const OpDescPtr &op_desc) {
   (void)AttrUtils::GetBool(op_desc, ATTR_NAME_NOTASK, is_no_task);
   (void)AttrUtils::GetBool(op_desc, ATTR_NAME_OUTPUT_REUSE_INPUT, is_output_reuse_input);
   (void)AttrUtils::GetBool(op_desc, ATTR_NAME_NOPADDING_CONTINUOUS_INPUT, is_nopadding_continuous_input);
-  return is_no_task && is_output_reuse_input && is_nopadding_continuous_input;
+  const bool has_reuse_dim_index =
+      AttrUtils::GetInt(op_desc, ATTR_NAME_REUSE_INPUT_ON_DIM_INDEX, reuse_dim_index);
+  return is_no_task && is_output_reuse_input && is_nopadding_continuous_input && has_reuse_dim_index;
 }
 
 Node *GetPeerNode(const Node &netoutput_node, size_t input_index) {
@@ -103,7 +105,7 @@ Status ExpandNoTaskContinuousInputOutput(const Node &peer_node, const OpDescPtr 
       GELOGE(PARAM_INVALID, "[OM2] Negative addr_offset %" PRId64, addr_offset);
       return PARAM_INVALID;
     }
-    output_items.push_back(OutputModelIoItem{model_output_index, peer_input_offset, addr_offset});
+    output_items.push_back(OutputModelIoItem{model_output_index, peer_input_offset, addr_offset, true});
     (void)io_offsets.emplace(peer_input_offset);
   }
   return SUCCESS;
@@ -489,7 +491,8 @@ Status Om2CodegenModelBuilder::BuildModelIo(const GeModelPtr &model, Om2CodegenM
   uint32_t max_output_index = 0U;
   for (const auto &item : output_items) {
     codegen_model.model_io.entries.push_back(
-        ModelIoEntry{item.index, item.memory_offset, update_host_args_index, false, true, item.addr_offset});
+        ModelIoEntry{item.index, item.memory_offset, update_host_args_index, false, item.is_addr_refreshable,
+                     item.addr_offset});
     ++update_host_args_index;
     max_output_index = std::max(max_output_index, item.index);
   }
@@ -539,12 +542,18 @@ Status Om2CodegenModelBuilder::CollectModelIoItems(Om2CodegenModel &codegen_mode
       Node *peer_node = GetPeerNode(*node, i);
       OpDescPtr peer_op_desc = (peer_node != nullptr) ? peer_node->GetOpDesc() : nullptr;
 
-      if (IsNoTaskContinuousInputReuse(peer_op_desc)) {
-        GE_ASSERT_SUCCESS(ExpandNoTaskContinuousInputOutput(
-            *peer_node, peer_op_desc, base_output_offset, model_output_index,
-            output_items, codegen_model.model_io.io_offsets));
+      int64_t reuse_dim_index = 0;
+      if (IsNoTaskContinuousInputReuse(peer_op_desc, reuse_dim_index)) {
+        if (reuse_dim_index == 0) {
+          GE_ASSERT_SUCCESS(ExpandNoTaskContinuousInputOutput(
+              *peer_node, peer_op_desc, base_output_offset, model_output_index,
+              output_items, codegen_model.model_io.io_offsets));
+        } else {
+          output_items.push_back(OutputModelIoItem{model_output_index, base_output_offset, 0, false});
+          (void)codegen_model.model_io.io_offsets.emplace(base_output_offset);
+        }
       } else {
-        output_items.push_back(OutputModelIoItem{model_output_index, base_output_offset, 0});
+        output_items.push_back(OutputModelIoItem{model_output_index, base_output_offset, 0, true});
         (void)codegen_model.model_io.io_offsets.emplace(base_output_offset);
       }
     }

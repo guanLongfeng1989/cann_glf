@@ -888,6 +888,7 @@ GeRootModelPtr CreateGeRootModelWithNoTaskConcatOutput() {
   (void)AttrUtils::SetBool(concat_desc, ATTR_NAME_NOTASK, true);
   (void)AttrUtils::SetBool(concat_desc, ATTR_NAME_OUTPUT_REUSE_INPUT, true);
   (void)AttrUtils::SetBool(concat_desc, ATTR_NAME_NOPADDING_CONTINUOUS_INPUT, true);
+  (void)AttrUtils::SetInt(concat_desc, ATTR_NAME_REUSE_INPUT_ON_DIM_INDEX, 0);
   auto concat = graph->AddNode(concat_desc);
 
   auto netoutput_desc = std::make_shared<OpDesc>("netoutput", NETOUTPUT);
@@ -979,6 +980,30 @@ GeRootModelPtr CreateGeRootModelWithNoTaskConcatNegativeOffset() {
   return ge_root_model;
 }
 
+GeRootModelPtr CreateGeRootModelWithNoTaskConcatOutputReuseDimOne() {
+  auto ge_root_model = CreateGeRootModelWithNoTaskConcatOutput();
+  if (ge_root_model == nullptr) {
+    return nullptr;
+  }
+  const auto &name_to_ge_model = ge_root_model->GetSubgraphInstanceNameToModel();
+  if (name_to_ge_model.empty()) {
+    return nullptr;
+  }
+  const auto ge_model = name_to_ge_model.begin()->second;
+  const auto compute_graph = ge_model->GetGraph();
+  if (compute_graph == nullptr) {
+    return nullptr;
+  }
+  for (const auto &node : compute_graph->GetDirectNode()) {
+    auto op_desc = node->GetOpDesc();
+    if ((op_desc != nullptr) && (op_desc->GetName() == "concat_notask")) {
+      (void)AttrUtils::SetInt(op_desc, ATTR_NAME_REUSE_INPUT_ON_DIM_INDEX, 1);
+      break;
+    }
+  }
+  return ge_root_model;
+}
+
 // Creates a graph with 2 model outputs: output[0] via NoTask ConcatD, output[1] normal.
 // data0 -> add0 -> ConcatD(NoTask) -> NetOutput.output[0]
 //         add1 -^
@@ -1025,6 +1050,7 @@ GeRootModelPtr CreateGeRootModelWithMixedOutputs() {
   (void)AttrUtils::SetBool(concat_desc, ATTR_NAME_NOTASK, true);
   (void)AttrUtils::SetBool(concat_desc, ATTR_NAME_OUTPUT_REUSE_INPUT, true);
   (void)AttrUtils::SetBool(concat_desc, ATTR_NAME_NOPADDING_CONTINUOUS_INPUT, true);
+  (void)AttrUtils::SetInt(concat_desc, ATTR_NAME_REUSE_INPUT_ON_DIM_INDEX, 0);
   auto concat = graph->AddNode(concat_desc);
 
   auto netoutput_desc = std::make_shared<OpDesc>("netoutput", NETOUTPUT);
@@ -1134,6 +1160,7 @@ GeRootModelPtr CreateGeRootModelWithPhonyConcatOutput() {
   (void)AttrUtils::SetBool(phony_desc, ATTR_NAME_NOTASK, true);
   (void)AttrUtils::SetBool(phony_desc, ATTR_NAME_OUTPUT_REUSE_INPUT, true);
   (void)AttrUtils::SetBool(phony_desc, ATTR_NAME_NOPADDING_CONTINUOUS_INPUT, true);
+  (void)AttrUtils::SetInt(phony_desc, ATTR_NAME_REUSE_INPUT_ON_DIM_INDEX, 0);
   auto phony = graph->AddNode(phony_desc);
 
   auto netoutput_desc = std::make_shared<OpDesc>("netoutput", NETOUTPUT);
@@ -2159,6 +2186,26 @@ TEST_F(Om2CodegenModelBuilderUt, BuildModelIo_NoTaskConcat_NegativeOffset_Fail) 
   ASSERT_NE(ge_root_model, nullptr);
   Om2CodegenModel doc;
   ASSERT_EQ(BuildCodegenModel(ge_root_model, doc), PARAM_INVALID);
+}
+
+TEST_F(Om2CodegenModelBuilderUt, BuildModelIo_NoTaskConcatReuseDimOne_CopyOnly) {
+  GeRootModelPtr ge_root_model = CreateGeRootModelWithNoTaskConcatOutputReuseDimOne();
+  ASSERT_NE(ge_root_model, nullptr);
+  Om2CodegenModel doc;
+  ASSERT_EQ(BuildCodegenModel(ge_root_model, doc), SUCCESS);
+
+  // 2 inputs + 1 copy-only output entry. dim_index=1 is not linearly expanded.
+  ASSERT_EQ(doc.model_io.entries.size(), 3U);
+  EXPECT_EQ(doc.model_io.input_count, 2U);
+  EXPECT_EQ(doc.model_io.output_count, 1U);
+
+  EXPECT_EQ(doc.model_io.entries[2].is_input, false);
+  EXPECT_EQ(doc.model_io.entries[2].index, 0U);
+  EXPECT_EQ(doc.model_io.entries[2].memory_offset, 1024);
+  EXPECT_EQ(doc.model_io.entries[2].addr_offset, 0);
+  EXPECT_FALSE(doc.model_io.entries[2].is_addr_refreshable);
+
+  ASSERT_EQ(doc.args_table.host_args_offsets.size(), doc.model_io.entries.size());
 }
 
 TEST_F(Om2CodegenModelBuilderUt, BuildModelIo_MixedOutputs_OutputCountCorrect) {

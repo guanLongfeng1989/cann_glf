@@ -145,15 +145,12 @@ Status LoadAndRunFileCodeGenerator::BuildRunBodyImpl(std::vector<BodyItem> &body
   std::set<uint32_t> declared_output_indices;
   for (const auto &entry : codegen_model.model_io.entries) {
     std::string tensor_var_name = "";
-    std::string addr_var_name = "";
     bool should_declare_tensor = false;
     if (entry.is_input) {
       tensor_var_name = "input_data_" + std::to_string(entry.index) + "_tensor";
-      addr_var_name = "dev_input" + std::to_string(entry.index) + "_ptr";
       should_declare_tensor = declared_input_indices.insert(entry.index).second;
     } else {
       tensor_var_name = "output_data_" + std::to_string(entry.index) + "_tensor";
-      addr_var_name = "dev_output" + std::to_string(entry.index) + "_ptr";
       should_declare_tensor = declared_output_indices.insert(entry.index).second;
     }
     auto tensor = ast_.Var("auto", tensor_var_name);
@@ -161,6 +158,13 @@ Status LoadAndRunFileCodeGenerator::BuildRunBodyImpl(std::vector<BodyItem> &body
       body.push_back(ast_.VarDecl(tensor, ast_.ReinterpretCast("gert::Tensor *",
                                                                (entry.is_input ? input_data : output_data)[entry.index])));
     }
+  }
+
+  for (const auto &entry : codegen_model.model_io.entries) {
+    const std::string tensor_var_name = entry.is_input ?
+        ("input_data_" + std::to_string(entry.index) + "_tensor") :
+        ("output_data_" + std::to_string(entry.index) + "_tensor");
+    auto tensor = ast_.Var("auto", tensor_var_name);
     if (entry.is_addr_refreshable) {
       // Temporary OM2 workaround: expand model output refresh entries for no-task continuous-input nodes.
       // This handles Concat/PhonyConcat outputs that reuse multiple input buffers until model-IO refresh
@@ -170,7 +174,8 @@ Status LoadAndRunFileCodeGenerator::BuildRunBodyImpl(std::vector<BodyItem> &body
         addr_expr = addr_expr + entry.addr_offset;
       }
       body.push_back(ChkStatus(args_table_.Attr("UpdateHostArgs")(entry.update_host_args_index, addr_expr)));
-    } else {
+    } else if (entry.is_input) {
+      const std::string addr_var_name = "dev_input" + std::to_string(entry.index) + "_ptr";
       auto dev_addr = ast_.Var("auto", addr_var_name);
       body.push_back(ast_.VarDecl(dev_addr, GetAddr(ast_.Var("void *", "total_dev_mem_ptr_"), entry.memory_offset)));
       if (is_async) {
@@ -189,6 +194,25 @@ Status LoadAndRunFileCodeGenerator::BuildRunBodyImpl(std::vector<BodyItem> &body
     body.push_back(ChkStatus(AclmdlRIExecuteAsync(model_handle_, exe_stream)));
   } else {
     body.push_back(ChkStatus(AclmdlRIExecute(model_handle_, ast_.Var("int32_t", "stream_sync_timeout"))));
+  }
+
+  for (const auto &entry : codegen_model.model_io.entries) {
+    if (entry.is_input || entry.is_addr_refreshable) {
+      continue;
+    }
+    const std::string tensor_var_name = "output_data_" + std::to_string(entry.index) + "_tensor";
+    const std::string addr_var_name = "dev_output" + std::to_string(entry.index) + "_ptr";
+    auto tensor = ast_.Var("auto", tensor_var_name);
+    auto dev_addr = ast_.Var("auto", addr_var_name);
+    body.push_back(ast_.VarDecl(dev_addr, GetAddr(ast_.Var("void *", "total_dev_mem_ptr_"), entry.memory_offset)));
+    if (is_async) {
+      body.push_back(ChkStatus(AclrtMemcpyAsync(tensor.Arrow("GetAddr")(), tensor.Arrow("GetSize")(), dev_addr,
+                                                tensor.Arrow("GetSize")(), "ACL_MEMCPY_DEVICE_TO_DEVICE",
+                                                exe_stream)));
+    } else {
+      body.push_back(ChkStatus(AclrtMemcpy(tensor.Arrow("GetAddr")(), tensor.Arrow("GetSize")(), dev_addr,
+                                           tensor.Arrow("GetSize")(), "ACL_MEMCPY_DEVICE_TO_DEVICE")));
+    }
   }
   body.push_back(ast_.BlankLine());
   auto done_item = is_async ? ast_.Str("RunAsync done") : ast_.Str("Run done");
