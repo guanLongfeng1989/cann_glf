@@ -39,9 +39,6 @@
 #include "exe_graph/runtime/gert_tensor_data.h"
 #include "graph/load/model_manager/model_manager.h"
 #include "aicpu_bin_handler.h"
-#include "framework/runtime/subscriber/global_profiler.h"
-#include "exe_graph/runtime/compute_node_info.h"
-#include "common/profiling_definitions.h"
 
 using namespace ge;
 
@@ -276,15 +273,6 @@ ge::graphStatus AicpuLaunchTfKernel(KernelContext *context) {
   auto node_type = context->GetInputValue<char_t *>(static_cast<size_t>(AicpuTfLaunch::kNodeType));
   GE_ASSERT_NOTNULL(node_type);
   const auto &op_name = args_handler->GetNodeName();
-
-  uint64_t prof_flag = 0UL;
-  const auto compute_node_info = static_cast<const ComputeNodeInfo *>(context->GetComputeNodeExtend());
-  if ((compute_node_info != nullptr) && GlobalProfilingWrapper::GetInstance()->IsEnabled(ProfilingType::kScale)) {
-    const char *op_type = compute_node_info->GetNodeType();
-    bool enabled = MsprofCheckOpSwitch(0U, op_type, strlen(op_type));
-    prof_flag = enabled ? 1UL : 0UL;
-  }
-
   if (!OpJsonBinHandler::IsSupportBinHandle() || *bin_handle == nullptr) {
     GELOGI("launch tf kernel %s with compatable.", op_name.c_str());
     const auto &arg_ex = args_handler->GetArgsEx();
@@ -302,7 +290,7 @@ ge::graphStatus AicpuLaunchTfKernel(KernelContext *context) {
     GELOGI("launch tf kernel %s with new interface, place_size=%lu, args_size=%lu, node_type=%s",
       op_name.c_str(), placeHolder_info.size(), args_handler->GetArgsEx().argsSize, node_type);
     aclrtLaunchKernelAttr launch_attr = {};
-    aclrtLaunchKernelCfg cfg = {&launch_attr, prof_flag};
+    aclrtLaunchKernelCfg cfg = {&launch_attr, 0UL};
     aclrtFuncHandle func_handle = nullptr;
     GE_ASSERT_SUCCESS(aclrtBinaryGetFunction(*bin_handle, node_type, &func_handle));
     GE_ASSERT_NOTNULL(func_handle);
@@ -330,19 +318,10 @@ ge::graphStatus AicpuLaunchCCKernelWithNewInterface(const KernelContext *context
   const auto &op_name = args_handler->GetNodeName();
   auto node_type = context->GetInputValue<char_t *>(static_cast<size_t>(AicpuCCLaunch::kNodeType));
   GE_ASSERT_NOTNULL(node_type);
-
-  uint64_t prof_flag = 0UL;
-  const auto compute_node_info = static_cast<const ComputeNodeInfo *>(context->GetComputeNodeExtend());
-  if ((compute_node_info != nullptr) && GlobalProfilingWrapper::GetInstance()->IsEnabled(ProfilingType::kScale)) {
-    const char *op_type = compute_node_info->GetNodeType();
-    bool enabled = MsprofCheckOpSwitch(0U, op_type, strlen(op_type));
-    prof_flag = enabled ? 1UL : 0UL;
-  }
-
   GELOGI("launch cc kernel %s with new interface, block_dim=%u, place_size=%lu, args_size=%lu, node_type=%s",
     op_name.c_str(), block_dim, placeHolder_info.size(), args_handler->GetArgsEx().argsSize, node_type);
   aclrtLaunchKernelAttr launch_attr = {};
-  aclrtLaunchKernelCfg cfg = {&launch_attr, prof_flag};
+  aclrtLaunchKernelCfg cfg = {&launch_attr, 0UL};
   aclrtFuncHandle func_handle = nullptr;
   GE_ASSERT_SUCCESS(aclrtBinaryGetFunction(*bin_handle, node_type, &func_handle));
   GE_ASSERT_NOTNULL(func_handle);
