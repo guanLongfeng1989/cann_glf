@@ -3510,8 +3510,8 @@ TEST_F(AtcCommonSTest, TestAtc_Ok_Om2) {
 }
 
 TEST_F(AtcCommonSTest, pb_model_load_custom_op_with_legacy_so) {
-  auto base_path = EnvPath().GetAirBasePath();
-  std::string plugin_dir = base_path + "/tests/ge/opp/built-in/framework/tensorflow/";
+  std::string test_opp = PathJoin(GetRunPath().c_str(), "legacy_so_opp");
+  std::string plugin_dir = test_opp + "/built-in/framework/tensorflow/";
   std::string cmd = "mkdir -p " + plugin_dir;
   system(cmd.c_str());
 
@@ -3521,6 +3521,7 @@ TEST_F(AtcCommonSTest, pb_model_load_custom_op_with_legacy_so) {
     std::ofstream(plugin_dir + so_name) << "fake";
   }
 
+  setenv("ASCEND_OPP_PATH", test_opp.c_str(), 1);
   ReInitGe();
   auto om_path = PathJoin(GetRunPath().c_str(), "temp");
   Mkdir(om_path.c_str());
@@ -3539,9 +3540,9 @@ TEST_F(AtcCommonSTest, pb_model_load_custom_op_with_legacy_so) {
   auto ret = main_impl(sizeof(argv) / sizeof(argv[0]), argv);
   EXPECT_EQ(ret, 0);
 
-  for (const auto &so_name : fake_sos) {
-    remove((plugin_dir + so_name).c_str());
-  }
+  unsetenv("ASCEND_OPP_PATH");
+  cmd = "rm -rf " + test_opp;
+  system(cmd.c_str());
   ReInitGe();
 }
 }
