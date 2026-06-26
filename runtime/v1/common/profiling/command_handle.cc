@@ -17,6 +17,7 @@
 #include "graph/load/model_manager/model_manager.h"
 #include "graph/ge_context.h"
 #include "acl/acl_rt.h"
+#include "common/global_variables/diagnose_switch.h"
 
 namespace ge {
 using Om2ProfilingCommandNotifier = void (*)(const void *, uint32_t);
