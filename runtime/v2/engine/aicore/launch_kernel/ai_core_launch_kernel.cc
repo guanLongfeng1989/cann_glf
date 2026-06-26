@@ -10,6 +10,7 @@
 
 #include "ai_core_launch_kernel.h"
 #include <cstddef>
+#include <cstring>
 #include <iomanip>
 #include "rt_external_kernel.h"
 #include "rt_external_mem.h"
@@ -39,6 +40,8 @@
 #include "rt_external_stream.h"
 #include "aprof_pub.h"
 #include "acl/acl_rt.h"
+#include "framework/runtime/subscriber/global_profiler.h"
+#include "exe_graph/runtime/compute_node_info.h"
 
 using namespace ge;
 
@@ -635,6 +638,14 @@ ge::graphStatus AiCoreLaunchKernelWithHandle(KernelContext *context) {
   auto args = context->MutableInputPointer<RtKernelLaunchArgsEx>(static_cast<size_t>(InputCommon::kRtArg));
   auto local_mem_size = context->GetInputValue<uint32_t>(static_cast<uint32_t>(InputCommon::kLocalMemSize));
   FE_ASSERT_NOTNULL(args);
+  const auto compute_node_info = static_cast<const ComputeNodeInfo *>(context->GetComputeNodeExtend());
+  if ((compute_node_info != nullptr) && GlobalProfilingWrapper::GetInstance()->IsEnabled(ProfilingType::kScale)) {
+    const char *op_type = compute_node_info->GetNodeType();
+    bool enabled = MsprofCheckOpSwitch(0U, op_type, strlen(op_type));
+    cfg->enableProfiling = enabled ? 1U : 0U;
+  } else {
+    cfg->enableProfiling = 0U;
+  }
   cfg->schemMode = static_cast<uint8_t>(schedule_mode & k2BitsMask);
   cfg->localMemorySize = local_mem_size;
   int32_t addr_start = static_cast<int32_t>(WithHandle::kIoAddrs);
@@ -668,11 +679,19 @@ ge::graphStatus AiCoreLaunchMixKernelWithHandle(KernelContext *context) {
   auto local_mem_size = context->GetInputValue<uint32_t>(static_cast<uint32_t>(InputCommon::kLocalMemSize));
   cfg->localMemorySize = local_mem_size;
   FE_ASSERT_NOTNULL(args);
+  const auto compute_node_info = static_cast<const ComputeNodeInfo *>(context->GetComputeNodeExtend());
+  if ((compute_node_info != nullptr) && GlobalProfilingWrapper::GetInstance()->IsEnabled(ProfilingType::kScale)) {
+    const char *op_type = compute_node_info->GetNodeType();
+    bool enabled = MsprofCheckOpSwitch(0U, op_type, strlen(op_type));
+    cfg->enableProfiling = enabled ? 1U : 0U;
+  } else {
+    cfg->enableProfiling = 0U;
+  }
   cfg->schemMode = static_cast<uint8_t>(schedule_mode & k2BitsMask);
   int32_t addr_start = static_cast<int32_t>(WithHandle::kIoAddrs);
   FE_RETURN_IF_ERROR(UpdateArgs(context, addr_start, *args));
-  auto ret = ProcMixVectorCoreTask(
-      context, {true, handle, dev_fun, *block_dim, args->GetBase(), nullptr, stream, 0U, cfg}, addr_start, *args);
+  auto ret = ProcMixVectorCoreTask(context, {true, handle, dev_fun, *block_dim, args->GetBase(), nullptr,
+                                                  stream, 0U, cfg}, addr_start, *args);
   FE_RETURN_IF_ERROR(ret);
   return AICoreDfxPrintProc(context, stream);
 }
