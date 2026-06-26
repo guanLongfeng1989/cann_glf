@@ -857,11 +857,10 @@ class CustomEndGraphTaskCodeBuilder : public EndGraphTaskCodeBuilder {
   }
 };
 
-// Creates a graph: data0 -> add0 -> ConcatD(NoTask) -> NetOutput
-//                         data1 -> add1 -^
-// ConcatD has _no_task, _output_reuse_input, _nopadding_continuous_input attributes.
-// add0 output offset = 1024, add1 output offset = 1536 (contiguous, no padding).
-// ConcatD input offsets = {1024, 1536}, NetOutput input offset = {1024}.
+// 构造 NoTask ConcatD 输出复用图：
+// data0 -> add0 -> ConcatD(NoTask) -> NetOutput
+// data1 -> add1 -^
+// add0/add1 输出连续，对应 NetOutput 基址 1024。
 GeRootModelPtr CreateGeRootModelWithNoTaskConcatOutput() {
   auto graph = std::make_shared<ComputeGraph>("g1");
   GeTensorDesc tensor_desc(GeShape({1, 32}), FORMAT_ND, DT_FLOAT);
@@ -896,6 +895,7 @@ GeRootModelPtr CreateGeRootModelWithNoTaskConcatOutput() {
   (void)AttrUtils::SetBool(concat_desc, ATTR_NAME_NOTASK, true);
   (void)AttrUtils::SetBool(concat_desc, ATTR_NAME_OUTPUT_REUSE_INPUT, true);
   (void)AttrUtils::SetBool(concat_desc, ATTR_NAME_NOPADDING_CONTINUOUS_INPUT, true);
+  (void)AttrUtils::SetInt(concat_desc, ATTR_NAME_REUSE_INPUT_ON_DIM_INDEX, 0);
   auto concat = graph->AddNode(concat_desc);
 
   auto netoutput_desc = std::make_shared<OpDesc>("netoutput", NETOUTPUT);
@@ -959,8 +959,7 @@ GeRootModelPtr CreateGeRootModelWithNoTaskConcatOutput() {
   return ge_root_model;
 }
 
-// Creates a graph: data0 -> add0 -> ConcatD(NoTask, negative offset) -> NetOutput
-// The second concat input offset (800) is less than the first (1024), causing negative addr_offset.
+// 构造第二段输入偏移小于基址的 NoTask ConcatD 图。
 GeRootModelPtr CreateGeRootModelWithNoTaskConcatNegativeOffset() {
   auto ge_root_model = CreateGeRootModelWithNoTaskConcatOutput();
   if (ge_root_model == nullptr) {
@@ -975,8 +974,7 @@ GeRootModelPtr CreateGeRootModelWithNoTaskConcatNegativeOffset() {
   if (compute_graph == nullptr) {
     return nullptr;
   }
-  // Set add1's output offset to 800 (less than the base NetOutput input offset 1024),
-  // causing negative addr_offset when expanded via data anchors.
+  // add1 输出偏移小于 NetOutput 基址，展开后产生负偏移。
   for (const auto &node : compute_graph->GetDirectNode()) {
     auto op_desc = node->GetOpDesc();
     if ((op_desc != nullptr) && (op_desc->GetName() == "add1")) {
@@ -987,11 +985,35 @@ GeRootModelPtr CreateGeRootModelWithNoTaskConcatNegativeOffset() {
   return ge_root_model;
 }
 
-// Creates a graph with 2 model outputs: output[0] via NoTask ConcatD, output[1] normal.
+GeRootModelPtr CreateGeRootModelWithNoTaskConcatOutputReuseDimOne() {
+  auto ge_root_model = CreateGeRootModelWithNoTaskConcatOutput();
+  if (ge_root_model == nullptr) {
+    return nullptr;
+  }
+  const auto &name_to_ge_model = ge_root_model->GetSubgraphInstanceNameToModel();
+  if (name_to_ge_model.empty()) {
+    return nullptr;
+  }
+  const auto ge_model = name_to_ge_model.begin()->second;
+  const auto compute_graph = ge_model->GetGraph();
+  if (compute_graph == nullptr) {
+    return nullptr;
+  }
+  for (const auto &node : compute_graph->GetDirectNode()) {
+    auto op_desc = node->GetOpDesc();
+    if ((op_desc != nullptr) && (op_desc->GetName() == "concat_notask")) {
+      (void)AttrUtils::SetInt(op_desc, ATTR_NAME_REUSE_INPUT_ON_DIM_INDEX, 1);
+      break;
+    }
+  }
+  return ge_root_model;
+}
+
+// 构造 2 个模型输出：output[0] 经过 NoTask ConcatD，output[1] 为普通输出。
 // data0 -> add0 -> ConcatD(NoTask) -> NetOutput.output[0]
 //         add1 -^
 // data1 -> add2 -----------------------> NetOutput.output[1]
-// Verifies output_count == 2 (not 3) after expansion.
+// 展开后 output_count 仍为 2。
 GeRootModelPtr CreateGeRootModelWithMixedOutputs() {
   auto graph = std::make_shared<ComputeGraph>("g1");
   GeTensorDesc tensor_desc(GeShape({1, 32}), FORMAT_ND, DT_FLOAT);
@@ -1033,6 +1055,7 @@ GeRootModelPtr CreateGeRootModelWithMixedOutputs() {
   (void)AttrUtils::SetBool(concat_desc, ATTR_NAME_NOTASK, true);
   (void)AttrUtils::SetBool(concat_desc, ATTR_NAME_OUTPUT_REUSE_INPUT, true);
   (void)AttrUtils::SetBool(concat_desc, ATTR_NAME_NOPADDING_CONTINUOUS_INPUT, true);
+  (void)AttrUtils::SetInt(concat_desc, ATTR_NAME_REUSE_INPUT_ON_DIM_INDEX, 0);
   auto concat = graph->AddNode(concat_desc);
 
   auto netoutput_desc = std::make_shared<OpDesc>("netoutput", NETOUTPUT);
@@ -1103,9 +1126,9 @@ GeRootModelPtr CreateGeRootModelWithMixedOutputs() {
   return ge_root_model;
 }
 
-// Creates a graph: data0 -> add0 -> PhonyConcat(NoTask on "Add" op) -> NetOutput
-//                         data1 -> add1 -^
-// Same as ConcatD NoTask but uses a regular op type ("Add") with the three NoTask attributes.
+// 构造 PhonyConcat NoTask 输出复用图：
+// data0 -> add0 -> PhonyConcat -> NetOutput
+// data1 -> add1 -^
 GeRootModelPtr CreateGeRootModelWithPhonyConcatOutput() {
   auto graph = std::make_shared<ComputeGraph>("g1");
   GeTensorDesc tensor_desc(GeShape({1, 32}), FORMAT_ND, DT_FLOAT);
@@ -1132,8 +1155,7 @@ GeRootModelPtr CreateGeRootModelWithPhonyConcatOutput() {
   add1_desc->AppendIrOutput("y", kIrOutputRequired);
   auto add1 = graph->AddNode(add1_desc);
 
-  // PhonyConcat: uses the real PHONYCONCAT op type with 3 NoTask attributes set.
-  // No task def for phony_concat — it has _no_task and should not generate a task.
+  // PhonyConcat 设置 NoTask 相关属性，不生成 task。
   auto phony_desc = std::make_shared<OpDesc>("phony_concat", PHONYCONCAT);
   (void)phony_desc->AddInputDesc("x0", tensor_desc);
   (void)phony_desc->AddInputDesc("x1", tensor_desc);
@@ -1142,6 +1164,7 @@ GeRootModelPtr CreateGeRootModelWithPhonyConcatOutput() {
   (void)AttrUtils::SetBool(phony_desc, ATTR_NAME_NOTASK, true);
   (void)AttrUtils::SetBool(phony_desc, ATTR_NAME_OUTPUT_REUSE_INPUT, true);
   (void)AttrUtils::SetBool(phony_desc, ATTR_NAME_NOPADDING_CONTINUOUS_INPUT, true);
+  (void)AttrUtils::SetInt(phony_desc, ATTR_NAME_REUSE_INPUT_ON_DIM_INDEX, 0);
   auto phony = graph->AddNode(phony_desc);
 
   auto netoutput_desc = std::make_shared<OpDesc>("netoutput", NETOUTPUT);
@@ -1159,7 +1182,7 @@ GeRootModelPtr CreateGeRootModelWithPhonyConcatOutput() {
   GraphUtils::AddEdge(phony->GetOutDataAnchor(0), netoutput->GetInDataAnchor(0));
   graph->TopologicalSorting();
 
-  // Only add0 and add1 are real tasks; phony_concat has _no_task and should not get a task def.
+  // 只有 add0/add1 是真实 task。
   gert::GeModelBuilder builder(graph);
   auto ge_root_model =
       builder.AddTaskDef("add0", gert::AiCoreTaskDefFaker("add0_stub").ArgsFormat("{i_instance0*}{o_instance0*}"))
@@ -1206,7 +1229,7 @@ GeRootModelPtr CreateGeRootModelWithPhonyConcatOutput() {
   return ge_root_model;
 }
 
-// Creates a graph with two root NetOutput nodes, verifying dense output indexing across them.
+// 构造两个根 NetOutput，验证输出索引连续。
 // data0 -> add0 -> NetOutput0.output[0]
 // data1 -> add1 -> NetOutput1.output[0]
 GeRootModelPtr CreateGeRootModelWithTwoNetOutputs() {
@@ -2123,12 +2146,12 @@ TEST_F(Om2CodegenModelBuilderUt, BuildModelIo_NoTaskConcat_ExpandOk) {
   Om2CodegenModel doc;
   ASSERT_EQ(BuildCodegenModel(ge_root_model, doc), SUCCESS);
 
-  // 2 inputs + 2 expanded output entries (from 1 model output connected to NoTask ConcatD with 2 inputs)
+  // 2 个输入 + 2 个展开输出项。
   ASSERT_EQ(doc.model_io.entries.size(), 4U);
   EXPECT_EQ(doc.model_io.input_count, 2U);
-  EXPECT_EQ(doc.model_io.output_count, 1U);  // Real model output count, not expanded
+  EXPECT_EQ(doc.model_io.output_count, 1U);  // 真实模型输出数不随展开增加
 
-  // Input entries (data0 offset=512, data1 offset=768)
+  // 输入项：data0 offset=512，data1 offset=768。
   EXPECT_EQ(doc.model_io.entries[0].is_input, true);
   EXPECT_EQ(doc.model_io.entries[0].memory_offset, 512);
   EXPECT_EQ(doc.model_io.entries[0].addr_offset, 0);
@@ -2137,19 +2160,19 @@ TEST_F(Om2CodegenModelBuilderUt, BuildModelIo_NoTaskConcat_ExpandOk) {
   EXPECT_EQ(doc.model_io.entries[1].memory_offset, 768);
   EXPECT_EQ(doc.model_io.entries[1].addr_offset, 0);
 
-  // Output entry 0: add0's output (offset=1024, addr_offset=0 relative to base 1024)
+  // 输出项 0：add0 输出，addr_offset=0。
   EXPECT_EQ(doc.model_io.entries[2].is_input, false);
   EXPECT_EQ(doc.model_io.entries[2].index, 0U);
   EXPECT_EQ(doc.model_io.entries[2].memory_offset, 1024);
   EXPECT_EQ(doc.model_io.entries[2].addr_offset, 0);
 
-  // Output entry 1: add1's output (offset=1536, addr_offset=512 relative to base 1024)
+  // 输出项 1：add1 输出，addr_offset=512。
   EXPECT_EQ(doc.model_io.entries[3].is_input, false);
   EXPECT_EQ(doc.model_io.entries[3].index, 0U);
   EXPECT_EQ(doc.model_io.entries[3].memory_offset, 1536);
   EXPECT_EQ(doc.model_io.entries[3].addr_offset, 512);
 
-  // host_args_offsets size must match entries size
+  // host_args_offsets 数量与 entries 对齐。
   ASSERT_EQ(doc.args_table.host_args_offsets.size(), doc.model_io.entries.size());
 }
 
@@ -2160,18 +2183,38 @@ TEST_F(Om2CodegenModelBuilderUt, BuildModelIo_NoTaskConcat_NegativeOffset_Fail) 
   ASSERT_EQ(BuildCodegenModel(ge_root_model, doc), PARAM_INVALID);
 }
 
+TEST_F(Om2CodegenModelBuilderUt, BuildModelIo_NoTaskConcatReuseDimOne_CopyOnly) {
+  GeRootModelPtr ge_root_model = CreateGeRootModelWithNoTaskConcatOutputReuseDimOne();
+  ASSERT_NE(ge_root_model, nullptr);
+  Om2CodegenModel doc;
+  ASSERT_EQ(BuildCodegenModel(ge_root_model, doc), SUCCESS);
+
+  // 2 个输入 + 1 个拷贝输出；dim=1 不展开地址刷新。
+  ASSERT_EQ(doc.model_io.entries.size(), 3U);
+  EXPECT_EQ(doc.model_io.input_count, 2U);
+  EXPECT_EQ(doc.model_io.output_count, 1U);
+
+  EXPECT_EQ(doc.model_io.entries[2].is_input, false);
+  EXPECT_EQ(doc.model_io.entries[2].index, 0U);
+  EXPECT_EQ(doc.model_io.entries[2].memory_offset, 1024);
+  EXPECT_EQ(doc.model_io.entries[2].addr_offset, 0);
+  EXPECT_FALSE(doc.model_io.entries[2].is_addr_refreshable);
+
+  ASSERT_EQ(doc.args_table.host_args_offsets.size(), doc.model_io.entries.size());
+}
+
 TEST_F(Om2CodegenModelBuilderUt, BuildModelIo_MixedOutputs_OutputCountCorrect) {
   GeRootModelPtr ge_root_model = CreateGeRootModelWithMixedOutputs();
   ASSERT_NE(ge_root_model, nullptr);
   Om2CodegenModel doc;
   ASSERT_EQ(BuildCodegenModel(ge_root_model, doc), SUCCESS);
 
-  // 2 inputs + 2 expanded (from output[0] NoTask) + 1 normal (output[1]) = 5 entries
+  // 2 个输入 + 2 个展开输出项 + 1 个普通输出项。
   ASSERT_EQ(doc.model_io.entries.size(), 5U);
   EXPECT_EQ(doc.model_io.input_count, 2U);
-  EXPECT_EQ(doc.model_io.output_count, 2U);  // 2 real outputs, not 3
+  EXPECT_EQ(doc.model_io.output_count, 2U);  // 真实模型输出数为 2
 
-  // output[0] expanded entries: index=0
+  // output[0] 展开项：index=0。
   EXPECT_EQ(doc.model_io.entries[2].index, 0U);
   EXPECT_EQ(doc.model_io.entries[2].memory_offset, 1024);
   EXPECT_EQ(doc.model_io.entries[2].addr_offset, 0);
@@ -2180,7 +2223,7 @@ TEST_F(Om2CodegenModelBuilderUt, BuildModelIo_MixedOutputs_OutputCountCorrect) {
   EXPECT_EQ(doc.model_io.entries[3].memory_offset, 1536);
   EXPECT_EQ(doc.model_io.entries[3].addr_offset, 512);
 
-  // output[1] normal entry: index=1
+  // output[1] 普通项：index=1。
   EXPECT_EQ(doc.model_io.entries[4].index, 1U);
   EXPECT_EQ(doc.model_io.entries[4].memory_offset, 2048);
   EXPECT_EQ(doc.model_io.entries[4].addr_offset, 0);
@@ -2192,18 +2235,18 @@ TEST_F(Om2CodegenModelBuilderUt, BuildModelIo_PhonyConcat_ExpandOk) {
   Om2CodegenModel doc;
   ASSERT_EQ(BuildCodegenModel(ge_root_model, doc), SUCCESS);
 
-  // 2 inputs + 2 expanded output entries (from 1 model output connected to PhonyConcat)
+  // 2 个输入 + 2 个 PhonyConcat 展开输出项。
   ASSERT_EQ(doc.model_io.entries.size(), 4U);
   EXPECT_EQ(doc.model_io.input_count, 2U);
-  EXPECT_EQ(doc.model_io.output_count, 1U);  // Real model output count, not expanded
+  EXPECT_EQ(doc.model_io.output_count, 1U);  // 真实模型输出数不随展开增加
 
-  // Output entry 0: add0's output via PhonyConcat data anchor
+  // 输出项 0：PhonyConcat 的 add0 输入。
   EXPECT_EQ(doc.model_io.entries[2].is_input, false);
   EXPECT_EQ(doc.model_io.entries[2].index, 0U);
   EXPECT_EQ(doc.model_io.entries[2].memory_offset, 1024);
   EXPECT_EQ(doc.model_io.entries[2].addr_offset, 0);
 
-  // Output entry 1: add1's output via PhonyConcat data anchor
+  // 输出项 1：PhonyConcat 的 add1 输入。
   EXPECT_EQ(doc.model_io.entries[3].is_input, false);
   EXPECT_EQ(doc.model_io.entries[3].index, 0U);
   EXPECT_EQ(doc.model_io.entries[3].memory_offset, 1536);
@@ -2218,17 +2261,17 @@ TEST_F(Om2CodegenModelBuilderUt, BuildModelIo_TwoNetOutputs_DenseIndexing) {
   Om2CodegenModel doc;
   ASSERT_EQ(BuildCodegenModel(ge_root_model, doc), SUCCESS);
 
-  // 2 inputs + 2 outputs (one per NetOutput)
+  // 2 个输入 + 2 个输出。
   ASSERT_EQ(doc.model_io.entries.size(), 4U);
   EXPECT_EQ(doc.model_io.input_count, 2U);
-  EXPECT_EQ(doc.model_io.output_count, 2U);  // 2 real outputs across 2 NetOutput nodes
+  EXPECT_EQ(doc.model_io.output_count, 2U);  // 两个 NetOutput 各有一个真实输出
 
-  // output from netoutput0: index=0
+  // netoutput0 输出：index=0。
   EXPECT_EQ(doc.model_io.entries[2].is_input, false);
   EXPECT_EQ(doc.model_io.entries[2].index, 0U);
   EXPECT_EQ(doc.model_io.entries[2].memory_offset, 1024);
 
-  // output from netoutput1: index=1 (dense, not reset to 0)
+  // netoutput1 输出：index=1，索引不重置。
   EXPECT_EQ(doc.model_io.entries[3].is_input, false);
   EXPECT_EQ(doc.model_io.entries[3].index, 1U);
   EXPECT_EQ(doc.model_io.entries[3].memory_offset, 2048);
