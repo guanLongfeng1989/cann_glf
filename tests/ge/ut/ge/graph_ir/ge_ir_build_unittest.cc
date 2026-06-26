@@ -1829,7 +1829,7 @@ TEST(UtestIrBuild, aclgrphBuildModelOm2UnsupportedGlobalOptionTest) {
       {ge::OPTION_HOST_ENV_OS, "linux"},
       {ge::OPTION_HOST_ENV_CPU, "x86_64"},
   };
-  ASSERT_EQ(ge::AclgrphBuildInitializeWithoutLdPreload(global_options), ge::GRAPH_SUCCESS);
+  ASSERT_EQ(AclgrphBuildInitializeWithoutLdPreload(global_options), ge::GRAPH_SUCCESS);
   GE_MAKE_GUARD(finalize_guard, [] { ge::aclgrphBuildFinalize(); });
 
   Graph graph = BuildIrGraph1();
@@ -2055,7 +2055,7 @@ TEST(UtestIrBuild, ir_build_oo_init) {
                                                        {ge::OPTION_HOST_ENV_CPU, "x86_64"},
                                                        {ge::OO_LEVEL, "O1"},
                                                        {OO_CONSTANT_FOLDING, "false"}};
-  EXPECT_EQ(ge::AclgrphBuildInitializeWithoutLdPreload(global_options), GRAPH_SUCCESS);
+  EXPECT_EQ(AclgrphBuildInitializeWithoutLdPreload(global_options), GRAPH_SUCCESS);
 
   const std::map<std::string, std::string> build_options = {{ge::OO_LEVEL, "O1"}, {OO_CONSTANT_FOLDING, "true"}};
   EXPECT_NE(ge::aclgrphBuildModel(graph_1, build_options, model_1), GRAPH_SUCCESS);
