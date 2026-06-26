@@ -24,7 +24,6 @@ struct LaunchKernelConfig {
   bool is_block_task_prefetch{false};
   bool is_data_dump{false};
   int16_t time_out{-1};
-  uint8_t enable_profiling{0U};
 };
 
 using RefreshAddrInfo = aclrtPlaceHolderInfo;
