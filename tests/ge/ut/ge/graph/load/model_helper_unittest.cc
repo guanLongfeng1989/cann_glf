@@ -2792,4 +2792,40 @@ TEST_F(UtestModelHelper, SaveAutofuseSoBinWithoutExtAttrAndWithoutFlagReturnsSuc
   EXPECT_EQ(model_helper.op_so_store_.GetKernelNum(), 0U);
 }
 
+TEST_F(UtestModelHelper, LoadOpSoBinGuardCheckSoStoredInGraphAttr) {
+  OmFileLoadHelper load_helper;
+  load_helper.is_inited_ = true;
+  OmFileContext cur_ctx;
+  ModelPartition so_partition;
+  so_partition.type = ModelPartitionType::SO_BINS;
+  std::vector<uint8_t> so_payload;
+  const std::vector<uint8_t> guard_check_bin = {0x41U, 0x42U, 0x43U, 0x44U};
+  const auto guard_check_so_bin = BuildOpSoBinForModelHelperUt("guard_check.so", "guard_vendor_ut",
+                                                                guard_check_bin, SoBinType::kAutofuse);
+  ASSERT_NE(guard_check_so_bin, nullptr);
+  ASSERT_TRUE(BuildSoBinsPayloadForModelHelperUt({guard_check_so_bin}, so_payload));
+  so_partition.data = so_payload.data();
+  so_partition.size = so_payload.size();
+  cur_ctx.partition_datas_.push_back(so_partition);
+  load_helper.model_contexts_.push_back(cur_ctx);
+
+  auto root_graph = std::make_shared<ComputeGraph>("graph_guard_check_ut");
+  GeRootModelPtr ge_root_model = std::make_shared<GeRootModel>();
+  ASSERT_EQ(ge_root_model->Initialize(root_graph), SUCCESS);
+
+  ModelHelper model_helper;
+  model_helper.model_ = std::make_shared<GeModel>();
+  (void)AttrUtils::SetStr(*(model_helper.model_.get()), ATTR_MODEL_HOST_ENV_OS, "linux");
+  (void)AttrUtils::SetStr(*(model_helper.model_.get()), ATTR_MODEL_HOST_ENV_CPU, "x86_64");
+
+  std::vector<CustomOpSoHandlePtr> loaded_handles;
+  EXPECT_EQ(model_helper.LoadOpSoBin(load_helper, ge_root_model, loaded_handles), SUCCESS);
+
+  std::string guard_data;
+  EXPECT_TRUE(AttrUtils::GetStr(root_graph, "_guard_check_so_data", guard_data));
+  const std::string expected_guard_data(reinterpret_cast<const char *>(guard_check_bin.data()),
+                                         guard_check_bin.size());
+  EXPECT_EQ(guard_data, expected_guard_data);
+}
+
 }  // namespace ge
