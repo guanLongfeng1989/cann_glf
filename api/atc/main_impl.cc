@@ -1108,6 +1108,12 @@ class GFlagUtils {
   }
 };
 
+bool IsLegacySoFile(const std::string &file_path) {
+  return file_path.size() < std::strlen(kLegacySoSuffix) ||
+         file_path.compare((file_path.size() - std::strlen(kLegacySoSuffix)), std::strlen(kLegacySoSuffix),
+                           kLegacySoSuffix) != 0;
+}
+
 namespace {
 void SetDynamicInputSizeOptions() {
   if (!FLAGS_dynamic_batch_size.empty()) {
@@ -1495,12 +1501,6 @@ static Status SetAttrOptions(Graph &graph) {
   return SUCCESS;
 }
 }  // namespace
-
-bool IsLegacySoFile(const std::string &file_path) {
-  return file_path.size() < std::strlen(kLegacySoSuffix) ||
-         file_path.compare((file_path.size() - std::strlen(kLegacySoSuffix)), std::strlen(kLegacySoSuffix),
-                           kLegacySoSuffix) != 0;
-}
 
 Status CallAmctInterface(Graph &graph, std::map<std::string, std::string> &options) {
   auto it = options.find(std::string(ge::COMPRESSION_OPTIMIZE_CONF));
