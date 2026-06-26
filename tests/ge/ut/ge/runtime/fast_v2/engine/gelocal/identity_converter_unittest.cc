@@ -153,8 +153,10 @@ LoweringGlobalData lgd = GlobalDataFaker(root_model).Build();
   const auto alloc_node = ret.out_addrs[0]->GetFastNode()->GetAllInDataEdges().front()->src;
   FastNodeTopoChecker alloc_checker(alloc_node);
   EXPECT_EQ(alloc_checker.StrictConnectFrom(
-                std::vector<FastSrcNode>({{"SelectL2Allocator", 0}, {"CalcCopyAllocSize", 0}}), true),
+                std::vector<FastSrcNode>({{"SelectL2Allocator", 0}, {"CalcTensorSizeFromShape", 0}}), true),
             "success");
+  EXPECT_EQ(ge::ExecuteGraphUtils::FindFirstNodeMatchType(ret.out_addrs[0]->GetExecuteGraph(), "CalcCopyAllocSize"),
+            nullptr);
 }
 
 TEST_F(IdentityConverterUt, ConvertIdentity_InputPlacementDevice_Ok) {
@@ -285,8 +287,10 @@ TEST_F(IdentityConverterUt, ConvertIdentityN_InputPlacementMix_UnknownAndHost_Ok
   const auto alloc_node = ret.out_addrs[0]->GetFastNode()->GetAllInDataEdges().front()->src;
   FastNodeTopoChecker alloc_checker(alloc_node);
   EXPECT_EQ(alloc_checker.StrictConnectFrom(
-                std::vector<FastSrcNode>({{"SelectL2Allocator", 0}, {"CalcCopyAllocSize", 0}}), true),
+                std::vector<FastSrcNode>({{"SelectL2Allocator", 0}, {"CalcTensorSizeFromShape", 0}}), true),
             "success");
+  EXPECT_EQ(ge::ExecuteGraphUtils::FindFirstNodeMatchType(ret.out_addrs[0]->GetExecuteGraph(), "CalcCopyAllocSize"),
+            nullptr);
   
   FastNodeTopoChecker checker_1(ret.out_addrs[1]);
   // src_addr, src_shape, datatype
