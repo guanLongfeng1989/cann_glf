@@ -21,7 +21,6 @@
 #include <unordered_map>
 #include <algorithm>
 #include <fstream>
-#include "base/base_types.h"
 #include "common/checker.h"
 #include "graph/types.h"
 #include "mmpa/mmpa_api.h"
