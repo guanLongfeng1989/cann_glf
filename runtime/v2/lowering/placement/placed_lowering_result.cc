@@ -194,8 +194,7 @@ ge::graphStatus MakeSureAtHostDDR(const ge::Node *node, LoweringGlobalData &glob
   return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ShareDeviceTensorToDevice(const bg::ValueHolderPtr &allocator, const OutputLowerResult &src,
-                                          OutputLowerResult &dst) {
+ge::graphStatus ShareDeviceTensorToDevice(const OutputLowerResult &src, OutputLowerResult &dst) {
   dst.shape = src.shape;
   dst.order_holders = src.order_holders;
   dst.address = src.address;
@@ -219,7 +218,7 @@ ge::graphStatus MakeSureAtDevice(const ge::Node *node, LoweringGlobalData &globa
   const auto dst_placement = static_cast<TensorPlacement>(allocator->GetPlacement());
   if (!IsNeedMallocWhenMakeSureAtDevice(src_placement, dst_placement)) {
     if (TensorPlacementUtils::IsOnDevice(src_placement)) {
-      return ShareDeviceTensorToDevice(allocator, src, dst);
+      return ShareDeviceTensorToDevice(src, dst);
     }
     GELOGE(ge::GRAPH_FAILED, "unsupported copy form placement %s to %s", GetPlacementStr(src_placement),
            GetPlacementStr(dst_placement));
