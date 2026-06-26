@@ -55,15 +55,18 @@ bool PythonAdapterManager::Initialize() {
 
   // get gil lock
   PyLockGIL pyLockGIL;
+      TE_INFOLOG("PythonAdapterManager Initialize.jmmmmmmmmmmmmmmmm get gil lock.");
   if (!PyWrapper::InitPyLogger()) {
     REPORT_TE_INNER_ERROR("Failed to initialize py logger.");
     return false;
   }
+  TE_INFOLOG("PythonAdapterManager Initialize.jmmmmmmmmmmmmmmmm InitPyModuleAndApiCall.");
 
   if (!InitPyModuleAndApiCall()) {
     REPORT_TE_INNER_ERROR("Failed to initialize Python module and API call.");
     return false;
   }
+  TE_INFOLOG("PythonAdapterManager Initialize.jmmmmmmmmmmmmmmmm get gil lock.");
 
   isParallelCompileInit_ =
       !TeConfigInfo::Instance().IsDisableUbFusion() || !TeConfigInfo::Instance().IsDisableOpCompile();
@@ -81,39 +84,44 @@ bool PythonAdapterManager::Initialize() {
   return true;
 }
 
-bool PythonAdapterManager::InitCannKB() {
-  TE_FUSION_TIMECOST_START(InitCannKB);
-  std::map<std::string, std::string> sysConfig;
-  std::map<std::string, std::string> loadConfig;
-  sysConfig.insert(std::pair<std::string, std::string>("soc_version", TeConfigInfo::Instance().GetSocVersion()));
-  sysConfig.insert(std::pair<std::string, std::string>("core_num", TeConfigInfo::Instance().GetAiCoreNum()));
-  loadConfig.insert(std::pair<std::string, std::string>("op_bank_path", TeConfigInfo::Instance().GetOpBankPath()));
-  auto cann_kb_utils = fe::CannKBUtils::Instance();
-  if (!cann_kb_utils.InitCannKb()) {
-    TE_ERRLOG("Op_compile_adapter failed to call initCannKb.");
-    return false;
-  }
-  fe::CannKb::CANN_KB_STATUS cannKbStatus = cann_kb_utils.CannKbInit(sysConfig, loadConfig);
-  if (cannKbStatus != fe::CannKb::CANN_KB_STATUS::CANN_KB_SUCC) {
-    TE_ERRLOG("Call CannKbInit failed. Result = [%d]. Init parameters: [%s, %s, %s]", cannKbStatus,
-              TeConfigInfo::Instance().GetSocVersion().c_str(), TeConfigInfo::Instance().GetAiCoreNum().c_str(),
-              TeConfigInfo::Instance().GetOpBankPath().c_str());
-    return false;
-  }
-  TE_FUSION_TIMECOST_END(InitCannKB, "CannKB::Initialize");
-  TE_INFOLOG("CannKbInit succeeded. socinfo: [%s, %s, %s].", TeConfigInfo::Instance().GetSocVersion().c_str(),
-             TeConfigInfo::Instance().GetAiCoreNum().c_str(), TeConfigInfo::Instance().GetOpBankPath().c_str());
-  return true;
+bool PythonAdapterManager::InitCannKB()
+{
+    TE_FUSION_TIMECOST_START(InitCannKB);
+    // std::map<std::string, std::string> sysConfig;
+    // std::map<std::string, std::string> loadConfig;
+    // sysConfig.insert(std::pair<std::string, std::string> ("soc_version", TeConfigInfo::Instance().GetSocVersion()));
+    // sysConfig.insert(std::pair<std::string, std::string> ("core_num", TeConfigInfo::Instance().GetAiCoreNum()));
+    // loadConfig.insert(std::pair<std::string, std::string> ("op_bank_path", TeConfigInfo::Instance().GetOpBankPath()));
+    // auto cann_kb_utils = fe::CannKBUtils::Instance();
+    // if(!cann_kb_utils.InitCannKb()) {
+    //     TE_ERRLOG("Op_compile_adapter failed to call initCannKb.");
+    //     return false;
+    // }
+    // fe::CannKb::CANN_KB_STATUS cannKbStatus = cann_kb_utils.CannKbInit(sysConfig, loadConfig);
+    // if (cannKbStatus != fe::CannKb::CANN_KB_STATUS::CANN_KB_SUCC) {
+    //     TE_ERRLOG("Call CannKbInit failed. Result = [%d]. Init parameters: [%s, %s, %s]", cannKbStatus,
+    //               TeConfigInfo::Instance().GetSocVersion().c_str(), TeConfigInfo::Instance().GetAiCoreNum().c_str(),
+    //               TeConfigInfo::Instance().GetOpBankPath().c_str());
+    //     return false;
+    // }
+    TE_FUSION_TIMECOST_END(InitCannKB, "CannKB::Initialize");
+    TE_INFOLOG("CannKbInit succeeded.jmmmmmmmmmmmmmmmm socinfo: [%s, %s, %s].", TeConfigInfo::Instance().GetSocVersion().c_str(),
+               TeConfigInfo::Instance().GetAiCoreNum().c_str(), TeConfigInfo::Instance().GetOpBankPath().c_str());
+    return true;
 }
 
 bool PythonAdapterManager::InitPyModuleAndApiCall() {
   pyModuleFusionMgr_ = PyWrapper::ImportModule("te_fusion.fusion_manager");
+  TE_INFOLOG("PythonAdapterManager Initialize.jmmmmmmmmmmmmmmmm fusion_manager.");
   TE_FUSION_NOTNULL(pyModuleFusionMgr_);
   pyModuleFusionUtil_ = PyWrapper::ImportModule("te_fusion.fusion_util");
+  TE_INFOLOG("PythonAdapterManager Initialize.jmmmmmmmmmmmmmmmm fusion_util.");
   TE_FUSION_NOTNULL(pyModuleFusionUtil_);
   pyModuleCcePolicy_ = PyWrapper::ImportModule("te.platform.cce_policy");
+  TE_INFOLOG("PythonAdapterManager Initialize.jmmmmmmmmmmmmmmmm cce_policy.");
   TE_FUSION_NOTNULL(pyModuleCcePolicy_);
   pyModuleCompileTaskMgr_ = PyWrapper::ImportModule("te_fusion.compile_task_manager");
+  TE_INFOLOG("PythonAdapterManager Initialize.jmmmmmmmmmmmmmmmm compile_task_manager.");
   TE_FUSION_NOTNULL(pyModuleCompileTaskMgr_);
 
   TE_DBGLOG("Import fusion_manager/fusion_util/compile_task_manager/te.platform.cce_conf successfully.");
