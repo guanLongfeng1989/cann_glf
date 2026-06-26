@@ -66,17 +66,17 @@ int memfd_create(const char *name, unsigned int flags) {
 class ScopedHostEnv {
 public:
   ScopedHostEnv(const std::string &host_env_os, const std::string &host_env_cpu) {
-    old_global_options_ = GetThreadLocalContext().GetAllGlobalOptions();
-    std::map<std::string, std::string> options_map = old_global_options_;
+    old_graph_options_ = GetThreadLocalContext().GetAllGraphOptions();
+    std::map<std::string, std::string> options_map = old_graph_options_;
     options_map[OPTION_HOST_ENV_OS] = host_env_os;
     options_map[OPTION_HOST_ENV_CPU] = host_env_cpu;
-    (void)GetThreadLocalContext().SetGlobalOption(options_map);
+    (void)GetThreadLocalContext().SetGraphOption(options_map);
   }
   ~ScopedHostEnv() {
-    (void)GetThreadLocalContext().SetGlobalOption(old_global_options_);
+    (void)GetThreadLocalContext().SetGraphOption(old_graph_options_);
   }
 private:
-  std::map<std::string, std::string> old_global_options_;
+  std::map<std::string, std::string> old_graph_options_;
 };
 
 TEST_F(GuardCodeGenUT, GenGuardCodeAndSimpleTest) {
