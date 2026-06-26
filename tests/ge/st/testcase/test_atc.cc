@@ -3546,6 +3546,7 @@ TEST_F(AtcCommonSTest, pb_model_amct_interface_dlopen_fail_no_error) {
  *   1. main_impl返回非0值（编译失败）
  */
 TEST_F(AtcCommonSTest, pb_model_amct_interface_dlopen_fail_with_error) {
+  dlog_setlevel(GE_MODULE_NAME, DLOG_DEBUG, 0);
   ReInitGe();
   (void)dlopen("nonexistent_lib_for_error.so", RTLD_NOW);
   MmpaStub::GetInstance().SetImpl(std::make_shared<MockMmpaDlOpenFail>());
