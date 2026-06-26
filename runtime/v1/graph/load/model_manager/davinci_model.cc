@@ -113,6 +113,23 @@ const std::set<std::string> hccl_op_types({ge::HCOMBROADCAST, ge::HCOMALLGATHER,
                                            ge::HCOMREDUCESCATTER, ge::HCOMREDUCE, ge::HCOMALLTOALLV,
                                            ge::HCOMGATHERALLTOALLV, ge::HCOMALLTOALLVC, ge::HCOMALLTOALL});
 
+bool IsScaleProfilingEnabledForOp(const std::string &op_type) {
+  if (!gert::GlobalProfilingWrapper::GetInstance()->IsEnabled(gert::ProfilingType::kScale)) {
+    return true;
+  }
+  return MsprofCheckOpSwitch(0U, op_type.c_str(), op_type.length());
+}
+
+const std::string *FindOpTypeByName(const std::vector<NodeBasicInfoWrapper> &node_basic_infos,
+                                    const std::string &op_name) {
+  for (const auto &node_basic_info : node_basic_infos) {
+    if (node_basic_info.op_name == op_name) {
+      return &node_basic_info.op_type;
+    }
+  }
+  return nullptr;
+}
+
 constexpr const char *kModelProfStageStr[kMdlProfStageNameEnd + 1] = {
     "InitModelMem",  "InitIoNodes",          "TransAllVarData", "InitNodes", "DoTaskSink",
     "CopyModelData", "aclmdlRIExecuteAsync", "CopyOutputData",  "unknown"};
@@ -4792,6 +4809,9 @@ Status DavinciModel::ReportTaskTimeL1Info() {
   }
   GE_CHK_STATUS_RET(ReportFusionOpInfo(), "Report profiling fusion op info failed");
   for (auto &node_basic_info : node_basic_infos_) {
+    if (!IsScaleProfilingEnabledForOp(node_basic_info.op_type)) {
+      continue;
+    }
     if (node_basic_info.node_basic_info.data.nodeBasicInfo.opName == 0UL) {
       node_basic_info.node_basic_info.data.nodeBasicInfo.opName =
           MsprofGetHashId(node_basic_info.op_name.c_str(), node_basic_info.op_name.length());
@@ -4822,6 +4842,10 @@ Status DavinciModel::ReportTaskTimeL0Info(const uint32_t prof_model_id) {
   GE_CHK_STATUS_RET(ReportModelExtInfo(model_load_event_.threadId, prof_model_id),
                     "Report profiling model ext info failed");
   for (auto &context_info_id : context_id_infos_) {
+    const auto *op_type = FindOpTypeByName(node_basic_infos_, context_info_id.op_name);
+    if ((op_type != nullptr) && (!IsScaleProfilingEnabledForOp(*op_type))) {
+      continue;
+    }
     auto prof_context_info = reinterpret_cast<MsprofContextIdInfo *>(context_info_id.context_id_info.data);
     if (prof_context_info->opName == 0UL) {
       prof_context_info->opName = MsprofGetHashId(context_info_id.op_name.c_str(), context_info_id.op_name.length());
@@ -4831,6 +4855,10 @@ Status DavinciModel::ReportTaskTimeL0Info(const uint32_t prof_model_id) {
   }
 
   for (auto &launch_api : prof_launch_apis_) {
+    const auto *op_type = FindOpTypeByName(node_basic_infos_, launch_api.op_name);
+    if ((op_type != nullptr) && (!IsScaleProfilingEnabledForOp(*op_type))) {
+      continue;
+    }
     if (launch_api.api.itemId == 0UL) {
       launch_api.api.itemId = MsprofGetHashId(launch_api.op_name.c_str(), launch_api.op_name.length());
     }
