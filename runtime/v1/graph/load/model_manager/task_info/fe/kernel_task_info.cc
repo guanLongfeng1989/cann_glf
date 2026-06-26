@@ -36,6 +36,8 @@
 #include "common/kernel_handles_manager/kernel_handle_utils.h"
 #include "graph/load/model_manager/kernel/kernel_register_info_builder.h"
 #include "acl/acl_rt.h"
+#include "framework/runtime/subscriber/global_profiler.h"
+#include "common/profiling_definitions.h"
 
 namespace ge {
 namespace {
@@ -588,6 +590,12 @@ Status KernelTaskInfo::DistributeTask() {
   launch_kernel_param.launch_config.block_dim_offset = block_dim_offset_;
   launch_kernel_param.launch_config.is_block_task_prefetch = is_block_task_prefetch_;
   launch_kernel_param.launch_config.is_data_dump = is_data_dump_;
+  if (ModelUtils::IsAICoreKernel(kernel_type_) &&
+      gert::GlobalProfilingWrapper::GetInstance()->IsEnabled(gert::ProfilingType::kScale)) {
+    const std::string &op_type = op_desc_->GetType();
+    bool enabled = MsprofCheckOpSwitch(0U, op_type.c_str(), op_type.length());
+    launch_kernel_param.launch_config.enable_profiling = enabled ? 1U : 0U;
+  }
   if ((task_type_ == ModelTaskType::MODEL_TASK_VECTOR_ALL_KERNEL) || (task_type_ == ModelTaskType::MODEL_TASK_VECTOR_KERNEL)) {
     launch_kernel_param.launch_config.engine_type = ACL_RT_ENGINE_TYPE_AIV;
   }
