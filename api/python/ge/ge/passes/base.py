@@ -17,7 +17,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import TYPE_CHECKING, Iterable, List, Optional, Union
 
-from ._native import MatchResult, PassContext, PatternMatcherConfig
+from ._native import MatchResult, PassContext, PatternMatcherConfig, PatternMatcherConfigBuilder
 
 if TYPE_CHECKING:
     from ge.graph.graph import Graph
