@@ -29,6 +29,7 @@ target_include_directories(aihac_autofusion BEFORE PRIVATE
        ${AIR_CODE_DIR}/inc/graph_metadef/external/graph
        ${AIR_CODE_DIR}/inc/graph_metadef/external/exe_graph
        ${AIR_CODE_DIR}/base
+       ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/autofuse
 )
 
 target_compile_definitions(aihac_autofusion PRIVATE
