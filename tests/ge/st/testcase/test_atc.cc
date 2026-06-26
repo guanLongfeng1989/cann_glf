@@ -3510,9 +3510,13 @@ TEST_F(AtcCommonSTest, TestAtc_Ok_Om2) {
 }
 
 TEST_F(AtcCommonSTest, pb_model_load_custom_op_with_legacy_so) {
+  char_t orig_opp[MMPA_MAX_PATH] = {'\0'};
+  bool had_opp = (mmGetEnv("ASCEND_OPP_PATH", orig_opp, MMPA_MAX_PATH) == EN_OK);
+
   std::string test_opp = PathJoin(GetRunPath().c_str(), "legacy_so_opp");
   std::string plugin_dir = test_opp + "/built-in/framework/tensorflow/";
-  std::string cmd = "mkdir -p " + plugin_dir;
+  std::string lib_dir = test_opp + "/built-in/op_proto/lib/linux/x86_64/";
+  std::string cmd = "mkdir -p " + plugin_dir + " && mkdir -p " + lib_dir;
   system(cmd.c_str());
 
   std::vector<std::string> fake_sos = {"libcustom_op1.so", "libcustom_op2_legacy.so",
@@ -3540,7 +3544,11 @@ TEST_F(AtcCommonSTest, pb_model_load_custom_op_with_legacy_so) {
   auto ret = main_impl(sizeof(argv) / sizeof(argv[0]), argv);
   EXPECT_EQ(ret, 0);
 
-  unsetenv("ASCEND_OPP_PATH");
+  if (had_opp) {
+    setenv("ASCEND_OPP_PATH", orig_opp, 1);
+  } else {
+    unsetenv("ASCEND_OPP_PATH");
+  }
   cmd = "rm -rf " + test_opp;
   system(cmd.c_str());
   ReInitGe();
