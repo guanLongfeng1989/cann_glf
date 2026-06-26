@@ -58,6 +58,19 @@ extern std::string g_runtime_stub_mock;
 
 namespace ge {
 namespace {
+std::function<bool(uint32_t, const char *, size_t)> &GetMsprofCheckOpSwitchStub() {
+  static std::function<bool(uint32_t, const char *, size_t)> stub;
+  return stub;
+}
+
+void SetMsprofCheckOpSwitchStub(const std::function<bool(uint32_t, const char *, size_t)> &stub) {
+  GetMsprofCheckOpSwitchStub() = stub;
+}
+
+void ClearMsprofCheckOpSwitchStub() {
+  GetMsprofCheckOpSwitchStub() = nullptr;
+}
+
 ModelParam default_parm;
 class MockRtExecute : public ge::RuntimeStub {
  public:
@@ -160,6 +173,14 @@ void TestNnExecute() {
   EXPECT_NE(model.NnExecute(stream, false, input_data, output_data,
             input_tensor, output_tensor), SUCCESS);
   dlog_setlevel(GE_MODULE_NAME, DLOG_ERROR, 0);
+}
+
+extern "C" bool MsprofCheckOpSwitch(uint32_t type, const char *op, size_t len) {
+  auto &stub = GetMsprofCheckOpSwitchStub();
+  if (stub == nullptr) {
+    return true;
+  }
+  return stub(type, op, len);
 }
 
 TEST(DavinciModelCustomOpRegistry, SetAndGetCustomOpRegistry) {
@@ -4844,6 +4865,29 @@ TEST_F(UtestDavinciModel, save_profile_task_info) {
   all_kernel_context.set_kernel_type(static_cast<uint32_t>(ccKernelType::AI_CPU));
   block_dim = model.GetBlockDim(static_cast<ModelTaskType>(task_def.type()), task_def, ifa_op_desc);
   EXPECT_EQ(block_dim, 8);
+}
+
+TEST_F(UtestDavinciModel, ReportTaskTimeL1Info_FilterByScaleSwitch) {
+  DavinciModel model(0, nullptr);
+  gert::GlobalProfilingWrapper::GetInstance()->Enable(gert::ProfilingType::kDevice);
+  gert::GlobalProfilingWrapper::GetInstance()->Enable(gert::ProfilingType::kScale);
+  model.node_basic_infos_.push_back(NodeBasicInfoWrapper{"relu_node", "Relu", {}});
+  model.node_basic_infos_.push_back(NodeBasicInfoWrapper{"add_node", "Add", {}});
+  SetMsprofCheckOpSwitchStub([](uint32_t, const char *op, size_t) { return std::string(op) == "Relu"; });
+
+  size_t compact_info_count = 0UL;
+  auto check_func = [&compact_info_count](uint32_t, uint32_t type, void *, uint32_t) -> int32_t {
+    if (type == InfoType::kCompactInfo) {
+      ++compact_info_count;
+    }
+    return 0;
+  };
+
+  ProfilingTestUtil::Instance().SetProfFunc(check_func);
+  EXPECT_EQ(model.ReportTaskTimeL1Info(), SUCCESS);
+  EXPECT_EQ(compact_info_count, 1UL);
+  ProfilingTestUtil::Instance().Clear();
+  ClearMsprofCheckOpSwitchStub();
 }
 
 TEST_F(UtestDavinciModel, save_profile_task_info_vector) {
