@@ -145,10 +145,6 @@ ACL_FUNC_VISIBILITY aclError aclopInferShapeImpl(const char *opType,
                                              aclTensorDesc *outputDesc[],
                                              aclopAttr *attr);
 
-ACL_FUNC_VISIBILITY aclError aclopStartDumpArgsImpl(uint32_t dumpType, const char *path);
-
-ACL_FUNC_VISIBILITY aclError aclopStopDumpArgsImpl(uint32_t dumpType);
-
 #ifdef __cplusplus
 }
 #endif

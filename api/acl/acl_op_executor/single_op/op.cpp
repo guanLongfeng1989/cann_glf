@@ -10,8 +10,10 @@
 
 #include "acl/acl_op.h"
 
+#include <array>
 #include <mutex>
 #include <fstream>
+#include <vector>
 
 #include "common/log_inner.h"
 #include "types/acl_op_inner.h"
@@ -54,8 +56,8 @@ aclError aclopSetModelDirImpl(const char *modelDir)
 {
     ACL_LOG_INFO("start to execute aclopSetModelDir");
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelDir);
-    char_t trustedPath[MMPA_MAX_PATH] = {};
-    const int32_t checkPathRet = mmRealPath(modelDir, trustedPath, static_cast<int32_t>(sizeof(trustedPath)));
+    std::array<char_t, MMPA_MAX_PATH> trustedPath{};
+    const int32_t checkPathRet = mmRealPath(modelDir, trustedPath.data(), static_cast<int32_t>(trustedPath.size()));
     if (checkPathRet != EN_OK) {
         const auto formatErrMsg = acl::AclGetErrorFormatMessage(mmGetErrorCode());
         ACL_LOG_ERROR("[Check][modelDir]path %s is invalid, errMessage is %s.", modelDir, formatErrMsg.c_str());
@@ -72,7 +74,7 @@ aclError aclopSetModelDirImpl(const char *modelDir)
         return ACL_ERROR_REPEAT_INITIALIZE;
     }
 
-    const aclError ret = acl::AclOpResourceManager::GetInstance().LoadAllModels(trustedPath);
+    const aclError ret = acl::AclOpResourceManager::GetInstance().LoadAllModels(trustedPath.data());
     if (ret == ACL_SUCCESS) {
         g_aclInitFlag = true;
     }
@@ -650,7 +652,7 @@ aclError aclopSetKernelWorkspaceSizesImpl(aclopKernelDesc *kernelDesc, int numWo
     }
 
     for (int32_t i = 0; i < numWorkspaces; ++i) {
-        kernelDesc->workspaceSizes.emplace_back(workspaceSizes[i]);
+        (void)kernelDesc->workspaceSizes.emplace_back(workspaceSizes[i]);
     }
 
     return ACL_SUCCESS;
@@ -680,37 +682,33 @@ aclError aclopRegisterCompileFuncImpl(const char *opType, aclopCompileFunc func)
     }
 }
 
-aclError aclopInferShapeImpl(const char *opType,
-                         int numInputs,
-                         aclTensorDesc *inputDesc[],
-                         aclDataBuffer *inputs[],
-                         int numOutputs,
-                         aclTensorDesc *outputDesc[],
-                         aclopAttr *attr)
+namespace {
+aclError EnsureOpsProtoLoaded()
 {
-    ACL_LOG_INFO("start to execute aclopInferShape");
-    ACL_PROFILING_REG(acl::AclProfType::AclopInferShape);
-    ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(opType);
-    ACL_REQUIRES_NON_NEGATIVE(numInputs);
-    ACL_REQUIRES_NON_NEGATIVE(numOutputs);
-    ACL_REQUIRES_OK(acl::array_utils::CheckPtrArray(numInputs, inputDesc));
-    ACL_REQUIRES_OK(acl::array_utils::CheckPtrArray(numOutputs, outputDesc));
-    ACL_REQUIRES_OK(acl::array_utils::CheckPtrArray(numInputs, inputs));
-    {
-        const std::unique_lock<std::mutex> lk(aclLoadOpsProtoMutex);
-        if (!aclLoadOpsProtoFlag) {
-            const aclError ret = acl::LoadOpsProto();
-            if (ret != ACL_SUCCESS) {
-                ACL_LOG_INNER_ERROR("[Load][OpsProto]Load opsProto lib fail.");
-                return ret;
-            }
-            acl::SetLoadOpsProtoFlag(true);
-        } else {
-            ACL_LOG_INFO("OpsProto lib has been successfully loaded");
+    const std::unique_lock<std::mutex> lk(aclLoadOpsProtoMutex);
+    if (!aclLoadOpsProtoFlag) {
+        const aclError ret = acl::LoadOpsProto();
+        if (ret != ACL_SUCCESS) {
+            ACL_LOG_INNER_ERROR("[Load][OpsProto]Load opsProto lib fail.");
+            return ret;
         }
+        acl::SetLoadOpsProtoFlag(true);
+    } else {
+        ACL_LOG_INFO("OpsProto lib has been successfully loaded");
     }
-    ge::Operator inferOp = ge::OperatorFactory::CreateOperator(opType, opType);
-    ge::OpDescPtr opDesc = ge::OpDescUtils::GetOpDescFromOperator(inferOp);
+    return ACL_SUCCESS;
+}
+
+aclError CreateInferOperator(const char *opType,
+                             int numInputs,
+                             aclTensorDesc *inputDesc[],
+                             int numOutputs,
+                             aclTensorDesc *outputDesc[],
+                             ge::Operator &inferOp,
+                             ge::OpDescPtr &opDesc)
+{
+    inferOp = ge::OperatorFactory::CreateOperator(opType, opType);
+    opDesc = ge::OpDescUtils::GetOpDescFromOperator(inferOp);
     ACL_REQUIRES_NOT_NULL(opDesc);
     const size_t factoryInputSize = opDesc->GetAllInputName().size();
     ACL_LOG_INFO("size of GetAllInputName is %zu, numInputs of entered by user is %d", factoryInputSize, numInputs);
@@ -728,18 +726,20 @@ aclError aclopInferShapeImpl(const char *opType,
         inferOp.BreakConnect();
         inferOp = ge::OpDescUtils::CreateOperatorFromOpDesc(opDesc);
     }
+    return ACL_SUCCESS;
+}
 
-    if (attr != nullptr) {
-        for (const auto &it : attr->Attrs()) {
-            (void)(opDesc->SetAttr(it.first, it.second));
-        }
-    }
-    std::unique_ptr<uint8_t[]> *constData = new(std::nothrow) std::unique_ptr<uint8_t[]>[numInputs];
-    ACL_CHECK_MALLOC_RESULT(constData);
-    std::vector<ge::Operator> constOps;
+aclError SetupInputConstOps(int numInputs,
+                            aclTensorDesc *inputDesc[],
+                            aclDataBuffer *inputs[],
+                            const ge::OpDescPtr &opDesc,
+                            ge::Operator &inferOp,
+                            std::vector<std::unique_ptr<uint8_t[]>> &constData,
+                            std::vector<ge::Operator> &constOps)
+{
+    constData.resize(static_cast<size_t>(numInputs));
     for (int32_t i = 0; i < numInputs; ++i) {
-        // need to update format because infershape only updte shape and dtype
-        const auto desc = opDesc->MutableInputDesc(static_cast<uint32_t>(i));
+        const auto &desc = opDesc->MutableInputDesc(static_cast<uint32_t>(i));
         const auto &aclFormat = inputDesc[i]->format;
         const ge::Format format = (aclFormat == ACL_FORMAT_UNDEFINED) ?
             ge::FORMAT_RESERVED : static_cast<ge::Format>(aclFormat);
@@ -747,10 +747,9 @@ aclError aclopInferShapeImpl(const char *opType,
         desc->SetFormat(format);
         constOps.push_back(ge::OperatorFactory::CreateOperator("Const", "Const"));
         ge::Operator constOp = constOps.back();
-        const aclError ret = acl::AddDataInput(inputDesc[i], inputs[i], constData[i], constOp);
+        const aclError ret = acl::AddDataInput(inputDesc[i], inputs[i], constData[static_cast<size_t>(i)], constOp);
         if (ret != ACL_SUCCESS) {
             ACL_LOG_INNER_ERROR("[Add][Data]add data fail, index = %d", i);
-            ACL_DELETE_ARRAY_AND_SET_NULL(constData);
             return ret;
         }
         ACL_LOG_INFO("opDesc.GetInputNameByIndex, index = %d", i);
@@ -759,25 +758,65 @@ aclError aclopInferShapeImpl(const char *opType,
         (void)inferOp.SetInput(inferOpName.c_str(), constOp, "y");
     }
     ACL_LOG_INFO("create constData success");
+    return ACL_SUCCESS;
+}
+
+void CleanupConstOps(std::vector<ge::Operator> &constOps)
+{
+    for (size_t i = 0UL; i < constOps.size(); ++i) {
+        constOps[i].BreakConnect();
+    }
+}
+}
+
+aclError aclopInferShapeImpl(const char *opType,
+                         int numInputs,
+                         aclTensorDesc *inputDesc[],
+                         aclDataBuffer *inputs[],
+                         int numOutputs,
+                         aclTensorDesc *outputDesc[],
+                         aclopAttr *attr)
+{
+    ACL_LOG_INFO("start to execute aclopInferShape");
+    ACL_PROFILING_REG(acl::AclProfType::AclopInferShape);
+    ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(opType);
+    ACL_REQUIRES_NON_NEGATIVE(numInputs);
+    ACL_REQUIRES_NON_NEGATIVE(numOutputs);
+    ACL_REQUIRES_OK(acl::array_utils::CheckPtrArray(numInputs, inputDesc));
+    ACL_REQUIRES_OK(acl::array_utils::CheckPtrArray(numOutputs, outputDesc));
+    ACL_REQUIRES_OK(acl::array_utils::CheckPtrArray(numInputs, inputs));
+
+    ACL_REQUIRES_OK(EnsureOpsProtoLoaded());
+
+    ge::Operator inferOp;
+    ge::OpDescPtr opDesc;
+    ACL_REQUIRES_OK(CreateInferOperator(opType, numInputs, inputDesc, numOutputs, outputDesc, inferOp, opDesc));
+
+    if (attr != nullptr) {
+        for (const auto &it : attr->Attrs()) {
+            (void)(opDesc->SetAttr(it.first, it.second));
+        }
+    }
+
+    std::vector<std::unique_ptr<uint8_t[]>> constData;
+    std::vector<ge::Operator> constOps;
+    ACL_REQUIRES_OK(SetupInputConstOps(numInputs, inputDesc, inputs, opDesc, inferOp, constData, constOps));
+
     const ge::graphStatus retInfer = inferOp.InferShapeAndType();
     if (retInfer != ge::GRAPH_SUCCESS) {
         ACL_LOG_CALL_ERROR("[Infer][ShapeAndType]the op:%s inferShape failed. ge result = %u",
             opType, retInfer);
-        ACL_DELETE_ARRAY_AND_SET_NULL(constData);
         return ACL_GET_ERRCODE_GE(retInfer);
     }
-    for (size_t i = 0UL; i < constOps.size(); ++i) {
-        constOps[i].BreakConnect();
-    }
+
+    CleanupConstOps(constOps);
     ACL_LOG_INFO("the op:%s inferShape success", opType);
     const aclError ret = acl::UpdateOutPutDesc(inferOp, numOutputs, outputDesc);
     if (ret != ACL_SUCCESS) {
         ACL_LOG_INNER_ERROR("[Update][OutPutDesc]the op:%s update outputDesc failed", opType);
-        ACL_DELETE_ARRAY_AND_SET_NULL(constData);
         return ret;
     }
     ACL_LOG_INFO("the op:%s update outputDesc success", opType);
     inferOp.BreakConnect();
-    ACL_DELETE_ARRAY_AND_SET_NULL(constData);
     return ACL_SUCCESS;
 }

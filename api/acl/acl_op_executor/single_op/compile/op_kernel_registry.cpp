@@ -14,14 +14,14 @@
 #include "common/log_inner.h"
 #include "error_codes_inner.h"
 
+#define RT_DEV_BINARY_MAGIC_ELF 0x43554245U
+#define RT_DEV_BINARY_MAGIC_ELF_AICPU 0x41415243U
+#define RT_DEV_BINARY_MAGIC_ELF_AIVEC 0x41415246U
+
 namespace acl {
 namespace {
     const char_t *const STUB_NAME_PREFIX = "acl_dynamic_";
     const int32_t RT_ERROR_NONE = 0;
-
-    #define RT_DEV_BINARY_MAGIC_ELF 0x43554245U
-    #define RT_DEV_BINARY_MAGIC_ELF_AICPU 0x41415243U
-    #define RT_DEV_BINARY_MAGIC_ELF_AIVEC 0x41415246U
 
     enum rtFuncModeType {
         FUNC_MODE_NORMAL = 0,
