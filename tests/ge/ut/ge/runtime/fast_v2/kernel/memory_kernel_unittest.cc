@@ -134,6 +134,30 @@ TEST_F(MemoryKernelUT, AllocFreeSuccess) {
   free_context_holder.FreeAll();
 }
 
+TEST_F(MemoryKernelUT, AllocSizeZeroSuccess) {
+  memory::CachingMemAllocator allocator(0, RT_MEMORY_HBM);
+  memory::SingleStreamL2Allocator single_stream_l2_allocator(&allocator);
+
+  auto alloc_context_holder =
+      KernelRunContextFaker().KernelIONum(2, 1).Inputs({&single_stream_l2_allocator, reinterpret_cast<void *>(0UL)}).Build();
+  auto alloc_context = alloc_context_holder.GetContext<KernelContext>();
+
+  ASSERT_NE(registry.FindKernelFuncs("AllocMemHbm"), nullptr);
+  ASSERT_NE(registry.FindKernelFuncs("AllocMemHbm")->outputs_creator, nullptr);
+  ASSERT_NE(registry.FindKernelFuncs("AllocMemHbm")->run_func, nullptr);
+  ASSERT_EQ(registry.FindKernelFuncs("AllocMemHbm")->outputs_creator(nullptr, alloc_context), ge::GRAPH_SUCCESS);
+  ASSERT_EQ(kernel::AllocHbmMem(alloc_context), ge::GRAPH_SUCCESS);
+
+  auto tensor_data = alloc_context->GetOutputPointer<GertTensorData>(0);
+  ASSERT_NE(tensor_data, nullptr);
+  EXPECT_EQ(tensor_data->GetAddr(), nullptr);
+  EXPECT_EQ(tensor_data->GetSize(), 0U);
+  EXPECT_EQ(tensor_data->GetPlacement(), kOnDeviceHbm);
+
+  allocator.Finalize();
+  alloc_context_holder.FreeAll();
+}
+
 TEST_F(MemoryKernelUT, FreeHoldAddrSuccess) {
   memory::CachingMemAllocator allocator(0, RT_MEMORY_HBM);
   memory::SingleStreamL2Allocator single_stream_l2_allocator(&allocator);

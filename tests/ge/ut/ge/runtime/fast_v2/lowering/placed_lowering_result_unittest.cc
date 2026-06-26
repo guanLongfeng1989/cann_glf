@@ -176,12 +176,14 @@ TEST_F(PlacedLowerResultUT, ResultGet2_P2pToHbm) {
                               {ValueHolder::CreateFeed(0)},
                               {DevMemValueHolder::CreateSingleDataOutput("Data", {}, 0)}};
   lower_result.out_addrs[0]->SetPlacement(kOnDeviceP2p);
+  auto address = lower_result.out_addrs[0].get();
 
   PlacedLoweringResult plr(node, std::move(lower_result));
   auto result = plr.GetOutputTensorResult(global_data, 0, {kOnDeviceHbm, bg::kMainStream});
   ASSERT_NE(result, nullptr);
   EXPECT_TRUE(result->has_init);
   ASSERT_EQ(result->order_holders.size(), 1);
+  EXPECT_EQ(result->address.get(), address);
 }
 
 TEST_F(PlacedLowerResultUT, ResultGet2_DevicePlacementWithGuard) {
@@ -562,6 +564,16 @@ TEST_F(PlacedLowerResultUT, ResultGet_HostToHbm) {
     dependency_node.emplace_back(holder->GetFastNode()->GetType(), -1);
   }
   EXPECT_EQ(checker.StrictConnectFrom(dependency_node, true), "success");
+
+  auto alloc_mem = ge::ExecuteGraphUtils::FindFirstNodeMatchType(result->address->GetCurrentExecuteGraph(),
+                                                                 "AllocMemHbm");
+  ASSERT_NE(alloc_mem, nullptr);
+  EXPECT_EQ(FastNodeTopoChecker(alloc_mem)
+                .StrictConnectFrom({{"SelectL2Allocator", 0}, {"CalcUnalignedTensorSizeFromStorage", 0}}, true),
+            "success");
+  EXPECT_EQ(ge::ExecuteGraphUtils::FindFirstNodeMatchType(result->address->GetCurrentExecuteGraph(),
+                                                          "CalcCopyAllocSize"),
+            nullptr);
 }
 
 TEST_F(PlacedLowerResultUT, ResultGet_HostToHbmOnInit_Const) {
@@ -1014,29 +1026,14 @@ TEST_F(PlacedLowerResultUT, ResultGet_PlacementEndToHbm) {
   auto root_model = GeModelBuilder(compute_graph).BuildGeRootModel();
   LoweringGlobalData global_data = GlobalDataFaker(root_model).Build();
 
-  ge::DataType data_type = ge::DT_FLOAT;
-  auto dt_holder = bg::ValueHolder::CreateConst(&data_type, sizeof(data_type));
-
-  LowerResult lower_result = {HyperStatus::Success(),
-                              {ValueHolder::CreateFeed(2)},
-                              {ValueHolder::CreateFeed(0)},
-                              {DevMemValueHolder::CreateSingleDataOutput("Data", {}, 0)}};
+  LowerResult lower_result = {
+      HyperStatus::Success(), {ValueHolder::CreateFeed(2)}, {ValueHolder::CreateFeed(0)}, {DevMemValueHolder::CreateSingleDataOutput("Data", {}, 0)}};
   lower_result.out_addrs[0]->SetPlacement(kTensorPlacementEnd);
-
-  auto order_holders = lower_result.order_holders;
-  auto shape = lower_result.out_shapes[0];
-  auto address = lower_result.out_addrs[0];
 
   PlacedLoweringResult plr(node, std::move(lower_result));
   auto result = plr.GetOutputResult(global_data, 0, {kOnDeviceHbm, bg::kMainStream}, false);
 
-  EXPECT_EQ(result->address->GetFastNode()->GetType(), "LaunchH2DCopy");
-  FastNodeTopoChecker checker(result->address);
-  EXPECT_EQ(checker.StrictConnectFrom(std::vector<FastSrcNode>({{"AllocMemHbm", 0},
-                                                                {"SplitRtStreams", 0},
-                                                                {"Data", 0},
-                                                                {"CalcTensorSizeFromStorage", 0}}),
-                                      true),
-            "success");
+  EXPECT_EQ(result, nullptr);
 }
+
 }  // namespace gert
