@@ -1255,11 +1255,7 @@ void LoadCustomOpLib(bool need_load_ops_plugin) {
   GetPluginSoFileList(plugin_path, fileList, caffe_parser_path);
 
   // sort, move "_legacy.so" to the end
-  std::stable_partition(fileList.begin(), fileList.end(), [](const std::string &file_path) {
-    return file_path.size() < std::strlen(kLegacySoSuffix) ||
-           file_path.compare((file_path.size() - std::strlen(kLegacySoSuffix)), std::strlen(kLegacySoSuffix),
-                             kLegacySoSuffix) != 0;
-  });
+  std::stable_partition(fileList.begin(), fileList.end(), ge::IsLegacySoFile);
 
   // no file
   if (fileList.empty() && caffe_parser_path.empty()) {
@@ -1499,6 +1495,12 @@ static Status SetAttrOptions(Graph &graph) {
   return SUCCESS;
 }
 }  // namespace
+
+bool IsLegacySoFile(const std::string &file_path) {
+  return file_path.size() < std::strlen(kLegacySoSuffix) ||
+         file_path.compare((file_path.size() - std::strlen(kLegacySoSuffix)), std::strlen(kLegacySoSuffix),
+                           kLegacySoSuffix) != 0;
+}
 
 Status CallAmctInterface(Graph &graph, std::map<std::string, std::string> &options) {
   auto it = options.find(std::string(ge::COMPRESSION_OPTIMIZE_CONF));
