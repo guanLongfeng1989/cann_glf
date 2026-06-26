@@ -640,7 +640,12 @@ static CJsonObj *CJsonParseByParser(CJsonParser *parser) {
   }
 
   SkipUtf8Bom(parser);
-  if (!ParseCJsonObj(parser, obj) || (parser->parserIndex != parser->contentLen)) {
+  if (!ParseCJsonObj(parser, obj)) {
+    FreeCJsonObj(obj);
+    return NULL;
+  }
+  SkipWhiteSpace(parser);
+  if (parser->parserIndex != parser->contentLen) {
     FreeCJsonObj(obj);
     return NULL;
   }
