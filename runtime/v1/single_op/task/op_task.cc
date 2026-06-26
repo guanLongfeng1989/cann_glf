@@ -738,11 +738,6 @@ Status TbeOpTask::DoLaunchKernel(aclrtStream const stream) {
 Status TbeOpTask::DoLaunchKernelWithArgsEx(aclrtStream const stream) {
   auto *const sm_desc = PtrToPtr<void, rtSmDesc_t>(sm_desc_);
   cfg_.dumpflag = 0U;
-  if (gert::GlobalProfilingWrapper::GetInstance()->IsEnabled(gert::ProfilingType::kScale)) {
-    const std::string op_type = op_desc_->GetType();
-    bool enabled = MsprofCheckOpSwitch(0U, op_type.c_str(), op_type.length());
-    cfg_.enableProfiling = enabled ? 1U : 0U;
-  }
   if (handle_ == nullptr) {
     GE_CHK_RT_RET(rtKernelLaunchWithFlagV2(stub_func_, block_dim_, &args_ex_, sm_desc, stream, 0U, &cfg_));
   } else {
