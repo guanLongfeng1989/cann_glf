@@ -13,6 +13,10 @@
 #include <cstdlib>
 #include <mutex>
 #include <string>
+#include <thread>
+#include <chrono>
+  #include <Python.h>
+#include <iostream>
 
 #include "analyzer/analyzer.h"
 #include "common/compile_profiling/ge_trace_wrapper.h"
@@ -169,6 +173,61 @@ Status GELib::Initialize(const std::map<std::string, std::string> &options) {
   return SUCCESS;
 }
 
+void print_python_stack() {
+#if PY_MAJOR_VERSION >= 3 && PY_MINOR_VERSION >= 13
+    PyFrameObject* frame = PyEval_GetFrame();
+#else
+    PyFrameObject* frame = PyEval_GetFrame();
+#endif
+
+    if (frame == NULL) {
+        std::cout << "No active Python frame." << std::endl;
+        return;
+    }
+
+    std::cout << "Python stack trace (most recent call last):" << std::endl;
+
+    while (frame != NULL) {
+#if PY_MAJOR_VERSION >= 3 && PY_MINOR_VERSION >= 11
+        PyCodeObject* code = PyFrame_GetCode(frame);
+#else
+        PyCodeObject* code = frame->f_code;
+#endif
+        if (code == NULL) {
+            break;
+        }
+
+#if PY_MAJOR_VERSION >= 3 && PY_MINOR_VERSION >= 13
+        PyObject* py_name = PyCode_GetName(code);
+        PyObject* py_filename = PyCode_GetFilename(code);
+        const char* name_str = PyUnicode_AsUTF8(py_name);
+        const char* filename_str = PyUnicode_AsUTF8(py_filename);
+#else
+        const char* name_str = (code->co_name != NULL) ? PyUnicode_AsUTF8(code->co_name) : "<unknown>";
+        const char* filename_str = (code->co_filename != NULL) ? PyUnicode_AsUTF8(code->co_filename) : "<unknown>";
+#endif
+        int lineno = PyFrame_GetLineNumber(frame);
+
+        std::cout << "  File \"" << filename_str
+                  << "\", line " << lineno
+                  << ", in " << name_str << std::endl;
+
+#if PY_MAJOR_VERSION >= 3 && PY_MINOR_VERSION >= 13
+        Py_DECREF(py_name);
+        Py_DECREF(py_filename);
+#endif
+
+#if PY_MAJOR_VERSION >= 3 && PY_MINOR_VERSION >= 11
+        Py_DECREF(code);
+        PyFrameObject* next_frame = PyFrame_GetBack(frame);
+        Py_DECREF(frame);
+        frame = next_frame;
+#else
+        frame = frame->f_back;
+#endif
+    }
+}
+
 Status GELib::InnerInitialize(std::map<std::string, std::string> &options) {
   // Multiple initializations are not allowed
   if (init_flag_) {
@@ -225,7 +284,12 @@ Status GELib::InnerInitialize(std::map<std::string, std::string> &options) {
     return initOpsStatus;
   }
 
-  GELOGI("opsBuilderManager initial.");
+
+
+print_python_stack();
+  GELOGI("jmmmmmmmmmmm opsBuilderManager initial.");
+  std::this_thread::sleep_for(std::chrono::seconds(100));
+
   GE_TRACE_START(OpsKernelBuilderManagerInitialize);
   Status initOpsBuilderStatus = OpsKernelBuilderManager::Instance().Initialize(options, path_base);
   GE_INIT_TRACE_TIMESTAMP_END(OpsKernelBuilderManagerInitialize, "InnerInitialize::OpsKernelBuilderManager");
