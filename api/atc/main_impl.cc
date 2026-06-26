@@ -1495,7 +1495,7 @@ Status CallAmctInterface(Graph &graph, std::map<std::string, std::string> &optio
       error = (error == nullptr) ? "" : error;
       string errmsg = "AMCT is not installed, error: " + string(error);
       (void)REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char *>({"parameter", "value", "reason"}),
-            std::vector<const char *>({"--build_graph_already_initialized", "1", errmsg.c_str()}));
+            std::vector<const char *>({"--compression_optimize_conf", it->second.c_str(), errmsg.c_str()}));
       GELOGE(FAILED, "[Open][AmctSo] %s failed, error: %s", kAmctSo, error);
       return FAILED;
     }
