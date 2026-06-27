@@ -56,6 +56,7 @@ class VISIBILITY_EXPORT Om2ModelExecutor {
   ge::Status GetOpAttr(std::map<std::string, std::map<std::string, std::string>> &op_attr_map) const;
   ge::Status GetOpDescInfo(uint32_t device_id, uint32_t stream_id, uint32_t task_id,
                            ge::OpDescInfo &op_desc_info) const;
+  void SetSoHandles(const std::map<std::string, void *> &so_handles);
 
  private:
   class Impl;
