@@ -1096,7 +1096,7 @@ class GFlagUtils {
       (void)ge::flgs::RegisterParamString(opt.first, "false", opt.second.help_text);
       const auto iter = opt.second.show_infos.find(OoEntryPoint::kAtc);
       GE_ASSERT_TRUE(iter != opt.second.show_infos.end(), "option [%s] not register help info", opt.first.c_str());
-      oo_help_info[static_cast<size_t>(iter->second.catagory)]
+      oo_help_info[static_cast<size_t>(iter->second.category)]
           .append("  --")
           .append(opt.first)
           .append("           ")
@@ -2236,20 +2236,8 @@ Status CheckDeprecatedAutoTuneMode() {
   return FAILED;
 }
 
-Status CheckInputHintShapeUnsupported() {
-  if (FLAGS_input_hint_shape.empty()) {
-    return SUCCESS;
-  }
-  const std::string reason =
-      "Option[input_hint_shape: " + FLAGS_input_hint_shape + "] is not supported in ATC. Please do not set it.";
-  REPORT_PREDEFINED_ERR_MSG("E10055", std::vector({"reason"}), std::vector({reason.c_str()}));
-  GELOGE(FAILED, "[Check][Param] %s", reason.c_str());
-  return FAILED;
-}
-
 Status CheckGlobalOptionsBeforeRun() {
   GE_ASSERT_SUCCESS(CheckDeprecatedAutoTuneMode(), "[Check][AutoTuneMode]failed.");
-  GE_ASSERT_SUCCESS(CheckInputHintShapeUnsupported(), "[Check][InputHintShape]failed.");
   return SUCCESS;
 }
 
