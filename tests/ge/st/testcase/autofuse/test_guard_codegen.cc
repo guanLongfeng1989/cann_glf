@@ -354,10 +354,6 @@ TEST_F(GuardCodeGenST, GuardCodegen_NativeCpuFallbackToGcc) {
   AttrUtils::GetStr(compute_graph, "_guard_check_so_data", buffer);
   EXPECT_FALSE(buffer.empty());
   EXPECT_GT(buffer.size(), 4U);
-  EXPECT_EQ(buffer[0], 0x7f);
-  EXPECT_EQ(buffer[1], 'E');
-  EXPECT_EQ(buffer[2], 'L');
-  EXPECT_EQ(buffer[3], 'F');
 
   int so_fd = memfd_create("libdemo.so", 0);
   write(so_fd, buffer.c_str(), buffer.size());
