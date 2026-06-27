@@ -11,6 +11,7 @@
 #ifndef GE_HYBRID_EXECUTOR_HYBRID_MODEL_RT2_EXECUTOR_H_
 #define GE_HYBRID_EXECUTOR_HYBRID_MODEL_RT2_EXECUTOR_H_
 
+#include <unordered_set>
 #include "common/blocking_queue.h"
 #include "common/file_constant_utils/file_constant_utils.h"
 #include "common/thread_pool/thread_pool.h"
@@ -145,6 +146,7 @@ class HybridModelRtV2Executor : public HybridModelExecutor {
   Status PrepareInputData(InputData &current_data, const HybridModelExecutor::ExecuteArgs &args) const;
   Status PostProcResult(std::vector<GeTensor> &outputs) const;
   Status InitCtx();
+  Status InitHostModelInputIndices(const GeRootModelPtr &ge_root_model);
   Status CheckInputIsOnDevice();
   void InitHostInputFlags(const ge::ComputeGraphPtr &root_graph);
   Status InitModelIdentity(const std::shared_ptr<ge::GeRootModel> &ge_root_model,
@@ -196,6 +198,8 @@ class HybridModelRtV2Executor : public HybridModelExecutor {
   std::unique_ptr<gert::RtV2ExecutorInterface> executor_;
   size_t num_inputs_;
   size_t num_outputs_;
+  // 需要保留在 Host 侧、供 Host CPU 消费者零拷贝访问的模型输入索引。
+  std::unordered_set<uint32_t> host_model_input_indices_;
 
   std::vector<GeTensorDescPtr> output_descs_;
 
