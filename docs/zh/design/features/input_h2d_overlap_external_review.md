@@ -319,6 +319,42 @@ Target3 中新增或劣化较明显的 EVENT_WAIT：
 `imported/tdQ48ZNG7W`、`imported/VoYkaFzsSR` 这类原有 WAIT 变长是否由 `1300~1440`
 区间 planned group 间接触发。
 
+#### 单流 DP 默认策略
+
+默认策略在单 compute stream 场景下使用 DP，自动决定哪些输入保留模型执行前同步 H2D，哪些输入进入 planned H2D，以及 planned 输入如何成组。配置文件仍可用于 profiling 后人工收窄 planned 范围，也可只配置 `dp_estimation` 调整估算参数。
+
+DP 的目标函数：
+
+```text
+Minimize:
+  sync_h2d_us(legacy_inputs)
+  + compute1_us
+  + sum(max(0, planned_h2d_us(group_i) - cover_compute_us(group_i)))
+  + event_us(planned_groups)
+```
+
+约束：
+
+- Compute1 依赖模型执行前同步 H2D，不能遮盖自身依赖的输入拷贝。
+- H2Dgroup_i 只能被其 first consumer 之前的 Compute_i 遮盖。
+- planned wait point 必须在单 logical stream 上；多流场景暂不启用 DP 默认策略，继续使用用户配置。
+- batch copy 仍按 item 粒度估算成本，不按 group 总字节一次性估算，避免低估小块多 item 网络。
+
+可配置的估计值包括：
+
+| 参数 | 初始值 | 说明 |
+| --- | ---: | --- |
+| `compute_op_us` | 2 us/op | 无 profiling cost 时，单流 compute window 内每个可执行算子的估计耗时。 |
+| `compute_scale` | `1/2`、`1/3`、`1/4`、`1/5` 扫描 | 保守压低 compute 估计，用于校准默认值。 |
+| `h2d_peak_bandwidth_gbps` | A2/A3: 32, A5: 64 | 平台 H2D 峰值带宽估计。 |
+| `h2d_large_alpha` | 0.31 | item 大于 8 MB 时的有效带宽系数。 |
+| `h2d_mid_alpha` | 0.15 | item 64 KB 到 8 MB 时的有效带宽系数。 |
+| `h2d_small_us` | 6 us/item | item 小于 64 KB 时的固定耗时。 |
+| `event_us` | 1 us/event | 每个 planned wait point 的 record/wait 额外开销。 |
+| `batch_copy_base_us` | 待校准 | `aclrtMemcpyBatch` 单次 API 固定成本。 |
+
+这些参数首期只作为内部穿刺配置；只配置 `dp_estimation` 时仍走默认 DP。稳定后应固化默认值，避免把过多调参项暴露给普通用户。
+
 # 接口设计
 
 ### 新增/修改接口描述
