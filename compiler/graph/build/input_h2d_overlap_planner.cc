@@ -460,9 +460,9 @@ Status LoadInputH2DOverlapDpEstimation(const nlohmann::json &json_obj, InputH2DO
                     "[Get][InputH2DOverlapDpEstimation] batch_copy_base_us failed.");
   GE_CHK_STATUS_RET(GetConfigDouble(dp_json, "event_us", estimation.event_us),
                     "[Get][InputH2DOverlapDpEstimation] event_us failed.");
-  if ((estimation.h2d_peak_bandwidth_gbps == 0.0) ||
-      (estimation.h2d_large_alpha == 0.0) ||
-      (estimation.h2d_mid_alpha == 0.0) ||
+  if ((estimation.h2d_peak_bandwidth_gbps <= 0.0) ||
+      (estimation.h2d_large_alpha <= 0.0) ||
+      (estimation.h2d_mid_alpha <= 0.0) ||
       (estimation.h2d_large_threshold < estimation.h2d_small_threshold)) {
     GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapDpEstimation] invalid h2d estimation values.");
     return PARAM_INVALID;

@@ -16,7 +16,14 @@
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/attr_utils.h"
 #include "common/om2/codegen/om2_codegen_utils.h"
-#include "runtime/dev.h"
+
+typedef enum tagRtMemRequestFeature {
+  MEM_REQUEST_FEATURE_DEFAULT = 0,
+  MEM_REQUEST_FEATURE_OPP,
+  MEM_REQUEST_FEATURE_RESERVED
+} rtMemRequestFeature_t;
+
+extern "C" uint32_t rtGetTsMemType(rtMemRequestFeature_t featureType, uint32_t memSize);
 
 namespace ge {
 Status LabelGotoExTaskCodeBuilder::Contribute(TaskSemanticContributeContext &context) {
