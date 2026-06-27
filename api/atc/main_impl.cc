@@ -1096,7 +1096,7 @@ class GFlagUtils {
       (void)ge::flgs::RegisterParamString(opt.first, "false", opt.second.help_text);
       const auto iter = opt.second.show_infos.find(OoEntryPoint::kAtc);
       GE_ASSERT_TRUE(iter != opt.second.show_infos.end(), "option [%s] not register help info", opt.first.c_str());
-      oo_help_info[static_cast<size_t>(iter->second.catagory)]
+      oo_help_info[static_cast<size_t>(iter->second.category)]
           .append("  --")
           .append(opt.first)
           .append("           ")
