@@ -66,12 +66,12 @@ Status LoadAndRunFileCodeGenerator::BuildLoadBody(std::vector<BodyItem> &body, c
     if (task_code_builder->SupportsTableDriven()) {
       // 表驱动模式：调用 DispatchOp
       const auto stream_id = static_cast<int64_t>(task_code_builder->GetHeader().stream_id);
-      body.push_back(ChkStatus(
-          ast_.Call("DispatchOp",
-                    {ast_.Var("OpDef", "kOpDefs")[static_cast<int64_t>(op_idx)].Addr(),
-                     ast_.InitList({total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_,
-                                    func_handles_.Attr("data")(), stream_list_[stream_id], model_id_, instance_handle_,
-                                    mem_event_id_mem_map_, dev_dynamic_mem_ptrs_, overflow_addr_})})));
+      body.push_back(ChkStatus(ast_.Call(
+          "DispatchOp",
+          {ast_.Var("OpDef", "kOpDefs")[static_cast<int64_t>(op_idx)].Addr(),
+           ast_.InitList({total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_,
+                          func_handles_.Attr("data")(), stream_list_[stream_id], model_id_, instance_handle_,
+                          mem_event_id_mem_map_, dev_dynamic_mem_ptrs_, overflow_addr_, so_handles_.Addr()})})));
       op_idx++;
     } else {
       // RenderDistribution 模式：直接生成代码
@@ -138,9 +138,10 @@ Status LoadAndRunFileCodeGenerator::BuildRunBodyImpl(std::vector<BodyItem> &body
   auto exe_stream = ast_.Var("aclrtStream &", "exe_stream");
   auto body_item = is_async ? ast_.Str("RunAsync begin") : ast_.Str("Run begin");
   body.push_back(ast_.Call("OM2_LOGI", {body_item}));
-  body.push_back(ast_.If((input_count != "om2::INPUT_NUM") || (output_count != "om2::OUTPUT_NUM"), {
-      ast_.Return("ACL_ERROR_FAILURE"),
-  }));
+  body.push_back(ast_.If((input_count != "om2::INPUT_NUM") || (output_count != "om2::OUTPUT_NUM"),
+                         {
+                             ast_.Return("ACL_ERROR_FAILURE"),
+                         }));
   // 声明 input_data_N_tensor / output_data_N_tensor 变量（按 index 去重）。
   BuildRunBodyDeclareTensorIoVars(body, codegen_model.model_io.entries, input_data, output_data);
 
@@ -167,9 +168,9 @@ Status LoadAndRunFileCodeGenerator::BuildRunBodyImpl(std::vector<BodyItem> &body
   return SUCCESS;
 }
 
-void LoadAndRunFileCodeGenerator::BuildRunBodyDeclareTensorIoVars(
-    std::vector<BodyItem> &body, const std::vector<ModelIoEntry> &entries,
-    const VarRef &input_data, const VarRef &output_data) {
+void LoadAndRunFileCodeGenerator::BuildRunBodyDeclareTensorIoVars(std::vector<BodyItem> &body,
+                                                                  const std::vector<ModelIoEntry> &entries,
+                                                                  const VarRef &input_data, const VarRef &output_data) {
   std::set<uint32_t> declared_input_indices;
   std::set<uint32_t> declared_output_indices;
   for (const auto &entry : entries) {
@@ -184,19 +185,18 @@ void LoadAndRunFileCodeGenerator::BuildRunBodyDeclareTensorIoVars(
     }
     if (should_declare_tensor) {
       auto tensor = ast_.Var("auto", tensor_var_name);
-      body.push_back(ast_.VarDecl(tensor, ast_.ReinterpretCast("gert::Tensor *",
-          (entry.is_input ? input_data : output_data)[entry.index])));
+      body.push_back(ast_.VarDecl(
+          tensor, ast_.ReinterpretCast("gert::Tensor *", (entry.is_input ? input_data : output_data)[entry.index])));
     }
   }
 }
 
-void LoadAndRunFileCodeGenerator::BuildRunBodyProcessInputsAndAddrRefresh(
-    std::vector<BodyItem> &body, const std::vector<ModelIoEntry> &entries,
-    const VarRef &exe_stream, bool is_async) {
+void LoadAndRunFileCodeGenerator::BuildRunBodyProcessInputsAndAddrRefresh(std::vector<BodyItem> &body,
+                                                                          const std::vector<ModelIoEntry> &entries,
+                                                                          const VarRef &exe_stream, bool is_async) {
   for (const auto &entry : entries) {
-    const std::string tensor_var_name = entry.is_input ?
-        ("input_data_" + std::to_string(entry.index) + "_tensor") :
-        ("output_data_" + std::to_string(entry.index) + "_tensor");
+    const std::string tensor_var_name = entry.is_input ? ("input_data_" + std::to_string(entry.index) + "_tensor")
+                                                       : ("output_data_" + std::to_string(entry.index) + "_tensor");
     auto tensor = ast_.Var("auto", tensor_var_name);
     if (entry.is_addr_refreshable) {
       // OM2 临时处理：NoTask 连续输入复用输出展开为多段地址刷新。
@@ -210,9 +210,9 @@ void LoadAndRunFileCodeGenerator::BuildRunBodyProcessInputsAndAddrRefresh(
       auto dev_addr = ast_.Var("auto", addr_var_name);
       body.push_back(ast_.VarDecl(dev_addr, GetAddr(ast_.Var("void *", "total_dev_mem_ptr_"), entry.memory_offset)));
       if (is_async) {
-        body.push_back(ChkStatus(AclrtMemcpyAsync(dev_addr, tensor.Arrow("GetSize")(), tensor.Arrow("GetAddr")(),
-                                                   tensor.Arrow("GetSize")(), "ACL_MEMCPY_DEVICE_TO_DEVICE",
-                                                   exe_stream)));
+        body.push_back(
+            ChkStatus(AclrtMemcpyAsync(dev_addr, tensor.Arrow("GetSize")(), tensor.Arrow("GetAddr")(),
+                                       tensor.Arrow("GetSize")(), "ACL_MEMCPY_DEVICE_TO_DEVICE", exe_stream)));
       } else {
         body.push_back(ChkStatus(AclrtMemcpy(dev_addr, tensor.Arrow("GetSize")(), tensor.Arrow("GetAddr")(),
                                              tensor.Arrow("GetSize")(), "ACL_MEMCPY_DEVICE_TO_DEVICE")));
@@ -221,9 +221,9 @@ void LoadAndRunFileCodeGenerator::BuildRunBodyProcessInputsAndAddrRefresh(
   }
 }
 
-void LoadAndRunFileCodeGenerator::BuildRunBodyCopyOutputs(
-    std::vector<BodyItem> &body, const std::vector<ModelIoEntry> &entries,
-    const VarRef &exe_stream, bool is_async) {
+void LoadAndRunFileCodeGenerator::BuildRunBodyCopyOutputs(std::vector<BodyItem> &body,
+                                                          const std::vector<ModelIoEntry> &entries,
+                                                          const VarRef &exe_stream, bool is_async) {
   for (const auto &entry : entries) {
     if (entry.is_input || entry.is_addr_refreshable) {
       continue;
@@ -235,8 +235,7 @@ void LoadAndRunFileCodeGenerator::BuildRunBodyCopyOutputs(
     body.push_back(ast_.VarDecl(dev_addr, GetAddr(ast_.Var("void *", "total_dev_mem_ptr_"), entry.memory_offset)));
     if (is_async) {
       body.push_back(ChkStatus(AclrtMemcpyAsync(tensor.Arrow("GetAddr")(), tensor.Arrow("GetSize")(), dev_addr,
-                                                tensor.Arrow("GetSize")(), "ACL_MEMCPY_DEVICE_TO_DEVICE",
-                                                exe_stream)));
+                                                tensor.Arrow("GetSize")(), "ACL_MEMCPY_DEVICE_TO_DEVICE", exe_stream)));
     } else {
       body.push_back(ChkStatus(AclrtMemcpy(tensor.Arrow("GetAddr")(), tensor.Arrow("GetSize")(), dev_addr,
                                            tensor.Arrow("GetSize")(), "ACL_MEMCPY_DEVICE_TO_DEVICE")));

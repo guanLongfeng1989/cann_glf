@@ -79,11 +79,29 @@ struct AicoreTaskData {
   uint32_t num_io_addrs{0U};                     // ordered_args 中地址条目数（blob 条目紧随其后）
 };
 
+// HCCL 专属
+struct HcclTaskData {
+  std::string op_kernel_lib_name;
+  std::string op_type_name;
+  std::vector<uint8_t> private_def_data;
+  uint32_t args_idx{0U};
+  uint32_t num_io_addrs{0U};
+  uint32_t input_size{0U};
+  uint32_t output_size{0U};
+  uint32_t task_id{0U};
+  int64_t stream_id{0};
+  int64_t used_stream_num{0};
+  std::vector<int64_t> attached_stream_ids;
+  bool has_overflow{false};
+  bool is_collective_comm{false};
+};
+
 // OpDefBuildData 只持有一个 variant，零公共字段
 struct OpDefBuildData {
   std::vector<OpArgBuildData> ordered_args;  // 参数列表（多个 task 类型需要地址解析）
   std::variant<std::monostate,
-               AicoreTaskData  // KERNEL (AICORE)
+               AicoreTaskData,  // KERNEL (AICORE)
+               HcclTaskData     // HCCL
                >
       task_specific;
 };
@@ -132,6 +150,11 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
   }
 
   virtual Status RenderInitResource(std::vector<BodyItem> &items) {
+    (void)items;
+    return SUCCESS;
+  }
+
+  virtual Status RenderReleaseResource(std::vector<BodyItem> &items) {
     (void)items;
     return SUCCESS;
   }
