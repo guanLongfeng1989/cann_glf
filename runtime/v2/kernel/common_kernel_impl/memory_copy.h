@@ -40,6 +40,21 @@ enum class LaunchH2DCopyInputs {
   kNum
 };
 
+enum class CalcDeviceCopySizesInputs {
+  kSrcAddress,
+  kAllocator,
+  kDataType,
+  kStorageShape,
+  kStream,
+  kNum
+};
+
+enum class CalcDeviceCopySizesOutputs {
+  kAllocSize,
+  kCopySize,
+  kNum
+};
+
 enum class MemoryCopyH2HInputs {
   kSrcAddress,
   kSrcShape,
