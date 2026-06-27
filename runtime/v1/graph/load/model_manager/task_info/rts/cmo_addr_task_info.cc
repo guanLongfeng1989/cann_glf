@@ -14,7 +14,7 @@
 #include "graph/load/model_manager/davinci_model.h"
 #include "graph/load/model_manager/model_utils.h"
 #include "graph/args_format_desc.h"
-#include "runtime/dev.h"
+#include "graph/load/model_manager/runtime_ts_mem_type.h"
 
 namespace ge {
 constexpr uint32_t kMaxPrefetchLen = 120U * 1024U * 1024U;

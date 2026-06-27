@@ -20,7 +20,12 @@
 #include <iostream>
 #include "rt_external_dqs.h"
 #include "rt_external_kernel.h"
-#include "runtime/dev.h"
+
+typedef enum tagRtMemRequestFeature {
+  MEM_REQUEST_FEATURE_DEFAULT = 0,
+  MEM_REQUEST_FEATURE_OPP,
+  MEM_REQUEST_FEATURE_RESERVED
+} rtMemRequestFeature_t;
 
 extern std::string g_runtime_stub_mock;
 extern std::string g_runtime_stub_mock_v2;
