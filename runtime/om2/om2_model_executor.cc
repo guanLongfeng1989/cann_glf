@@ -43,7 +43,8 @@ constexpr uint8_t OM2_MAGIC[] = {0x50, 0x4B, 0x03, 0x04};
 
 using Om2ModelHandle = void *;
 using CreateFunc = ge::graphStatus (*)(Om2ModelHandle *, rtModel_t *, const char **, const void **, size_t *, int,
-                                       void **, void *, uint64_t *, uint32_t, void *);
+                                       void **, void *, uint64_t *, uint32_t, void *,
+                                       const std::map<std::string, void *> *);
 using LoadFunc = ge::graphStatus (*)(Om2ModelHandle *);
 using DestroyFunc = ge::graphStatus (*)(Om2ModelHandle *);
 using RunFunc = ge::graphStatus (*)(Om2ModelHandle *, int, void **, int, void **, int32_t streamSyncTimeout);
@@ -382,6 +383,8 @@ void ParseOpAttrJsonToMapInternal(const ge::JsonFile &op_attr_json,
 }  // namespace
 
 class Om2ModelExecutor::Impl {
+  friend class Om2ModelExecutor;
+
  public:
   ge::Status ParseModel(ge::ModelData &model_data, ge::ReadonlyByteBuffer &weight_buf, ge::JsonFile &constants_json,
                         std::vector<KernelBinInfo> &kernel_bin_info) {
@@ -557,7 +560,7 @@ class Om2ModelExecutor::Impl {
     GE_ASSERT_SUCCESS(run_model_info_.create_func(
         &run_model_info_.model_handle, &run_model_info_.rt_model_handle, bin_files.data(), bin_data.data(),
         bin_sizes.data(), static_cast<int>(bin_data.size()), constants.empty() ? nullptr : constants.data(), work_ptr,
-        &session_id_, load_arg.model_id, dump_manager_.get()));
+        &session_id_, load_arg.model_id, dump_manager_.get(), so_handles_.empty() ? nullptr : &so_handles_));
     return ge::GRAPH_SUCCESS;
   }
 
@@ -940,9 +943,14 @@ class Om2ModelExecutor::Impl {
   // 当前档位维度值，由 SetDynamicSize 写入，GetCurrentShape 读取
   std::vector<uint64_t> cur_batch_size_;
   int32_t dynamic_type_ = 0;  // 0=FIXED
+  std::map<std::string, void *> so_handles_;
 };
 
 Om2ModelExecutor::Om2ModelExecutor() : impl_(std::make_unique<Impl>()) {}
+
+void Om2ModelExecutor::SetSoHandles(const std::map<std::string, void *> &so_handles) {
+  impl_->so_handles_ = so_handles;
+}
 
 Om2ModelExecutor::~Om2ModelExecutor() {
   if (impl_) {
