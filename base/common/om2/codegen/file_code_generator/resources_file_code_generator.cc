@@ -166,7 +166,8 @@ void ResourcesFileCodeGenerator::BuildInitSessionScopeMemory(std::vector<BodyIte
       session_scope_mem_ptr_.Addr(), static_cast<int64_t>(ss_it->second.memory_size), "ACL_MEM_MALLOC_HUGE_FIRST")));
 }
 
-MethodDef *ResourcesFileCodeGenerator::BuildReleaseResourcesMethod(const Om2CodegenModel &codegen_model) {
+MethodDef *ResourcesFileCodeGenerator::BuildReleaseResourcesMethod(
+    const Om2CodegenModel &codegen_model, const std::vector<TaskCodeBuilderPtr> &task_code_builders) {
   std::vector<BodyItem> body;
   (void)body.emplace_back(ast_.Call("OM2_LOGI", {ast_.Str("ReleaseResources begin")}));
   const auto &runtime = codegen_model.runtime;
@@ -211,6 +212,10 @@ MethodDef *ResourcesFileCodeGenerator::BuildReleaseResourcesMethod(const Om2Code
                                           }));
   }
   BuildReleaseResourcesMethodForControlTask(body, runtime);
+  for (const auto &task_code_builder : task_code_builders) {
+    GE_ASSERT_NOTNULL(task_code_builder);
+    GE_ASSERT_SUCCESS(task_code_builder->RenderReleaseResource(body));
+  }
   auto i = ast_.Var("int", "i");
   (void)body.emplace_back(ChkStatus(AclmdlRIDestroy(model_handle_)));
   (void)body.emplace_back(ast_.If(session_scope_mem_ptr_ != nullptr, {
