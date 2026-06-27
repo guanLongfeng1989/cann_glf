@@ -43,7 +43,7 @@ ScalableAllocator::ScalableAllocator(SpanAllocator &span_allocator, DeviceMemAll
 
 ScalableAllocator::~ScalableAllocator() {
   try {
-    Finalize(true);
+    Finalize(false);
     span_layers_.clear();
     new_span_layers_.clear();
     new_span_layer_ids_.clear();
