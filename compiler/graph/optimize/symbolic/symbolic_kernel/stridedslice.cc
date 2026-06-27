@@ -659,6 +659,8 @@ static graphStatus StridedSliceSymbolicKernelCompute(gert::InferSymbolComputeCon
   }
   return ComputeStridedSliceOutput(context, index_input, input_x_dims, input_x_symbols);
 }
+REGISTER_SYMBOLIC_KERNEL(StridedSlice, StridedSliceSymbolicKernelCompute);
+REGISTER_SYMBOLIC_KERNEL(StridedSliceD, StridedSliceSymbolicKernelCompute);
 
 static graphStatus StridedSliceV2SymbolicKernelCompute(gert::InferSymbolComputeContext *context) {
   GE_ASSERT_NOTNULL(context);
