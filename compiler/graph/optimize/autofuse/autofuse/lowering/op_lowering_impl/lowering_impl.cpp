@@ -862,6 +862,197 @@ graphStatus LowerStridedSlice(const NodePtr &node) {
   return GRAPH_SUCCESS;
 }
 
+graphStatus LowerStridedSliceV2(const NodePtr &node) {
+  const auto x_anchor = node->GetInDataAnchor(0);
+  GE_ASSERT_NOTNULL(x_anchor);
+  std::vector<ge::Expression> x_dims;
+  GE_WARN_ASSERT_GRAPH_SUCCESS(loop::GetBufferShape(x_anchor, x_dims));
+  GE_ASSERT(!x_dims.empty());
+
+  // Get begin from input 1
+  std::vector<int64_t> begin_list;
+  GE_WARN_ASSERT(AutofuseUtils::GetListIntFromInput(node, begin_list, "begin") == GRAPH_SUCCESS,
+                 "Skip lowering node %s, as: Failed to get begin from input.", node->GetNamePtr());
+  GE_ASSERT(!begin_list.empty());
+
+  // Get optional axes from input 3; default to [0, 1, 2, ...]
+  std::vector<int64_t> axes_list;
+  bool has_axes = (AutofuseUtils::GetListIntFromInput(node, axes_list, "axes") == GRAPH_SUCCESS && !axes_list.empty());
+  if (!has_axes) {
+    for (size_t i = 0UL; i < begin_list.size(); ++i) {
+      axes_list.emplace_back(static_cast<int64_t>(i));
+    }
+  }
+  GE_ASSERT_TRUE(axes_list.size() == begin_list.size(),
+                 "axes size: %zu should equal to begin size: %zu", axes_list.size(), begin_list.size());
+
+  // Get optional strides from input 4; default to all ones
+  std::vector<int64_t> stride_list;
+  bool has_strides =
+      (AutofuseUtils::GetListIntFromInput(node, stride_list, "strides") == GRAPH_SUCCESS && !stride_list.empty());
+  if (!has_strides) {
+    stride_list.assign(begin_list.size(), 1L);
+  }
+  GE_ASSERT_TRUE(stride_list.size() == begin_list.size(),
+                 "strides size: %zu should equal to begin size: %zu", stride_list.size(), begin_list.size());
+
+  // Expand axes-based begin/strides to full-dimension index vectors
+  std::vector<int64_t> full_begin(x_dims.size(), 0L);
+  std::vector<int64_t> full_strides(x_dims.size(), 1L);
+  for (size_t i = 0UL; i < axes_list.size(); ++i) {
+    auto axis = axes_list[i];
+    if (axis < 0L) {
+      axis += static_cast<int64_t>(x_dims.size());
+    }
+    GE_WARN_ASSERT(axis >= 0L && axis < static_cast<int64_t>(x_dims.size()),
+                   "Skip lowering node %s, as: axes[%zu]=%lld is out of range.", node->GetNamePtr(), i, axis);
+    const auto axis_index = static_cast<size_t>(axis);
+    full_begin[axis_index] = begin_list[i];
+    full_strides[axis_index] = stride_list[i];
+  }
+
+  // Build index_input using full-dimension begin/strides (same as LowerStridedSlice)
+  StrdedSliceIndexInputs index_input;
+  for (size_t i = 0UL; i < full_begin.size(); ++i) {
+    GE_WARN_ASSERT(full_strides[i] >= 0,
+                   "Skip lowering node %s, as: The value stride is %ld, it must be greater than or equal to zero.",
+                   node->GetName().c_str(), full_strides[i]);
+    index_input.start_indexes.push_back(full_begin[i] >= 0 ? Symbol(full_begin[i])
+                                                           : Symbol(full_begin[i]) + x_dims[i]);
+    index_input.strides_indexes.push_back(Symbol(full_strides[i]));
+  }
+
+  // Get mask attributes
+  StridedSliceMaskAttr mask_attr;
+  GE_ASSERT_TRUE(AttrUtils::GetInt(node->GetOpDesc(), "begin_mask", mask_attr.begin_mask));
+  GE_ASSERT_TRUE(AttrUtils::GetInt(node->GetOpDesc(), "end_mask", mask_attr.end_mask));
+  GE_ASSERT_TRUE(AttrUtils::GetInt(node->GetOpDesc(), "ellipsis_mask", mask_attr.ellipsis_mask));
+  GE_ASSERT_TRUE(AttrUtils::GetInt(node->GetOpDesc(), "new_axis_mask", mask_attr.new_axis_mask));
+  GE_ASSERT_TRUE(AttrUtils::GetInt(node->GetOpDesc(), "shrink_axis_mask", mask_attr.shrink_axis_mask));
+
+  // Check for redundant node (input dims == output dims)
+  bool is_redundant_node = IsRedundantNode(node, x_dims);
+  if (is_redundant_node) {
+    GE_WARN_ASSERT_GRAPH_SUCCESS(ConvertToDirectLoad(node),
+                                 "Skip lowering node %s, as: ConvertToDirectLoad failed", node->GetNamePtr());
+    return GRAPH_SUCCESS;
+  }
+
+  auto stride_list_end_index = full_strides.size() - 1;
+  GE_WARN_ASSERT(full_strides[stride_list_end_index] == 1,
+                 "Skip lowering node %s, as: The end stride is %ld, it must be equal to one.",
+                 node->GetName().c_str(), full_strides[stride_list_end_index]);
+
+  GE_WARN_ASSERT_GRAPH_SUCCESS(InferShapeStridedSlice(x_dims, mask_attr, index_input));
+  string not_lowering_reason;
+  auto stride_slice = loop::StoreStridedSlice(node->GetOutDataAnchor(0), x_anchor, index_input.start_indexes,
+                                              index_input.strides_indexes, x_dims, not_lowering_reason);
+  if (!not_lowering_reason.empty()) {
+    GELOGI("Skip lowering node %s, as: %s", node->GetNamePtr(), not_lowering_reason.c_str());
+    loop::StoreExtern(node->GetOutDataAnchor(0));
+    return GRAPH_SUCCESS;
+  }
+  loop::Store(node->GetOutDataAnchor(0), stride_slice);
+  GELOGI("StridedSliceV2 node: %s lowered successfully", node->GetNamePtr());
+  return GRAPH_SUCCESS;
+}
+
+graphStatus LowerStridedSliceV3(const NodePtr &node) {
+  GELOGI("[StridedSliceV3] Enter lowering for node: %s", node->GetNamePtr());
+
+  const auto x_anchor = node->GetInDataAnchor(0);
+  GE_ASSERT_NOTNULL(x_anchor);
+  std::vector<ge::Expression> x_dims;
+  GE_WARN_ASSERT_GRAPH_SUCCESS(loop::GetBufferShape(x_anchor, x_dims));
+  GE_ASSERT(!x_dims.empty());
+  GELOGI("[StridedSliceV3] Node %s, input rank: %zu", node->GetNamePtr(), x_dims.size());
+
+  // Get begin from input 1
+  std::vector<int64_t> begin_list;
+  GE_WARN_ASSERT(AutofuseUtils::GetListIntFromInput(node, begin_list, "begin") == GRAPH_SUCCESS,
+                 "Skip lowering node %s, as: Failed to get begin from input.", node->GetNamePtr());
+  GE_ASSERT(!begin_list.empty());
+  GELOGI("[StridedSliceV3] Node %s, begin size: %zu", node->GetNamePtr(), begin_list.size());
+
+  // Get optional axes from input 3; default to [0, 1, 2, ...]
+  std::vector<int64_t> axes_list;
+  bool has_axes = (AutofuseUtils::GetListIntFromInput(node, axes_list, "axes") == GRAPH_SUCCESS && !axes_list.empty());
+  if (!has_axes) {
+    for (size_t i = 0UL; i < begin_list.size(); ++i) {
+      axes_list.emplace_back(static_cast<int64_t>(i));
+    }
+  }
+  GE_ASSERT_TRUE(axes_list.size() == begin_list.size(),
+                 "axes size: %zu should equal to begin size: %zu", axes_list.size(), begin_list.size());
+
+  // Get optional strides from input 4; default to all ones
+  std::vector<int64_t> stride_list;
+  bool has_strides =
+      (AutofuseUtils::GetListIntFromInput(node, stride_list, "strides") == GRAPH_SUCCESS && !stride_list.empty());
+  if (!has_strides) {
+    stride_list.assign(begin_list.size(), 1L);
+  }
+  GE_ASSERT_TRUE(stride_list.size() == begin_list.size(),
+                 "strides size: %zu should equal to begin size: %zu", stride_list.size(), begin_list.size());
+
+  // Expand axes-based begin/strides to full-dimension index vectors
+  std::vector<int64_t> full_begin(x_dims.size(), 0L);
+  std::vector<int64_t> full_strides(x_dims.size(), 1L);
+  for (size_t i = 0UL; i < axes_list.size(); ++i) {
+    auto axis = axes_list[i];
+    if (axis < 0L) {
+      axis += static_cast<int64_t>(x_dims.size());
+    }
+    GE_WARN_ASSERT(axis >= 0L && axis < static_cast<int64_t>(x_dims.size()),
+                   "Skip lowering node %s, as: axes[%zu]=%lld is out of range.", node->GetNamePtr(), i, axis);
+    const auto axis_index = static_cast<size_t>(axis);
+    full_begin[axis_index] = begin_list[i];
+    full_strides[axis_index] = stride_list[i];
+  }
+
+  // Build index_input using full-dimension begin/strides
+  // V3 has no mask attributes, uses direct begin/end clamping instead
+  StrdedSliceIndexInputs index_input;
+  for (size_t i = 0UL; i < full_begin.size(); ++i) {
+    GE_WARN_ASSERT(full_strides[i] >= 0,
+                   "Skip lowering node %s, as: The value stride is %ld, it must be greater than or equal to zero.",
+                   node->GetName().c_str(), full_strides[i]);
+    // Clamp begin: negative -> add dim_size, then clip to [0, dim_size]
+    Expression begin_expr = (full_begin[i] >= 0) ? Symbol(full_begin[i]) : Symbol(full_begin[i]) + x_dims[i];
+    begin_expr = (EXPECT_SYMBOL_LT(begin_expr, kSymbolZero)) ? kSymbolZero : begin_expr;
+    index_input.start_indexes.push_back(begin_expr);
+    index_input.strides_indexes.push_back(Symbol(full_strides[i]));
+  }
+
+  // Check for redundant node (input dims == output dims)
+  bool is_redundant_node = IsRedundantNode(node, x_dims);
+  if (is_redundant_node) {
+    GELOGI("[StridedSliceV3] Node %s is redundant, converting to direct load", node->GetNamePtr());
+    GE_WARN_ASSERT_GRAPH_SUCCESS(ConvertToDirectLoad(node),
+                                 "Skip lowering node %s, as: ConvertToDirectLoad failed", node->GetNamePtr());
+    return GRAPH_SUCCESS;
+  }
+
+  auto stride_list_end_index = full_strides.size() - 1;
+  GE_WARN_ASSERT(full_strides[stride_list_end_index] == 1,
+                 "Skip lowering node %s, as: The end stride is %ld, it must be equal to one.",
+                 node->GetName().c_str(), full_strides[stride_list_end_index]);
+
+  // V3 does not need InferShapeStridedSlice (no mask attributes),
+  // output shape is already handled by symbolic shape inference (CalculateOutputDimsForV3)
+  string not_lowering_reason;
+  auto stride_slice = loop::StoreStridedSlice(node->GetOutDataAnchor(0), x_anchor, index_input.start_indexes,
+                                              index_input.strides_indexes, x_dims, not_lowering_reason);
+  if (!not_lowering_reason.empty()) {
+    GELOGI("[StridedSliceV3] Skip lowering node %s, as: %s", node->GetNamePtr(), not_lowering_reason.c_str());
+    loop::StoreExtern(node->GetOutDataAnchor(0));
+    return GRAPH_SUCCESS;
+  }
+  loop::Store(node->GetOutDataAnchor(0), stride_slice);
+  GELOGI("[StridedSliceV3] Node %s lowered successfully", node->GetNamePtr());
+  return GRAPH_SUCCESS;
+}
+
 graphStatus LowerSplit(const NodePtr &node) {
   int64_t split_dim = 0L;
   InDataAnchorPtr x_anchor;
@@ -1351,7 +1542,8 @@ REGISTER_LOWERING_WITH_EXISTED(Slice, LowerSlice);
 REGISTER_LOWERING_WITH_EXISTED(SliceD, LowerSlice);
 REGISTER_LOWERING_WITH_EXISTED(StridedSlice, LowerStridedSlice);
 REGISTER_LOWERING_WITH_EXISTED(StridedSliceD, LowerStridedSlice);
-REGISTER_LOWERING_WITH_EXISTED(StridedSliceV2, LowerStridedSlice);
+REGISTER_LOWERING_WITH_EXISTED(StridedSliceV2, LowerStridedSliceV2);
+REGISTER_LOWERING_WITH_EXISTED(StridedSliceV3, LowerStridedSliceV3);
 REGISTER_LOWERING_WITH_EXISTED(Split, LowerSplit);
 REGISTER_LOWERING_WITH_EXISTED(SplitD, LowerSplit);
 REGISTER_LOWERING_WITH_EXISTED(SplitV, LowerSplit);
@@ -2579,6 +2771,31 @@ REGISTER_LOWERING(Log1p) {
   output = loop::Where(loop::Ne(input_add_one, one), output, x);
   output = loop::Where(loop::Ne(input_add_one, inf), output, input_mid);
   loop::Store(node->GetOutDataAnchor(0), output);
+  return GRAPH_SUCCESS;
+}
+REGISTER_LOWERING(Swish) {
+  GE_WARN_ASSERT(node->GetAllInDataAnchorsSize() == 1U, "Input size is not 1.");
+  auto x_anchor = node->GetInDataAnchor(0);
+  GE_ASSERT_NOTNULL(x_anchor);
+  auto src = x_anchor->GetPeerOutAnchor();
+  GE_ASSERT_NOTNULL(src);
+  std::vector<Expression> dims;
+  GE_WARN_ASSERT(loop::GetBufferShape(src, dims) == GRAPH_SUCCESS,
+                 "Failed to get 0th-input symbol shape.");
+  auto desc = src->GetOwnerNode()->GetOpDesc()->GetOutputDescPtr(src->GetIdx());
+  GE_WARN_ASSERT(desc != nullptr, "Input opdesc is nullptr.");
+  auto dtype = desc->GetDataType();
+
+  float32_t scale = 1.0f;
+  (void)AttrUtils::GetFloat(node->GetOpDesc(), "scale", scale);
+
+  auto x = loop::Load(x_anchor);
+  auto sigmoid_input = x;
+  if (!IsClose(scale, 1.0f)) {
+    auto scale_var = ScalarBroadcast2Size(ToPrecString(scale, 7), dtype, dims.size());
+    sigmoid_input = loop::Mul(x, scale_var);
+  }
+  loop::Store(node->GetOutDataAnchor(0), loop::Mul(x, loop::Sigmoid(sigmoid_input)));
   return GRAPH_SUCCESS;
 }
 }  // namespace ge
