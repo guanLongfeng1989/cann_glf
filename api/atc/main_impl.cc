@@ -1496,13 +1496,14 @@ Status CallAmctInterface(Graph &graph, std::map<std::string, std::string> &optio
   auto it = options.find(std::string(ge::COMPRESSION_OPTIMIZE_CONF));
   if ((it != options.end()) && (!it->second.empty())) {
     options.insert(std::pair<std::string, std::string>("build_graph_already_initialized", "1"));
-    void* handle = mmDlopen(kAmctSo, static_cast<int32_t>(MMPA_RTLD_NOW));
+    void *handle = mmDlopen(kAmctSo, static_cast<int32_t>(MMPA_RTLD_NOW));
     if (handle == nullptr) {
       const char_t *error = mmDlerror();
       error = (error == nullptr) ? "" : error;
       string errmsg = "AMCT is not installed, error: " + string(error);
-      (void)REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char *>({"parameter", "value", "reason"}),
-            std::vector<const char *>({"--compression_optimize_conf", it->second.c_str(), errmsg.c_str()}));
+      (void)REPORT_PREDEFINED_ERR_MSG(
+          "E10001", std::vector<const char *>({"parameter", "value", "reason"}),
+          std::vector<const char *>({"--compression_optimize_conf", it->second.c_str(), errmsg.c_str()}));
       GELOGE(FAILED, "[Open][AmctSo] %s failed, error: %s", kAmctSo, error);
       return FAILED;
     }
@@ -1648,10 +1649,10 @@ Status GenerateModel(std::map<std::string, std::string> &options, const std::str
   std::shared_ptr<GELib> instance_ptr = GELib::GetInstance();
   bool release_python_runtime = false;
   GE_DISMISSABLE_GUARD(release_python_runtime_guard, ([&release_python_runtime]() {
-    if (release_python_runtime) {
-      (void)GePythonRuntimeManager::Instance().ShutdownProcess();
-    }
-  }));
+                         if (release_python_runtime) {
+                           (void)GePythonRuntimeManager::Instance().ShutdownProcess();
+                         }
+                       }));
   if (instance_ptr == nullptr || !instance_ptr->InitFlag()) {
     GE_ASSERT_SUCCESS(GePythonRuntimeManager::Instance().EnsureReady());
     release_python_runtime = true;

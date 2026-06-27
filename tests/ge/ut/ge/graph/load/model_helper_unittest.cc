@@ -390,17 +390,17 @@ static bool AddAutofuseNodeAndSetBinFilePathForModelHelperUt(const ComputeGraphP
 }
 
 static bool BuildOfflineAutofuseSoBinsForModelHelperUt(OmFileLoadHelper &load_helper,
-                                                        std::vector<uint8_t> &so_payload) {
+                                                       std::vector<uint8_t> &so_payload) {
   load_helper.is_inited_ = true;
   OmFileContext cur_ctx;
   ModelPartition so_patition;
   so_patition.type = ModelPartitionType::SO_BINS;
   const auto op_master_so_bin = BuildOpSoBinForModelHelperUt("Ascend-V7.6-libopmaster.so", "built_in", {0x11U, 0x22U},
-                                                              SoBinType::kOpMasterDevice);
-  const auto guard_check_so_bin = BuildOpSoBinForModelHelperUt("guard_check.so", "",
-                                                                {0x7fU, 0x45U, 0x4cU, 0x46U}, SoBinType::kAutofuse);
+                                                             SoBinType::kOpMasterDevice);
+  const auto guard_check_so_bin =
+      BuildOpSoBinForModelHelperUt("guard_check.so", "", {0x7fU, 0x45U, 0x4cU, 0x46U}, SoBinType::kAutofuse);
   const auto autofuse_so_bin = BuildOpSoBinForModelHelperUt("libautofuse_for_ut.so", "autofuse_vendor",
-                                                             {0x33U, 0x44U, 0x55U}, SoBinType::kAutofuse);
+                                                            {0x33U, 0x44U, 0x55U}, SoBinType::kAutofuse);
   if ((op_master_so_bin == nullptr) || (guard_check_so_bin == nullptr) || (autofuse_so_bin == nullptr)) {
     return false;
   }
@@ -2787,8 +2787,8 @@ TEST_F(UtestModelHelper, LoadOpSoBinGuardCheckSoStoredInGraphAttr) {
   so_partition.type = ModelPartitionType::SO_BINS;
   std::vector<uint8_t> so_payload;
   const std::vector<uint8_t> guard_check_bin = {0x41U, 0x42U, 0x43U, 0x44U};
-  const auto guard_check_so_bin = BuildOpSoBinForModelHelperUt("guard_check.so", "guard_vendor_ut",
-                                                                guard_check_bin, SoBinType::kAutofuse);
+  const auto guard_check_so_bin =
+      BuildOpSoBinForModelHelperUt("guard_check.so", "guard_vendor_ut", guard_check_bin, SoBinType::kAutofuse);
   ASSERT_NE(guard_check_so_bin, nullptr);
   ASSERT_TRUE(BuildSoBinsPayloadForModelHelperUt({guard_check_so_bin}, so_payload));
   so_partition.data = so_payload.data();
@@ -2810,8 +2810,7 @@ TEST_F(UtestModelHelper, LoadOpSoBinGuardCheckSoStoredInGraphAttr) {
 
   std::string guard_data;
   EXPECT_TRUE(AttrUtils::GetStr(root_graph, "_guard_check_so_data", guard_data));
-  const std::string expected_guard_data(reinterpret_cast<const char *>(guard_check_bin.data()),
-                                         guard_check_bin.size());
+  const std::string expected_guard_data(reinterpret_cast<const char *>(guard_check_bin.data()), guard_check_bin.size());
   EXPECT_EQ(guard_data, expected_guard_data);
 }
 

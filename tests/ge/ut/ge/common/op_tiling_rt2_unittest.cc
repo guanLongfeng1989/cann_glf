@@ -1003,7 +1003,9 @@ TEST_F(RegisterOpTilingRT2UT, SoftSyncOpRtParseAndTiling) {
 class MockMmpaForAutofuseFallback : public ge::MmpaStubApiGe {
  public:
   explicit MockMmpaForAutofuseFallback(const std::string &target_path, const std::string &native_real_path)
-      : target_path_(target_path), native_real_path_(native_real_path), native_handle_(nullptr),
+      : target_path_(target_path),
+        native_real_path_(native_real_path),
+        native_handle_(nullptr),
         dlopen_call_count_(0) {}
 
   void *DlOpen(const char *file_name, int32_t mode) override {

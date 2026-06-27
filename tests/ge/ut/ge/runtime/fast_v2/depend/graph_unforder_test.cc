@@ -410,13 +410,14 @@ TEST_F(GraphUnfolderTest, test_bin_file_buffer_ext_attr_inherited) {
   // 1.构造含PARTITIONEDCALL子图的根图
   DEF_GRAPH(sub_1) {
     CHAIN(NODE("data_i", OP_CFG(ge::DATA_TYPE).Attr(ATTR_NAME_PARENT_NODE_INDEX, 0))
-        ->NODE("less", ge::LESS)->NODE("netoutput", ge::NETOUTPUT));
+              ->NODE("less", ge::LESS)
+              ->NODE("netoutput", ge::NETOUTPUT));
     CHAIN(NODE("const_5", ge::CONSTANT)->NODE("less"));
   };
 
   DEF_GRAPH(g1) {
     CHAIN(NODE("data_a", OP_CFG(ge::DATA_TYPE).Attr(ATTR_NAME_INDEX, 0))
-        ->NODE("partition_call", ge::PARTITIONEDCALL, sub_1));
+              ->NODE("partition_call", ge::PARTITIONEDCALL, sub_1));
     CHAIN(NODE("data_i", OP_CFG(ge::DATA_TYPE).Attr(ATTR_NAME_INDEX, 1))->NODE("partition_call"));
   };
 
@@ -425,8 +426,8 @@ TEST_F(GraphUnfolderTest, test_bin_file_buffer_ext_attr_inherited) {
   // 2.在根图上设置bin_file_buffer ext_attr，模拟model_helper在运行时挂载autofuse so数据
   std::map<std::string, ge::OpSoBinPtr> bin_file_buffer;
   auto data = std::make_unique<char[]>(10);
-  bin_file_buffer["vendor/libautofuse.so"] = std::make_shared<ge::OpSoBin>(
-      "libautofuse.so", "vendor", std::move(data), 10U, ge::SoBinType::kAutofuse);
+  bin_file_buffer["vendor/libautofuse.so"] =
+      std::make_shared<ge::OpSoBin>("libautofuse.so", "vendor", std::move(data), 10U, ge::SoBinType::kAutofuse);
   graph->SetExtAttr("bin_file_buffer", bin_file_buffer);
 
   // 3.展开子图

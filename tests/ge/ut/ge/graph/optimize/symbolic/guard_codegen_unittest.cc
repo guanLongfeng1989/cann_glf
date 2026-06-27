@@ -64,7 +64,7 @@ int memfd_create(const char *name, unsigned int flags) {
 }
 
 class ScopedHostEnv {
-public:
+ public:
   ScopedHostEnv(const std::string &host_env_os, const std::string &host_env_cpu) {
     old_graph_options_ = GetThreadLocalContext().GetAllGraphOptions();
     std::map<std::string, std::string> options_map = old_graph_options_;
@@ -75,7 +75,8 @@ public:
   ~ScopedHostEnv() {
     (void)GetThreadLocalContext().SetGraphOption(old_graph_options_);
   }
-private:
+
+ private:
   std::map<std::string, std::string> old_graph_options_;
 };
 
@@ -587,16 +588,10 @@ TEST_F(GuardCodeGenUT, GuardCodegen_GetGuardCompiler_NativeCpuFallbackToGcc) {
   void *handle = dlopen(so_path, RTLD_NOW | RTLD_LOCAL);
   ASSERT_NE(handle, nullptr);
   void *func = dlsym(handle, "GuardCheckFunc");
-  gert::Tensor tensor0 = {{{3, 3}, {3, 3}},
-                          {ge::FORMAT_ND, ge::FORMAT_ND, {}},
-                          gert::kOnDeviceHbm,
-                          ge::DT_FLOAT16,
-                          (void *)0x0};
-  gert::Tensor tensor1 = {{{3, 3}, {3, 3}},
-                          {ge::FORMAT_ND, ge::FORMAT_ND, {}},
-                          gert::kOnDeviceHbm,
-                          ge::DT_FLOAT16,
-                          (void *)0x0};
+  gert::Tensor tensor0 = {
+      {{3, 3}, {3, 3}}, {ge::FORMAT_ND, ge::FORMAT_ND, {}}, gert::kOnDeviceHbm, ge::DT_FLOAT16, (void *)0x0};
+  gert::Tensor tensor1 = {
+      {{3, 3}, {3, 3}}, {ge::FORMAT_ND, ge::FORMAT_ND, {}}, gert::kOnDeviceHbm, ge::DT_FLOAT16, (void *)0x0};
   std::vector<gert::Tensor *> inputs;
   inputs.emplace_back(&tensor0);
   inputs.emplace_back(&tensor1);

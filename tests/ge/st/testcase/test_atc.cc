@@ -3518,8 +3518,7 @@ TEST_F(AtcCommonSTest, pb_model_amct_interface_dlopen_fail_no_error) {
                   "--output_type=FP32",
                   "--input_shape=Placeholder_1:1,256,256,3",
                   "--status_check=0",
-                  "--compression_optimize_conf=./"
-  };
+                  "--compression_optimize_conf=./"};
   auto ret = main_impl(sizeof(argv) / sizeof(argv[0]), argv);
   EXPECT_NE(ret, 0);
   MmpaStub::GetInstance().Reset();
@@ -3555,8 +3554,7 @@ TEST_F(AtcCommonSTest, pb_model_amct_interface_dlopen_fail_with_error) {
                   "--output_type=FP32",
                   "--input_shape=Placeholder_1:1,256,256,3",
                   "--status_check=0",
-                  "--compression_optimize_conf=./"
-  };
+                  "--compression_optimize_conf=./"};
   auto ret = main_impl(sizeof(argv) / sizeof(argv[0]), argv);
   EXPECT_NE(ret, 0);
   MmpaStub::GetInstance().Reset();

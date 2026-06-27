@@ -286,7 +286,7 @@ Status ModelHelper::LoadOpSoBin(const OmFileLoadHelper &om_load_helper, const Ge
       if (op_so_bin_ptr->GetSoBinType() == SoBinType::kAutofuse) {
         if (op_so_bin_ptr->GetSoName() == "guard_check.so") {
           std::string guard_data(reinterpret_cast<const char_t *>(op_so_bin_ptr->GetBinData()),
-                                  op_so_bin_ptr->GetBinDataSize());
+                                 op_so_bin_ptr->GetBinDataSize());
           (void)AttrUtils::SetStr(root_graph, "_guard_check_so_data", guard_data);
           GELOGD("Restored guard check so data to graph attr, size=%zu.", guard_data.size());
         } else {

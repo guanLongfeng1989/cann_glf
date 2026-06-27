@@ -595,8 +595,8 @@ Status ModelHelper::SaveAutofuseSoBin(const GeRootModelPtr &ge_root_model) {
     auto data_len = static_cast<uint32_t>(guard_so_data->size());
     auto data_ptr = std::make_unique<char_t[]>(data_len);
     (void)memcpy_s(data_ptr.get(), data_len, guard_so_data->data(), data_len);
-    const auto guard_so_bin = ge::MakeShared<OpSoBin>("guard_check.so", "",
-                                                        std::move(data_ptr), data_len, SoBinType::kAutofuse);
+    const auto guard_so_bin =
+        ge::MakeShared<OpSoBin>("guard_check.so", "", std::move(data_ptr), data_len, SoBinType::kAutofuse);
     GE_ASSERT_NOTNULL(guard_so_bin);
     op_so_store_.AddKernel(guard_so_bin);
     GELOGD("Guard check so saved to OpSoStore, op_so_bin_size=%u.", guard_so_bin->GetBinDataSize());

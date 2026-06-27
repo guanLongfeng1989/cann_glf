@@ -301,8 +301,9 @@ graphStatus CompileGuardCheckFunc(const CodePrinter &printer, const ComputeGraph
                  ascend_include.c_str());
   const std::string so_path_dir(so_path);
   const std::string file_path_dir(file_path);
-  std::string command = GetGuardCompiler() + " -O2 -fstack-protector-all -shared -fPIC -Wl,-z,now -Wl,-z,noexecstack -s -o " +
-                         so_path_dir + " -I " + ascend_include + " -L c_sec" + " -x c++ " + file_path_dir;
+  std::string command = GetGuardCompiler() +
+                        " -O2 -fstack-protector-all -shared -fPIC -Wl,-z,now -Wl,-z,noexecstack -s -o " + so_path_dir +
+                        " -I " + ascend_include + " -L c_sec" + " -x c++ " + file_path_dir;
   GELOGI("To compile guard_check.so, command: %s", command.c_str());
 
   GE_ASSERT_TRUE(CheckPathInCmdIsValid(so_path_dir, file_path_dir, ascend_include),
