@@ -198,7 +198,7 @@ class DavinciModelTest : public testing::Test {
  protected:
   void SetUp() override {
     RTS_STUB_SETUP();
-    VarManagerPool::Instance().Destory();
+    VarManagerPool::Instance().Destroy();
     char runtime2_env[MMPA_MAX_PATH] = {'0'};
     mmSetEnv("ENABLE_RUNTIME_V2", &(runtime2_env[0U]), static_cast<uint32_t>(MMPA_MAX_PATH));
     ReInitGe();
@@ -209,7 +209,7 @@ class DavinciModelTest : public testing::Test {
     MockGenerateTask();
   }
   void TearDown() override {
-    VarManagerPool::Instance().Destory();
+    VarManagerPool::Instance().Destroy();
     MockRuntime::Reset();
     actual_info_type.clear();
     char runtime2_env[MMPA_MAX_PATH] = {'1'};

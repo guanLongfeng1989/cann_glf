@@ -2260,7 +2260,7 @@ TEST_F(StestHybridRt2Executor, run_graph_with_ref_fileconstant_success) {
 
   HybridModelAsyncExecutor executor(&hybrid_model);
 
-  VarManagerPool::Instance().Destory();
+  VarManagerPool::Instance().Destroy();
   auto var_manager = VarManager::Instance(hybrid_model.GetSessionId());
   auto weight_manager = ExternalWeightManagerPool::Instance().GetManager(hybrid_model.GetSessionId());
   ASSERT_EQ(var_manager->Init(0, hybrid_model.GetSessionId(), 0, 0), SUCCESS);
@@ -2512,7 +2512,7 @@ TEST_F(StestHybridRt2Executor, Test_multiStream_execute_by_runGraph_with_rtv2_ro
     std::vector<GeTensor> outputs;
     ASSERT_EQ(executor.Execute(gert_inputs, gert_outputs), SUCCESS);
     auto all_rt_streams = runtime_stub.GetRtsRuntimeStub().GetAllRtStreams();
-    ASSERT_EQ(all_rt_streams.size(), 1); // execute on 1 streams, use external stream, no need create streams
+    ASSERT_EQ(all_rt_streams.size(), 1);  // execute on 1 streams, use external stream, no need create streams
 
     EXPECT_EQ(executor.Init(stream), SUCCESS);
     ASSERT_EQ(executor.ExecuteWithStreamAsync(inputs, outputs, stream), SUCCESS);

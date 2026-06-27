@@ -3602,7 +3602,7 @@ TEST_F(UtestMemoryAssignerTest, graph_not_first_continuous_input_as_symbol_reuse
 }
 
 TEST_F(UtestMemoryAssignerTest, graph_ref_variable) {
-  VarManager::Instance(0)->Destory();
+  VarManager::Instance(0)->Destroy();
   VarManager::Instance(0)->Init(0, 0, 0, 0);
   ge::ComputeGraphPtr graph = MakeRefVariableGraph();
   MemoryAssigner memory_assigner(graph);
@@ -3627,7 +3627,7 @@ TEST_F(UtestMemoryAssignerTest, graph_ref_variable) {
 }
 
 TEST_F(UtestMemoryAssignerTest, graph_sort_test) {
-  VarManager::Instance(0)->Destory();
+  VarManager::Instance(0)->Destroy();
   VarManager::Instance(0)->Init(0, 0, 0, 0);
   ge::ComputeGraphPtr graph = std::make_shared<ge::ComputeGraph>("graph1_sort_test");
   MakeSortTestGraph(graph);
@@ -3769,7 +3769,7 @@ TEST_F(UtestMemoryAssignerTest, test_p2p_memory_type) {
 }
 
 TEST_F(UtestMemoryAssignerTest, graph_option_test) {
-  VarManager::Instance(0)->Destory();
+  VarManager::Instance(0)->Destroy();
   VarManager::Instance(0)->Init(0, 0, 0, 0);
   OptionSetter option({{OPTION_EXEC_DISABLE_REUSED_MEMORY, "1"}});
   ge::ComputeGraphPtr graph = std::make_shared<ge::ComputeGraph>("graph_option_test");
