@@ -30,7 +30,7 @@
 
 #include "common/sgt_slice_type.h"
 #include "faker/space_registry_faker.h"
-#include "mmpa_stub.h"
+#include "depends/mmpa/src/mmpa_stub.h"
 
 using namespace std;
 using namespace ge;
