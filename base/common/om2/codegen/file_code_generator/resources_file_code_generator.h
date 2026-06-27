@@ -24,7 +24,8 @@ class ResourcesFileCodeGenerator : public Om2ModelClassGeneratorBase {
   MethodDef *BuildOm2ModelDestructor() const;
   MethodDef *BuildInitResourcesMethod(const Om2CodegenModel &codegen_model,
                                       const std::vector<TaskCodeBuilderPtr> &task_code_builders);
-  MethodDef *BuildReleaseResourcesMethod(const Om2CodegenModel &codegen_model);
+  MethodDef *BuildReleaseResourcesMethod(const Om2CodegenModel &codegen_model,
+                                         const std::vector<TaskCodeBuilderPtr> &task_code_builders);
 
  private:
   void BuildInitStreamResources(std::vector<BodyItem> &body, const RuntimeResourceSemantic &runtime);
