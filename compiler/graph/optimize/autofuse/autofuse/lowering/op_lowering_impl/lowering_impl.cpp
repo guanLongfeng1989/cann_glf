@@ -862,6 +862,165 @@ graphStatus LowerStridedSlice(const NodePtr &node) {
   return GRAPH_SUCCESS;
 }
 
+graphStatus LowerStridedSliceV3(const NodePtr &node) {
+  GELOGI("cwhhh LowerStridedSlice begin ");
+  const auto x_anchor = node->GetInDataAnchor(0);
+  GE_ASSERT_NOTNULL(x_anchor);
+  std::vector<ge::Expression> x_dims;
+  LOWERING_WARN_RECORD_REASON(loop::GetBufferShape(x_anchor, x_dims) == GRAPH_SUCCESS, node,
+                              "Failed to get 0th-input symbol shape");
+  GE_ASSERT(!x_dims.empty());
+  bool is_redundant_node = IsRedundantNode(node, x_dims);
+  if (is_redundant_node) {
+    LOWERING_WARN_RECORD_REASON(ConvertToDirectLoad(node) == GRAPH_SUCCESS, node,
+                                "Failed to convert to direct load when this node is redundant.");
+    return GRAPH_SUCCESS;
+  }
+  vector<int64_t> begin_list = {};
+  vector<int64_t> stride_list = {};
+  
+  AutofuseUtils::GetListIntByInputOrAttr(node, begin_list, "begin", "begin");
+  AutofuseUtils::GetListIntByInputOrAttr(node, stride_list, "strides", "strides");
+
+  std::vector<ge::Expression> begin_expr_list;
+  std::vector<ge::Expression> stride_expr_list;
+
+  auto GetSymbolicOrConstFallback = [](const NodePtr &curr_node, int input_idx, const std::vector<int64_t> &fallback_list, const std::string &name) {
+    std::vector<ge::Expression> res_exprs;
+    bool get_sym_success = false;
+    
+    if (curr_node == nullptr || curr_node->GetOpDesc() == nullptr) {
+      return res_exprs;
+    }
+
+    // 优先尝试从当前节点的 InputDesc 中获取符号化值
+    const auto input_desc = curr_node->GetOpDesc()->GetInputDescPtr(input_idx);
+    if (input_desc != nullptr) {
+      GELOGI("cwhhh [Trace: %s] Layer 1 SUCCESS: input_desc is valid for input_idx: %d.", name.c_str(), input_idx);
+      const auto sym_attr = input_desc->GetAttrsGroup<SymbolicDescAttr>();
+      if (sym_attr != nullptr) {
+        GELOGI("cwhhh [Trace: %s] Layer 2 SUCCESS: fetched 'SymbolicDescAttr' successfully.", name.c_str());
+        const auto sym_val_ptr = sym_attr->symbolic_tensor.GetSymbolicValue();
+        if (sym_val_ptr != nullptr) {
+          res_exprs = *sym_val_ptr;
+          get_sym_success = true;
+          GELOGI("cwhhh [Stage: GetSymbolic] SUCCESS: Found expressions in current node InputDesc for '%s' (input_idx: %d), size: %zu", 
+                 name.c_str(), input_idx, res_exprs.size());
+        } else {
+          GELOGW("cwhhh [Trace: %s] Layer 3 FAILED: sym_attr->symbolic_tensor.GetSymbolicValue() IS NULL! (当前节点表达式指针为空)", name.c_str());
+        }
+      } else {
+        GELOGW("cwhhh [Trace: %s] Layer 2 FAILED: GetAttrsGroup<SymbolicDescAttr>() IS NULL!", name.c_str());
+      }
+    }
+
+    // 如果符号化拿不到，退回到静态常量列表
+    if (!get_sym_success) {
+      GELOGI("cwhhh [Stage: GetSymbolic] Failed ALL symbolic methods for '%s', fallback to const_list (size: %zu)", name.c_str(), fallback_list.size());
+      for (auto val : fallback_list) {
+        res_exprs.push_back(ge::Symbol(static_cast<int64_t>(val)));
+      }
+    }
+    return res_exprs;
+  };
+
+  begin_expr_list = GetSymbolicOrConstFallback(node, 1, begin_list, "begin");
+  stride_expr_list = GetSymbolicOrConstFallback(node, 3, stride_list, "strides");
+
+  if (begin_expr_list.empty() || stride_expr_list.empty()) {
+    GELOGW("cwhhh [CRITICAL ERROR ] begin_expr_list size: %zu, stride_expr_list size: %zu. Slicing expressions are COMPLETELY EMPTY!", 
+           begin_expr_list.size(), stride_expr_list.size());
+  }
+  GE_ASSERT(!begin_expr_list.empty());
+  GE_ASSERT(!stride_expr_list.empty());
+
+  StridedSliceMaskAttr mask_attr;
+  StrdedSliceIndexInputs index_input;
+
+  mask_attr.begin_mask = 0;
+  mask_attr.end_mask = 0;
+  mask_attr.ellipsis_mask = 0;
+  mask_attr.new_axis_mask = 0;
+  mask_attr.shrink_axis_mask = 0;
+
+  // 打印，可删除↓
+  std::vector<int64_t> axes;
+  AutofuseUtils::GetListIntByInputOrAttr(node, axes, "axes", "axes");
+  std::string axes_str, begin_before, stride_before;
+  for (auto a : axes) axes_str += std::to_string(a) + " ";
+  
+  for (size_t i = 0; i < begin_expr_list.size(); ++i) {
+    auto ptr = begin_expr_list[i].Str();
+    begin_before += (ptr ? ptr.get() : "[null]");
+    begin_before += " ";
+  }
+  for (size_t i = 0; i < stride_expr_list.size(); ++i) {
+    auto ptr = stride_expr_list[i].Str();
+    stride_before += (ptr ? ptr.get() : "[null]");
+    stride_before += " ";
+  }
+  GELOGI("cwhhh axes: [%s]", axes_str.c_str());
+  GELOGI("cwhhh begin_expr_list before expansion: [%s]", begin_before.c_str());
+  GELOGI("cwhhh stride_expr_list before expansion: [%s]", stride_before.c_str());
+  // 打印，可删除↑
+
+  if (!axes.empty()) {
+    GELOGI("cwhhh [Stage: Expansion] Starting full-rank padding for StridedSliceV3.");
+    size_t target_rank = x_dims.size();
+    
+    std::vector<ge::Expression> padded_begin(target_rank, ge::Symbol(static_cast<int64_t>(0)));  
+    std::vector<ge::Expression> padded_stride(target_rank, ge::Symbol(static_cast<int64_t>(1))); 
+ 
+    for (size_t i = 0; i < axes.size(); ++i) {
+      int64_t axis = axes[i];
+      if (axis >= 0 && static_cast<size_t>(axis) < target_rank) {
+        if (i < begin_expr_list.size()) padded_begin[axis] = begin_expr_list[i];
+        if (i < stride_expr_list.size()) padded_stride[axis] = stride_expr_list[i];
+      }
+    }
+    begin_expr_list = std::move(padded_begin);
+    stride_expr_list = std::move(padded_stride);
+    GELOGI("cwhhh [Stage: Expansion] Finished full-rank padding. New size: %zu", begin_expr_list.size());
+  }
+
+  auto stride_list_end_index = stride_list.size() - 1;
+  LOWERING_WARN_RECORD_REASON(stride_list[stride_list_end_index] == 1, node,
+                              "The end stride is %ld, it must be equal to one.", stride_list[stride_list_end_index]);
+
+  for (size_t i = 0; i < begin_expr_list.size(); ++i) {
+    if (!stride_list.empty() && i < stride_list.size()) {
+      LOWERING_WARN_RECORD_REASON(stride_list[i] >= 0, node,
+        "The value stride is %ld, it must be greater than or equal to zero.", stride_list[i]);
+    }
+
+    bool is_negative_begin = false;
+    if (!begin_list.empty() && i < begin_list.size() && begin_list[i] < 0) {
+      is_negative_begin = true;
+    }
+
+    auto b_ptr = begin_expr_list[i].Str();
+    auto s_ptr = stride_expr_list[i].Str();
+    GELOGI("cwhhh [Stage: BuildIndex] Axis %zu -> begin_expr: %s (is_neg_const: %d), stride_expr: %s", 
+           i, b_ptr ? b_ptr.get() : "[null]", is_negative_begin, s_ptr ? s_ptr.get() : "[null]");
+
+    if (is_negative_begin) {
+      index_input.start_indexes.push_back(begin_expr_list[i] + x_dims[i]);
+    } else {
+      index_input.start_indexes.push_back(begin_expr_list[i]);
+    }
+    index_input.strides_indexes.push_back(stride_expr_list[i]);
+  }
+
+  LOWERING_WARN_RECORD_REASON(InferShapeStridedSlice(x_dims, mask_attr, index_input) == GRAPH_SUCCESS, node,
+                              "Failed to InferShapeStridedSlice, please see stridedslice.cpp log");
+  string not_lowering_reason;
+  auto stride_slice = loop::StoreStridedSlice(node->GetOutDataAnchor(0), x_anchor, index_input.start_indexes,
+                                              index_input.strides_indexes, x_dims, not_lowering_reason);
+  LOWERING_WARN_RECORD_REASON(not_lowering_reason.empty(), node, not_lowering_reason.c_str());
+  loop::Store(node->GetOutDataAnchor(0), stride_slice);
+  return GRAPH_SUCCESS;
+}
+
 graphStatus LowerSplit(const NodePtr &node) {
   int64_t split_dim = 0L;
   InDataAnchorPtr x_anchor;
@@ -1352,6 +1511,7 @@ REGISTER_LOWERING_WITH_EXISTED(SliceD, LowerSlice);
 REGISTER_LOWERING_WITH_EXISTED(StridedSlice, LowerStridedSlice);
 REGISTER_LOWERING_WITH_EXISTED(StridedSliceD, LowerStridedSlice);
 REGISTER_LOWERING_WITH_EXISTED(StridedSliceV2, LowerStridedSlice);
+REGISTER_LOWERING_WITH_EXISTED(StridedSliceV3, LowerStridedSliceV3);
 REGISTER_LOWERING_WITH_EXISTED(Split, LowerSplit);
 REGISTER_LOWERING_WITH_EXISTED(SplitD, LowerSplit);
 REGISTER_LOWERING_WITH_EXISTED(SplitV, LowerSplit);

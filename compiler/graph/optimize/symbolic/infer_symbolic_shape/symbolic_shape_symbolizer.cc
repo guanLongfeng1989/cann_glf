@@ -104,6 +104,35 @@ Status MarkSymbolizeRepeatInputValue(const ComputeGraphPtr &graph) {
   return GRAPH_SUCCESS;
 }
 
+// 将StridedSlice输入的Data节点的值做symbolic value 
+Status MarkSymbolizeStridedSliceInputValue(const ComputeGraphPtr &graph) {
+  for (const auto &node : graph->GetAllNodes()) {
+    if ((node->GetType() != "StridedSlice" && node->GetType() != "StridedSliceV3") || 
+        node->GetAllInDataAnchorsSize() < 4U) {
+      continue;
+    }
+    // 精确扫描 begin(1), end(2), strides(3) 输入轴
+    for (uint32_t idx = 1U; idx <= 3U; ++idx) {
+      auto in_data_anchor = node->GetInDataAnchor(idx);
+      if (in_data_anchor == nullptr) { continue; }
+      auto peer_anchor = in_data_anchor->GetPeerOutAnchor();
+      if (peer_anchor == nullptr) { continue; }
+      auto peer_in_node = peer_anchor->GetOwnerNode();
+      if (peer_in_node == nullptr) { continue; }
+      
+      if (peer_in_node->GetType() == ge::DATA) {
+        auto op_desc = peer_in_node->GetOpDesc();
+        GE_ASSERT_NOTNULL(op_desc);
+        // 激活原生设计中沉睡的 SYMBOLIZE_VALUE_TYPE_ONLY 特性
+        GE_ASSERT_TRUE(AttrUtils::SetInt(op_desc, kSymbolizeValueType, SYMBOLIZE_VALUE_TYPE_ONLY));
+        GELOGD("cwhhh [Mark Data] Successfully marked %s as SYMBOLIZE_VALUE_TYPE_ONLY for downstream %s", 
+               op_desc->GetNamePtr(), node->GetNamePtr());
+      }
+    }
+  }
+  return GRAPH_SUCCESS;
+}
+
 // 使用tensor里面的值求和，造一个symbol
 template <typename T>
 typename std::enable_if<std::is_integral<T>::value, std::unique_ptr<std::vector<Expression>>>::type
@@ -124,6 +153,50 @@ CreateSymbolValueSum(ShapeEnvAttr *shape_env_attr, const GeTensor &tensor, int32
   result->emplace_back(symbol);
   GELOGI("data_index %d, symbolize value %s success, hint %lld, source %s", data_index, symbol.Str().get(),
          static_cast<int64_t>(sum), value_source->GetSourceStr().c_str());
+  return result;
+}
+
+// 用于运行时精准解包数组元素的符号源
+class InputValueElementSource : public InputValueSumSource {
+public:
+  InputValueElementSource(int32_t input_data_idx, ge::DataType dtype, size_t element_idx)
+      : InputValueSumSource(input_data_idx, dtype), input_data_idx_(input_data_idx), dtype_(dtype), element_idx_(element_idx) {}
+  ~InputValueElementSource() override = default;
+
+  std::string GetSourceStr() const override {
+    return R"([&]() -> int64_t {
+            const auto* tensor = context->GetGraphInputTensor()" + std::to_string(input_data_idx_) + R"();
+            if (tensor == nullptr) {
+              return -1;
+            }
+            const auto* data = tensor->GetData<)" + kGeDType2CppDtype[dtype_] + R"(>();
+            return static_cast<int64_t>(data[)" + std::to_string(element_idx_) + R"(]);
+          }())";
+  }
+private:
+  int32_t input_data_idx_;
+  ge::DataType dtype_;
+  size_t element_idx_;
+};
+
+// 元素级精确符号化映射引擎
+template <typename T>
+typename std::enable_if<std::is_integral<T>::value, std::unique_ptr<std::vector<Expression>>>::type CreateSymbolValueOnly(
+    ShapeEnvAttr *shape_env_attr, const GeTensor &tensor, int32_t data_index) {
+  GE_ASSERT_NOTNULL(shape_env_attr);
+  std::unique_ptr<std::vector<Expression>> result = MakeUnique<std::vector<Expression>>();
+  GE_ASSERT_NOTNULL(result);
+  const T *const data = reinterpret_cast<const T *>(tensor.GetData().GetData());
+  GE_ASSERT_NOTNULL(data);
+  const size_t dims_num = tensor.GetData().size() / sizeof(T);
+
+  for (size_t i = 0UL; i < dims_num; i++) {
+    auto value_source = MakeShared<InputValueElementSource>(data_index, tensor.GetTensorDesc().GetDataType(), i);
+    GE_ASSERT_NOTNULL(value_source);
+    // 用实际的静态 Hint 数据项 data[i] 进行符号生成
+    auto symbol = shape_env_attr->CreateSymbol<T>(data[i], value_source);
+    result->emplace_back(symbol);
+  }
   return result;
 }
 
@@ -346,6 +419,11 @@ Status SymbolizeRootGraph(const ComputeGraphPtr &graph, const std::vector<GeTens
       GELOGI("Symbolize value sum for node %s[%s]", op_desc->GetNamePtr(), op_desc->GetTypePtr());
       GE_ASSERT_SUCCESS(SymbolizeInputValueForRepeat(tensor, symbolic_desc_attr, shape_env_attr, data_index));
     }
+    else if (symbolize_value_type == static_cast<int64_t>(SYMBOLIZE_VALUE_TYPE_ONLY)) {
+      GELOGI("cwhhh [Value Only] Symbolizing precise values for Data node %s", op_desc->GetNamePtr());
+      GE_ASSERT_SUCCESS(SymbolizeInputValueForOnly(tensor, symbolic_desc_attr, shape_env_attr, data_index));
+    }
+
   }
   return SUCCESS;
 }
@@ -396,6 +474,10 @@ Status SymbolicShapeSymbolizer::Symbolize(const ComputeGraphPtr &graph, const st
   GELOGD("Start symbolize graph: %s", graph->GetName().c_str());
   // 对repeat算子特殊处理，Repeat算子需要对value的sum做symbolize处理，给repeat的data节点打上标签
   MarkSymbolizeRepeatInputValue(graph);
+    
+  // 支持StridedSlice的输入Data节点做symbolic value
+  MarkSymbolizeStridedSliceInputValue(graph);
+
   if (graph->DeleteAttrsGroup<ShapeEnvAttr>()) {
     GELOGI("graph [%s] has ShapeEnv, do reset for symbolic shape symbolizer!", graph->GetName().c_str());
   }
