@@ -597,6 +597,13 @@ Expression CalculateBeginValue(const Expression &begin_input, const Expression &
       (step_value.GetConstValue(step_const) && step_const < 0) ? cur_axis_input_size - Symbol(1) : cur_axis_input_size;
   Expression normalized_begin =
       (EXPECT_SYMBOL_LT(begin_input, kSymbolZero)) ? (begin_input + cur_axis_input_size) : begin_input;
+  GELOGI("CalculateBeginValue: begin_input=%s(is_const=%d, is_var=%d), cur_axis_size=%s(is_const=%d, is_var=%d), "
+         "step_const=%lld, clip_upper=%s(is_const=%d, is_var=%d), normalized_begin=%s(is_const=%d, is_var=%d).",
+         begin_input.Serialize().get(), begin_input.IsConstExpr(), begin_input.IsVariableExpr(),
+         cur_axis_input_size.Serialize().get(), cur_axis_input_size.IsConstExpr(),
+         cur_axis_input_size.IsVariableExpr(), step_const, clip_upper.Serialize().get(), clip_upper.IsConstExpr(),
+         clip_upper.IsVariableExpr(), normalized_begin.Serialize().get(), normalized_begin.IsConstExpr(),
+         normalized_begin.IsVariableExpr());
   return (EXPECT_SYMBOL_LT(normalized_begin, kSymbolZero))  ? kSymbolZero
          : (EXPECT_SYMBOL_LT(clip_upper, normalized_begin)) ? clip_upper
                                                             : normalized_begin;
@@ -608,6 +615,13 @@ Expression CalculateEndValue(const Expression &end_input, const Expression &cur_
   const auto clip_lower = (step_value.GetConstValue(step_const) && step_const < 0) ? Symbol(-1) : kSymbolZero;
   Expression normalized_end =
       (EXPECT_SYMBOL_LT(end_input, kSymbolZero)) ? (end_input + cur_axis_input_size) : end_input;
+  GELOGI("CalculateEndValue: end_input=%s(is_const=%d, is_var=%d), cur_axis_size=%s(is_const=%d, is_var=%d), "
+         "step_const=%lld, clip_lower=%s(is_const=%d, is_var=%d), normalized_end=%s(is_const=%d, is_var=%d).",
+         end_input.Serialize().get(), end_input.IsConstExpr(), end_input.IsVariableExpr(),
+         cur_axis_input_size.Serialize().get(), cur_axis_input_size.IsConstExpr(),
+         cur_axis_input_size.IsVariableExpr(), step_const, clip_lower.Serialize().get(), clip_lower.IsConstExpr(),
+         clip_lower.IsVariableExpr(), normalized_end.Serialize().get(), normalized_end.IsConstExpr(),
+         normalized_end.IsVariableExpr());
   return (EXPECT_SYMBOL_LT(normalized_end, clip_lower))            ? clip_lower
          : (EXPECT_SYMBOL_LT(cur_axis_input_size, normalized_end)) ? cur_axis_input_size
                                                                    : normalized_end;
@@ -631,12 +645,22 @@ void CalculateOutputDimsForV3(const std::vector<int64_t> &axes, const std::vecto
     GELOGD("Axe index %zu, begin symbol %s, end symbol %s, step symbol %s, outdim symbol %s", i,
            begin_value.Serialize().get(), end_value.Serialize().get(), step_value.Serialize().get(),
            cur_out_size.Serialize().get());
+    GELOGI("CalculateOutputDimsForV3: axe_idx=%zu, axis_value=%lld, input_dim=%s(is_const=%d, is_var=%d), "
+           "begin=%s(is_const=%d, is_var=%d), end=%s(is_const=%d, is_var=%d), step=%s(is_const=%d, is_var=%d), "
+           "outdim=%s(is_const=%d, is_var=%d).",
+           i, axis_value, input_x_dims[axis_value].Serialize().get(), input_x_dims[axis_value].IsConstExpr(),
+           input_x_dims[axis_value].IsVariableExpr(), begin_value.Serialize().get(), begin_value.IsConstExpr(),
+           begin_value.IsVariableExpr(), end_value.Serialize().get(), end_value.IsConstExpr(),
+           end_value.IsVariableExpr(), step_value.Serialize().get(), step_value.IsConstExpr(),
+           step_value.IsVariableExpr(), cur_out_size.Serialize().get(), cur_out_size.IsConstExpr(),
+           cur_out_size.IsVariableExpr());
     output_dims[axis_value] = cur_out_size;
   }
 }
 
 Status InferShape4StridedSliceV3(gert::InferSymbolShapeContext *context) {
   GE_ASSERT_NOTNULL(context);
+  GELOGI("InferShape4StridedSliceV3 enter, node %s[%s].", context->GetNodeName(), context->GetNodeType());
   const auto shape_output = context->GetOutputSymbolShape(kOutputIndex);
   GE_ASSERT_NOTNULL(shape_output);
   std::vector<Expression> input_x_dims;
@@ -645,24 +669,57 @@ Status InferShape4StridedSliceV3(gert::InferSymbolShapeContext *context) {
   for (const auto &s : x_shape->GetDims()) {
     input_x_dims.push_back(s);
   }
+  GELOGI("InferShape4StridedSliceV3: input_x_dims=%s.",
+         SymbolicInferUtil::VectorExpressionToStr(input_x_dims).c_str());
+  for (size_t d = 0UL; d < input_x_dims.size(); ++d) {
+    GELOGI("  input_x_dim[%zu]: %s, is_const=%d, is_var=%d, expr_type=%u.", d, input_x_dims[d].Serialize().get(),
+           input_x_dims[d].IsConstExpr(), input_x_dims[d].IsVariableExpr(),
+           static_cast<uint32_t>(input_x_dims[d].GetExprType()));
+  }
 
   StrdedSliceIndexInputs index_input;
   Status ret = GetStridedSliceIndexInput(context, index_input, kStridesV2InputIndex, true);
   if (ret != SUCCESS) {
+    GELOGI("InferShape4StridedSliceV3: GetStridedSliceIndexInput failed, ret=%u.", static_cast<uint32_t>(ret));
     return ret;
+  }
+  GELOGI("InferShape4StridedSliceV3: start_indexes=%s, end_indexes=%s, strides_indexes=%s.",
+         SymbolicInferUtil::VectorExpressionToStr(index_input.start_indexes).c_str(),
+         SymbolicInferUtil::VectorExpressionToStr(index_input.end_indexes).c_str(),
+         SymbolicInferUtil::VectorExpressionToStr(index_input.strides_indexes).c_str());
+  for (size_t d = 0UL; d < index_input.start_indexes.size(); ++d) {
+    GELOGI("  start_idx[%zu]: %s(is_const=%d, is_var=%d).", d, index_input.start_indexes[d].Serialize().get(),
+           index_input.start_indexes[d].IsConstExpr(), index_input.start_indexes[d].IsVariableExpr());
+  }
+  for (size_t d = 0UL; d < index_input.end_indexes.size(); ++d) {
+    GELOGI("  end_idx[%zu]: %s(is_const=%d, is_var=%d).", d, index_input.end_indexes[d].Serialize().get(),
+           index_input.end_indexes[d].IsConstExpr(), index_input.end_indexes[d].IsVariableExpr());
+  }
+  for (size_t d = 0UL; d < index_input.strides_indexes.size(); ++d) {
+    GELOGI("  stride_idx[%zu]: %s(is_const=%d, is_var=%d).", d, index_input.strides_indexes[d].Serialize().get(),
+           index_input.strides_indexes[d].IsConstExpr(), index_input.strides_indexes[d].IsVariableExpr());
   }
 
   std::vector<int64_t> axes;
   ret = ConstructAxis(context, input_x_dims.size(), axes);
   if (ret != SUCCESS) {
+    GELOGI("InferShape4StridedSliceV3: ConstructAxis failed, ret=%u.", static_cast<uint32_t>(ret));
     return ret;
   }
   if (axes.empty()) {
     axes.resize(input_x_dims.size());
     std::iota(axes.begin(), axes.end(), 0);
   }
+  GELOGI("InferShape4StridedSliceV3: axes=%s.", SymbolicInferUtil::VectorToStr(axes).c_str());
   shape_output->MutableDims() = input_x_dims;
   CalculateOutputDimsForV3(axes, input_x_dims, index_input, shape_output->MutableDims());
+  GELOGI("InferShape4StridedSliceV3: output_dims=%s.",
+         SymbolicInferUtil::VectorExpressionToStr(shape_output->GetDims()).c_str());
+  for (size_t d = 0UL; d < shape_output->GetDims().size(); ++d) {
+    GELOGI("  output_dim[%zu]: %s, is_const=%d, is_var=%d, expr_type=%u.", d,
+           shape_output->GetDims()[d].Serialize().get(), shape_output->GetDims()[d].IsConstExpr(),
+           shape_output->GetDims()[d].IsVariableExpr(), static_cast<uint32_t>(shape_output->GetDims()[d].GetExprType()));
+  }
   return SUCCESS;
 }
 
