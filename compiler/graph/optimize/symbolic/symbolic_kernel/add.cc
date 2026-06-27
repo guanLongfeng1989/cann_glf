@@ -162,4 +162,5 @@ graphStatus AddSymbolicKernelCompute(gert::InferSymbolComputeContext *context) {
 }  // namespace
 
 REGISTER_SYMBOLIC_KERNEL(Add, AddSymbolicKernelCompute);
+REGISTER_SYMBOLIC_KERNEL(AddV2, AddSymbolicKernelCompute);
 }  // namespace ge
