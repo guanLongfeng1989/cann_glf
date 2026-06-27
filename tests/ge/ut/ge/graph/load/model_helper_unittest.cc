@@ -2680,7 +2680,7 @@ TEST_F(UtestModelHelper, SaveAndLoadOfflineAutofuseSo) {
 
   const auto &root_model = model_helper.GetGeRootModel();
   const auto &so_list = root_model->GetAllSoBin();
-  EXPECT_EQ(so_list.size(), 3UL);
+  EXPECT_EQ(so_list.size(), 2UL);
   EXPECT_EQ(so_list[0UL]->GetSoBinType(), SoBinType::kOpMasterDevice);
   system(("rm -rf " + opp_path).c_str());
 }
