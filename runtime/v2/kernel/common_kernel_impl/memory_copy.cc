@@ -443,7 +443,7 @@ REGISTER_KERNEL(CopyH2D)
     .OutputsCreator(CreateTensorDataAtDeviceHbm)
     .ConcurrentCriticalSectionKey(kKernelUseMemory);
 REGISTER_KERNEL(CalcCopyAllocSize).RunFunc(CalcCopyAllocSize);
-REGISTER_KERNEL(CalcDeviceCopySizes).RunFunc(CalcDeviceCopySizes).ConcurrentCriticalSectionKey(kKernelLaunch);
+REGISTER_KERNEL(CalcDeviceCopySizes).RunFunc(CalcDeviceCopySizes);
 REGISTER_KERNEL(LaunchH2DCopy)
     .RunFunc(LaunchH2DCopy)
     .OutputsCreator(CreateTensorDataAtDeviceHbm)
