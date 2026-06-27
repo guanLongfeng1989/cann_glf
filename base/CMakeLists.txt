@@ -37,6 +37,7 @@ set(SRC_FORMAT_TRANSFERS
 )
 
 set(SRC_LIST
+    "common/python_runtime/ge_python_runtime_manager.cc"
     "common/b_cast/b_cast.cc"
     "common/plugin/runtime_plugin_loader.cc"
     "common/plugin/plugin_caller.cc"
@@ -214,6 +215,7 @@ target_include_directories(ge_common PRIVATE
     ${AIR_CODE_DIR}/inc/framework
     ${CMAKE_BINARY_DIR}
     ${CMAKE_BINARY_DIR}/proto/graphengine_protos
+    ${CMAKE_BINARY_DIR}/proto/metadef_protos
     ${ASCGEN_DIR}/inc
     ${TOP_DIR}/metadef/inc
     ${TOP_DIR}/runtime/include/external
@@ -414,6 +416,7 @@ target_include_directories(ge_common PRIVATE
     ${AIR_CODE_DIR}/inc/framework
     ${CMAKE_BINARY_DIR}
     ${CMAKE_BINARY_DIR}/proto/graphengine_protos
+    ${CMAKE_BINARY_DIR}/proto/metadef_protos
     ${ASCGEN_DIR}/inc
     ${TOP_DIR}/runtime/include/external
     ${TOP_DIR}/runtime/include/external/acl/error_codes

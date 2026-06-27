@@ -1,9 +1,9 @@
 # -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
@@ -384,6 +384,7 @@ set(BASE_COMMON_TEST_FILES
     "common/properties_manager_unittest.cc"
     "common/kernel_store_unittest.cc"
     "common/ge_auth_file_saver_unittest.cc"
+    "common/ge_python_runtime_unittest.cc"
     "common/tbe_plugin_manager_unittest.cc"
     "common/file_constant_unittest.cc"
     "common/graph_compile_summary_impl_unittest.cc"
@@ -498,6 +499,7 @@ set(MULTI_PARTS_TEST_FILES
     "graph/build/dag/dag_stream_allocator_test.cc"
     "graph/build/dag/dag_stream_divide_test.cc"
     "graph/build/dag/dag_stream_merger_test.cc"
+    "graph/build/dag/dag_profiling_parser_test.cc"
     "graph/execute/graph_execute_unittest.cc"
     "graph/execute/model_executor_unittest.cc"
     "graph/preprocess/graph_preprocess_unittest.cc"
@@ -712,6 +714,8 @@ target_include_directories(ut_libge_multiparts_utest PRIVATE
 target_link_options(ut_libge_multiparts_utest PRIVATE
     -Wl,--disable-new-dtags
     -Wl,-rpath,${CMAKE_CURRENT_LIST_DIR}
+    -rdynamic
+    -Wl,-Bsymbolic
 )
 
 target_link_libraries(ut_libge_multiparts_utest
@@ -923,6 +927,8 @@ target_link_options(ut_libge_others_utest PRIVATE
     -Wl,--disable-new-dtags
     -Wl,-rpath,${CMAKE_CURRENT_LIST_DIR}
     -Wl,-rpath,${CMAKE_BINARY_DIR}/compiler
+    -rdynamic
+    -Wl,-Bsymbolic
 )
 
 target_link_libraries(ut_libge_others_utest
@@ -978,6 +984,7 @@ target_link_libraries(ut_python_pass_artifact_selector_utest
     ge_common_base
     opp_registry
     register
+    unified_dlog
 )
 
 target_link_options(ut_python_pass_artifact_selector_utest PRIVATE
@@ -1166,6 +1173,8 @@ target_include_directories(ut_libge_label_maker_utest PRIVATE
 target_link_options(ut_libge_label_maker_utest PRIVATE
     -Wl,--disable-new-dtags
     -Wl,-rpath,${CMAKE_CURRENT_LIST_DIR}
+    -rdynamic
+    -Wl,-Bsymbolic
 )
 
 # TODO:ge_ut_common need shrink; it has too many depends so

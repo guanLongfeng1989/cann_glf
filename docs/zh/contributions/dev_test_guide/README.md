@@ -8,9 +8,9 @@
 
 | 文档 | 内容 | 适用场景 |
 |------|------|---------|
-| [测试框架指南](测试框架指南.md) | 测试基类、Graph DSL、faker、stub、checker | 构造输入、打桩、校验输出时查阅 |
-| [UT用例开发指导](UT用例开发指导.md) | UT设计checklist、校验方法、图类UT、rt2 kernel UT | 编写UT用例时查阅 |
-| [ST用例开发指导](ST用例开发指导.md) | ST注释要求、场景checklist、图编译/执行校验、DUMP阶段列表 | 编写ST用例时查阅 |
+| [测试框架指南](./test_framework_guide.md) | 测试基类、Graph DSL、faker、stub、checker | 构造输入、打桩、校验输出时查阅 |
+| [UT用例开发指导](./UT_testcase_dev_guide.md) | UT设计checklist、校验方法、图类UT、rt2 kernel UT | 编写UT用例时查阅 |
+| [ST用例开发指导](./ST_testcase_dev_guide.md) | ST注释要求、场景checklist、图编译/执行校验、DUMP阶段列表 | 编写ST用例时查阅 |
 
 ## 基础知识
 
@@ -234,7 +234,7 @@ Debug级别日志、Dump图开关一般来说是用于开发者调试的工具�
 
 * 针对Debug日志、Dump图测试时，可以打开开关，但是需要在用例结束时关闭
 
-### 规范7：用例不可以有副作用 
+### 规范7：用例不可以有副作用
 
 一个用例的执行不应该对其他用例产生影响，也不应该对自己产生影响。例如：
 

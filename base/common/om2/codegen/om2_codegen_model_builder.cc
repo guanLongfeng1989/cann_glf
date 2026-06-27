@@ -30,6 +30,84 @@ namespace {
 constexpr uint32_t kTrueBranchStreamCount = 1U;
 const std::string kTfSessionTask = "TfSessionTask";
 
+// 识别 NoTask 连续输入复用节点，当前覆盖 Concat/PhonyConcat。
+// 只有明确带 _reuse_input_on_dim_index 的连续输入复用节点才参与特殊处理。
+// dim_index=0 表示各输入按整块首尾连续排布，可用单个 output_addr + offset 表达；
+// 非 0 维可能按前序轴分段交错，不能用当前单 offset 刷新 producer 地址。
+bool IsNoTaskContinuousInputReuse(const OpDescPtr &op_desc, int64_t &reuse_dim_index) {
+  if (op_desc == nullptr) {
+    return false;
+  }
+  bool is_no_task = false;
+  bool is_output_reuse_input = false;
+  bool is_nopadding_continuous_input = false;
+  (void)AttrUtils::GetBool(op_desc, ATTR_NAME_NOTASK, is_no_task);
+  (void)AttrUtils::GetBool(op_desc, ATTR_NAME_OUTPUT_REUSE_INPUT, is_output_reuse_input);
+  (void)AttrUtils::GetBool(op_desc, ATTR_NAME_NOPADDING_CONTINUOUS_INPUT, is_nopadding_continuous_input);
+  const bool has_reuse_dim_index =
+      AttrUtils::GetInt(op_desc, ATTR_NAME_REUSE_INPUT_ON_DIM_INDEX, reuse_dim_index);
+  return is_no_task && is_output_reuse_input && is_nopadding_continuous_input && has_reuse_dim_index;
+}
+
+Node *GetPeerNode(const Node &netoutput_node, size_t input_index) {
+  const auto &in_anchors = netoutput_node.GetAllInDataAnchorsPtr();
+  if (input_index >= in_anchors.size() || in_anchors[input_index] == nullptr) {
+    return nullptr;
+  }
+  const OutDataAnchorPtr peer_out_anchor = in_anchors[input_index]->GetPeerOutAnchor();
+  if (peer_out_anchor == nullptr) {
+    return nullptr;
+  }
+  return peer_out_anchor->GetOwnerNodeBarePtr();
+}
+
+// 将 NoTask 连续输入复用输出展开为模型输出地址刷新项。
+// 只遍历数据输入，避免控制/可选输入参与刷新。
+Status ExpandNoTaskContinuousInputOutput(const Node &peer_node, const OpDescPtr &peer_op_desc,
+                                       const int64_t base_output_offset, const uint32_t model_output_index,
+                                       std::vector<OutputModelIoItem> &output_items,
+                                       std::set<int64_t> &io_offsets) {
+  const auto &peer_data_anchors = peer_node.GetAllInDataAnchorsPtr();
+  GE_ASSERT_TRUE(!peer_data_anchors.empty(),
+                 "[OM2] NoTask continuous-input node %s has no data anchors",
+                 peer_op_desc->GetName().c_str());
+  for (const auto &peer_in_anchor : peer_data_anchors) {
+    if (peer_in_anchor == nullptr) {
+      continue;
+    }
+    const OutDataAnchorPtr producer_out = peer_in_anchor->GetPeerOutAnchor();
+    if (producer_out == nullptr) {
+      continue;
+    }
+    Node *producer_node = producer_out->GetOwnerNodeBarePtr();
+    GE_ASSERT_NOTNULL(producer_node);
+    const auto producer_op_desc = producer_node->GetOpDesc();
+    GE_ASSERT_NOTNULL(producer_op_desc);
+    const auto producer_output_offsets = producer_op_desc->GetOutputOffset();
+    const int32_t producer_out_idx = producer_out->GetIdx();
+    GE_ASSERT_TRUE(producer_out_idx >= 0 &&
+                   static_cast<size_t>(producer_out_idx) < producer_output_offsets.size(),
+                   "[OM2] Producer output anchor index %d out of range for %s",
+                   producer_out_idx, producer_op_desc->GetName().c_str());
+    const int64_t producer_output_offset = producer_output_offsets[producer_out_idx];
+    GE_CHK_STATUS_RET(CheckInt64SubOverflow(producer_output_offset, base_output_offset),
+        "[OM2] Overflow computing addr_offset: producer_output_offset=%" PRId64
+        ", base_output_offset=%" PRId64, producer_output_offset, base_output_offset);
+    const int64_t addr_offset = producer_output_offset - base_output_offset;
+    if (addr_offset < 0) {
+      REPORT_INNER_ERR_MSG("E19999",
+          "[OM2] Negative addr_offset %" PRId64 " for no-task node %s input offset %" PRId64
+          ", base offset %" PRId64, addr_offset, peer_op_desc->GetName().c_str(),
+          producer_output_offset, base_output_offset);
+      GELOGE(PARAM_INVALID, "[OM2] Negative addr_offset %" PRId64, addr_offset);
+      return PARAM_INVALID;
+    }
+    output_items.push_back(OutputModelIoItem{model_output_index, producer_output_offset, addr_offset, true});
+    (void)io_offsets.emplace(producer_output_offset);
+  }
+  return SUCCESS;
+}
+
 bool CompareInputModelIoItem(const InputModelIoItem &lhs, const InputModelIoItem &rhs) {
   if (lhs.index != rhs.index) {
     return lhs.index < rhs.index;
@@ -83,37 +161,30 @@ Status Om2CodegenModelBuilder::CollectConstInputsFromOp(const OpDescPtr &op_desc
     GE_ASSERT_SUCCESS(Om2ModelUtils::BuildInputTensorInfo(tensor_desc, entry.tensor_info));
     codegen_model.const_inputs.push_back(std::move(entry));
     (void)weight_offset_to_varname_.emplace(data_offset, var_name);
-    const_metas.push_back(Om2ConstMeta{const_index,
-                                       "INTERNAL",
-                                       "",
-                                       "",
-                                       data_offset,
-                                       tensor_size,
-                                       ""});
+    const_metas.push_back(Om2ConstMeta{const_index, "INTERNAL", "", "", data_offset, tensor_size, ""});
   }
   return SUCCESS;
 }
 
-void Om2CodegenModelBuilder::ReportUnsupportedTask(TaskCodeBuilderPtr &task_builder,  domi::TaskDef *const task_def,
-                                               std::unordered_map<int64_t, OpDescPtr> &op_desc_by_index,
-                                               ModelTaskType task_type) {
-  const auto op_index =
-      (task_builder == nullptr) ? kInvalidOpIndex : task_builder->ParseOpIndex(*task_def);
+void Om2CodegenModelBuilder::ReportUnsupportedTask(TaskCodeBuilderPtr &task_builder, domi::TaskDef *const task_def,
+                                                   std::unordered_map<int64_t, OpDescPtr> &op_desc_by_index,
+                                                   ModelTaskType task_type) {
+  const auto op_index = (task_builder == nullptr) ? kInvalidOpIndex : task_builder->ParseOpIndex(*task_def);
   if (task_builder == nullptr || op_index == kInvalidOpIndex) {
     REPORT_INNER_ERR_MSG("E19999", "Unsupported task type %d", static_cast<int32_t>(task_type));
     GELOGE(FAILED, "[OM2] Unsupported task type %d, task def %s", static_cast<int32_t>(task_type),
-            task_def->ShortDebugString().c_str());
+           task_def->ShortDebugString().c_str());
   } else {
     const auto op_desc_it = op_desc_by_index.find(op_index);
     if (op_desc_it == op_desc_by_index.end() || op_desc_it->second == nullptr) {
-      REPORT_INNER_ERR_MSG("E19999", "Unsupported task type %d, op_index=%" PRId64,
-                           static_cast<int32_t>(task_type), op_index);
+      REPORT_INNER_ERR_MSG("E19999", "Unsupported task type %d, op_index=%" PRId64, static_cast<int32_t>(task_type),
+                           op_index);
       GELOGE(FAILED, "[OM2] Unsupported task type %d, op_index=%" PRId64 ", task def %s",
              static_cast<int32_t>(task_type), op_index, task_def->ShortDebugString().c_str());
     } else {
       const auto &op_desc = op_desc_it->second;
       REPORT_INNER_ERR_MSG("E19999", "Unsupported task type %d for op %s, op_index=%" PRId64,
-                            static_cast<int32_t>(task_type), op_desc->GetName().c_str(), op_index);
+                           static_cast<int32_t>(task_type), op_desc->GetName().c_str(), op_index);
       GELOGE(FAILED, "[OM2] Unsupported task type %d for op %s, op type %s, op_index=%" PRId64 ", task def %s",
              static_cast<int32_t>(task_type), op_desc->GetName().c_str(), op_desc->GetTypePtr(), op_index,
              task_def->ShortDebugString().c_str());
@@ -149,8 +220,8 @@ Status Om2CodegenModelBuilder::CreateTaskCodeBuilders(const GeModelPtr &model, A
       ReportUnsupportedTask(task_builder, task_def, op_desc_by_index, task_type);
       return FAILED;
     }
-    GE_ASSERT_NOTNULL(task_builder, "Failed to create task code builder from type %d, task index %zu",
-                      task_def->type(), i);
+    GE_ASSERT_NOTNULL(task_builder, "Failed to create task code builder from type %d, task index %zu", task_def->type(),
+                      i);
     if (task_type == ModelTaskType::MODEL_TASK_STREAM_LABEL_SWITCH_BY_INDEX) {
       codegen_model.runtime.has_label_switch = true;
     }
@@ -234,8 +305,8 @@ Status Om2CodegenModelBuilder::BuildOpInputEdges(const GeModelPtr &model) {
       const int32_t src_anchor_idx = peer_out_anchor->GetIdx();
       auto it = op_id_to_input_edges_.find(op_id);
       GE_ASSERT_TRUE(it != op_id_to_input_edges_.end(), "[OM2] Op id %" PRId64 " not found in mapping", op_id);
-      GE_ASSERT_TRUE(i < it->second.input_op_ids.size(),
-                     "[OM2] Input index %zu out of range for op_id %" PRId64, i, op_id);
+      GE_ASSERT_TRUE(i < it->second.input_op_ids.size(), "[OM2] Input index %zu out of range for op_id %" PRId64, i,
+                     op_id);
       it->second.input_op_ids[i] = src_op_id;
       it->second.input_anchor_indices[i] = src_anchor_idx;
     }
@@ -345,16 +416,17 @@ Status Om2CodegenModelBuilder::InitStreamActive(const OpDescPtr &op_desc,
   if (op_desc->HasAttr(ATTR_NAME_SWITCH_BRANCH_NODE_LABEL)) {
     std::vector<uint32_t> active_stream_list;
     if (!AttrUtils::GetListInt(op_desc, ATTR_NAME_ACTIVE_STREAM_LIST, active_stream_list)) {
-      REPORT_INNER_ERR_MSG("E19999", "[Get][Attr] active_stream_list in op:%s(%s) failed.",
-                         op_desc->GetName().c_str(), op_desc->GetType().c_str());
-      GELOGE(INTERNAL_ERROR, "[Get][Attr] active_stream_list in op:%s(%s) failed.",
-             op_desc->GetName().c_str(), op_desc->GetType().c_str());
+      REPORT_INNER_ERR_MSG("E19999", "[Get][Attr] active_stream_list in op:%s(%s) failed.", op_desc->GetName().c_str(),
+                           op_desc->GetType().c_str());
+      GELOGE(INTERNAL_ERROR, "[Get][Attr] active_stream_list in op:%s(%s) failed.", op_desc->GetName().c_str(),
+             op_desc->GetType().c_str());
       return INTERNAL_ERROR;
     }
 
     for (size_t j = 0U; j < active_stream_list.size(); ++j) {
       (void)active_stream_indication.insert(active_stream_list[j]);
-      GELOGI("[OM2]flowctrl_op_index_map node:%s, active_stream_id=%u.", op_desc->GetName().c_str(), active_stream_list[j]);
+      GELOGI("[OM2]flowctrl_op_index_map node:%s, active_stream_id=%u.", op_desc->GetName().c_str(),
+             active_stream_list[j]);
     }
   }
   return SUCCESS;
@@ -366,8 +438,10 @@ Status Om2CodegenModelBuilder::InitStreamSwitch(const OpDescPtr &op_desc,
   GE_LOGI_IF(!AttrUtils::GetListInt(op_desc, ATTR_NAME_ACTIVE_STREAM_LIST, active_stream_list),
              "GetInt active_stream_list failed.");
   if (active_stream_list.size() != kTrueBranchStreamCount) {
-    REPORT_INNER_ERR_MSG("E19999", "[Check][Param] Attr: active_stream_list.size:%zu in op:%s(%s) != 1, "
-        "check invalid", active_stream_list.size(), op_desc->GetName().c_str(), op_desc->GetType().c_str());
+    REPORT_INNER_ERR_MSG("E19999",
+                         "[Check][Param] Attr: active_stream_list.size:%zu in op:%s(%s) != 1, "
+                         "check invalid",
+                         active_stream_list.size(), op_desc->GetName().c_str(), op_desc->GetType().c_str());
     GELOGE(INTERNAL_ERROR, "[Check][Param] Attr: active_stream_list.size:%zu in op:%s(%s) != 1",
            active_stream_list.size(), op_desc->GetName().c_str(), op_desc->GetType().c_str());
     return INTERNAL_ERROR;
@@ -393,7 +467,8 @@ Status Om2CodegenModelBuilder::BuildModelIo(const GeModelPtr &model, Om2CodegenM
   }
   for (const auto &item : output_items) {
     if (input_offsets.count(item.memory_offset) > 0U) {
-      REPORT_INNER_ERR_MSG("E19999", "[OM2] memory_offset %" PRId64 " is both input and output, which is not supported.",
+      REPORT_INNER_ERR_MSG("E19999",
+                           "[OM2] memory_offset %" PRId64 " is both input and output, which is not supported.",
                            item.memory_offset);
       GELOGE(PARAM_INVALID, "[OM2] memory_offset %" PRId64 " is both input and output, which is not supported.",
              item.memory_offset);
@@ -403,16 +478,20 @@ Status Om2CodegenModelBuilder::BuildModelIo(const GeModelPtr &model, Om2CodegenM
   std::stable_sort(input_items.begin(), input_items.end(), &CompareInputModelIoItem);
   uint32_t update_host_args_index = 0U;
   for (const auto &item : input_items) {
-    codegen_model.model_io.entries.push_back(ModelIoEntry{item.index, item.memory_offset, update_host_args_index, true});
+    codegen_model.model_io.entries.push_back(
+        ModelIoEntry{item.index, item.memory_offset, update_host_args_index, true, true, 0});
     ++update_host_args_index;
   }
+  uint32_t max_output_index = 0U;
   for (const auto &item : output_items) {
     codegen_model.model_io.entries.push_back(
-        ModelIoEntry{item.index, item.memory_offset, update_host_args_index, false});
+        ModelIoEntry{item.index, item.memory_offset, update_host_args_index, false, item.is_addr_refreshable,
+                     item.addr_offset});
     ++update_host_args_index;
+    max_output_index = std::max(max_output_index, item.index);
   }
   codegen_model.model_io.input_count = static_cast<uint32_t>(input_items.size());
-  codegen_model.model_io.output_count = static_cast<uint32_t>(output_items.size());
+  codegen_model.model_io.output_count = output_items.empty() ? 0U : (max_output_index + 1U);
   return SUCCESS;
 }
 
@@ -420,6 +499,7 @@ Status Om2CodegenModelBuilder::CollectModelIoItems(Om2CodegenModel &codegen_mode
                                                    std::vector<InputModelIoItem> &input_items,
                                                    std::vector<OutputModelIoItem> &output_items) const {
   size_t input_visit_order = 0U;
+  uint32_t next_model_output_index = 0U;
   for (const auto &node : compute_graph->GetDirectNode()) {
     GE_ASSERT_NOTNULL(node);
     const auto &op_desc = node->GetOpDesc();
@@ -430,7 +510,8 @@ Status Om2CodegenModelBuilder::CollectModelIoItems(Om2CodegenModel &codegen_mode
         GELOGD("[OM2] Get data node attr index %u, node=%s", index, node->GetName().c_str());
       }
       const auto output_offsets = op_desc->GetOutputOffset();
-      GE_ASSERT_TRUE(!output_offsets.empty(), "[OM2] Data node output offset is empty, node=%s", node->GetName().c_str());
+      GE_ASSERT_TRUE(!output_offsets.empty(), "[OM2] Data node output offset is empty, node=%s",
+                     node->GetName().c_str());
       input_items.push_back(InputModelIoItem{index, output_offsets[0], input_visit_order});
       (void)codegen_model.model_io.io_offsets.emplace(output_offsets[0]);
       ++input_visit_order;
@@ -440,17 +521,49 @@ Status Om2CodegenModelBuilder::CollectModelIoItems(Om2CodegenModel &codegen_mode
     if (!OpTypeUtils::IsGraphOutputNode(op_desc->GetType())) {
       continue;
     }
-    const auto input_offsets = op_desc->GetInputOffset();
-    for (size_t i = 0U; i < op_desc->GetAllInputsSize(); ++i) {
-      const auto tensor_desc = op_desc->MutableInputDesc(static_cast<uint32_t>(i));
-      if (tensor_desc == nullptr) {
-        GELOGD("[OM2] Op: %s, Index: %zu, has no input", op_desc->GetName().c_str(), i);
-        continue;
+    // 遍历 NetOutput 的每个输入，按 NoTask 连续输入复用情况分类处理：
+    // dim_index=0 展开多段地址刷新 / dim_index≠0 fallback 执行后拷贝 / 普通 addr_refreshable。
+    GE_ASSERT_SUCCESS(CollectNetOutputIoItems(*node, op_desc, next_model_output_index,
+                                               output_items, codegen_model.model_io.io_offsets));
+  }
+  return SUCCESS;
+}
+
+Status Om2CodegenModelBuilder::CollectNetOutputIoItems(const Node &node, const OpDescPtr &op_desc,
+                                                        uint32_t &next_model_output_index,
+                                                        std::vector<OutputModelIoItem> &output_items,
+                                                        std::set<int64_t> &io_offsets) const {
+  const auto input_offsets = op_desc->GetInputOffset();
+  for (size_t i = 0U; i < op_desc->GetAllInputsSize(); ++i) {
+    const auto tensor_desc = op_desc->MutableInputDesc(static_cast<uint32_t>(i));
+    if (tensor_desc == nullptr) {
+      GELOGD("[OM2] Op: %s, Index: %zu, has no input", op_desc->GetName().c_str(), i);
+      continue;
+    }
+    GE_ASSERT_TRUE(i < input_offsets.size(), "[OM2] NetOutput input offset is out of range, node=%s, index=%zu",
+                   node.GetName().c_str(), i);
+    const int64_t base_output_offset = input_offsets[i];
+    const uint32_t model_output_index = next_model_output_index;
+    ++next_model_output_index;
+
+    Node *peer_node = GetPeerNode(node, i);
+    OpDescPtr peer_op_desc = (peer_node != nullptr) ? peer_node->GetOpDesc() : nullptr;
+
+    int64_t reuse_dim_index = 0;
+    if (IsNoTaskContinuousInputReuse(peer_op_desc, reuse_dim_index)) {
+      if (reuse_dim_index == 0) {
+        GE_ASSERT_SUCCESS(ExpandNoTaskContinuousInputOutput(
+            *peer_node, peer_op_desc, base_output_offset, model_output_index,
+            output_items, io_offsets));
+      } else {
+        // 非 0 维连续输入复用可能需要多段/stride 布局。OM2 当前 ModelIoEntry 只能表达单个
+        // addr_offset，因此不展开 producer，保留 NetOutput 基准 offset，执行后拷贝到用户输出。
+        output_items.push_back(OutputModelIoItem{model_output_index, base_output_offset, 0, false});
+        (void)io_offsets.emplace(base_output_offset);
       }
-      GE_ASSERT_TRUE(i < input_offsets.size(), "[OM2] NetOutput input offset is out of range, node=%s, index=%zu",
-                     node->GetName().c_str(), i);
-      output_items.push_back(OutputModelIoItem{static_cast<uint32_t>(output_items.size()), input_offsets[i]});
-      (void)codegen_model.model_io.io_offsets.emplace(input_offsets[i]);
+    } else {
+      output_items.push_back(OutputModelIoItem{model_output_index, base_output_offset, 0, true});
+      (void)io_offsets.emplace(base_output_offset);
     }
   }
   return SUCCESS;
@@ -597,8 +710,7 @@ Status Om2CodegenModelBuilder::BuildKernelRegistry(const GeModelPtr &model,
           codegen_model.kernel_registry.func_handle_indices.end()) {
         continue;
       }
-      GE_ASSERT_SUCCESS(BuildKernelRegistryForAicpu(codegen_model, task_def, op_type, kernel_name,
-                                                    aicpu_kernel_sign));
+      GE_ASSERT_SUCCESS(BuildKernelRegistryForAicpu(codegen_model, task_def, op_type, kernel_name, aicpu_kernel_sign));
       continue;
     }
 
@@ -609,8 +721,8 @@ Status Om2CodegenModelBuilder::BuildKernelRegistry(const GeModelPtr &model,
           codegen_model.kernel_registry.func_handle_indices.end()) {
         continue;
       }
-      GE_ASSERT_SUCCESS(BuildKernelRegistryForCustAicpu(codegen_model, op_desc, op_type, kernel_name,
-                                                        cust_aicpu_kernel_sign));
+      GE_ASSERT_SUCCESS(
+          BuildKernelRegistryForCustAicpu(codegen_model, op_desc, op_type, kernel_name, cust_aicpu_kernel_sign));
       continue;
     }
 
@@ -629,8 +741,7 @@ Status Om2CodegenModelBuilder::BuildKernelRegistry(const GeModelPtr &model,
 Status Om2CodegenModelBuilder::BuildKernelRegistryForAicore(Om2CodegenModel &codegen_model, const OpDescPtr &op_desc,
                                                             ModelTaskType task_type) {
   const auto kernel_name_ptr = AttrUtils::GetStr(op_desc, "_kernelname");
-  GE_ASSERT_NOTNULL(kernel_name_ptr, "[OM2] Failed to get kernel_name from op_desc, op=%s",
-                    op_desc->GetName().c_str());
+  GE_ASSERT_NOTNULL(kernel_name_ptr, "[OM2] Failed to get kernel_name from op_desc, op=%s", op_desc->GetName().c_str());
   const std::string kernel_name = *kernel_name_ptr;
 
   uint64_t tiling_key = 0U;
@@ -677,31 +788,21 @@ Status Om2CodegenModelBuilder::BuildKernelRegistryForAicore(Om2CodegenModel &cod
 }
 
 Status Om2CodegenModelBuilder::BuildKernelRegistryForAicpu(Om2CodegenModel &codegen_model,
-                                                           const domi::TaskDef &task_def,
-                                                           const std::string &op_type,
+                                                           const domi::TaskDef &task_def, const std::string &op_type,
                                                            const std::string &kernel_name,
                                                            const std::string &aicpu_kernel_sign) {
   const std::string &so_name = task_def.kernel().so_name();
   const std::string op_kernel_lib = "AICPUKernel";
-  const uint32_t func_handle_index =
-      static_cast<uint32_t>(codegen_model.kernel_registry.func_handle_indices.size());
+  const uint32_t func_handle_index = static_cast<uint32_t>(codegen_model.kernel_registry.func_handle_indices.size());
   GELOGI("[OM2] RegisterAicpu: op_type=%s, kernel=%s, sign=%s, func_idx=%u", op_type.c_str(), kernel_name.c_str(),
          aicpu_kernel_sign.c_str(), func_handle_index);
-  codegen_model.kernel_registry.binaries.push_back(KernelBinaryRecord{KernelBinaryKind::kAicpu,
-                                                                      kernel_name,
-                                                                      "",
-                                                                      op_type,
-                                                                      so_name,
-                                                                      op_kernel_lib,
-                                                                      "",
-                                                                      0U,
-                                                                      func_handle_index});
+  codegen_model.kernel_registry.binaries.push_back(KernelBinaryRecord{
+      KernelBinaryKind::kAicpu, kernel_name, "", op_type, so_name, op_kernel_lib, "", 0U, func_handle_index});
   (void)codegen_model.kernel_registry.func_handle_indices.emplace(aicpu_kernel_sign, func_handle_index);
   return SUCCESS;
 }
 
-Status Om2CodegenModelBuilder::BuildKernelRegistryForCustAicpu(Om2CodegenModel &codegen_model,
-                                                               const OpDescPtr &op_desc,
+Status Om2CodegenModelBuilder::BuildKernelRegistryForCustAicpu(Om2CodegenModel &codegen_model, const OpDescPtr &op_desc,
                                                                const std::string &op_type,
                                                                const std::string &kernel_name,
                                                                const std::string &kernel_sign) {
@@ -710,58 +811,38 @@ Status Om2CodegenModelBuilder::BuildKernelRegistryForCustAicpu(Om2CodegenModel &
   const size_t hash_id = std::hash<std::string>{}(std::string(
       cust_aicpu_bin_ptr->GetBinData(), cust_aicpu_bin_ptr->GetBinData() + cust_aicpu_bin_ptr->GetBinDataSize()));
   const std::string file_name = std::to_string(hash_id) + "_CustAicpuKernel";
-  const uint32_t func_handle_index =
-      static_cast<uint32_t>(codegen_model.kernel_registry.func_handle_indices.size());
+  const uint32_t func_handle_index = static_cast<uint32_t>(codegen_model.kernel_registry.func_handle_indices.size());
   GELOGI("[OM2] RegisterCustAicpu: op_type=%s, kernel=%s, sign=%s, func_idx=%u", op_type.c_str(), kernel_name.c_str(),
          kernel_sign.c_str(), func_handle_index);
-  codegen_model.kernel_registry.binaries.push_back(KernelBinaryRecord{KernelBinaryKind::kCustAicpu,
-                                                                      kernel_name,
-                                                                      file_name,
-                                                                      op_type,
-                                                                      "",
-                                                                      "",
-                                                                      "",
-                                                                      0U,
-                                                                      func_handle_index});
+  codegen_model.kernel_registry.binaries.push_back(KernelBinaryRecord{
+      KernelBinaryKind::kCustAicpu, kernel_name, file_name, op_type, "", "", "", 0U, func_handle_index});
   (void)codegen_model.kernel_registry.func_handle_indices.emplace(kernel_sign, func_handle_index);
   return SUCCESS;
 }
 
-Status Om2CodegenModelBuilder::BuildKernelRegistryForTFAicpu(Om2CodegenModel &codegen_model,
- 	                                                              const std::string &op_type,
- 	                                                              const std::string &tf_aicpu_kernel_sign) {
+Status Om2CodegenModelBuilder::BuildKernelRegistryForTFAicpu(Om2CodegenModel &codegen_model, const std::string &op_type,
+                                                             const std::string &tf_aicpu_kernel_sign) {
   const uint32_t func_handle_index = static_cast<uint32_t>(codegen_model.kernel_registry.func_handle_indices.size());
   GELOGI("[OM2] RegisterTFAicpu: op_type=%s, sign=%s, func_idx=%u", op_type.c_str(), tf_aicpu_kernel_sign.c_str(),
          func_handle_index);
-  codegen_model.kernel_registry.binaries.push_back(KernelBinaryRecord{KernelBinaryKind::kAicpu,
-    "TFOperateAPI",
-    "",
-    op_type,
-    "libtf_kernels.so",
-    "TFKernel",
-    "",
-    0U,
-    func_handle_index});
+  codegen_model.kernel_registry.binaries.push_back(KernelBinaryRecord{KernelBinaryKind::kAicpu, "TFOperateAPI", "",
+                                                                      op_type, "libtf_kernels.so", "TFKernel", "", 0U,
+                                                                      func_handle_index});
   (void)codegen_model.kernel_registry.func_handle_indices.emplace(tf_aicpu_kernel_sign, func_handle_index);
   return SUCCESS;
 }
 
 Status Om2CodegenModelBuilder::BuildKernelRegistryForTFAicpuSession(Om2CodegenModel &codegen_model,
-  const std::string &op_type, const std::string &tf_aicpu_kernel_sign) {
+                                                                    const std::string &op_type,
+                                                                    const std::string &tf_aicpu_kernel_sign) {
   const uint32_t func_handle_index = static_cast<uint32_t>(codegen_model.kernel_registry.func_handle_indices.size());
   GELOGI("[OM2] RegisterTFAicpuSession: op_type=%s, sign=%s, func_idx=%u", op_type.c_str(),
          tf_aicpu_kernel_sign.c_str(), func_handle_index);
-  codegen_model.kernel_registry.binaries.push_back(KernelBinaryRecord{KernelBinaryKind::kAicpu,
-    "TFOperateAPI",
-    "",
-    op_type,
-    "libtf_kernels.so",
-    "TFKernel",
-    "",
-    0U,
-    func_handle_index});
+  codegen_model.kernel_registry.binaries.push_back(KernelBinaryRecord{KernelBinaryKind::kAicpu, "TFOperateAPI", "",
+                                                                      op_type, "libtf_kernels.so", "TFKernel", "", 0U,
+                                                                      func_handle_index});
   (void)codegen_model.kernel_registry.func_handle_indices.emplace(tf_aicpu_kernel_sign, func_handle_index);
- 	return SUCCESS;
+  return SUCCESS;
 }
 
 Status Om2CodegenModelBuilder::BuildTaskSemantics(const GeModelPtr &model,
@@ -793,12 +874,20 @@ Status Om2CodegenModelBuilder::BuildTaskSemantics(const GeModelPtr &model,
       op_desc = op_desc_it->second;
     }
 
-    TaskSemanticContributeContext context{
-        task_type,                  task_def,                       op_index,
-        op_desc,                    &codegen_model.runtime,         &codegen_model.model_io,
-        &codegen_model.kernel_registry.func_handle_indices, &weight_offset_to_varname_,
-        &fileconst_output_offset_to_varname_, &op_id_to_input_edges_, &op_index_to_count_map_,
-        &next_args_table_index,     &next_host_args_offset,         &codegen_model.aicpu_task_count};
+    TaskSemanticContributeContext context{task_type,
+                                          task_def,
+                                          op_index,
+                                          op_desc,
+                                          &codegen_model.runtime,
+                                          &codegen_model.model_io,
+                                          &codegen_model.kernel_registry.func_handle_indices,
+                                          &weight_offset_to_varname_,
+                                          &fileconst_output_offset_to_varname_,
+                                          &op_id_to_input_edges_,
+                                          &op_index_to_count_map_,
+                                          &next_args_table_index,
+                                          &next_host_args_offset,
+                                          &codegen_model.aicpu_task_count};
     GE_ASSERT_SUCCESS(task_builder->Contribute(context));
   }
   return SUCCESS;

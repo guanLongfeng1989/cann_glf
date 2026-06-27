@@ -10,9 +10,9 @@
 
 ```
 ├── src
-│   ├──fuse_matmul_add_pass.cpp  // pass实现文件 
+│   ├──fuse_matmul_add_pass.cpp  // pass实现文件
 ├── CMakeLists.txt               // 编译脚本
-├── data         
+├── data
 |   ├──torch_gen_onnx.py         // torch脚本用于导出onnx
 |   ├──torch_forward_1.py          // torch脚本用于在线推理，pass成功执行
 |   ├──torch_forward_2.py          // torch脚本用于在线推理，pass被拦截
@@ -43,11 +43,11 @@
 1. 配置环境变量。
 
    运行软件包中设置环境变量脚本，命令如下：
-   
+
    ```
    source ${ASCEND_PATH}/set_env.sh
    ```
-   
+
    `${ASCEND_PATH}`为CANN软件包安装目录下的cann路径。请替换相关软件包的实际安装路径，例如`${INSTALL_PATH}/cann`。
 
 2. 根据实际情况修改**CMakeLists.txt**文件中的如下信息。
@@ -73,6 +73,14 @@
    make -j$(nproc) fuse_matmul_add_for_capture_tensor_sample_pass
    make install
     ```
+
+5. 编译过程中会在 build 目录下生成 pass so 依赖的 es so（位于 `build/es_output/lib64`，文件名为 `libes_all.so`）。`make install` 仅安装 pass so，es so 仍留在 build 目录。CMakeLists.txt 中已通过 `$ORIGIN` 与构建目录路径配置运行时查找路径：
+   - 若 build 目录保留在原位，pass so 运行时可直接通过构建路径找到 es so，无需额外操作。
+   - 若 build 目录被删除或 pass so 迁移到其他位置（运行时无法再访问原构建路径），需将 es so 拷贝到 pass so 的安装目录（即 `${ASCEND_PATH}/opp/vendors/${PASS_SO_DIR}/custom_fusion_passes`）与 pass so 同目录存放，运行时通过 `$ORIGIN` 从同目录加载，无需额外设置 `LD_LIBRARY_PATH`。
+
+   ```
+   cp build/es_output/lib64/libes_all.so ${ASCEND_PATH}/opp/vendors/${PASS_SO_DIR}/custom_fusion_passes/
+   ```
 
    样例验证完成后，执行如下命令清理安装到 CANN 包下的自定义 pass so，避免影响后续 UT/ST：
 
@@ -122,7 +130,7 @@
     - 进入data目录执行.py文件进行在线推理（在线推理请确保已安装torch_npu插件），执行`torch_forward_1.py`：
        ```
        python torch_forward_1.py
-       ```  
+       ```
    - 对于torch_forward_1.py，日志中出现如下打印：
      ```
      Define pattern for FuseMatMulAndAddPass in capture tensor sample
@@ -154,5 +162,3 @@
       export ASCEND_SLOG_PRINT_TO_STDOUT=1 #日志打印到屏幕
       export ASCEND_GLOBAL_LOG_LEVEL=0 #日志级别为debug级别
      ```
-
-

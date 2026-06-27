@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -49,7 +49,7 @@ void *output_addr = nullptr;
 uint32_t custom_shape_infer_count = 0U;
 uint32_t custom_shape_infer_execute_count = 0U;
 
-class TestBaseCustomOp : public EagerExecuteOp{
+class TestBaseCustomOp : public EagerExecuteOp {
  public:
   graphStatus Execute(gert::EagerOpExecutionContext *ctx) override {
     auto input_tensor0 = ctx->GetInputTensor(0);
@@ -70,7 +70,7 @@ class TestBaseCustomOp : public EagerExecuteOp{
     auto workspaces = ctx->MallocWorkSpace(1024);
     GE_ASSERT_NOTNULL(workspaces);
     auto output_tensor = ctx->MallocOutputTensor(0, StorageShape({2048}, {2048}),
-        StorageFormat(FORMAT_ND, FORMAT_ND, ExpandDimsType()), DT_FLOAT);
+                                                 StorageFormat(FORMAT_ND, FORMAT_ND, ExpandDimsType()), DT_FLOAT);
     GE_ASSERT_NOTNULL(output_tensor);
     auto output_shape = output_tensor->GetShape().GetStorageShape();
     GE_ASSERT_TRUE(output_shape.GetDimNum() == 1);
@@ -97,8 +97,27 @@ class TestCompilableCustomOp : public EagerExecuteOp, CompilableOp {
     mock_compile_path_ = MockCompile();
     return SUCCESS;
   }
-private:
+
+ private:
   std::string mock_compile_path_;
+};
+
+class TestMallocReadOnlyDevArgsCustomOp : public EagerExecuteOp {
+ public:
+  graphStatus Execute(gert::EagerOpExecutionContext *ctx) override {
+    uint64_t host_args[4] = {0xAAAA, 0xBBBB, 0xCCCC, 0xDDDD};
+    auto *dev_args = ctx->MallocReadOnlyDevArgs(host_args, sizeof(host_args));
+    GE_ASSERT_NOTNULL(dev_args);
+    GE_ASSERT_NOTNULL(dev_args->args_data);
+    GE_ASSERT_EQ(dev_args->args_size, sizeof(host_args));
+    GE_ASSERT_EQ(dev_args->placement, gert::Placement::kPlacementDevice);
+    auto output_tensor = ctx->MallocOutputTensor(0, StorageShape({2048}, {2048}),
+        StorageFormat(FORMAT_ND, FORMAT_ND, ExpandDimsType()), DT_FLOAT);
+    GE_ASSERT_NOTNULL(output_tensor);
+    output_addr = output_tensor->GetAddr();
+    GE_ASSERT_NOTNULL(output_addr);
+    return SUCCESS;
+  }
 };
 
 class TestCustomOpWithShapeInfer : public EagerExecuteOp, public ShapeInferOp {
@@ -110,8 +129,8 @@ class TestCustomOpWithShapeInfer : public EagerExecuteOp, public ShapeInferOp {
     auto output_shape = output_desc->GetStorageShape();
     GE_ASSERT_TRUE(output_shape.GetDimNum() == 1);
     GE_ASSERT_TRUE(output_shape.GetDim(0) == 2048);
-    auto output_tensor = ctx->MallocOutputTensor(0, output_desc->GetShape(), output_desc->GetFormat(),
-                                                 output_desc->GetDataType());
+    auto output_tensor =
+        ctx->MallocOutputTensor(0, output_desc->GetShape(), output_desc->GetFormat(), output_desc->GetDataType());
     GE_ASSERT_NOTNULL(output_tensor);
     return SUCCESS;
   }
@@ -211,12 +230,18 @@ REG_OP(StCustomOpWithShapeInfer)
   .OUTPUT(y, TensorType::BasicType())
   .OP_END_FACTORY_REG(StCustomOpWithShapeInfer)
 
+REG_OP(MallocReadOnlyDevArgsCustomOp)
+  .INPUT(x1, TensorType::BasicType())
+  .INPUT(x2, TensorType::BasicType())
+  .INPUT(x3, TensorType::BasicType())
+  .OUTPUT(y, TensorType::BasicType())
+  .OP_END_FACTORY_REG(MallocReadOnlyDevArgsCustomOp)
+
 TEST_F(TestCustomNodeKernel, custom_op_kernel_execute_test) {
   auto graph = ShareGraph::BuildCustomOpGraph();
   graph->TopologicalSorting();
-  CustomOpFactory::RegisterCustomOpCreator("CustomOp", []()->std::unique_ptr<BaseCustomOp> {
-    return std::make_unique<TestBaseCustomOp>();
-  });
+  CustomOpFactory::RegisterCustomOpCreator(
+      "CustomOp", []() -> std::unique_ptr<BaseCustomOp> { return std::make_unique<TestBaseCustomOp>(); });
   GertRuntimeStub runtime_stub;
   runtime_stub.GetKernelStub().StubTiling();
   GeModelBuilder builder(graph);
@@ -227,8 +252,8 @@ TEST_F(TestCustomNodeKernel, custom_op_kernel_execute_test) {
   ASSERT_EQ(3, exe_graph->GetDirectNodesSize());
   TaskProducerFactory::GetInstance().SetProducerType(TaskProducerType::KERNEL);
   ASSERT_EQ(TaskProducerFactory::GetInstance().GetProducerType(), TaskProducerType::KERNEL);
-  auto model_executor = ModelV2Executor::Create(exe_graph,
-      ExecutorOption(ExecutorType::kTopologicalPriority), ge_root_model);
+  auto model_executor =
+      ModelV2Executor::Create(exe_graph, ExecutorOption(ExecutorType::kTopologicalPriority), ge_root_model);
   ASSERT_NE(model_executor, nullptr);
   ASSERT_EQ(model_executor->Load(), GRAPH_SUCCESS);
 
@@ -249,11 +274,12 @@ TEST_F(TestCustomNodeKernel, custom_op_kernel_execute_test) {
             GRAPH_SUCCESS);
   EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("CustomOp", "ExecuteCustomOp"), 1);
   EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("CustomOp", "FreeCustomOpWorkspaces"), 1);
+  EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("CustomOp", "FreeArgsGuarder"), 1);
   EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("CustomOp", "FreeMemory"), 1);
   EXPECT_TRUE(MemoryTraceChecker(runtime_stub.GetSlogStub(), output_addr)
-      .AppendExpectEvent(kAllocRe, 0) // (1) alloc in stream 0
-      .AppendExpectEvent(kFreeRe, 0)  // (3) free on stream 0, trigger LocalRecycle
-      .AsYouWish());
+                  .AppendExpectEvent(kAllocRe, 0)  // (1) alloc in stream 0
+                  .AppendExpectEvent(kFreeRe, 0)   // (3) free on stream 0, trigger LocalRecycle
+                  .AsYouWish());
   ge::diagnoseSwitch::DisableProfiling();
   aclrtDestroyStream(stream);
 }
@@ -333,10 +359,9 @@ TEST_F(TestCustomNodeKernel, custom_op_compile_get_output_tensor_nullptr_without
 
   auto custom_node = graph->AddNode(op_desc);
   ASSERT_NE(custom_node, nullptr);
-  CustomOpFactory::RegisterCustomOpCreator("EmptyOutputInstanceCompileCustomOp",
-      []() -> std::unique_ptr<BaseCustomOp> {
-        return std::make_unique<TestEmptyOutputInstanceCompileCustomOp>();
-      });
+  CustomOpFactory::RegisterCustomOpCreator("EmptyOutputInstanceCompileCustomOp", []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<TestEmptyOutputInstanceCompileCustomOp>();
+  });
 
   ge::CustomGraphOptimizer optimizer;
   ASSERT_EQ(optimizer.OptimizeSubgraphPostProc(*graph), ge::GRAPH_SUCCESS);
@@ -349,9 +374,10 @@ TEST_F(TestCustomNodeKernel, custom_op_shape_infer_op_execute_test) {
   ASSERT_NE(custom_op, nullptr);
   custom_op->GetOpDesc()->SetType(op_type);
   graph->TopologicalSorting();
-  ASSERT_EQ(CustomOpFactory::RegisterCustomOpCreator(op_type, []() -> std::unique_ptr<BaseCustomOp> {
-    return std::make_unique<TestCustomOpWithShapeInfer>();
-  }), GRAPH_SUCCESS);
+  ASSERT_EQ(
+      CustomOpFactory::RegisterCustomOpCreator(
+          op_type, []() -> std::unique_ptr<BaseCustomOp> { return std::make_unique<TestCustomOpWithShapeInfer>(); }),
+      GRAPH_SUCCESS);
 
   GertRuntimeStub runtime_stub;
   runtime_stub.GetKernelStub().StubTiling();
@@ -361,8 +387,8 @@ TEST_F(TestCustomNodeKernel, custom_op_shape_infer_op_execute_test) {
   auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model, {});
   ASSERT_NE(exe_graph, nullptr);
   TaskProducerFactory::GetInstance().SetProducerType(TaskProducerType::KERNEL);
-  auto model_executor = ModelV2Executor::Create(exe_graph,
-      ExecutorOption(ExecutorType::kTopologicalPriority), ge_root_model);
+  auto model_executor =
+      ModelV2Executor::Create(exe_graph, ExecutorOption(ExecutorType::kTopologicalPriority), ge_root_model);
   ASSERT_NE(model_executor, nullptr);
   ASSERT_EQ(model_executor->Load(), GRAPH_SUCCESS);
 
@@ -384,6 +410,68 @@ TEST_F(TestCustomNodeKernel, custom_op_shape_infer_op_execute_test) {
   // 这里没有单独的 "InferShape" kernel 事件；ShapeInferOp::InferShape 是在
   // ExecuteCustomOpWithInferShape 内部直接被调用的，所以统计应看执行 kernel。
   EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType(op_type, "ExecuteCustomOpWithInferShape"), 1);
+  EXPECT_EQ(model_executor->UnLoad(), GRAPH_SUCCESS);
+  aclrtDestroyStream(stream);
+}
+
+/**
+ * 用例描述：验证自定义算子MallocReadOnlyDevArgs接口在V2运行时中正确分配设备侧只读args
+ * 预置条件：
+ *   1. 注册一个继承EagerExecuteOp的自定义算子，Execute中调用MallocReadOnlyDevArgs分配kernel args
+ *   2. 构造包含该自定义算子的计算图，并通过ModelV2Executor加载执行
+ * 测试步骤：
+ *   1. 创建计算图并注册MallocReadOnlyDevArgsCustomOp算子
+ *   2. 通过ModelV2Executor编译加载并执行
+ *   3. 验证Execute/FreeArgsGuarder/FreeCustomOpWorkspaces kernel执行计数
+ *   4. 通过MemoryTraceChecker验证输出Tensor内存的分配和释放事件
+ *   5. 调用UnLoad卸载模型
+ * 预期结果：
+ *   1. 算子执行成功，各kernel执行计数符合预期
+ *   2. 输出Tensor内存在stream 0上正确分配和释放
+ *   3. 模型卸载成功
+ */
+TEST_F(TestCustomNodeKernel, custom_op_malloc_read_only_dev_args_test) {
+  const char *const op_type = "MallocReadOnlyDevArgsCustomOp";
+  auto graph = ShareGraph::BuildCustomOpGraph();
+  auto custom_op = graph->FindNode("custom_op");
+  ASSERT_NE(custom_op, nullptr);
+  custom_op->GetOpDesc()->SetType(op_type);
+  graph->TopologicalSorting();
+  CustomOpFactory::RegisterCustomOpCreator(op_type, []()->std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<TestMallocReadOnlyDevArgsCustomOp>();
+  });
+  GertRuntimeStub runtime_stub;
+  runtime_stub.GetKernelStub().StubTiling();
+  GeModelBuilder builder(graph);
+  auto ge_root_model = builder.BuildGeRootModel();
+  bg::ValueHolder::PopGraphFrame();
+  auto exe_graph = ModelConverter().ConvertGeModelToExecuteGraph(ge_root_model, {});
+  ASSERT_NE(exe_graph, nullptr);
+  TaskProducerFactory::GetInstance().SetProducerType(TaskProducerType::KERNEL);
+  auto model_executor = ModelV2Executor::Create(exe_graph,
+      ExecutorOption(ExecutorType::kTopologicalPriority), ge_root_model);
+  ASSERT_NE(model_executor, nullptr);
+  ASSERT_EQ(model_executor->Load(), GRAPH_SUCCESS);
+
+  auto outputs = FakeTensors({2048}, 1);
+  auto inputs = FakeTensors({2048}, 3);
+  rtStream_t stream;
+  ASSERT_EQ(aclrtCreateStreamWithConfig(&stream, static_cast<uint32_t>(RT_STREAM_PRIORITY_DEFAULT), 0), RT_ERROR_NONE);
+  auto i3 = FakeValue<uint64_t>(reinterpret_cast<uint64_t>(stream));
+
+  auto ess = StartExecutorStatistician(model_executor);
+  ess->Clear();
+  ExecutorTracerOn executor_tracer_on;  // 开启trace以验证内存事件
+  ASSERT_EQ(model_executor->Execute({i3.value}, inputs.GetTensorList(), inputs.size(),
+                                    reinterpret_cast<Tensor **>(outputs.GetAddrList()), outputs.size()),
+            GRAPH_SUCCESS);
+  EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType(op_type, "ExecuteCustomOp"), 1);
+  EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType(op_type, "FreeArgsGuarder"), 1);
+  EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType(op_type, "FreeCustomOpWorkspaces"), 1);
+  EXPECT_TRUE(MemoryTraceChecker(runtime_stub.GetSlogStub(), output_addr)
+      .AppendExpectEvent(kAllocRe, 0)
+      .AppendExpectEvent(kFreeRe, 0)
+      .AsYouWish());
   EXPECT_EQ(model_executor->UnLoad(), GRAPH_SUCCESS);
   aclrtDestroyStream(stream);
 }

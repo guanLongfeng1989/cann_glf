@@ -1,9 +1,9 @@
 # -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
@@ -138,6 +138,8 @@ target_include_directories(graph_engine_test PRIVATE
 
 target_link_options(graph_engine_test PRIVATE
     -Wl,--disable-new-dtags
+    -rdynamic
+    -Wl,-Bsymbolic
 )
 
 target_link_libraries(graph_engine_test
@@ -226,6 +228,8 @@ target_include_directories(ge_common_atc PRIVATE
 
 target_link_options(ge_common_atc PRIVATE
     -Wl,--disable-new-dtags
+    -rdynamic
+    -Wl,-Bsymbolic
     )
 
 target_link_libraries(ge_common_atc
@@ -401,6 +405,7 @@ target_link_options(graph_engine_compile_test PRIVATE
         -Wl,--disable-new-dtags
         -Wl,-rpath,${CMAKE_BINARY_DIR}/compiler
         -rdynamic
+        -Wl,-Bsymbolic
 )
 target_link_libraries(graph_engine_compile_test
         intf_llt_pub
@@ -415,7 +420,7 @@ target_link_libraries(graph_engine_compile_test
         slice
         -Wl,--whole-archive
         ascendcl_stub
-        -Wl,--no-whole-archive es_ge_test ge_runtime_stub 
+        -Wl,--no-whole-archive es_ge_test ge_runtime_stub
         gert_op_impl ge_running_env ge_graph_dsl st_stubs ge_runtime_stub GTestShared::gtest GTestShared::gmock GTestShared::gmock_main
         -ldl
         )

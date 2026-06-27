@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -200,8 +200,7 @@ const std::string &GetSharedPybindPatternMatcherConfigPassFilePath() {
 }
 
 const std::string &GetSharedPybindPatternMatcherConfigMarkerFilePath() {
-  static const std::string path =
-      GetSharedPybindPassDir().CreateFilePath("pattern_matcher_config_bridge_marker.txt");
+  static const std::string path = GetSharedPybindPassDir().CreateFilePath("pattern_matcher_config_bridge_marker.txt");
   return path;
 }
 
@@ -391,6 +390,8 @@ void ResetPatternFusionRuntimeSnapshot() {
 
 std::atomic<bool> g_force_py_is_initialized_init_failure{false};
 std::atomic<uint32_t> g_py_is_initialized_call_count{0U};
+std::atomic<bool> g_force_py_get_version_probe_failure{false};
+constexpr const char *kProbeFailurePyVersion = "invalid-runtime";
 
 int QueryRealPyIsInitializedForUt() {
   using PyIsInitializedFn = int (*)();
@@ -406,6 +407,19 @@ extern "C" int Py_IsInitialized() {
   return QueryRealPyIsInitializedForUt();
 }
 
+const char *QueryRealPyGetVersionForUt() {
+  using PyGetVersionFn = const char *(*)();
+  auto *py_get_version = reinterpret_cast<PyGetVersionFn>(dlsym(RTLD_NEXT, "Py_GetVersion"));
+  return (py_get_version == nullptr) ? "" : py_get_version();
+}
+
+extern "C" const char *Py_GetVersion() {
+  if (g_force_py_get_version_probe_failure.load(std::memory_order_acquire)) {
+    return kProbeFailurePyVersion;
+  }
+  return QueryRealPyGetVersionForUt();
+}
+
 class ScopedPyIsInitializedInitFailureForUt {
  public:
   ScopedPyIsInitializedInitFailureForUt() {
@@ -414,6 +428,21 @@ class ScopedPyIsInitializedInitFailureForUt {
   }
 
   ~ScopedPyIsInitializedInitFailureForUt() {
+    g_force_py_is_initialized_init_failure.store(false, std::memory_order_release);
+    g_py_is_initialized_call_count.store(0U, std::memory_order_release);
+  }
+};
+
+class ScopedPyRuntimeProbeFailureForUt {
+ public:
+  ScopedPyRuntimeProbeFailureForUt() {
+    g_force_py_is_initialized_init_failure.store(true, std::memory_order_release);
+    g_py_is_initialized_call_count.store(0U, std::memory_order_release);
+    g_force_py_get_version_probe_failure.store(true, std::memory_order_release);
+  }
+
+  ~ScopedPyRuntimeProbeFailureForUt() {
+    g_force_py_get_version_probe_failure.store(false, std::memory_order_release);
     g_force_py_is_initialized_init_failure.store(false, std::memory_order_release);
     g_py_is_initialized_call_count.store(0U, std::memory_order_release);
   }
@@ -589,10 +618,62 @@ class ScopedPythonPathForUt {
 };
 
 void ForgetNativeModuleForUt() {
-  RunPythonSnippetForUt("import sys\n"
-                        "for name in list(sys.modules):\n"
-                        "    if name == 'ge' or name == 'ge.passes' or name.startswith('ge.passes.'):\n"
-                        "        sys.modules.pop(name, None)\n");
+  RunPythonSnippetForUt(
+      "import sys\n"
+      "for name in list(sys.modules):\n"
+      "    if name == 'ge' or name == 'ge.passes' or name.startswith('ge.passes.'):\n"
+      "        sys.modules.pop(name, None)\n");
+}
+
+class ScopedLoadedPythonPassForUt {
+ public:
+  ~ScopedLoadedPythonPassForUt() {
+    UnloadPythonPasses();
+  }
+};
+
+const std::string &GetBridgeConfigDirForUt() {
+  static ScopedTempDir temp_dir;
+  static const std::string dir = []() {
+    temp_dir.MakeDir("ge/passes");
+    WriteFile(temp_dir.CreateFilePath("ge/__init__.py"), "");
+    WriteFile(temp_dir.CreateFilePath("ge/passes/__init__.py"),
+              "def clear_registered_passes():\n"
+              "    pass\n");
+    WriteFile(temp_dir.CreateFilePath("ge/passes/fake_native.py"), "configured_native_loaded = True\n");
+    WriteFile(temp_dir.CreateFilePath("ge/passes/_bridge.py"),
+              "def clear_pass_holders():\n"
+              "    pass\n"
+              "\n"
+              "def clear_loaded_pass_modules():\n"
+              "    pass\n");
+    return temp_dir.FilePath("");
+  }();
+  return dir;
+}
+
+const std::string &GetBridgeNativeModulePathForUt() {
+  static const std::string path = GetBridgeConfigDirForUt() + "/ge/passes/fake_native.py";
+  return path;
+}
+
+void RestoreBridgeConfigForUt(const PythonFusionPassBridgeApi &api) {
+  if (api.set_artifact_config == nullptr) {
+    return;
+  }
+
+  PythonFusionPassBridgeArtifactConfig config = {nullptr, GetBridgeNativeModulePathForUt().c_str()};
+  (void)api.set_artifact_config(&config);
+}
+
+void CleanupBridgeStateForUt(const PythonFusionPassBridgeApi &api) {
+  ScopedEnvVar scoped_python_path("PYTHONPATH", GetBridgeConfigDirForUt());
+  ScopedPythonPathForUt scoped_sys_path(GetBridgeConfigDirForUt());
+  RestoreBridgeConfigForUt(api);
+  if (api.reset_bridge_state != nullptr) {
+    api.reset_bridge_state();
+  }
+  ForgetNativeModuleForUt();
 }
 
 int g_direct_bridge_registered_count = 0;
@@ -702,15 +783,13 @@ Status RunPythonFusionBasePassHolderForUt(const void *holder, GraphPtr &graph, C
   g_python_fusion_base_runtime_snapshot.last_graph_name = graph->GetName();
   return g_python_fusion_base_runtime_snapshot.run_status;
 }
-} // namespace
+}  // namespace
 using namespace ge::es;
 class UtestFusionPassExecutor : public testing::Test {
  public:
   void SetUp() override {
     PreparePythonPathForSt();
     (void)unsetenv(kEnvPythonPassPath);
-    // 逐 case 只清理 Python pass 业务态，避免在同一测试进程内反复 finalize/dlclose。
-    UnloadPythonPasses();
     PassRegistry::GetInstance().name_2_fusion_pass_regs_.clear();
     PassRegistry::GetInstance().descriptor_key_2_python_pass_descs_.clear();
     PassRegistry::GetInstance().pass_name_2_python_pass_create_contexts_.clear();
@@ -725,7 +804,6 @@ class UtestFusionPassExecutor : public testing::Test {
   }
   void TearDown() override {
     (void)unsetenv(kEnvPythonPassPath);
-    UnloadPythonPasses();
     PassRegistry::GetInstance().name_2_fusion_pass_regs_.clear();
     PassRegistry::GetInstance().descriptor_key_2_python_pass_descs_.clear();
     PassRegistry::GetInstance().pass_name_2_python_pass_create_contexts_.clear();
@@ -741,6 +819,7 @@ class UtestFusionPassExecutor : public testing::Test {
     GetThreadLocalContext().GetOo().Initialize({}, OptionRegistry::GetInstance().GetRegisteredOptTable());
     RestorePythonPathForSt();
   }
+
  private:
   void PreparePythonPathForSt() {
 #ifdef ST_FUSION_PASS_PY_INSTALL_DIR
@@ -752,14 +831,17 @@ class UtestFusionPassExecutor : public testing::Test {
         const std::string new_python_path = std::string(ST_FUSION_PASS_PY_INSTALL_DIR) + ":" + python_path_bak_;
         (void)setenv("PYTHONPATH", new_python_path.c_str(), 1);
       }
+      PrependPythonPathForUt(ST_FUSION_PASS_PY_INSTALL_DIR);
       return;
     }
     (void)setenv("PYTHONPATH", ST_FUSION_PASS_PY_INSTALL_DIR, 1);
+    PrependPythonPathForUt(ST_FUSION_PASS_PY_INSTALL_DIR);
 #endif
   }
 
   void RestorePythonPathForSt() {
 #ifdef ST_FUSION_PASS_PY_INSTALL_DIR
+    RemovePythonPathForUt(ST_FUSION_PASS_PY_INSTALL_DIR);
     if (has_python_path_bak_) {
       (void)setenv("PYTHONPATH", python_path_bak_.c_str(), 1);
     } else {
@@ -823,7 +905,8 @@ TEST_F(UtestFusionPassExecutor, PatternFusionPassReg_Run_BeforeInferShape) {
   for (const auto &node : target_compute_graph->GetDirectNode()) {
     if (node->GetType() == "DynamicRNNV3") {
       auto checker = gert::NodeTopoChecker(node);
-      EXPECT_EQ(checker.StrictConnectFrom({{"Relu"}, {CONSTANT}, {CONSTANT}, {"Relu"}, {"Relu"}, {CONSTANT}}), "success");
+      EXPECT_EQ(checker.StrictConnectFrom({{"Relu"}, {CONSTANT}, {CONSTANT}, {"Relu"}, {"Relu"}, {CONSTANT}}),
+                "success");
       EXPECT_EQ(checker.StrictConnectTo(0, {{"Relu"}}), "success");
       EXPECT_EQ(checker.StrictConnectTo(1, {{"Relu"}}), "success");
       EXPECT_EQ(checker.StrictConnectTo(2, {{"Relu"}}), "success");
@@ -883,7 +966,7 @@ TEST_F(UtestFusionPassExecutor, PatternFusionPassReg_Run_BeforeInferShape_Option
   auto target_graph = GraphUtilsEx::CreateGraphPtrFromComputeGraph(target_compute_graph);
 
   GetThreadLocalContext().GetOo().Initialize({{ge::OPTIMIZATION_SWITCH, "TransDataToReluPass:off"}},
-                                            OptionRegistry::GetInstance().GetRegisteredOptTable());
+                                             OptionRegistry::GetInstance().GetRegisteredOptTable());
   FusionPassExecutor pass_executor;
   EXPECT_EQ(pass_executor.RunPasses(target_compute_graph, CustomPassStage::kAfterInferShape), SUCCESS);
   GraphUtils::DumpGEGraphToOnnx(*target_compute_graph, "after_replace");
@@ -893,7 +976,7 @@ TEST_F(UtestFusionPassExecutor, PatternFusionPassReg_Run_BeforeInferShape_Option
       has_relu = true;
     }
   }
-  EXPECT_FALSE(has_relu); // 图没有被改
+  EXPECT_FALSE(has_relu);  // 图没有被改
 }
 TEST_F(UtestFusionPassExecutor, PatternFusionPassReg_Run_BeforeInferShape_ConfigToOff) {
   // define pass
@@ -928,7 +1011,8 @@ TEST_F(UtestFusionPassExecutor, PatternFusionPassReg_Run_BeforeInferShape_Config
   auto target_compute_graph = gert::ShareGraph::LstmpGraph();
   auto target_graph = GraphUtilsEx::CreateGraphPtrFromComputeGraph(target_compute_graph);
 
-  std::string fusion_config_json_str = "{\n"
+  std::string fusion_config_json_str =
+      "{\n"
       "      \"Switch\":{\n"
       "          \"GraphFusion\":{\n"
       "            \"TransDataToReluPass\" : \"off\"\n"
@@ -952,7 +1036,7 @@ TEST_F(UtestFusionPassExecutor, PatternFusionPassReg_Run_BeforeInferShape_Config
       has_relu = true;
     }
   }
-  EXPECT_FALSE(has_relu); // 图没有被改
+  EXPECT_FALSE(has_relu);  // 图没有被改
   remove("./fusion_switch_config.json");
 }
 
@@ -989,7 +1073,8 @@ TEST_F(UtestFusionPassExecutor, PatternFusionPassReg_Run_BeforeInferShape_Config
   auto target_compute_graph = gert::ShareGraph::LstmpGraph();
   auto target_graph = GraphUtilsEx::CreateGraphPtrFromComputeGraph(target_compute_graph);
 
-  std::string fusion_config_json_str = "{\n"
+  std::string fusion_config_json_str =
+      "{\n"
       "      \"Switch\":{\n"
       "          \"GraphFusion\":{\n"
       "            \"TransDataToReluPass\" : \"on\"\n"
@@ -1014,7 +1099,7 @@ TEST_F(UtestFusionPassExecutor, PatternFusionPassReg_Run_BeforeInferShape_Config
       has_relu = true;
     }
   }
-  EXPECT_TRUE(has_relu); // 图被改
+  EXPECT_TRUE(has_relu);  // 图被改
   remove("./fusion_switch_config.json");
 }
 
@@ -1051,7 +1136,8 @@ TEST_F(UtestFusionPassExecutor, PatternFusionPassReg_Run_BeforeInferShape_Config
   auto target_compute_graph = gert::ShareGraph::LstmpGraph();
   auto target_graph = GraphUtilsEx::CreateGraphPtrFromComputeGraph(target_compute_graph);
 
-  std::string fusion_config_json_str = "{\n"
+  std::string fusion_config_json_str =
+      "{\n"
       "      \"Switch\":{\n"
       "          \"GraphFusion\":{\n"
       "            \"ALL\" : \"off\"\n"
@@ -1075,7 +1161,7 @@ TEST_F(UtestFusionPassExecutor, PatternFusionPassReg_Run_BeforeInferShape_Config
       has_relu = true;
     }
   }
-  EXPECT_FALSE(has_relu); // 图没有被改
+  EXPECT_FALSE(has_relu);  // 图没有被改
   remove("./fusion_switch_config.json");
 }
 
@@ -1147,7 +1233,7 @@ TEST_F(UtestFusionPassExecutor, PatternFusionPassReg_Run_BeforeInferShape_WithSu
     bool MeetRequirements(const std::unique_ptr<MatchResult> &match_result) override {
       return true;
     }
-    std::unique_ptr<Graph> Replacement(const unique_ptr<MatchResult> &match_result) override { // invalid replacement
+    std::unique_ptr<Graph> Replacement(const unique_ptr<MatchResult> &match_result) override {  // invalid replacement
       auto replace_graph = ge::es::EsGraphBuilder("replacement");
       auto esb_graph = replace_graph.GetCGraphBuilder();
       auto data = EsCreateGraphInput(esb_graph, 0);
@@ -1195,7 +1281,7 @@ TEST_F(UtestFusionPassExecutor, PatternFusionPassReg_Run_BeforeInferShape_FAILED
     bool MeetRequirements(const std::unique_ptr<MatchResult> &match_result) override {
       return true;
     }
-    std::unique_ptr<Graph> Replacement(const unique_ptr<MatchResult> &match_result) override { // invalid replacement
+    std::unique_ptr<Graph> Replacement(const unique_ptr<MatchResult> &match_result) override {  // invalid replacement
       auto replace_graph = ge::es::EsGraphBuilder("replacement");
       auto esb_graph = replace_graph.GetCGraphBuilder();
       auto data = EsCreateGraphInput(esb_graph, 0);
@@ -1230,6 +1316,7 @@ TEST_F(UtestFusionPassExecutor, DecomposePass_Run_AfterInferShape) {
   class RunDecomposeTransDataPass : public DecomposePass {
    public:
     RunDecomposeTransDataPass(const std::vector<AscendString> &op_types) : DecomposePass(op_types) {}
+
    protected:
     bool MeetRequirements(const GNode &matched_node) override {
       return true;
@@ -1254,7 +1341,8 @@ TEST_F(UtestFusionPassExecutor, DecomposePass_Run_AfterInferShape) {
   for (const auto &node : target_compute_graph->GetDirectNode()) {
     if (node->GetType() == "DynamicRNNV3") {
       auto checker = gert::NodeTopoChecker(node);
-      EXPECT_EQ(checker.StrictConnectFrom({{"Relu"}, {CONSTANT}, {CONSTANT}, {"Relu"}, {"Relu"}, {CONSTANT}}), "success");
+      EXPECT_EQ(checker.StrictConnectFrom({{"Relu"}, {CONSTANT}, {CONSTANT}, {"Relu"}, {"Relu"}, {CONSTANT}}),
+                "success");
       EXPECT_EQ(checker.StrictConnectTo(0, {{"Relu"}}), "success");
       EXPECT_EQ(checker.StrictConnectTo(1, {{"Relu"}}), "success");
       EXPECT_EQ(checker.StrictConnectTo(2, {{"Relu"}}), "success");
@@ -1286,6 +1374,7 @@ TEST_F(UtestFusionPassExecutor, DecomposePass_Run_AfterInferShape_Failed) {
   class RunDecomposeTransDataPass : public DecomposePass {
    public:
     RunDecomposeTransDataPass(const std::vector<AscendString> &op_type) : DecomposePass(op_type) {}
+
    protected:
     bool MeetRequirements(const GNode &matched_node) override {
       return true;
@@ -1380,7 +1469,9 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeLoader_ProbesPathPythonRuntime) 
   ASSERT_EQ(chmod(fake_python.c_str(), 0700), 0);
 
   ScopedEnvVar scoped_path("PATH", temp_dir.FilePath(""));
+  ScopedPyRuntimeProbeFailureForUt scoped_probe_failure;
   EXPECT_EQ(RegisterPythonPassesFromPlugin(), FAILED);
+  ShutdownPythonPassesForProcess();
 }
 
 TEST_F(UtestFusionPassExecutor, PythonPassBridgeLoader_SkipsBrokenPrebuiltCandidate) {
@@ -1396,19 +1487,23 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeLoader_SkipsBrokenPrebuiltCandid
   WriteFile(native_module_path, "native");
   WriteFile(temp_dir.CreateFilePath(artifact_dir + "/manifest.json"),
             "{\n"
-            "  \"python_tag\": \"" + std::string(kPythonTag) + "\",\n"
-            "  \"platform\": \"" + platform_tag + "\",\n"
-            "  \"bridge_abi\": 1,\n"
-            "  \"artifacts\": {\n"
-            "    \"bridge\": \"libge_python_pass_bridge.so\",\n"
-            "    \"native\": \"_ge_pass_native.so\"\n"
-            "  }\n"
-            "}\n");
+            "  \"python_tag\": \"" +
+                std::string(kPythonTag) +
+                "\",\n"
+                "  \"platform\": \"" +
+                platform_tag +
+                "\",\n"
+                "  \"bridge_abi\": 1,\n"
+                "  \"artifacts\": {\n"
+                "    \"bridge\": \"libge_python_pass_bridge.so\",\n"
+                "    \"native\": \"_ge_pass_native.so\"\n"
+                "  }\n"
+                "}\n");
 
   ScopedEnvVar scoped_python_path("PYTHONPATH", temp_dir.FilePath("site-packages"));
   auto runtime_key = ResolveRuntimeKeyForBridgeLoaderUt();
-  const auto candidates = python_pass_artifact::BuildPrebuiltBridgeLibraryCandidates(
-      runtime_key, "", kPythonFusionPassBridgeAbiVersion);
+  const auto candidates =
+      python_pass_artifact::BuildPrebuiltBridgeLibraryCandidates(runtime_key, "", kPythonFusionPassBridgeAbiVersion);
   ASSERT_EQ(candidates.size(), 1U);
   EXPECT_EQ(candidates.front().bridge_path, python_pass_artifact::ResolveRealPath(broken_bridge_path.c_str()));
   EXPECT_EQ(candidates.front().artifact_root,
@@ -1424,7 +1519,8 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeLoader_SkipsBrokenPrebuiltCandid
             ", dlerror[broken shared object]");
   EXPECT_TRUE(python_pass_bridge_loader::BuildBridgeLoadErrorSuffix(status, nullptr).empty());
   EXPECT_TRUE(python_pass_bridge_loader::BuildBridgeLoadErrorSuffix(
-      python_pass_bridge_loader::BridgeLoadStatus::kInvalidPath, "ignored").empty());
+                  python_pass_bridge_loader::BridgeLoadStatus::kInvalidPath, "ignored")
+                  .empty());
   EXPECT_EQ(loaded_bridge.handle, nullptr);
 }
 
@@ -1470,7 +1566,7 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_ConfiguredNativeModulePathF
   g_direct_bridge_registered_count = 0;
   EXPECT_EQ(api->register_passes(&registrar), FAILED);
   EXPECT_EQ(g_direct_bridge_registered_count, 0);
-  ForgetNativeModuleForUt();
+  CleanupBridgeStateForUt(*api);
 }
 
 TEST_F(UtestFusionPassExecutor, PythonPassPybindBridge_InterpreterInitializationFailed) {
@@ -1500,10 +1596,9 @@ TEST_F(UtestFusionPassExecutor, PythonPassPybindBridge_InterpreterInitialization
   ForgetNativeModuleForUt();
   const auto temp_python_path = temp_dir.FilePath("");
   const char *old_python_path = getenv("PYTHONPATH");
-  const std::string python_path =
-      ((old_python_path == nullptr) || (old_python_path[0] == '\0'))
-          ? temp_python_path
-          : (temp_python_path + ":" + old_python_path);
+  const std::string python_path = ((old_python_path == nullptr) || (old_python_path[0] == '\0'))
+                                      ? temp_python_path
+                                      : (temp_python_path + ":" + old_python_path);
   ScopedEnvVar scoped_python_path("PYTHONPATH", python_path);
   ScopedPythonPathForUt scoped_sys_path(temp_python_path);
   PythonFusionPassBridgeArtifactConfig config = {nullptr, native_module_path.c_str()};
@@ -1524,6 +1619,7 @@ TEST_F(UtestFusionPassExecutor, PythonPassPybindBridge_InterpreterInitialization
   api->reset_bridge_state();
   ForgetNativeModuleForUt();
   EXPECT_EQ(g_direct_bridge_registered_count, 0);
+  CleanupBridgeStateForUt(*api);
 }
 
 TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_LoadsConfiguredNativeModulePath) {
@@ -1581,7 +1677,7 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_LoadsConfiguredNativeModule
 
   api->reset_bridge_state();
   EXPECT_EQ(api->set_artifact_config(&empty_config), SUCCESS);
-  ForgetNativeModuleForUt();
+  CleanupBridgeStateForUt(*api);
 }
 
 TEST_F(UtestFusionPassExecutor, PythonFusionBasePass_PybindBridge_RunSuccess) {
@@ -1591,6 +1687,7 @@ TEST_F(UtestFusionPassExecutor, PythonFusionBasePass_PybindBridge_RunSuccess) {
 
   ScopedEnvVar scoped_py_pass_path(kEnvPythonPassPath, GetSharedPybindPassFilePath());
   ASSERT_EQ(RegisterPythonPassesFromPlugin(), SUCCESS);
+  ScopedLoadedPythonPassForUt loaded_python_pass;
 
   auto target_compute_graph = gert::ShareGraph::BuildSingleNodeGraph();
   const auto expected_graph_name = target_compute_graph->GetName();
@@ -1604,6 +1701,7 @@ TEST_F(UtestFusionPassExecutor, PythonFusionBasePass_PybindBridge_RunFailedOnPyt
   EnsureSharedPybindPassFile();
   ScopedEnvVar scoped_py_pass_path(kEnvPythonPassPath, GetSharedPybindPassFilePath());
   ASSERT_EQ(RegisterPythonPassesFromPlugin(), SUCCESS);
+  ScopedLoadedPythonPassForUt loaded_python_pass;
 
   auto target_compute_graph = gert::ShareGraph::BuildSingleNodeGraph();
   FusionPassExecutor pass_executor;
@@ -1617,6 +1715,7 @@ TEST_F(UtestFusionPassExecutor, PythonPatternFusionPass_PybindBridge_RunSuccess)
 
   ScopedEnvVar scoped_py_pass_path(kEnvPythonPassPath, GetSharedPybindPatternPassFilePath());
   ASSERT_EQ(RegisterPythonPassesFromPlugin(), SUCCESS);
+  ScopedLoadedPythonPassForUt loaded_python_pass;
 
   auto target_graph = ge::es::EsGraphBuilder("python_pattern_target");
   auto *esb_graph = target_graph.GetCGraphBuilder();
@@ -1654,6 +1753,7 @@ TEST_F(UtestFusionPassExecutor, PythonPatternFusionPass_PybindBridge_MatcherConf
 
   ScopedEnvVar scoped_py_pass_path(kEnvPythonPassPath, GetSharedPybindPatternMatcherConfigPassFilePath());
   ASSERT_EQ(RegisterPythonPassesFromPlugin(), SUCCESS);
+  ScopedLoadedPythonPassForUt loaded_python_pass;
 
   auto target_graph = ge::es::EsGraphBuilder("python_pattern_matcher_config_target");
   auto *esb_graph = target_graph.GetCGraphBuilder();
@@ -1690,6 +1790,7 @@ TEST_F(UtestFusionPassExecutor, PythonDecomposePass_PybindBridge_RunSuccess) {
 
   ScopedEnvVar scoped_py_pass_path(kEnvPythonPassPath, GetSharedPybindDecomposePassFilePath());
   ASSERT_EQ(RegisterPythonPassesFromPlugin(), SUCCESS);
+  ScopedLoadedPythonPassForUt loaded_python_pass;
 
   auto target_graph = ge::es::EsGraphBuilder("python_decompose_target");
   auto *esb_graph = target_graph.GetCGraphBuilder();
@@ -1976,27 +2077,5 @@ TEST_F(UtestFusionPassExecutor, RunPasses_SkipOrphanSubgraph) {
   // 顶层图能正常处理，孤儿子图被安全跳过，不应崩溃。
   EXPECT_EQ(pass_executor.RunPasses(target_compute_graph, CustomPassStage::kAfterInferShape), SUCCESS);
 }
-} // namespace fusion
-} // namespace ge
-
-// CPython 内部分配器（_PyObject_Malloc / PyThread_allocate_lock）在 Py_Finalize()
-// 后仍有残余内存不被回收，这是 CPython 的已知行为，不是业务代码的泄漏。
-// pybind11 的内部类型对象（make_static_property_type / make_object_base_type）
-// 在 get_internals() 中创建，在解释器关闭时也不会被释放，这是 pybind11 的已知行为。
-// _ge_pass_native.so 中的 pybind11 绑定在模块卸载时的少量残余内存是 Python C 扩展的已知行为。
-// 通过 LSan 抑制规则让 ut_fusion_pass_executor_utest 不因此失败。
-extern "C" const char *__lsan_default_suppressions() {
-  return "leak:_PyObject_Malloc\n"
-         "leak:PyThread_allocate_lock\n"
-         "leak:_PyObject_Realloc\n"
-         "leak:PyType_GenericAlloc\n"
-         "leak:PyType_Ready\n"
-         "leak:PyObject_GC_New\n"
-         "leak:PyObject_GC_NewVar\n"
-         "leak:_PyObject_GC_Malloc\n"
-         "leak:pybind11::detail::make_static_property_type\n"
-         "leak:pybind11::detail::make_object_base_type\n"
-         "leak:pybind11::detail::get_internals\n"
-         "leak:pybind11::detail::get_local_internals\n"
-         "leak:libpython\n";
-}
+}  // namespace fusion
+}  // namespace ge

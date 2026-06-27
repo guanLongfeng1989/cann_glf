@@ -1,10 +1,10 @@
 #!/bin/bash
 # -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
@@ -172,7 +172,7 @@ checkopts() {
   BUILD_COMPONENT_EXECUTOR="ge-executor"
   BUILD_COMPONENT_DFLOW="dflow-executor"
   BUILD_OUT_PATH="${BASEPATH}/build_out"
-  
+
   # Process the options
   parsed_args=$(getopt -a -o j:hvf: -l help,verbose,ge_compiler,ge_executor,dflow,asan,tsan,cov,rule_launch:,cann_3rd_lib_path:,extra-cmake-args:,output_path:,build_type:,build-type:,pkg-type:,python_path:,enable-sign,sign-script:,version: -- "$@") || {
     usage
@@ -425,7 +425,11 @@ build_pkg() {
     build_single_pkg "${component}" || { echo "GE build failed: ${component}."; exit 1; }
   done
 
-  ls -l ${BUILD_OUT_PATH}/cann-*.run && echo "GE package success!"
+  if [ "${PACKAGE_TYPE}" = "run" ]; then
+    ls -l ${BUILD_OUT_PATH}/cann-*.run && echo "GE package success!"
+  else
+    echo "GE package success!"
+  fi
 }
 
 build_single_pkg() {
@@ -463,7 +467,9 @@ build_single_pkg() {
 
   execute_command "make ${component} ${VERBOSE} -j${THREAD_NUM}"
   execute_command "cpack"
-  copy_pkg "${component}"
+    if [ "${PACKAGE_TYPE}" = "run" ]; then
+    copy_pkg "${component}"
+  fi
   echo "===== GE package success: ${component} ====="
 }
 

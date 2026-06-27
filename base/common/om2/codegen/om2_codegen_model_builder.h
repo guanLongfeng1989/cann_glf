@@ -28,6 +28,8 @@ struct InputModelIoItem {
 struct OutputModelIoItem {
   uint32_t index{0U};
   int64_t memory_offset{0};
+  int64_t addr_offset{0};
+  bool is_addr_refreshable{true};
 };
 
 class Om2CodegenModelBuilder {
@@ -46,6 +48,10 @@ class Om2CodegenModelBuilder {
   Status CollectModelIoItems(Om2CodegenModel &codegen_model, const ComputeGraphPtr &compute_graph,
                              std::vector<InputModelIoItem> &input_items,
                              std::vector<OutputModelIoItem> &output_items) const;
+  Status CollectNetOutputIoItems(const Node &node, const OpDescPtr &op_desc,
+                                  uint32_t &next_model_output_index,
+                                  std::vector<OutputModelIoItem> &output_items,
+                                  std::set<int64_t> &io_offsets) const;
   Status BuildConstInputs(const GeModelPtr &model, const std::vector<TaskCodeBuilderPtr> &task_builders,
                           Om2CodegenModel &codegen_model, Om2ConstMetas &const_metas);
   Status BuildFileConstInputs(const GeModelPtr &model, Om2CodegenModel &codegen_model, Om2ConstMetas &const_metas);
@@ -56,30 +62,25 @@ class Om2CodegenModelBuilder {
   Status AggregateArgsTable(const std::vector<TaskCodeBuilderPtr> &task_builders, Om2CodegenModel &codegen_model) const;
   Status BuildHostArgsOffsets(const std::multimap<uint64_t, uint64_t> &io_addr_offset_map,
                               Om2CodegenModel &codegen_model) const;
-  Status CollectConstInputsFromOp(const OpDescPtr &op_desc, Om2CodegenModel &codegen_model,
-                                  Om2ConstMetas &const_metas);
+  Status CollectConstInputsFromOp(const OpDescPtr &op_desc, Om2CodegenModel &codegen_model, Om2ConstMetas &const_metas);
   Status UpdateStreamFlag(const GeModelPtr &model, Om2CodegenModel &codegen_model) const;
   Status InitStreamActive(const OpDescPtr &op_desc, std::set<uint32_t> &active_stream_indication) const;
   Status InitStreamSwitch(const OpDescPtr &op_desc, std::set<uint32_t> &active_stream_indication) const;
   std::vector<MemInfo> GetAllMemoryTypeSize(const GeModelPtr &model) const;
-  static void ReportUnsupportedTask(TaskCodeBuilderPtr &task_builder,  domi::TaskDef *const task_def,
-                             std::unordered_map<int64_t, OpDescPtr> &op_desc_by_index, ModelTaskType task_type);
+  static void ReportUnsupportedTask(TaskCodeBuilderPtr &task_builder, domi::TaskDef *const task_def,
+                                    std::unordered_map<int64_t, OpDescPtr> &op_desc_by_index, ModelTaskType task_type);
   static Status BuildKernelRegistryForAicore(Om2CodegenModel &codegen_model, const OpDescPtr &op_desc,
                                              ModelTaskType task_type);
-  static Status BuildKernelRegistryForAicpu(Om2CodegenModel &codegen_model,
-                                    const domi::TaskDef &task_def,
-                                    const std::string &op_type,
-                                    const std::string &kernel_name,
-                                    const std::string &aicpu_kernel_sign) ;
-  static Status BuildKernelRegistryForCustAicpu(Om2CodegenModel &codegen_model,
-                                                 const OpDescPtr &op_desc,
-                                                 const std::string &op_type,
-                                                 const std::string &kernel_name,
-                                                 const std::string &kernel_sign);
+  static Status BuildKernelRegistryForAicpu(Om2CodegenModel &codegen_model, const domi::TaskDef &task_def,
+                                            const std::string &op_type, const std::string &kernel_name,
+                                            const std::string &aicpu_kernel_sign);
+  static Status BuildKernelRegistryForCustAicpu(Om2CodegenModel &codegen_model, const OpDescPtr &op_desc,
+                                                const std::string &op_type, const std::string &kernel_name,
+                                                const std::string &kernel_sign);
   static Status BuildKernelRegistryForTFAicpu(Om2CodegenModel &codegen_model, const std::string &op_type,
-                                                const std::string &tf_aicpu_kernel_sign);
+                                              const std::string &tf_aicpu_kernel_sign);
   static Status BuildKernelRegistryForTFAicpuSession(Om2CodegenModel &codegen_model, const std::string &op_type,
-                                             const std::string &tf_aicpu_kernel_sign);
+                                                     const std::string &tf_aicpu_kernel_sign);
   std::unordered_map<int64_t, OpDescPtr> op_desc_by_index_;
   std::unordered_map<int64_t, OpInputEdges> op_id_to_input_edges_;
   std::unordered_map<int64_t, std::string> weight_offset_to_varname_;

@@ -12,15 +12,15 @@
 ```
 ├── README.md                     // C++ 样例说明
 ├── src
-│   ├──addcustom_zero_pass.cpp   // pass实现文件 
+│   ├──addcustom_zero_pass.cpp   // pass实现文件
 ├── CMakeLists.txt               // 编译脚本
-├── data         
+├── data
 |   ├──torch_forward.py          // torch脚本用于在线推理
 |—— gen_es_api
 |   |——CMakeLists.txt            // 生成eager style api的编译脚本
 |—— proto                        // 存放自定义算子的算子原型
-|   |——add_custom_proto.cc            
-|   |——add_custom_proto.h            
+|   |——add_custom_proto.cc
+|   |——add_custom_proto.h
 ```
 
 ## 环境要求
@@ -67,12 +67,20 @@
    mkdir build && cd build
    cmake ..
    ```
-   
+
 5. 完成pass的编写后，执行如下命令编译自定义pass so，并将编译后的动态库文件libadd_zero_pass.so拷贝到自定义融合pass目录下，其中“xxx”为用户自定义目录。
    可以在make后增加可选参数`-j$(nproc)`用于并行执行构建任务，`$(nproc)`动态获取CPU核心数。
    ```
    make -j$(nproc) add_custom_zero_pass
    make install
+   ```
+
+6. 编译过程中会在 build 目录下生成 pass so 依赖的 es so（位于 `build/es_output/lib64`，文件名为 `libes_all.so` 和 `libes_custom.so`）。`make install` 仅安装 pass so，es so 仍留在 build 目录。CMakeLists.txt 中已通过 `$ORIGIN` 与构建目录路径配置运行时查找路径：
+   - 若 build 目录保留在原位，pass so 运行时可直接通过构建路径找到 es so，无需额外操作。
+   - 若 build 目录被删除或 pass so 迁移到其他位置（运行时无法再访问原构建路径），需将 es so 拷贝到 pass so 的安装目录（即 `${ASCEND_PATH}/opp/vendors/${PASS_SO_DIR}/custom_fusion_passes`）与 pass so 同目录存放，运行时通过 `$ORIGIN` 从同目录加载，无需额外设置 `LD_LIBRARY_PATH`。
+
+   ```
+   cp build/es_output/lib64/libes_all.so build/es_output/lib64/libes_custom.so ${ASCEND_PATH}/opp/vendors/${PASS_SO_DIR}/custom_fusion_passes/
    ```
 
    样例验证完成后，执行如下命令清理安装到 CANN 包下的自定义 pass so，避免影响后续 UT/ST：
@@ -109,7 +117,7 @@
    - 进入data目录执行.py文件进行在线推理：
       ```
       python torch_forward.py
-      ```  
+      ```
    - 日志中出现如下打印：
      ```
      Define pattern for AddCustomZeroPass
@@ -123,7 +131,7 @@
       对比以下dump图：
      - `ge_onnx_xxxxx_PreRunBegin.pdtxt`执行前dump图
      - `ge_onnx_xxxxx_RunCustomPassBeforeInferShape.pdtxt`执行InferShape前的自定义pass dump图
-     
+
       可以发现模型已按预期优化，即加零节点被删除。
 
    - 若未获得预期结果，可设置如下环境变量（如使用atc命令，还需添加参数`--log=debug`）让日志打印到屏幕，来定位原因。

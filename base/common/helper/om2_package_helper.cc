@@ -20,9 +20,17 @@
 #include "common/om2/codegen/om2_codegen_utils.h"
 #include "framework/omg/omg_inner_types.h"
 #include "graph/debug/ge_attr_define.h"
+#include "graph_metadef/common/plugin/plugin_manager.h"
 #include "graph/utils/type_utils.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph_metadef/graph/utils/file_utils.h"
+#include "graph/model.h"
+#include "proto/ge_ir.pb.h"
+#include "proto/onnx/ge_onnx.pb.h"
+#include "graph/utils/ge_ir_utils.h"
+#include <google/protobuf/text_format.h>
+#include <iomanip>
+#include <sstream>
 
 namespace ge {
 namespace {
@@ -62,10 +70,10 @@ Status GetDynamicBatchInfo(const OpDescPtr &op_desc, JsonFile::json &batch_info,
     std::vector<int64_t> batch_shape;
     const std::string attr_name = ATTR_NAME_PRED_VALUE + "_" + std::to_string(i);
     if (!AttrUtils::GetListInt(op_desc, attr_name, batch_shape)) {
-      REPORT_INNER_ERR_MSG("E19999", "Get Attr:%s from op:%s(%s) fail", attr_name.c_str(),
-                           op_desc->GetName().c_str(), op_desc->GetType().c_str());
-      GELOGE(FAILED, "[Get][Attr] %s from op:%s(%s) fail", attr_name.c_str(),
-             op_desc->GetName().c_str(), op_desc->GetType().c_str());
+      REPORT_INNER_ERR_MSG("E19999", "Get Attr:%s from op:%s(%s) fail", attr_name.c_str(), op_desc->GetName().c_str(),
+                           op_desc->GetType().c_str());
+      GELOGE(FAILED, "[Get][Attr] %s from op:%s(%s) fail", attr_name.c_str(), op_desc->GetName().c_str(),
+             op_desc->GetType().c_str());
       batch_info.clear();
       return FAILED;
     }
@@ -184,8 +192,7 @@ Status CollectOm2ExternalWeightRelocation(const std::string &output_file_name, c
 
 Status RepackOm2Model(const std::string &output_file_name, const SimpleZipArchiveReader &archive,
                       const std::vector<std::string> &archive_entries,
-                      const std::map<std::string, std::string> &rewritten_configs,
-                      ModelBufferData &relocated_model) {
+                      const std::map<std::string, std::string> &rewritten_configs, ModelBufferData &relocated_model) {
   auto zip_writer = MakeShared<ZipArchiveWriter>(output_file_name);
   GE_ASSERT_NOTNULL(zip_writer);
   GE_ASSERT_TRUE(zip_writer->IsMemFileOpened());
@@ -242,8 +249,8 @@ Status BuildInputJsonArray(const std::map<uint32_t, OpDescPtr> &input_ops, JsonF
     GE_ASSERT_NOTNULL(tensor_desc);
     int64_t input_size = 0;
     const auto output_desc = op_desc->GetOutputDescPtr(0U);
-    if ((output_desc != nullptr) &&
-        AttrUtils::GetInt(*output_desc, ATTR_NAME_SPECIAL_INPUT_SIZE, input_size) && (input_size > 0)) {
+    if ((output_desc != nullptr) && AttrUtils::GetInt(*output_desc, ATTR_NAME_SPECIAL_INPUT_SIZE, input_size) &&
+        (input_size > 0)) {
       GELOGI("data[%s] output has special size [%" PRId64 "]", op_desc->GetName().c_str(), input_size);
     } else {
       GE_CHK_STATUS_RET(TensorUtils::GetSize(*tensor_desc, input_size), "[Get][InputSize] failed in op: %s.",
@@ -274,8 +281,8 @@ Status BuildInputJsonArray(const std::map<uint32_t, OpDescPtr> &input_ops, JsonF
 
 Status CollectDynamicBatchInfo(const std::vector<OpDescPtr> &case_ops, ModelMetaExtraInfo &extra_info) {
   for (const auto &op_desc : case_ops) {
-    GE_ASSERT_SUCCESS(GetDynamicBatchInfo(op_desc, extra_info.dynamic_batch_info,
-                                          extra_info.user_designate_shape_order, extra_info.dynamic_type));
+    GE_ASSERT_SUCCESS(GetDynamicBatchInfo(op_desc, extra_info.dynamic_batch_info, extra_info.user_designate_shape_order,
+                                          extra_info.dynamic_type));
   }
   return SUCCESS;
 }
@@ -301,7 +308,8 @@ Status BuildOutputJsonArray(const std::vector<OpDescPtr> &output_ops, const std:
       GE_ASSERT_NOTNULL(tensor_desc);
       int64_t tensor_size = 0;
       if (AttrUtils::GetInt(tensor_desc, ATTR_NAME_SPECIAL_OUTPUT_SIZE, tensor_size) && (tensor_size > 0)) {
-        GELOGI("netoutput[%s] [%zu]th input has special size [%" PRId64 "]", op_desc->GetName().c_str(), i, tensor_size);
+        GELOGI("netoutput[%s] [%zu]th input has special size [%" PRId64 "]", op_desc->GetName().c_str(), i,
+               tensor_size);
       } else {
         (void)TensorUtils::GetTensorSizeInBytes(*tensor_desc, tensor_size);
       }
@@ -321,8 +329,7 @@ Status BuildOutputJsonArray(const std::vector<OpDescPtr> &output_ops, const std:
 
 void FillModelMetaInfo(const GeModelPtr &ge_model, const JsonFile::json &input_json_array,
                        const JsonFile::json &output_json_array, const ModelMetaExtraInfo &extra_info,
-                       const std::string &root_graph_name,
-                       JsonFile &model_meta_info) {
+                       const std::string &root_graph_name, JsonFile &model_meta_info) {
   int64_t work_size = 0;
   (void)AttrUtils::GetInt(ge_model, ATTR_MODEL_MEMORY_SIZE, work_size);
   (void)model_meta_info.Set("inputs", input_json_array);
@@ -347,7 +354,23 @@ std::string GetRootGraphName(const GeModelPtr &ge_model) {
   return (graph == nullptr) ? "" : graph->GetName();
 }
 
+Status SetOm2CompatibleOmInfoList(const GeModelPtr &ge_model) {
+  std::vector<int64_t> om_info;
+  om_info.push_back(static_cast<int64_t>(ge_model->GetWeightSize()));
+  om_info.push_back(static_cast<int64_t>(ge_model->GetTBEKernelStore().DataSize()));
+  om_info.push_back(static_cast<int64_t>(ge_model->GetCustAICPUKernelStore().DataSize()));
+  const auto &task_def = ge_model->GetModelTaskDefPtr();
+  om_info.push_back(task_def != nullptr ? static_cast<int64_t>(task_def->ByteSizeLong()) : 0);
+  // Keep the OM om_info_list schema for JSON compatibility. OM2 stores resources as ZIP entries and does not
+  // build the legacy SO_STORE partition, so so_store_size is recorded as 0.
+  om_info.push_back(0);
+  GE_CHK_BOOL_EXEC(ge::AttrUtils::SetListInt(*(ge_model.get()), "om_info_list", om_info),
+                   GELOGE(FAILED, "[OM2] SetListInt of om_info_list failed.");
+                   return FAILED);
+  return SUCCESS;
+}
 }  // namespace
+
 Status Om2PackageHelper::SaveToOmRootModel(const GeRootModelPtr &ge_root_model, const std::string &output_file,
                                            ModelBufferData &model, const bool is_unknown_shape) {
   GE_ASSERT_NOTNULL(ge_root_model, "[OM2] ge_root_model is nullptr");
@@ -362,7 +385,8 @@ Status Om2PackageHelper::SaveToOmRootModel(const GeRootModelPtr &ge_root_model, 
 
   // todo 动态 shape 场景暂时不支持
   GELOGE(FAILED, "[OM2] Unknown shape models are not supported for .om2 format conversion");
-  (void)REPORT_PREDEFINED_ERR_MSG("E10055", std::vector<const char *>({"reason"}),
+  (void)REPORT_PREDEFINED_ERR_MSG(
+      "E10055", std::vector<const char *>({"reason"}),
       std::vector<const char *>({"Unknown shape models are not supported for .om2 format conversion"}));
   return FAILED;
 }
@@ -371,6 +395,21 @@ Status Om2PackageHelper::SaveToOmModel(const GeModelPtr &ge_model, const std::st
                                        ModelBufferData &model, const GeRootModelPtr &ge_root_model) {
   GE_ASSERT_NOTNULL(ge_model, "ge_model is nullptr");
   GE_ASSERT_TRUE(!output_file.empty(), "[OM2] Empty path of the output file is invalid");
+
+  // Set model-level attrs for OM2 JSON compatibility.
+  const bool set_atc_cmdline =
+      ge::AttrUtils::SetStr(*(ge_model.get()), ATTR_MODEL_ATC_CMDLINE, domi::GetContext().atc_cmdline);
+  GE_CHK_BOOL_EXEC(set_atc_cmdline,
+                   GELOGE(FAILED, "[OM2] SetStr for atc_cmdline failed.");
+                   return FAILED);
+  std::string opp_version;
+  std::string opp_path;
+  (void)PluginManager::GetOppPath(opp_path);
+  const std::string version_path = opp_path + "/version.info";
+  if ((!PluginManager::GetVersionFromPath(version_path, opp_version)) ||
+      (!ge::AttrUtils::SetStr(*(ge_model.get()), ATTR_MODEL_OPP_VERSION, opp_version))) {
+    GELOGW("[OM2] Ge model set opp version unsuccessful!");
+  }
 
   const std::string writer_path = (!is_offline_ && !ge_model->GetName().empty()) ? ge_model->GetName() : output_file;
   auto zip_writer = MakeShared<ZipArchiveWriter>(writer_path);
@@ -390,7 +429,9 @@ Status Om2PackageHelper::SaveToOmModel(const GeModelPtr &ge_model, const std::st
   GE_ASSERT_SUCCESS(SaveModelInfo(zip_writer, ge_model, 0UL));
   // 6. Save operator attributes
   GE_ASSERT_SUCCESS(SaveOpAttrJson(zip_writer, ge_model, 0UL));
-  // 7. Save archive manifest
+  // 7. Save graph debug files (onnx pbtxt + ge proto txt)
+  GE_ASSERT_SUCCESS(SaveGraphDebugFiles(zip_writer, ge_model, 0UL));
+  // 8. Save archive manifest
   GE_ASSERT_SUCCESS(SaveManifest(zip_writer, ge_root_model));
 
   // Complete packaging
@@ -423,6 +464,39 @@ Status Om2PackageHelper::RelocateExternalWeights(const std::string &output_file_
   GE_ASSERT_SUCCESS(RepackOm2Model(output_file_name, archive, archive_entries, rewritten_configs, relocated_model));
   GE_ASSERT_SUCCESS(FileConstantUtils::MoveExternalWeightFiles(old_file_to_new_file));
   relocated = true;
+  return SUCCESS;
+}
+
+Status Om2PackageHelper::ExtractGraphProtoTxt(const void *model_data, size_t model_len, std::string &txt_out) {
+  GE_ASSERT_NOTNULL(model_data, "[OM2] model_data is nullptr");
+  GE_ASSERT_TRUE(model_len > 0U, "[OM2] model_len is 0");
+
+  const auto *data = static_cast<const uint8_t *>(model_data);
+  SimpleZipArchiveReader reader(data, model_len);
+  GE_ASSERT_TRUE(reader.IsGood(), "[OM2] Failed to open OM2 ZIP archive");
+
+  // Find ge_proto_*.txt entry under debug/ directory
+  constexpr const char *kProtoPrefix = "debug/ge_proto_";
+  constexpr const char *kProtoSuffix = ".txt";
+  const auto file_list = reader.ListFiles();
+  std::string entry_path;
+  for (const auto &f : file_list) {
+    if (f.find(kProtoPrefix) != std::string::npos &&
+        f.size() >= strlen(kProtoSuffix) &&
+        f.compare(f.size() - strlen(kProtoSuffix), strlen(kProtoSuffix), kProtoSuffix) == 0) {
+      entry_path = f;
+      break;
+    }
+  }
+  GE_ASSERT_TRUE(!entry_path.empty(), "[OM2] ge_proto_*.txt not found in OM2 archive");
+
+  size_t txt_size = 0U;
+  auto txt_buf = reader.ExtractToMem(entry_path, txt_size);
+  GE_ASSERT_NOTNULL(txt_buf, "[OM2] Failed to extract %s from OM2 archive", entry_path.c_str());
+  GE_ASSERT_TRUE(txt_size > 0U, "[OM2] Extracted proto txt is empty");
+
+  txt_out.assign(reinterpret_cast<const char *>(txt_buf.get()), txt_size);
+  GELOGI("[OM2] Extracted ge_proto txt, entry:%s, size:%zu", entry_path.c_str(), txt_out.size());
   return SUCCESS;
 }
 
@@ -467,7 +541,8 @@ Status Om2PackageHelper::SaveConstants(std::shared_ptr<ZipArchiveWriter> &zip_wr
   const std::string constants_json_str = json_file.Dump();
   const auto constants_config_path =
       FormatOm2Path(OM2_CONSTANTS_CONFIG_PATH_FORMAT, std::to_string(model_index).c_str());
-  GE_ASSERT_TRUE(zip_writer->WriteBytes(constants_config_path, constants_json_str.data(), constants_json_str.size(), false));
+  GE_ASSERT_TRUE(
+      zip_writer->WriteBytes(constants_config_path, constants_json_str.data(), constants_json_str.size(), false));
 
   GELOGI("[OM2] Successfully saved model constants, total size = %zu bytes", ge_model->GetWeightSize());
   return SUCCESS;
@@ -516,7 +591,8 @@ Status Om2PackageHelper::SaveTbeKernels(std::shared_ptr<ZipArchiveWriter> &zip_w
   return SUCCESS;
 }
 
-Status Om2PackageHelper::SaveCustAICpuKernels(std::shared_ptr<ZipArchiveWriter> &zip_writer, const GeModelPtr &ge_model) {
+Status Om2PackageHelper::SaveCustAICpuKernels(std::shared_ptr<ZipArchiveWriter> &zip_writer,
+                                              const GeModelPtr &ge_model) {
   GELOGI("[OM2] Begin to save cust aicpu kernels");
   const auto &graph = ge_model->GetGraph();
   GE_ASSERT_NOTNULL(graph);
@@ -527,17 +603,17 @@ Status Om2PackageHelper::SaveCustAICpuKernels(std::shared_ptr<ZipArchiveWriter> 
     for (const auto &node : graph->GetNodes(graph->GetGraphUnknownFlag())) {
       const auto op_desc = node->GetOpDesc();
       GE_IF_BOOL_EXEC(op_desc == nullptr, continue);
-      const auto cust_aicpu_kernel = op_desc->TryGetExtAttr(OP_EXTATTR_CUSTAICPU_KERNEL,
-        CustAICPUKernelPtr());
+      const auto cust_aicpu_kernel = op_desc->TryGetExtAttr(OP_EXTATTR_CUSTAICPU_KERNEL, CustAICPUKernelPtr());
       GE_IF_BOOL_EXEC(cust_aicpu_kernel == nullptr, continue);
       std::string kernel_name = cust_aicpu_kernel->GetName();
       auto kernel_bin = cust_aicpu_kernel_store.FindKernel(kernel_name);
       if ((kernel_bin != nullptr) && (added_kernels.count(kernel_name) == 0)) {
         GELOGD("[OM2] Save kernel for node [%s], kernel name is [%s]", node->GetName().c_str(), kernel_name.c_str());
-        const size_t hash_id = std::hash<std::string>{}(std::string(
-            reinterpret_cast<const char *>(kernel_bin->GetBinData()), kernel_bin->GetBinDataSize()));
+        const size_t hash_id = std::hash<std::string>{}(
+            std::string(reinterpret_cast<const char *>(kernel_bin->GetBinData()), kernel_bin->GetBinDataSize()));
         const auto entry_path = kernel_bin_dir + std::to_string(hash_id) + "_CustAicpuKernel.o";
-        GE_ASSERT_TRUE(zip_writer->WriteBytes(entry_path, kernel_bin->GetBinData(), kernel_bin->GetBinDataSize(), false));
+        GE_ASSERT_TRUE(
+            zip_writer->WriteBytes(entry_path, kernel_bin->GetBinData(), kernel_bin->GetBinDataSize(), false));
         (void)added_kernels.insert(cust_aicpu_kernel->GetName());
       }
     }
@@ -569,13 +645,14 @@ Status Om2PackageHelper::SaveModelInfo(std::shared_ptr<ZipArchiveWriter> &zip_wr
 
   const auto model_meta_info_str = model_meta_info.Dump();
   const auto model_meta_entry_path = FormatOm2Path(OM2_MODEL_META_PATH_FORMAT, std::to_string(model_index).c_str());
-  GE_ASSERT_TRUE(zip_writer->WriteBytes(model_meta_entry_path, model_meta_info_str.data(), model_meta_info_str.size(), false));
+  GE_ASSERT_TRUE(
+      zip_writer->WriteBytes(model_meta_entry_path, model_meta_info_str.data(), model_meta_info_str.size(), false));
   GELOGI("Successfully saved model manifest");
   return SUCCESS;
 }
 
-Status Om2PackageHelper::SaveOpAttrJson(std::shared_ptr<ZipArchiveWriter> &zip_writer,
-                                       const GeModelPtr &ge_model, const size_t model_index) {
+Status Om2PackageHelper::SaveOpAttrJson(std::shared_ptr<ZipArchiveWriter> &zip_writer, const GeModelPtr &ge_model,
+                                        const size_t model_index) {
   GELOGI("[OM2] Begin to save operator attributes");
   const auto &graph = ge_model->GetGraph();
   GE_ASSERT_NOTNULL(graph);
@@ -605,8 +682,8 @@ Status Om2PackageHelper::SaveOpAttrJson(std::shared_ptr<ZipArchiveWriter> &zip_w
       // Add to op_attr_object with operator name as top-level key
       op_attr_object[op_desc->GetName()] = op_attr_entry;
       ++saved_op_count;
-      GELOGD("[OM2] Saved attr for op [%s], original op names count = %zu",
-             op_desc->GetName().c_str(), original_op_names.size());
+      GELOGD("[OM2] Saved attr for op [%s], original op names count = %zu", op_desc->GetName().c_str(),
+             original_op_names.size());
     }
   }
 
@@ -614,11 +691,103 @@ Status Om2PackageHelper::SaveOpAttrJson(std::shared_ptr<ZipArchiveWriter> &zip_w
   JsonFile op_attr_json(op_attr_object);
   const auto op_attr_json_str = op_attr_json.Dump();
   const auto op_attr_entry_path = FormatOm2Path(OM2_OP_ATTR_PATH_FORMAT, std::to_string(model_index).c_str());
-  GE_ASSERT_TRUE(zip_writer->WriteBytes(op_attr_entry_path, op_attr_json_str.data(),
-                                        op_attr_json_str.size(), false));
+  GE_ASSERT_TRUE(zip_writer->WriteBytes(op_attr_entry_path, op_attr_json_str.data(), op_attr_json_str.size(), false));
 
-  GELOGI("[OM2] Successfully saved operator attributes, scanned %zu ops, saved %zu ops",
-         scanned_op_count, saved_op_count);
+  GELOGI("[OM2] Successfully saved operator attributes, scanned %zu ops, saved %zu ops", scanned_op_count,
+         saved_op_count);
+  return SUCCESS;
+}
+
+namespace {
+constexpr int32_t kDumpIndexWidth = 8;
+
+std::string MakeDebugFileName(const std::string &prefix, const size_t model_index,
+                              const uint32_t graph_id, const std::string &graph_name,
+                              const std::string &ext) {
+  std::stringstream ss;
+  ss << prefix << std::setw(kDumpIndexWidth) << std::setfill('0') << model_index
+     << "_graph_" << graph_id << "_" << GetSanitizedName(graph_name) << ext;
+  return ss.str();
+}
+
+void StripConstWeights(ge::proto::ModelDef &ge_proto) {
+  for (int32_t gi = 0; gi < ge_proto.graph_size(); ++gi) {
+    auto *graph_def = ge_proto.mutable_graph(gi);
+    for (int32_t oi = 0; oi < graph_def->op_size(); ++oi) {
+      auto *op_def = graph_def->mutable_op(oi);
+      if (op_def->type() == "Const" || op_def->type() == "Constant") {
+        op_def->mutable_attr()->erase(ATTR_NAME_WEIGHTS);
+      }
+    }
+  }
+}
+}  // namespace
+
+Status Om2PackageHelper::SaveOnnxGraphPbtxt(std::shared_ptr<ZipArchiveWriter> &zip_writer,
+                                            const ComputeGraphPtr &graph, const size_t model_index) {
+  ge::Model model("GE", "");
+  model.SetGraph(graph);
+  ge::onnx::ModelProto onnx_proto;
+  GE_ASSERT_TRUE(OnnxUtils::ConvertGeModelToModelProto(model, onnx_proto, DumpLevel::DUMP_WITH_OUT_DATA),
+      "[OM2] Failed to convert ComputeGraph to ONNX ModelProto");
+
+  std::string onnx_str;
+  GE_ASSERT_TRUE(google::protobuf::TextFormat::PrintToString(onnx_proto, &onnx_str),
+      "[OM2] Failed to convert ONNX ModelProto to pbtxt string");
+
+  const std::string debug_dir = FormatOm2Path(OM2_DEBUG_DIR_FORMAT, std::to_string(model_index).c_str());
+  const std::string entry_path = debug_dir +
+      MakeDebugFileName("ge_onnx_", model_index, graph->GetGraphID(), graph->GetName(), ".pbtxt");
+  GE_ASSERT_TRUE(zip_writer->WriteBytes(entry_path, onnx_str.data(), onnx_str.size(), true),
+      "[OM2] Failed to write ONNX pbtxt to ZIP, entry:%s", entry_path.c_str());
+  GELOGI("[OM2] Saved ONNX pbtxt, size:%zu, entry:%s", onnx_str.size(), entry_path.c_str());
+  return SUCCESS;
+}
+
+Status Om2PackageHelper::SaveGeGraphProtoTxt(std::shared_ptr<ZipArchiveWriter> &zip_writer,
+                                             const GeModelPtr &ge_model, const size_t model_index) {
+  const auto &graph = ge_model->GetGraph();
+  GE_ASSERT_NOTNULL(graph, "[OM2] ComputeGraph is nullptr");
+
+  // Set om_info_list before copying attrs so OM2 JSON keeps the OM-compatible size summary.
+  GE_ASSERT_SUCCESS(SetOm2CompatibleOmInfoList(ge_model));
+
+  const ModelPtr model_tmp = ge::MakeShared<ge::Model>(ge_model->GetName(), ge_model->GetPlatformVersion());
+  GE_ASSERT_NOTNULL(model_tmp, "[OM2] Failed to create Model");
+  model_tmp->SetGraph(graph);
+  model_tmp->SetVersion(ge_model->GetVersion());
+  model_tmp->SetAttr(ge_model->MutableAttrMap());
+
+  ge::Buffer model_buffer;
+  GE_ASSERT_SUCCESS(model_tmp->SaveWithoutSeparate(model_buffer, false),
+      "[OM2] Failed to serialize ComputeGraph to ModelDef buffer");
+
+  ge::proto::ModelDef ge_proto;
+  GE_ASSERT_TRUE(ge_proto.ParseFromArray(model_buffer.GetData(), model_buffer.GetSize()),
+      "[OM2] Failed to parse ModelDef from buffer");
+
+  StripConstWeights(ge_proto);
+
+  std::string proto_str;
+  GE_ASSERT_TRUE(google::protobuf::TextFormat::PrintToString(ge_proto, &proto_str),
+      "[OM2] Failed to convert ModelDef to proto txt string");
+
+  const std::string debug_dir = FormatOm2Path(OM2_DEBUG_DIR_FORMAT, std::to_string(model_index).c_str());
+  const std::string entry_path = debug_dir +
+      MakeDebugFileName("ge_proto_", model_index, graph->GetGraphID(), graph->GetName(), ".txt");
+  GE_ASSERT_TRUE(zip_writer->WriteBytes(entry_path, proto_str.data(), proto_str.size(), true),
+      "[OM2] Failed to write GE proto txt to ZIP, entry:%s", entry_path.c_str());
+  GELOGI("[OM2] Saved GE proto txt, size:%zu, entry:%s", proto_str.size(), entry_path.c_str());
+  return SUCCESS;
+}
+
+Status Om2PackageHelper::SaveGraphDebugFiles(std::shared_ptr<ZipArchiveWriter> &zip_writer,
+                                             const GeModelPtr &ge_model, const size_t model_index) {
+  GELOGI("[OM2] Begin to save graph debug files");
+  const auto &graph = ge_model->GetGraph();
+  GE_ASSERT_NOTNULL(graph, "[OM2] ComputeGraph is nullptr");
+  GE_ASSERT_SUCCESS(SaveOnnxGraphPbtxt(zip_writer, graph, model_index));
+  GE_ASSERT_SUCCESS(SaveGeGraphProtoTxt(zip_writer, ge_model, model_index));
   return SUCCESS;
 }
 
