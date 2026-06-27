@@ -39,31 +39,19 @@ bg::ValueHolderPtr GetTensorSize(LoweringGlobalData &global_data, ge::DataType d
   return tensor_size;
 }
 
-bg::ValueHolderPtr GetCopyTensorSize(LoweringGlobalData &global_data, ge::DataType data_type,
-                                     const OutputLowerResult &src, bg::ValueHolderPtr &dt_holder) {
-  if (data_type != ge::DT_STRING) {
-    return bg::ValueHolder::CreateSingleDataOutput("CalcUnalignedTensorSizeFromStorage", {dt_holder, src.shape});
-  }
-
-  std::vector<bg::ValueHolderPtr> calc_string_input{dt_holder};
-  calc_string_input.emplace_back(src.shape);
-  calc_string_input.emplace_back(src.address);
-  calc_string_input.emplace_back(global_data.GetStream());
-  return bg::ValueHolder::CreateSingleDataOutput("CalcStringTensorSize", calc_string_input);
-}
-
 ge::graphStatus HostToDevice(bg::ValueHolderPtr &dst_allocator, LoweringGlobalData &global_data, ge::DataType data_type,
-                             const OutputLowerResult &src, int64_t dst_logic_stream_id, OutputLowerResult &dst) {
+                              const OutputLowerResult &src, int64_t dst_logic_stream_id, OutputLowerResult &dst) {
   // 因为当前host计算是同步的、不是基于流的，因此H2D拷贝不需要流同步，调度到时直接拷贝就可以了
   auto dt_holder = bg::ValueHolder::CreateConst(&data_type, sizeof(data_type));
-  auto tensor_size = GetCopyTensorSize(global_data, data_type, src, dt_holder);
   auto dst_stream = global_data.GetStreamById(dst_logic_stream_id);
-  auto alloc_address = bg::DevMemValueHolder::CreateSingleDataOutput("AllocMemHbm", {dst_allocator, tensor_size},
+  auto copy_sizes = bg::ValueHolder::CreateDataOutput("CalcDeviceCopySizes",
+      {src.address, dst_allocator, dt_holder, src.shape, dst_stream}, 2U);
+  auto alloc_address = bg::DevMemValueHolder::CreateSingleDataOutput("AllocMemHbm", {dst_allocator, copy_sizes[0]},
                                                                       dst_logic_stream_id);
   GE_ASSERT_NOTNULL(alloc_address);
   alloc_address->SetPlacement(dst_allocator->GetPlacement());
   auto dst_address = bg::DevMemValueHolder::CreateSingleDataOutput(
-      "LaunchH2DCopy", {alloc_address, dst_stream, src.address, tensor_size}, dst_logic_stream_id);
+      "LaunchH2DCopy", {alloc_address, dst_stream, src.address, copy_sizes[1]}, dst_logic_stream_id);
   GE_ASSERT_NOTNULL(bg::ValueHolder::CreateVoidGuarder("FreeMemory", dst_address, {}));
 
   for (const auto &src_ordered_holder : src.order_holders) {
@@ -222,16 +210,17 @@ ge::graphStatus MakeSureAtDevice(const ge::Node *node, LoweringGlobalData &globa
     }
   }
 
-  auto dt_holder = bg::ValueHolder::CreateConst(&data_type, sizeof(data_type));
-  auto tensor_size = GetCopyTensorSize(global_data, data_type, src, dt_holder);
   const int64_t stream_id = node->GetOpDescBarePtr()->GetStreamId();
-  auto alloc_address = bg::DevMemValueHolder::CreateSingleDataOutput("AllocMemHbm", {allocator, tensor_size},
-                                                                     stream_id);
+  auto dt_holder = bg::ValueHolder::CreateConst(&data_type, sizeof(data_type));
+  auto copy_sizes = bg::ValueHolder::CreateDataOutput("CalcDeviceCopySizes",
+      {src.address, allocator, dt_holder, src.shape, global_data.GetStream()}, 2U);
+  auto alloc_address = bg::DevMemValueHolder::CreateSingleDataOutput("AllocMemHbm", {allocator, copy_sizes[0]},
+                                                                      stream_id);
   GE_ASSERT_NOTNULL(alloc_address);
   alloc_address->SetPlacement(allocator->GetPlacement());
 
   const auto &output_addr = bg::DevMemValueHolder::CreateSingleDataOutput(
-      "LaunchH2DCopy", {alloc_address, global_data.GetStream(), src.address, tensor_size}, stream_id);
+      "LaunchH2DCopy", {alloc_address, global_data.GetStream(), src.address, copy_sizes[1]}, stream_id);
   GE_ASSERT_NOTNULL(output_addr);
   GE_ASSERT_NOTNULL(bg::ValueHolder::CreateVoidGuarder("FreeMemory", output_addr, {}));
 
