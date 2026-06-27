@@ -5150,6 +5150,11 @@ Status GraphManager::CompileGraph(uint32_t graph_id, uint64_t session_id, const 
   graph_node->SetFeatureBaseRefreshable(refreshable.compare("1") == 0);
   GELOGI("compile graph success, graph_id:%u, session_id:%" PRIu64 ", is feature refreshable:%d.",
          graph_node->GetGraphId(), session_id, graph_node->IsFeatureBaseRefreshable());
+  int a = 1 + 2;
+  GELOGI(
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      "xxxxxxxxx");
+  GELOGI("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%d", a);
   return SUCCESS;
 }
 
