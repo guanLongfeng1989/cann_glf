@@ -368,7 +368,6 @@ bool IsEventRecordTaskDef(domi::TaskDef &task_temp, domi::KernelContext *&kernel
         return true;
     }
     return false;
-}
 
 bool CheckRecordWaitTask(std::vector<domi::TaskDef> &subTask) {
     int64_t event_wait_task_num = 0, event_record_task_num = 0;
