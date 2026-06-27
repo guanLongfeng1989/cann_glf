@@ -629,8 +629,8 @@ void CalculateOutputDimsForV3(const std::vector<int64_t> &axes, const std::vecto
     Expression cur_out_size = sym::Ceiling((end_value - begin_value) / step_value);
     cur_out_size = (EXPECT_SYMBOL_LT(cur_out_size, kSymbolZero)) ? kSymbolZero : cur_out_size;
     GELOGD("Axe index %zu, begin symbol %s, end symbol %s, step symbol %s, outdim symbol %s", i,
-           begin_value.Serialize().get(), end_value.Serialize().get(),
-           step_value.Serialize().get(), cur_out_size.Serialize().get());
+           begin_value.Serialize().get(), end_value.Serialize().get(), step_value.Serialize().get(),
+           cur_out_size.Serialize().get());
     output_dims[axis_value] = cur_out_size;
   }
 }
