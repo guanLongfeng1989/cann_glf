@@ -705,10 +705,24 @@ static void InitTraningTraceInfo(const ComputeGraphPtr compute_graph,
 
 Status HybridModelRtV2Executor::CheckInputIsOnDevice() {
   // 如果输入Data是kOnDeviceHbm，后续rt2 lowering时就会减少构图，避免执行时判断是否需要H2D
-  if (!run_ctx_.host_exec_flag_ && IsInputPlacementOnDeviceHbm()) {
+  const bool input_placement_on_device_hbm = IsInputPlacementOnDeviceHbm();
+  GELOGD("[HostModelInput]: CheckInputIsOnDevice start, host_exec_flag[%d], input_on_device_hbm[%d], "
+         "host_model_input_size[%zu].",
+         static_cast<int>(run_ctx_.host_exec_flag_), static_cast<int>(input_placement_on_device_hbm),
+         host_model_input_indices_.size());
+  if (!run_ctx_.host_exec_flag_ && input_placement_on_device_hbm) {
     for (size_t i = 0U; i < num_inputs_; i++) {
+      // Host 模型输入需要保留在 Host 侧，不参与全局输入在 Device 侧的校验。
+      if (host_model_input_indices_.count(i) > 0U) {
+        GELOGD("[HostModelInput]: input[%zu] is host model input, skip on-device placement check.", i);
+        continue;
+      }
       if (!is_host_input_[i]) {
+        GELOGD("[HostModelInput]: input[%zu] is not host input, check placement[%u] on device hbm.",
+               i, rt_inputs_[i]->GetPlacement());
         GE_ASSERT_TRUE(rt_inputs_[i]->GetPlacement() == gert::kOnDeviceHbm);
+      } else {
+        GELOGD("[HostModelInput]: input[%zu] is host tensor, skip on-device placement check.", i);
       }
     }
   }
@@ -717,6 +731,9 @@ Status HybridModelRtV2Executor::CheckInputIsOnDevice() {
 
 void HybridModelRtV2Executor::InitHostInputFlags(const ge::ComputeGraphPtr &root_graph) {
   is_host_input_.resize(num_inputs_, false);
+  size_t host_input_count = 0U;
+  GELOGI("[HostModelInput]: start init host input flags from root graph[%s], num_inputs[%zu].",
+         root_graph->GetName().c_str(), num_inputs_);
   for (const auto &node : root_graph->GetDirectNode()) {
     if (!OpTypeUtils::IsDataNode(node->GetType())) {
       continue;
@@ -724,14 +741,58 @@ void HybridModelRtV2Executor::InitHostInputFlags(const ge::ComputeGraphPtr &root
     int32_t data_index = -1;
     (void)AttrUtils::GetInt(node->GetOpDesc(), ATTR_NAME_INDEX, data_index);
     if (data_index < 0 || static_cast<size_t>(data_index) >= num_inputs_) {
+      GELOGD("[HostModelInput]: skip data node[%s], invalid index[%d], num_inputs[%zu].",
+             node->GetName().c_str(), data_index, num_inputs_);
       continue;
     }
     bool is_host = false;
-    (void)AttrUtils::GetBool(node->GetOpDesc(), ATTR_NAME_HOST_TENSOR, is_host);
+    const bool has_host_tensor_attr = AttrUtils::GetBool(node->GetOpDesc(), ATTR_NAME_HOST_TENSOR, is_host);
     is_host_input_[data_index] = is_host;
-    GELOGD("[IS-HOST-INPUT]Input[%d] data node [%s] is_host_tensor=%d", data_index, node->GetName().c_str(),
-           static_cast<int>(is_host));
+    if (is_host) {
+      ++host_input_count;
+    }
+    GELOGI("[HostModelInput]: input[%d] data node[%s] has_host_tensor_attr[%d], is_host_tensor[%d].",
+           data_index, node->GetName().c_str(), static_cast<int>(has_host_tensor_attr), static_cast<int>(is_host));
   }
+  GELOGI("[HostModelInput]: init host input flags finished, host_input_count[%zu].", host_input_count);
+}
+
+Status HybridModelRtV2Executor::InitHostModelInputIndices(const GeRootModelPtr &ge_root_model) {
+  // FlattenGraph 保存图切分后的最终 Data 属性；未生成 FlattenGraph 时回退到 RootGraph。
+  auto flatten_graph = ge_root_model->GetFlattenGraph();
+  if (flatten_graph == nullptr) {
+    flatten_graph = ge_root_model->GetRootGraph();
+  }
+  GE_ASSERT_NOTNULL(flatten_graph);
+  GELOGI("[HostModelInput]: start init host model input indices from graph[%s], num_inputs[%zu].",
+         flatten_graph->GetName().c_str(), num_inputs_);
+  for (const auto &node : flatten_graph->GetDirectNode()) {
+    GE_ASSERT_NOTNULL(node);
+    auto op_desc = node->GetOpDesc();
+    GE_ASSERT_NOTNULL(op_desc);
+    bool host_model_input = false;
+
+    const bool has_host_model_input_attr =
+        AttrUtils::GetBool(op_desc, ATTR_NAME_HOST_TENSOR_AS_MODEL_INPUT, host_model_input);
+    GELOGI("[HostModelInput]: node[%s] type[%s] has_host_model_input_attr[%d], host_model_input[%d].",
+           op_desc->GetNamePtr(), op_desc->GetTypePtr(), static_cast<int>(has_host_model_input_attr),
+           static_cast<int>(host_model_input));
+    if (!host_model_input) {
+      continue;
+    }
+    uint32_t index = 0U;
+    if (AttrUtils::GetInt(op_desc, ATTR_NAME_INDEX, index)) {
+      host_model_input_indices_.insert(index);
+      GELOGI("[HostModelInput]: node[%s] type[%s] index[%u] is marked as host model input, "
+             "host_model_input_size[%zu].",
+             op_desc->GetNamePtr(), op_desc->GetTypePtr(), index, host_model_input_indices_.size());
+    } else {
+      GELOGI("[HostModelInput]: node[%s] type[%s] is marked as host model input, but index attr is missing.",
+             op_desc->GetNamePtr(), op_desc->GetTypePtr());
+    }
+  }
+  GELOGI("[HostModelInput]: init host model input indices size[%zu].", host_model_input_indices_.size());
+  return SUCCESS;
 }
 
 Status HybridModelRtV2Executor::InitCtx() {
@@ -817,6 +878,7 @@ Status HybridModelRtV2Executor::InitModelIdentity(const std::shared_ptr<ge::GeRo
 Status HybridModelRtV2Executor::InitExecutorAndProfiler(const std::shared_ptr<ge::GeRootModel> &ge_root_model) {
   executor_ = gert::RtV2ExecutorFactory::Create(ge_root_model, run_ctx_.dev_resource_allocator_, &run_ctx_.session_);
   GE_ASSERT_NOTNULL(executor_, "Failed create rt2 executor for model %s", name_.c_str());
+  GE_ASSERT_SUCCESS(InitHostModelInputIndices(ge_root_model));
   profiler_collector_ =
       std::unique_ptr<ProfilerCollector>(new (std::nothrow) ProfilerCollector(model_id_, run_ctx_.graph_id_));
   GE_ASSERT_NOTNULL(profiler_collector_);
@@ -1117,7 +1179,7 @@ Status HybridModelRtV2Executor::ExecuteWithStreamAsync(const std::vector<gert::T
   model_args.external_notify_allocator = &(run_ctx_.dev_resource_allocator_.notify_allocator);
   const auto config = gert::RtV2ExecutorInterface::RunConfig(run_ctx_.iterations_per_loop_, profiler_collector);
   for (size_t i = 0U; i < num_inputs_; i++) {
-    rt_inputs_[i] = const_cast<gert::Tensor *>(&inputs[i]);
+    rt_inputs_[i] = const_cast<gert::Tensor*>(&inputs[i]);
   }
 
   GE_ASSERT_SUCCESS(CheckInputIsOnDevice());
@@ -1190,8 +1252,16 @@ Status HybridModelRtV2Executor::ExecuteWithStreamAsync(const std::vector<GeTenso
     size_t size = inputs[i].GetData().size();
     auto address = reinterpret_cast<const void *>(inputs[i].GetData().data());
 
-    if (run_ctx_.host_exec_flag_) {
+    // 标记输入保留在 Host 侧供 Host CPU 消费者直接共享，Device 消费者按需触发 H2D。
+    const bool is_host_model_input = (host_model_input_indices_.count(i) > 0U);
+    if (run_ctx_.host_exec_flag_ || is_host_model_input) {
+      if (is_host_model_input) {
+        GELOGI("[HostModelInput]: input[%zu] keeps tensor data on host in ExecuteWithStreamAsync, "
+               "addr[%p], size[%zu], run_host_exec[%d], rt_placement_before[%u].",
+               i, address, size, static_cast<int>(run_ctx_.host_exec_flag_), rt_input->GetPlacement());
+      }
       rt_input->MutableTensorData().SetPlacement(gert::kOnHost);
+      GELOGD("[HostModelInput]: input[%zu] tensor data placement is set to host in ExecuteWithStreamAsync.", i);
     } else if (gert::TensorPlacementUtils::IsOnDevice(rt_input->GetPlacement())) {
       GELOGD(
           "input[%zu] address = %p, size = %zu, placement = %u, which is on device, no need do alloc memory and "
@@ -1308,8 +1378,17 @@ Status HybridModelRtV2Executor::Execute(const InputData &input_data, ExecuteArgs
     DimsAsShape(input_data.shapes[i], input->MutableOriginShape());
     DimsAsShape(input_data.shapes[i], input->MutableStorageShape());
 
-    if (run_ctx_.host_exec_flag_) {
+    // Host CPU 执行链消费的输入跳过预先 H2D 搬运。
+    const bool is_host_model_input = (host_model_input_indices_.count(i) > 0U);
+    if (run_ctx_.host_exec_flag_ || is_host_model_input) {
+      if (is_host_model_input) {
+        GELOGI("[HostModelInput]: input[%zu] skips H2D and keeps on host in ConstructInput, "
+               "addr[%p], length[%zu], blob_placement[%u], run_host_exec[%d].",
+               i, input_data.blobs[i].data, input_data.blobs[i].length, input_data.blobs[i].placement,
+               static_cast<int>(run_ctx_.host_exec_flag_));
+      }
       input->SetData(gert::TensorData(input_data.blobs[i].data, nullptr, input_data.blobs[i].length, gert::kOnHost));
+      GELOGD("[HostModelInput]: input[%zu] tensor data placement is set to host in ConstructInput.", i);
     } else if (input_data.blobs[i].placement == static_cast<uint32_t>(Placement::kPlacementDevice)) {
       GELOGD("Construct RT2 input index[%u], placement: %u, no need to execute aclrtMemcpy.", i,
              input_data.blobs[i].placement);
@@ -1464,6 +1543,14 @@ Status HybridModelRtV2Executor::Execute(const std::vector<gert::Tensor> &inputs,
                      "host exec, but ref_input[%zu] is on device", i);
       ref_input->SetData(
           gert::TensorData(const_cast<void *>(arg_input.GetAddr()), nullptr, arg_input.GetSize(), gert::kOnHost));
+    } else if (host_model_input_indices_.count(i) > 0U) {
+      // 将引用内存按 Host 数据处理，Device 消费者使用时再按需触发 H2D。
+      GELOGI("[HostModelInput]: ref_input[%zu] skips H2D and keeps on host in ConstructInputByRtTensor, "
+             "addr[%p], size[%zu], arg_placement[%u].",
+             i, arg_input.GetAddr(), arg_input.GetSize(), arg_input.GetPlacement());
+      ref_input->SetData(gert::TensorData(const_cast<void *>(arg_input.GetAddr()), nullptr,
+        arg_input.GetSize(), gert::kOnHost));
+      GELOGD("[HostModelInput]: ref_input[%zu] tensor data placement is set to host in ConstructInputByRtTensor.", i);
     } else if (arg_input.GetPlacement() == gert::TensorPlacement::kOnDeviceHbm) {
       GELOGD("Construct RT2 ref_input index[%u], placement: %u, no need to execute aclrtMemcpy.", i,
              gert::TensorPlacement::kOnDeviceHbm);
