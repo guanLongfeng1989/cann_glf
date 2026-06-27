@@ -651,19 +651,14 @@ static void *DlopenAutofuseSo(const ge::OpDescPtr &op_desc) {
   GE_ASSERT_TRUE(mmRealPath(tiling_so_path->c_str(), real_path.data(), MMPA_MAX_PATH) == EN_OK);
   auto handle = mmDlopen(real_path.data(), static_cast<int32_t>(MMPA_RTLD_NOW));
   if (handle == nullptr) {
-    // cross-compile fallback: try native arch .so
     std::string nativeLibPath = *tiling_so_path;
     size_t so_pos = nativeLibPath.rfind(".so");
     if (so_pos != std::string::npos) {
       nativeLibPath.insert(so_pos, "_native");
       std::array<char_t, MMPA_MAX_PATH> native_real_path{};
-      GELOGI("Cross-compile fallback, try native autofuse tiling so: %s", nativeLibPath.c_str());
       if (mmRealPath(nativeLibPath.c_str(), native_real_path.data(), MMPA_MAX_PATH) == EN_OK) {
         handle = mmDlopen(native_real_path.data(), static_cast<int32_t>(MMPA_RTLD_NOW));
       }
-    }
-    if (handle == nullptr) {
-      GE_LOGE("Dlopen autofuse tiling so failed, target=%s, native fallback also failed", tiling_so_path->c_str());
     }
   }
   return handle;
