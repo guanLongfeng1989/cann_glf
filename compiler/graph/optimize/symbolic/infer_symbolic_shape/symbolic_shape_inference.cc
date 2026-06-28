@@ -480,6 +480,27 @@ Status SymbolicShapeInference::Infer(const ComputeGraphPtr &graph) const {
                  .c_str());
     }
     GE_ASSERT_SUCCESS(UpdateSymbolShapeAndDtypeToPeerInputs(node));
+    // 打印 Const 节点的下游连接，确认传播目标
+    for (const auto &out_anchor : node->GetAllOutDataAnchors()) {
+      for (const auto &peer_anchor : out_anchor->GetPeerInDataAnchors()) {
+        auto peer_node = peer_anchor->GetOwnerNode();
+        if (peer_node == nullptr) {
+          continue;
+        }
+        auto peer_desc = peer_node->GetOpDesc();
+        if (peer_desc == nullptr) {
+          continue;
+        }
+        auto peer_input_desc = peer_desc->MutableInputDesc(peer_anchor->GetIdx());
+        auto peer_attr = (peer_input_desc != nullptr) ? peer_input_desc->GetAttrsGroup<SymbolicDescAttr>() : nullptr;
+        GELOGW("Infer pre-process Const %s output[%d] -> peer node %s[%s] input[%d], peer_attr=%d, peer_sym_shape=%s.",
+               op_desc->GetNamePtr(), out_anchor->GetIdx(), peer_desc->GetNamePtr(), peer_desc->GetTypePtr(),
+               peer_anchor->GetIdx(), peer_attr != nullptr,
+               (peer_attr != nullptr)
+                   ? SymbolicInferUtil::VectorExpressionToStr(peer_attr->symbolic_tensor.GetOriginSymbolShape().GetDims()).c_str()
+                   : "N/A");
+      }
+    }
   }
 
   for (auto &node : graph->GetAllNodes()) {
