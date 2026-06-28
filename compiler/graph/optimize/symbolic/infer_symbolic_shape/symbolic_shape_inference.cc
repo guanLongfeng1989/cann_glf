@@ -443,8 +443,43 @@ Status SymbolicShapeInference::Infer(const ComputeGraphPtr &graph) const {
   GE_ASSERT_NOTNULL(root_graph);
   // 设置context
   ShapeEnvGuarder guarder(root_graph->GetAttrsGroup<ShapeEnvAttr>());
+
+  // 预处理 Const 节点：GetAllNodes() 不保证拓扑序，Const 节点可能在消费者之后才被处理，
+  // 导致消费者无法获取 Const 输出的符号化 shape。这里提前设置 Const 输出的符号化信息并传播到下游输入。
   for (auto &node : graph->GetAllNodes()) {
     GE_ASSERT_NOTNULL(node);
+    const auto op_desc = node->GetOpDesc();
+    GE_ASSERT_NOTNULL(op_desc);
+    if (!OpTypeUtils::IsConstNode(op_desc->GetType())) {
+      continue;
+    }
+    GELOGW("Infer pre-process Const node %s[%s].", op_desc->GetNamePtr(), op_desc->GetTypePtr());
+    for (size_t index = 0UL; index < op_desc->GetOutputsSize(); index++) {
+      auto output_desc = op_desc->MutableOutputDesc(index);
+      GE_ASSERT_NOTNULL(output_desc);
+      if (output_desc->GetOriginShape().IsUnknownShape()) {
+        GELOGW("Infer pre-process Const node %s[%s] output[%zu] has unknown shape, skip.",
+               op_desc->GetNamePtr(), op_desc->GetTypePtr(), index);
+        continue;
+      }
+      auto attr = output_desc->GetOrCreateAttrsGroup<SymbolicDescAttr>();
+      GE_ASSERT_NOTNULL(attr);
+      attr->symbolic_tensor = gert::SymbolTensor();
+      for (const auto &dim : output_desc->GetOriginShape().GetDims()) {
+        attr->symbolic_tensor.MutableOriginSymbolShape().MutableDims().push_back(ge::Symbol(dim));
+      }
+      GELOGW("Infer pre-process Const node %s[%s] output[%zu], symbol shape=%s.", op_desc->GetNamePtr(),
+             op_desc->GetTypePtr(), index,
+             SymbolicInferUtil::VectorExpressionToStr(attr->symbolic_tensor.GetOriginSymbolShape().GetDims())
+                 .c_str());
+    }
+    GE_ASSERT_SUCCESS(UpdateSymbolShapeAndDtypeToPeerInputs(node));
+  }
+
+  for (auto &node : graph->GetAllNodes()) {
+    GE_ASSERT_NOTNULL(node);
+    const auto op_desc = node->GetOpDesc();
+    GELOGW("Infer: processing node %s[%s].", op_desc->GetNamePtr(), op_desc->GetTypePtr());
     GuardDfxContext dfx_context("node name:" + node->GetName() + " node type:" + node->GetType());
     // 每个算子不管能不能推导都需要更新对端的符号shape，这里不允许添加continue语句
     const auto ret = InferOneNode(node);
