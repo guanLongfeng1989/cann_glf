@@ -404,7 +404,7 @@ Status SymbolicShapeInference::SimplifyTensorSymbol(const GeTensorDescPtr &ge_te
 }
 
 Status SymbolicShapeInference::Simplify(const ComputeGraphPtr &graph) const {
-  for (auto &node : graph->GetAllNodes()) {
+  for (auto &node : graph->GetDirectNode()) {
     GE_ASSERT_NOTNULL(node);
     const auto op_desc = node->GetOpDesc();
     GE_ASSERT_NOTNULL(op_desc);
@@ -423,11 +423,11 @@ Status SymbolicShapeInference::Infer(const ComputeGraphPtr &graph) const {
   // 设置context
   ShapeEnvGuarder guarder(root_graph->GetAttrsGroup<ShapeEnvAttr>());
 
-  // GetAllNodes() 不保证拓扑序，上游节点可能在下游之后处理，导致下游无法获取上游输出的符号化 shape。
-  // 这里先做拓扑排序，保证按拓扑序遍历。
+  // GetAllNodes() 通过 deque 重新收集节点，会打乱拓扑序。GetDirectNode() 直接返回 nodes_，
+  // 与 TopologicalSortingGraph() 排序结果一致。这里先做拓扑排序，再用 GetDirectNode() 按拓扑序遍历。
   GE_ASSERT_GRAPH_SUCCESS(graph->TopologicalSortingGraph(),
                            "[TopologicalSortingGraph] failed, graph %s", graph->GetName().c_str());
-  for (auto &node : graph->GetAllNodes()) {
+  for (auto &node : graph->GetDirectNode()) {
     GE_ASSERT_NOTNULL(node);
     const auto op_desc = node->GetOpDesc();
     GuardDfxContext dfx_context("node name:" + node->GetName() + " node type:" + node->GetType());
