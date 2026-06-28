@@ -444,69 +444,13 @@ Status SymbolicShapeInference::Infer(const ComputeGraphPtr &graph) const {
   // 设置context
   ShapeEnvGuarder guarder(root_graph->GetAttrsGroup<ShapeEnvAttr>());
 
-  // 预处理 Const 节点：GetAllNodes() 不保证拓扑序，Const 节点可能在消费者之后才被处理，
-  // 导致消费者无法获取 Const 输出的符号化 shape。这里提前设置 Const 输出的符号化信息并传播到下游输入。
+  // GetAllNodes() 不保证拓扑序，上游节点可能在下游之后处理，导致下游无法获取上游输出的符号化 shape。
+  // 这里先做拓扑排序，保证按拓扑序遍历。
+  GE_ASSERT_GRAPH_SUCCESS(graph->TopologicalSortingGraph(),
+                           "[TopologicalSortingGraph] failed, graph %s", graph->GetName().c_str());
   for (auto &node : graph->GetAllNodes()) {
     GE_ASSERT_NOTNULL(node);
     const auto op_desc = node->GetOpDesc();
-    GE_ASSERT_NOTNULL(op_desc);
-    if (!OpTypeUtils::IsConstNode(op_desc->GetType())) {
-      continue;
-    }
-    GELOGW("Infer pre-process Const node %s[%s].", op_desc->GetNamePtr(), op_desc->GetTypePtr());
-    for (size_t index = 0UL; index < op_desc->GetOutputsSize(); index++) {
-      auto output_desc = op_desc->MutableOutputDesc(index);
-      GE_ASSERT_NOTNULL(output_desc);
-      const auto &origin_shape = output_desc->GetOriginShape();
-      GELOGW("Infer pre-process Const node %s[%s] output[%zu], origin shape=%s, dim_num=%zu, is_unknown_shape=%d, "
-             "is_unknown_dim_num=%d, is_scalar=%d.",
-             op_desc->GetNamePtr(), op_desc->GetTypePtr(), index, origin_shape.ToString().c_str(),
-             origin_shape.GetDimNum(), origin_shape.IsUnknownShape(), origin_shape.IsUnknownDimNum(),
-             origin_shape.IsScalar());
-      if (origin_shape.IsUnknownShape() || origin_shape.IsUnknownDimNum()) {
-        GELOGW("Infer pre-process Const node %s[%s] output[%zu] has unknown shape or unknown dim num, skip.",
-               op_desc->GetNamePtr(), op_desc->GetTypePtr(), index);
-        continue;
-      }
-      auto attr = output_desc->GetOrCreateAttrsGroup<SymbolicDescAttr>();
-      GE_ASSERT_NOTNULL(attr);
-      attr->symbolic_tensor = gert::SymbolTensor();
-      for (const auto &dim : origin_shape.GetDims()) {
-        attr->symbolic_tensor.MutableOriginSymbolShape().MutableDims().push_back(ge::Symbol(dim));
-      }
-      GELOGW("Infer pre-process Const node %s[%s] output[%zu], symbol shape=%s.", op_desc->GetNamePtr(),
-             op_desc->GetTypePtr(), index,
-             SymbolicInferUtil::VectorExpressionToStr(attr->symbolic_tensor.GetOriginSymbolShape().GetDims())
-                 .c_str());
-    }
-    GE_ASSERT_SUCCESS(UpdateSymbolShapeAndDtypeToPeerInputs(node));
-    // 打印 Const 节点的下游连接，确认传播目标
-    for (const auto &out_anchor : node->GetAllOutDataAnchors()) {
-      for (const auto &peer_anchor : out_anchor->GetPeerInDataAnchors()) {
-        auto peer_node = peer_anchor->GetOwnerNode();
-        if (peer_node == nullptr) {
-          continue;
-        }
-        auto peer_desc = peer_node->GetOpDesc();
-        if (peer_desc == nullptr) {
-          continue;
-        }
-        auto peer_input_desc = peer_desc->MutableInputDesc(peer_anchor->GetIdx());
-        auto peer_attr = (peer_input_desc != nullptr) ? peer_input_desc->GetAttrsGroup<SymbolicDescAttr>() : nullptr;
-        GELOGW("Infer pre-process Const %s output[%d] -> peer node %s[%s] input[%d], peer_attr=%d, peer_sym_shape=%s.",
-               op_desc->GetNamePtr(), out_anchor->GetIdx(), peer_desc->GetNamePtr(), peer_desc->GetTypePtr(),
-               peer_anchor->GetIdx(), peer_attr != nullptr,
-               (peer_attr != nullptr)
-                   ? SymbolicInferUtil::VectorExpressionToStr(peer_attr->symbolic_tensor.GetOriginSymbolShape().GetDims()).c_str()
-                   : "N/A");
-      }
-    }
-  }
-
-  for (auto &node : graph->GetAllNodes()) {
-    GE_ASSERT_NOTNULL(node);
-    const auto op_desc = node->GetOpDesc();
-    GELOGW("Infer: processing node %s[%s].", op_desc->GetNamePtr(), op_desc->GetTypePtr());
     GuardDfxContext dfx_context("node name:" + node->GetName() + " node type:" + node->GetType());
     // 每个算子不管能不能推导都需要更新对端的符号shape，这里不允许添加continue语句
     const auto ret = InferOneNode(node);
