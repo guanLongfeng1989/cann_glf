@@ -457,15 +457,21 @@ Status SymbolicShapeInference::Infer(const ComputeGraphPtr &graph) const {
     for (size_t index = 0UL; index < op_desc->GetOutputsSize(); index++) {
       auto output_desc = op_desc->MutableOutputDesc(index);
       GE_ASSERT_NOTNULL(output_desc);
-      if (output_desc->GetOriginShape().IsUnknownShape()) {
-        GELOGW("Infer pre-process Const node %s[%s] output[%zu] has unknown shape, skip.",
+      const auto &origin_shape = output_desc->GetOriginShape();
+      GELOGW("Infer pre-process Const node %s[%s] output[%zu], origin shape=%s, dim_num=%zu, is_unknown_shape=%d, "
+             "is_unknown_dim_num=%d, is_scalar=%d.",
+             op_desc->GetNamePtr(), op_desc->GetTypePtr(), index, origin_shape.ToString().c_str(),
+             origin_shape.GetDimNum(), origin_shape.IsUnknownShape(), origin_shape.IsUnknownDimNum(),
+             origin_shape.IsScalar());
+      if (origin_shape.IsUnknownShape() || origin_shape.IsUnknownDimNum()) {
+        GELOGW("Infer pre-process Const node %s[%s] output[%zu] has unknown shape or unknown dim num, skip.",
                op_desc->GetNamePtr(), op_desc->GetTypePtr(), index);
         continue;
       }
       auto attr = output_desc->GetOrCreateAttrsGroup<SymbolicDescAttr>();
       GE_ASSERT_NOTNULL(attr);
       attr->symbolic_tensor = gert::SymbolTensor();
-      for (const auto &dim : output_desc->GetOriginShape().GetDims()) {
+      for (const auto &dim : origin_shape.GetDims()) {
         attr->symbolic_tensor.MutableOriginSymbolShape().MutableDims().push_back(ge::Symbol(dim));
       }
       GELOGW("Infer pre-process Const node %s[%s] output[%zu], symbol shape=%s.", op_desc->GetNamePtr(),
