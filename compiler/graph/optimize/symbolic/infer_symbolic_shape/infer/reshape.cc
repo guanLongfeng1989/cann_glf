@@ -96,17 +96,9 @@ graphStatus ReshapeInferCommon(const gert::InferSymbolShapeContext *context, con
  */
 graphStatus InferShape4Reshape(gert::InferSymbolShapeContext *context) {
   auto in_shape = context->GetInputSymbolShape(0);
-  if (in_shape == nullptr) {
-    GELOGW("InferShape4Reshape: in_shape is null, node %s[%s].", context->GetNodeName(), context->GetNodeType());
-    return UNSUPPORTED;
-  }
-  GELOGW("InferShape4Reshape: node %s[%s], in_shape=%s.", context->GetNodeName(), context->GetNodeType(),
-         SymbolicInferUtil::VectorExpressionToStr(in_shape->GetDims()).c_str());
+  GE_UNSUPPORTED_IF_NULL(in_shape);
   auto shape_tensor = context->GetInputSymbolTensor(1);
-  if (shape_tensor == nullptr) {
-    GELOGW("InferShape4Reshape: shape_tensor is null, node %s[%s].", context->GetNodeName(), context->GetNodeType());
-    return UNSUPPORTED;
-  }
+  GE_UNSUPPORTED_IF_NULL(shape_tensor);
   auto out_shape = context->GetOutputSymbolShape(0);
   GE_ASSERT_NOTNULL(out_shape);
   // 输入为空列表不需要进行reshape
@@ -115,9 +107,6 @@ graphStatus InferShape4Reshape(gert::InferSymbolShapeContext *context) {
            context->GetNodeType());
     return UNSUPPORTED;
   }
-  GELOGW("InferShape4Reshape: node %s[%s], shape_tensor symbolic value=%s.", context->GetNodeName(),
-         context->GetNodeType(),
-         SymbolicInferUtil::VectorExpressionToStr(*shape_tensor->GetSymbolicValue()).c_str());
   auto shape_desc = context->GetInputDesc(1);
   GE_ASSERT_NOTNULL(shape_desc);
   auto dt = shape_desc->GetDataType();

@@ -201,10 +201,6 @@ std::unique_ptr<gert::SymbolTensor> GetInputSymbolTensorHolder(const Operator &o
   auto input_holder = ge::ComGraphMakeUnique<gert::SymbolTensor>();
   GE_ASSERT_NOTNULL(input_holder);
   auto attr = input_desc.GetAttrsGroup<SymbolicDescAttr>();
-  GELOGW("GetInputSymbolTensorHolder: node=%s[%s], idx=%zu, is_data_dependency=%d, attr=%d, "
-         "attr_has_sym_value=%d.",
-         op_desc->GetNamePtr(), op_desc->GetTypePtr(), idx, is_data_dependency, attr != nullptr,
-         (attr != nullptr) && (attr->symbolic_tensor.GetSymbolicValue() != nullptr));
   // 1. 第一步，先从op上获取const值，调用op.GetConstInputData接口获取常量值
   // 2. 第一步失败，从当前的tensor_desc获取symbolic_value
   if (is_data_dependency) {
@@ -213,9 +209,6 @@ std::unique_ptr<gert::SymbolTensor> GetInputSymbolTensorHolder(const Operator &o
     Tensor tensor;
     std::unique_ptr<std::vector<Expression>> symbolic_value = nullptr;
     if (op.GetInputConstData(index_name.c_str(), tensor) == ge::GRAPH_SUCCESS) {
-      GELOGW("GetInputSymbolTensorHolder: node=%s[%s], idx=%zu, GetInputConstData success, dtype=%d, size=%ld.",
-             op_desc->GetNamePtr(), op_desc->GetTypePtr(), idx, tensor.GetDataType(),
-             tensor.GetTensorDesc().GetShape().GetShapeSize());
       auto size = tensor.GetTensorDesc().GetShape().GetShapeSize();
       if (tensor.GetTensorDesc().GetShape().GetDims().empty() && tensor.GetSize() != 0U) {
         size = 1;  // 处理scalar场景
@@ -228,38 +221,24 @@ std::unique_ptr<gert::SymbolTensor> GetInputSymbolTensorHolder(const Operator &o
       symbolic_value = ge::ComGraphMakeUnique<std::vector<ge::Expression>>();
       GE_ASSERT_NOTNULL(symbolic_value);
       if (CreateExpression(tensor.GetDataType(), tensor.GetData(), size, *symbolic_value) != ge::GRAPH_SUCCESS) {
-        GELOGW("GetInputSymbolTensorHolder: node=%s[%s], idx=%zu, CreateExpression failed, symbolic_value reset to null.",
-               op_desc->GetNamePtr(), op_desc->GetTypePtr(), idx);
         symbolic_value.reset();
       }
     } else if ((attr != nullptr) && (attr->symbolic_tensor.GetSymbolicValue() != nullptr)) {
-      GELOGW("GetInputSymbolTensorHolder: node=%s[%s], idx=%zu, GetInputConstData failed, using attr symbolic value.",
-             op_desc->GetNamePtr(), op_desc->GetTypePtr(), idx);
       symbolic_shape = attr->symbolic_tensor.GetOriginSymbolShape();
       symbolic_value = ge::ComGraphMakeUnique<std::vector<ge::Expression>>(*attr->symbolic_tensor.GetSymbolicValue());
       GE_ASSERT_NOTNULL(symbolic_value);
     } else {
-      GELOGW("GetInputSymbolTensorHolder: node=%s[%s], idx=%zu, GetInputConstData failed and attr has no symbolic value, "
-             "return nullptr. attr=%d, sym_value=%d.",
-             op_desc->GetNamePtr(), op_desc->GetTypePtr(), idx, attr != nullptr,
-             (attr != nullptr) && (attr->symbolic_tensor.GetSymbolicValue() != nullptr));
       return nullptr;
     }
 
     input_holder->SetSymbolicValue(std::move(symbolic_value));
     input_holder->MutableOriginSymbolShape() = symbolic_shape;
-    GELOGW("GetInputSymbolTensorHolder: node=%s[%s], idx=%zu, return holder, sym_value=%d.",
-           op_desc->GetNamePtr(), op_desc->GetTypePtr(), idx, input_holder->GetSymbolicValue() != nullptr);
     return input_holder;
   }
   if (attr != nullptr) {
     input_holder->MutableOriginSymbolShape().MutableDims() = attr->symbolic_tensor.GetOriginSymbolShape().GetDims();
-    GELOGW("GetInputSymbolTensorHolder: node=%s[%s], idx=%zu, non-data-dep input, only set origin shape, sym_value=null.",
-           op_desc->GetNamePtr(), op_desc->GetTypePtr(), idx);
     return input_holder;
   }
-  GELOGW("GetInputSymbolTensorHolder: node=%s[%s], idx=%zu, non-data-dep input, attr is null, return nullptr.",
-         op_desc->GetNamePtr(), op_desc->GetTypePtr(), idx);
   return nullptr;
 }
 

@@ -689,41 +689,18 @@ REGISTER_SYMBOLIC_KERNEL(StridedSliceV2, StridedSliceV2SymbolicKernelCompute);
 // StridedSliceV3: 无 mask 属性，仅按 axes 对 begin/end/strides 做切片，输出 shape 保留全部维度
 static graphStatus StridedSliceV3SymbolicKernelCompute(gert::InferSymbolComputeContext *context) {
   GE_ASSERT_NOTNULL(context);
-  GELOGI("StridedSliceV3SymbolicKernelCompute enter, node %s[%s].", context->GetNodeName(), context->GetNodeType());
-  {
-    auto in_sym_shape = context->GetInputSymbolShape(kXInputIndex);
-    if (in_sym_shape != nullptr) {
-      const auto &dims = in_sym_shape->GetDims();
-      GELOGI("StridedSliceV3SymbolicKernelCompute: input symbol shape=%s.",
-             SymbolicInferUtil::VectorExpressionToStr(dims).c_str());
-      for (size_t d = 0UL; d < dims.size(); ++d) {
-        GELOGI("  input_sym_dim[%zu]: %s, is_const=%d, is_var=%d, expr_type=%u.", d, dims[d].Serialize().get(),
-               dims[d].IsConstExpr(), dims[d].IsVariableExpr(), static_cast<uint32_t>(dims[d].GetExprType()));
-      }
-    } else {
-      GELOGI("StridedSliceV3SymbolicKernelCompute: input symbol shape is null.");
-    }
-  }
+  GELOGD("StridedSliceV3 Symbolic Kernel in, node %s[%s].", context->GetNodeName(), context->GetNodeType());
   std::vector<int64_t> input_x_dims;
   if (!context->GetConstInputDims(kXInputIndex, input_x_dims)) {
-    GELOGI("StridedSliceV3SymbolicKernelCompute: GetConstInputDims failed, return UNSUPPORTED.");
     return UNSUPPORTED;
   }
-  GELOGI("StridedSliceV3SymbolicKernelCompute: GetConstInputDims success, input_x_dims=%s.",
-         SymbolicInferUtil::VectorToStr(input_x_dims).c_str());
   auto input_x_symbols = context->GetInputSymbolTensor(kXInputIndex)->GetSymbolicValue();
-  GELOGI("StridedSliceV3SymbolicKernelCompute: input_x_symbols is %s.", input_x_symbols != nullptr ? "not null" : "null");
 
   StrdedSliceIndexInputs index_input;
   auto ret = ConstructV2IndexInput(context, input_x_dims, index_input);
   if (ret != SUCCESS) {
-    GELOGI("StridedSliceV3SymbolicKernelCompute: ConstructV2IndexInput failed, ret=%u.", static_cast<uint32_t>(ret));
     return ret;
   }
-  GELOGI("StridedSliceV3SymbolicKernelCompute: start_indexes=%s, end_indexes=%s, strides_indexes=%s.",
-         SymbolicInferUtil::VectorToStr(index_input.start_indexes).c_str(),
-         SymbolicInferUtil::VectorToStr(index_input.end_indexes).c_str(),
-         SymbolicInferUtil::VectorToStr(index_input.strides_indexes).c_str());
 
   // V3 无 mask，直接逐轴计算：Ceiling((end - begin) / stride)
   std::vector<int64_t> output_dims = input_x_dims;
@@ -734,12 +711,8 @@ static graphStatus StridedSliceV3SymbolicKernelCompute(gert::InferSymbolComputeC
         0L,
         static_cast<int64_t>(std::ceil(static_cast<float>(index_input.end_indexes[i] - index_input.start_indexes[i]) /
                                        static_cast<float>(stride))));
-    GELOGI("StridedSliceV3SymbolicKernelCompute: axe=%zu, begin=%lld, end=%lld, stride=%lld, result_dim=%lld.", i,
-           index_input.start_indexes[i], index_input.end_indexes[i], stride, result_dim);
     output_dims[i] = result_dim;
   }
-  GELOGI("StridedSliceV3SymbolicKernelCompute: computed output_dims=%s.",
-         SymbolicInferUtil::VectorToStr(output_dims).c_str());
 
   auto out_symbols_tensor = context->GetOutputSymbolTensor(kOutputIndex);
   GE_ASSERT_NOTNULL(out_symbols_tensor);
@@ -749,13 +722,6 @@ static graphStatus StridedSliceV3SymbolicKernelCompute(gert::InferSymbolComputeC
   }
   GE_ASSERT_NOTNULL(out_symbols_tensor->MutableSymbolicValue());
   out_symbols_tensor->MutableOriginSymbolShape().MutableDims() = output_symbols_shape;
-  GELOGI("StridedSliceV3SymbolicKernelCompute: output_symbols_shape=%s.",
-         SymbolicInferUtil::VectorExpressionToStr(output_symbols_shape).c_str());
-  for (size_t d = 0UL; d < output_symbols_shape.size(); ++d) {
-    GELOGI("  output_sym_dim[%zu]: %s, is_const=%d, is_var=%d, expr_type=%u.", d,
-           output_symbols_shape[d].Serialize().get(), output_symbols_shape[d].IsConstExpr(),
-           output_symbols_shape[d].IsVariableExpr(), static_cast<uint32_t>(output_symbols_shape[d].GetExprType()));
-  }
   if (input_x_symbols != nullptr) {
     auto output_symbols_value = out_symbols_tensor->MutableSymbolicValue();
     GE_ASSERT_SUCCESS(
@@ -763,8 +729,6 @@ static graphStatus StridedSliceV3SymbolicKernelCompute(gert::InferSymbolComputeC
   }
   GELOGD("%s[%s] kernel success, %s", context->GetNodeName(), context->GetNodeType(),
          SymbolicInferUtil::DumpSymbolTensor(*out_symbols_tensor).c_str());
-  GELOGI("StridedSliceV3SymbolicKernelCompute exit, node %s[%s], output=%s.", context->GetNodeName(),
-         context->GetNodeType(), SymbolicInferUtil::DumpSymbolTensor(*out_symbols_tensor).c_str());
   return SUCCESS;
 }
 REGISTER_SYMBOLIC_KERNEL(StridedSliceV3, StridedSliceV3SymbolicKernelCompute);
