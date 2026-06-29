@@ -297,9 +297,10 @@ print(json.dumps({
 
 def _read_make_variable(path: Path, name: str) -> List[str]:
     prefix = f"{name} = "
+    prefix_len = len(prefix)
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.startswith(prefix):
-            return shlex.split(line[len(prefix) :])
+            return shlex.split(line[prefix_len:])
     return []
 
 
@@ -495,7 +496,8 @@ def _filter_rpath(token: str, removed_paths: List[str]) -> Optional[str]:
     if not token.startswith(prefix):
         return token
     kept_paths = []
-    for path in token[len(prefix) :].split(":"):
+    prefix_len = len(prefix)
+    for path in token[prefix_len:].split(":"):
         if _looks_like_python_lib_dir(path):
             removed_paths.append(path)
         else:
@@ -509,6 +511,26 @@ def _filter_rpath(token: str, removed_paths: List[str]) -> Optional[str]:
 class LinkRewriteReport:
     replaced_libpython_args: List[str]
     removed_python_paths: List[str]
+
+
+def _consume_libpath_arg(
+    args: List[str], index: int, removed_python_paths: List[str]
+) -> Tuple[List[str], int]:
+    token = args[index]
+    if token == "-L" and index + 1 < len(args):
+        path = args[index + 1]
+        if _looks_like_python_lib_dir(path):
+            removed_python_paths.append(path)
+            return [], index + 2
+        return [token, path], index + 2
+    if (
+        token.startswith("-L")
+        and len(token) > 2
+        and _looks_like_python_lib_dir(token[2:])
+    ):
+        removed_python_paths.append(token[2:])
+        return [], index + 1
+    return None, index
 
 
 def _rewrite_link_args(
@@ -541,22 +563,12 @@ def _rewrite_link_args(
                 replaced_libpython_args.append(token)
             index += 1
             continue
-        if token == "-L" and index + 1 < len(args):
-            path = args[index + 1]
-            if _looks_like_python_lib_dir(path):
-                removed_python_paths.append(path)
-                index += 2
-                continue
-            rewritten.extend([token, path])
-            index += 2
-            continue
-        if (
-            token.startswith("-L")
-            and len(token) > 2
-            and _looks_like_python_lib_dir(token[2:])
-        ):
-            removed_python_paths.append(token[2:])
-            index += 1
+        libpath_tokens, next_idx = _consume_libpath_arg(
+            args, index, removed_python_paths
+        )
+        if next_idx != index:
+            rewritten.extend(libpath_tokens)
+            index = next_idx
             continue
         if token.startswith("-Wl,-rpath,"):
             rewritten_rpath = _filter_rpath(token, removed_python_paths)
@@ -579,6 +591,14 @@ def _format_optional_path(path: Optional[Path]) -> str:
     return os.fspath(path) if path is not None else "not-found"
 
 
+def _rpath_paths(token: str) -> List[str]:
+    prefix = "-Wl,-rpath,"
+    if not token.startswith(prefix):
+        return []
+    start = len(prefix)
+    return token[start:].split(":")
+
+
 def _link_command_has_python(command: Sequence[str]) -> bool:
     return (
         any(_is_libpython_arg(token) for token in command)
@@ -588,12 +608,9 @@ def _link_command_has_python(command: Sequence[str]) -> bool:
             if len(token) > 2
         )
         or any(
-            token.startswith("-Wl,-rpath,")
-            and any(
-                _looks_like_python_lib_dir(path)
-                for path in token[len("-Wl,-rpath,") :].split(":")
-            )
+            _looks_like_python_lib_dir(path)
             for token in command
+            for path in _rpath_paths(token)
         )
     )
 
@@ -669,6 +686,41 @@ def _strip_optional_werror(
     return bridge_target, native_target
 
 
+def _compile_and_link_targets(
+    args: argparse.Namespace,
+    bridge_target: TargetBuildInfo,
+    native_target: TargetBuildInfo,
+    tag_work_dir: Path,
+    artifact_dir: Path,
+    python_info: PythonBuildInfo,
+) -> None:
+    bridge_objects = _compile_sources(
+        args,
+        bridge_target,
+        [args.source_dir / BRIDGE_SOURCE],
+        tag_work_dir / "bridge_obj",
+        python_info,
+    )
+    native_sources = [args.source_dir / source for source in NATIVE_SOURCES]
+    native_objects = _compile_sources(
+        args, native_target, native_sources, tag_work_dir / "native_obj", python_info
+    )
+    _link_shared(
+        args,
+        bridge_target,
+        artifact_dir / "libge_python_pass_bridge.so",
+        bridge_objects,
+        python_info,
+    )
+    _link_shared(
+        args,
+        native_target,
+        artifact_dir / "_ge_pass_native.so",
+        native_objects,
+        python_info,
+    )
+
+
 def _build_native_artifacts(
     args: argparse.Namespace, python_info: PythonBuildInfo, is_current_tag: bool
 ) -> Optional[Path]:
@@ -698,31 +750,8 @@ def _build_native_artifacts(
             file=sys.stderr,
         )
         return None
-    bridge_objects = _compile_sources(
-        args,
-        bridge_target,
-        [args.source_dir / BRIDGE_SOURCE],
-        tag_work_dir / "bridge_obj",
-        python_info,
-    )
-    native_sources = [args.source_dir / source for source in NATIVE_SOURCES]
-    native_objects = _compile_sources(
-        args, native_target, native_sources, tag_work_dir / "native_obj", python_info
-    )
-
-    _link_shared(
-        args,
-        bridge_target,
-        artifact_dir / "libge_python_pass_bridge.so",
-        bridge_objects,
-        python_info,
-    )
-    _link_shared(
-        args,
-        native_target,
-        artifact_dir / "_ge_pass_native.so",
-        native_objects,
-        python_info,
+    _compile_and_link_targets(
+        args, bridge_target, native_target, tag_work_dir, artifact_dir, python_info
     )
     _write_manifest(artifact_dir, python_info, args.platform_tag, args.bridge_abi)
     return artifact_dir

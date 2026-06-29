@@ -74,23 +74,19 @@ def _fallback_artifact_dir() -> Path:
     return artifacts_root() / f"{current_python_tag()}-{current_platform_tag()}"
 
 
-def _query_current_python_build_info() -> Optional[PythonBuildInfo]:
+def _resolve_pybind_include() -> Optional[Path]:
     try:
         import pybind11
 
-        pybind_include = Path(pybind11.get_include())
-        if not pybind_include.is_dir():
-            pybind_include = None
+        include = Path(pybind11.get_include())
+        if not include.is_dir():
+            return None
+        return include
     except Exception:
-        pybind_include = None
+        return None
 
-    version = (
-        sysconfig.get_config_var("VERSION")
-        or f"{sys.version_info.major}.{sys.version_info.minor}"
-    )
-    lib_version = (
-        version + ("m" if sys.version_info[:2] <= (3, 7) else "") if version else ""
-    )
+
+def _resolve_libpython_dirs() -> List[Path]:
     libdirs: List[Path] = []
     for item in [
         Path(sys.prefix) / "lib",
@@ -101,6 +97,10 @@ def _query_current_python_build_info() -> Optional[PythonBuildInfo]:
         path = Path(item)
         if item and path not in libdirs:
             libdirs.append(path)
+    return libdirs
+
+
+def _resolve_python_library(lib_version: str) -> Optional[Path]:
     candidates = [
         sysconfig.get_config_var("LDLIBRARY"),
         sysconfig.get_config_var("INSTSONAME"),
@@ -112,22 +112,35 @@ def _query_current_python_build_info() -> Optional[PythonBuildInfo]:
     for candidate in candidates:
         if candidate and candidate not in seen:
             seen.append(candidate)
-    matches = [
-        directory / item
-        for item in seen
-        for directory in libdirs
-        if (directory / item).exists()
-    ]
+    libdirs = _resolve_libpython_dirs()
+    matches: List[Path] = []
+    for name in seen:
+        for directory in libdirs:
+            candidate_path = directory / name
+            if candidate_path.exists():
+                matches.append(candidate_path)
     shared = next((item for item in matches if ".so" in item.name), None)
     library = shared or (matches[0] if matches else None)
+    if library is not None and not library.is_file():
+        library = None
+    return library
 
+
+def _query_current_python_build_info() -> Optional[PythonBuildInfo]:
+    pybind_include = _resolve_pybind_include()
+    version = (
+        sysconfig.get_config_var("VERSION")
+        or f"{sys.version_info.major}.{sys.version_info.minor}"
+    )
+    lib_version = (
+        version + ("m" if sys.version_info[:2] <= (3, 7) else "") if version else ""
+    )
+    library = _resolve_python_library(lib_version)
     include_dir = Path(
         sysconfig.get_path("include") or sysconfig.get_config_var("INCLUDEPY") or ""
     )
     if not include_dir.is_dir():
         return None
-    if library is not None and not library.is_file():
-        library = None
     return PythonBuildInfo(
         tag=current_python_tag(),
         executable=sys.executable,
