@@ -226,13 +226,14 @@ except Exception:
     pybind_include = ""
 
 version = sysconfig.get_config_var("VERSION") or f"{sys.version_info.major}.{sys.version_info.minor}"
+lib_version = version + ("m" if sys.version_info[:2] <= (3, 7) else "") if version else ""
 libdir = sysconfig.get_config_var("LIBDIR") or ""
 candidates = [
     sysconfig.get_config_var("LDLIBRARY"),
     sysconfig.get_config_var("INSTSONAME"),
     sysconfig.get_config_var("LIBRARY"),
-    f"libpython{version}.so.1.0" if version else "",
-    f"libpython{version}.so" if version else "",
+    f"libpython{lib_version}.so.1.0" if lib_version else "",
+    f"libpython{lib_version}.so" if lib_version else "",
 ]
 seen = []
 for candidate in candidates:

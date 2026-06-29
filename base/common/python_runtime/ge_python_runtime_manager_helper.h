@@ -60,13 +60,14 @@ constexpr const char *kPyGILStateCheckSymbol = "PyGILState_Check";
 constexpr const char *kPythonRuntimeProbeScript =
     " -c \"import sys; print('cp%d%d' % sys.version_info[:2])\" 2>/dev/null";
 constexpr const char *kLibpythonProbeScript =
-    " -c \"import os, sysconfig\n"
+    " -c \"import os, sys, sysconfig\n"
     "version = sysconfig.get_config_var('VERSION') or ''\n"
+    "lib_version = version + ('m' if sys.version_info[:2] <= (3, 7) else '') if version else ''\n"
     "libdir = sysconfig.get_config_var('LIBDIR') or ''\n"
     "candidates = [sysconfig.get_config_var('LDLIBRARY'), sysconfig.get_config_var('INSTSONAME'), "
     "sysconfig.get_config_var('LIBRARY')]\n"
-    "candidates.extend([('libpython%s.so.1.0' % version) if version else '', "
-    "('libpython%s.so' % version) if version else ''])\n"
+    "candidates.extend([('libpython%s.so.1.0' % lib_version) if lib_version else '', "
+    "('libpython%s.so' % lib_version) if lib_version else ''])\n"
     "seen = []\n"
     "for item in candidates:\n"
     "    if item and item not in seen:\n"
