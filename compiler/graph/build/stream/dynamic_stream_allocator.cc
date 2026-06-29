@@ -564,9 +564,11 @@ Status DynamicStreamAllocator::RefreshContinuousStreams(const ComputeGraphPtr &r
 
 Status DynamicStreamAllocator::RefreshContinuousStreamsByNodeIds(const ComputeGraphPtr &root_graph) {
   std::set<int64_t> used_streams;
+  RefreshForcedToMainStreamNodes(root_graph);
   CollectUsedStreamIds(root_graph, used_streams);
   for (const auto &subgraph : root_graph->GetAllSubgraphs()) {
     if (subgraph->GetGraphUnknownFlag()) {
+      RefreshForcedToMainStreamNodes(root_graph);
       CollectUsedStreamIds(subgraph, used_streams);
     }
   }
@@ -602,6 +604,19 @@ bool DynamicStreamAllocator::IsForcedAssignMainStream(const NodePtr &node) const
   }
   return false;
 }
+
+Status DynamicStreamAllocator::RefreshForcedToMainStreamNodes(const ComputeGraphPtr &graph) {
+  for (const auto node : graph->GetDirectNode()) {
+    GE_ASSERT_NOTNULL(node);
+    if (IsForcedAssignMainStream(node)) {
+      const auto op_desc = node->GetOpDesc();
+      GE_ASSERT_NOTNULL(op_desc);
+      op_desc->SetStreamId(kMainStream);
+    }
+  }
+  return SUCCESS;
+}
+
 
 Status DynamicStreamAllocator::RefreshStreamsForGraph(const ComputeGraphPtr &graph,
                                                       const std::map<int64_t, int64_t> &old_to_new_streams) {

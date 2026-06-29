@@ -85,6 +85,7 @@ class DynamicStreamAllocator {
 
   Status OptimizeEvents();
   Status SetEventAttrToNodes(const ComputeGraphPtr &graph);
+  Status RefreshForcedToMainStreamNodes(const ComputeGraphPtr &graph);
 
   bool ac_parallel_enable_{false};
   int64_t next_stream_{0};
