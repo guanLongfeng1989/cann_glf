@@ -80,6 +80,12 @@ MethodDef *ArgsManagerFileCodeGenerator::BuildGetHostArgAddrMethod() {
                            });
 }
 
+MethodDef *ArgsManagerFileCodeGenerator::BuildGetArgsSizeMethod() {
+  return ast_.DefineMethod("Om2ArgsTable", "GetArgsSize", {}, "int64_t", {
+      ast_.Return(args_size_),
+  });
+}
+
 MethodDef *ArgsManagerFileCodeGenerator::BuildUpdateHostArgsMethod() {
   auto index = ast_.Var("size_t", "index");
   auto addr = ast_.Var("const uintptr_t", "addr");

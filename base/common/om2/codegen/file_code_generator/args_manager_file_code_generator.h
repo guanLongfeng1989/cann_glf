@@ -24,6 +24,7 @@ class ArgsManagerFileCodeGenerator : public CodeGeneratorBase {
   MethodDef *BuildGetArgsInfoMethod();
   MethodDef *BuildGetDevArgAddrMethod();
   MethodDef *BuildGetHostArgAddrMethod();
+  MethodDef *BuildGetArgsSizeMethod();
   MethodDef *BuildUpdateHostArgsMethod();
   MethodDef *BuildCopyArgsToDeviceMethod();
 
