@@ -59,27 +59,27 @@ IMPL_OP_INFER_SYMBOL_SHAPE_INNER(XopWithSymbolInfer).InferSymbolShape(InferShape
 }  // namespace
 
 // 从图Data节点描述符构建输入 → 推理 → 切分，供后续EP循环使用
-static Status InferAndPartition(const ComputeGraphPtr &graph, std::vector<NodePtr> &infered_nodes,
-                                PartionResult &result) {
+static Status InferAndPartition(const ComputeGraphPtr &graph, std::vector<NodePtr> &inferred_nodes,
+                                PartitionResult &result) {
   std::vector<GeTensor> inputs;
   for (const auto &node : graph->GetInputNodes()) {
     inputs.emplace_back(node->GetOpDesc()->GetOutputDesc(0));
   }
-  infered_nodes.clear();
-  if (JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, infered_nodes) != SUCCESS) return GRAPH_FAILED;
-  if (BinaryPartitioner::Partition(graph, infered_nodes, result) != SUCCESS) return GRAPH_FAILED;
+  inferred_nodes.clear();
+  if (JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, inferred_nodes) != SUCCESS) return GRAPH_FAILED;
+  if (BinaryPartitioner::Partition(graph, inferred_nodes, result) != SUCCESS) return GRAPH_FAILED;
   return result.sliced_graph != nullptr ? SUCCESS : GRAPH_FAILED;
 }
 
 // 推理 + 全量切分验证：Infer → 首轮切分 → 循环切分remaining
 static void FullPartition(const ComputeGraphPtr &graph, const std::vector<GeTensor> &inputs,
                           const std::vector<int> &expected_sliced_sizes) {
-  std::vector<NodePtr> infered_nodes;
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, infered_nodes), SUCCESS);
-  ASSERT_FALSE(infered_nodes.empty());
+  std::vector<NodePtr> inferred_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, inferred_nodes), SUCCESS);
+  ASSERT_FALSE(inferred_nodes.empty());
 
-  PartionResult pr;
-  ASSERT_EQ(BinaryPartitioner::Partition(graph, infered_nodes, pr), SUCCESS);
+  PartitionResult pr;
+  ASSERT_EQ(BinaryPartitioner::Partition(graph, inferred_nodes, pr), SUCCESS);
   ASSERT_NE(pr.sliced_graph, nullptr);
   EXPECT_EQ(pr.sliced_graph->GetAllNodes().size(), expected_sliced_sizes[0]);
 
@@ -88,7 +88,7 @@ static void FullPartition(const ComputeGraphPtr &graph, const std::vector<GeTens
   std::vector<NodePtr> nodes;
   for (; cur != nullptr; ep++) {
     ASSERT_LT(ep, static_cast<int>(expected_sliced_sizes.size())) << "more EPs than expected";
-    PartionResult next;
+    PartitionResult next;
     ASSERT_EQ(InferAndPartition(cur, nodes, next), SUCCESS);
     EXPECT_EQ(next.sliced_graph->GetAllNodes().size(), expected_sliced_sizes[ep]);
     cur = next.remaining_graph;
@@ -165,12 +165,12 @@ TEST_F(JitFullPartitionUT, return_partition_two_graph_can_infer_success_when_ori
 
   std::vector<NodePtr> nodes = getPreviousNodes(graph, 6);
 
-  std::vector<NodePtr> infered_nodes;
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, infered_nodes), SUCCESS);
-  ASSERT_EQ(infered_nodes, nodes);
+  std::vector<NodePtr> inferred_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, inferred_nodes), SUCCESS);
+  ASSERT_EQ(inferred_nodes, nodes);
 
-  PartionResult partition_result;
-  ASSERT_EQ(BinaryPartitioner::Partition(graph, infered_nodes, partition_result), SUCCESS);
+  PartitionResult partition_result;
+  ASSERT_EQ(BinaryPartitioner::Partition(graph, inferred_nodes, partition_result), SUCCESS);
 
   // check sliced graph
   EXPECT_EQ(partition_result.sliced_graph->GetAllNodes().size(), 7);
@@ -180,23 +180,23 @@ TEST_F(JitFullPartitionUT, return_partition_two_graph_can_infer_success_when_ori
   EXPECT_EQ(partition_result.out_idx_2_in_idxs.size(), 1);
 
   // infer sliced_graph
-  infered_nodes.clear();
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(partition_result.sliced_graph, inputs, infered_nodes),
+  inferred_nodes.clear();
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(partition_result.sliced_graph, inputs, inferred_nodes),
             SUCCESS);
   for (size_t i = 0; i < nodes.size(); ++i) {
-    ASSERT_EQ(infered_nodes.at(i)->GetName(), nodes.at(i)->GetName());
+    ASSERT_EQ(inferred_nodes.at(i)->GetName(), nodes.at(i)->GetName());
   }
 
   // infer remaining_graph
-  infered_nodes.clear();
-  std::vector<NodePtr> uninfered_nodes;
+  inferred_nodes.clear();
+  std::vector<NodePtr> uninferred_nodes;
   for (auto it : partition_result.remaining_graph->GetAllNodes()) {
-    uninfered_nodes.push_back(it);
+    uninferred_nodes.push_back(it);
   }
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(partition_result.remaining_graph, inputs, infered_nodes),
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(partition_result.remaining_graph, inputs, inferred_nodes),
             SUCCESS);
-  for (size_t i = 0; i < infered_nodes.size(); ++i) {
-    ASSERT_EQ(infered_nodes.at(i)->GetName(), uninfered_nodes.at(i)->GetName());
+  for (size_t i = 0; i < inferred_nodes.size(); ++i) {
+    ASSERT_EQ(inferred_nodes.at(i)->GetName(), uninferred_nodes.at(i)->GetName());
   }
 }
 
@@ -228,13 +228,13 @@ TEST_F(JitFullPartitionUT, return_partition_one_graph) {
   }
   std::sort(nodes.begin(), nodes.end());
 
-  std::vector<NodePtr> infered_nodes;
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, infered_nodes), SUCCESS);
-  std::sort(infered_nodes.begin(), infered_nodes.end());
-  ASSERT_EQ(infered_nodes, nodes);
+  std::vector<NodePtr> inferred_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, inferred_nodes), SUCCESS);
+  std::sort(inferred_nodes.begin(), inferred_nodes.end());
+  ASSERT_EQ(inferred_nodes, nodes);
 
-  PartionResult partition_result;
-  ASSERT_EQ(BinaryPartitioner::Partition(graph, infered_nodes, partition_result), SUCCESS);
+  PartitionResult partition_result;
+  ASSERT_EQ(BinaryPartitioner::Partition(graph, inferred_nodes, partition_result), SUCCESS);
 
   // check sliced graph
   EXPECT_EQ(partition_result.sliced_graph->GetAllNodes().size(), 8);
@@ -242,13 +242,13 @@ TEST_F(JitFullPartitionUT, return_partition_one_graph) {
   EXPECT_EQ(partition_result.remaining_graph, nullptr);
 
   // infer sliced_graph again
-  infered_nodes.clear();
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(partition_result.sliced_graph, inputs, infered_nodes),
+  inferred_nodes.clear();
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(partition_result.sliced_graph, inputs, inferred_nodes),
             SUCCESS);
-  std::sort(infered_nodes.begin(), infered_nodes.end());
-  ASSERT_EQ(infered_nodes, nodes);
-  for (size_t i = 0; i < infered_nodes.size(); ++i) {
-    ASSERT_EQ(infered_nodes.at(i)->GetName(), nodes.at(i)->GetName());
+  std::sort(inferred_nodes.begin(), inferred_nodes.end());
+  ASSERT_EQ(inferred_nodes, nodes);
+  for (size_t i = 0; i < inferred_nodes.size(); ++i) {
+    ASSERT_EQ(inferred_nodes.at(i)->GetName(), nodes.at(i)->GetName());
   }
 }
 
@@ -304,13 +304,13 @@ TEST_F(JitFullPartitionUT, return_partition_two_graph_conatins_uninferable_resha
   std::vector<NodePtr> nodes = getPreviousNodes(graph, 7);
   std::sort(nodes.begin(), nodes.end());
 
-  std::vector<NodePtr> infered_nodes;
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, infered_nodes), SUCCESS);
-  std::sort(infered_nodes.begin(), infered_nodes.end());
-  ASSERT_EQ(infered_nodes, nodes);
+  std::vector<NodePtr> inferred_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, inferred_nodes), SUCCESS);
+  std::sort(inferred_nodes.begin(), inferred_nodes.end());
+  ASSERT_EQ(inferred_nodes, nodes);
 
-  PartionResult partition_result;
-  ASSERT_EQ(BinaryPartitioner::Partition(graph, infered_nodes, partition_result), SUCCESS);
+  PartitionResult partition_result;
+  ASSERT_EQ(BinaryPartitioner::Partition(graph, inferred_nodes, partition_result), SUCCESS);
 
   // check sliced graph
   EXPECT_EQ(partition_result.sliced_graph->GetAllNodes().size(), 7);
@@ -318,12 +318,12 @@ TEST_F(JitFullPartitionUT, return_partition_two_graph_conatins_uninferable_resha
   EXPECT_EQ(partition_result.remaining_graph, nullptr);
 
   // infer sliced_graph again
-  infered_nodes.clear();
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(partition_result.sliced_graph, inputs, infered_nodes),
+  inferred_nodes.clear();
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(partition_result.sliced_graph, inputs, inferred_nodes),
             SUCCESS);
-  std::sort(infered_nodes.begin(), infered_nodes.end());
-  for (size_t i = 0; i < infered_nodes.size(); ++i) {
-    ASSERT_EQ(infered_nodes.at(i)->GetName(), nodes.at(i)->GetName());
+  std::sort(inferred_nodes.begin(), inferred_nodes.end());
+  for (size_t i = 0; i < inferred_nodes.size(); ++i) {
+    ASSERT_EQ(inferred_nodes.at(i)->GetName(), nodes.at(i)->GetName());
   }
 }
 
@@ -387,12 +387,12 @@ TEST_F(JitFullPartitionUT, return_partition_one_graph_can_infer_success_when_ori
     nodes.push_back(node);
   }
 
-  std::vector<NodePtr> infered_nodes;
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(computerGraph, inputs, infered_nodes), SUCCESS);
-  ASSERT_EQ(infered_nodes, nodes);
+  std::vector<NodePtr> inferred_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(computerGraph, inputs, inferred_nodes), SUCCESS);
+  ASSERT_EQ(inferred_nodes, nodes);
 
-  PartionResult partition_result;
-  ASSERT_EQ(BinaryPartitioner::Partition(computerGraph, infered_nodes, partition_result), SUCCESS);
+  PartitionResult partition_result;
+  ASSERT_EQ(BinaryPartitioner::Partition(computerGraph, inferred_nodes, partition_result), SUCCESS);
   // check sliced graph
   EXPECT_EQ(partition_result.sliced_graph->GetAllNodes().size(), 8);
   // check remaining graph
@@ -401,10 +401,10 @@ TEST_F(JitFullPartitionUT, return_partition_one_graph_can_infer_success_when_ori
   EXPECT_EQ(partition_result.out_idx_2_in_idxs.size(), 0);
 
   // infer sliced_graph
-  infered_nodes.clear();
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(partition_result.sliced_graph, inputs, infered_nodes),
+  inferred_nodes.clear();
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(partition_result.sliced_graph, inputs, inferred_nodes),
             SUCCESS);
-  ASSERT_EQ(infered_nodes, nodes);
+  ASSERT_EQ(inferred_nodes, nodes);
 }
 
 /**
@@ -467,11 +467,11 @@ TEST_F(JitFullPartitionUT,
   add3->GetOpDesc()->MutableInputDesc(1)->SetOriginShape(GeShape({-1, -1, -1}));
   add3->GetOpDesc()->MutableInputDesc(1)->SetShape(GeShape({-1, -1, -1}));
 
-  std::vector<NodePtr> infered_nodes;
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(computerGraph, inputs, infered_nodes), SUCCESS);
+  std::vector<NodePtr> inferred_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(computerGraph, inputs, inferred_nodes), SUCCESS);
 
-  PartionResult partition_result;
-  ASSERT_EQ(BinaryPartitioner::Partition(computerGraph, infered_nodes, partition_result), SUCCESS);
+  PartitionResult partition_result;
+  ASSERT_EQ(BinaryPartitioner::Partition(computerGraph, inferred_nodes, partition_result), SUCCESS);
 }
 
 /**
@@ -535,18 +535,18 @@ TEST_F(JitFullPartitionUT,
     }
   }
 
-  std::vector<NodePtr> infered_nodes;
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(computerGraph, inputs, infered_nodes), SUCCESS);
+  std::vector<NodePtr> inferred_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(computerGraph, inputs, inferred_nodes), SUCCESS);
 
-  PartionResult pr;
-  ASSERT_EQ(BinaryPartitioner::Partition(computerGraph, infered_nodes, pr), SUCCESS);
+  PartitionResult pr;
+  ASSERT_EQ(BinaryPartitioner::Partition(computerGraph, inferred_nodes, pr), SUCCESS);
   EXPECT_EQ(pr.sliced_graph->GetAllNodes().size(), 5);
   EXPECT_EQ(pr.remaining_graph->GetAllNodes().size(), 5);
 
   // remaining图用原始static inputs做Infer，避免InferAndPartition自动构造的{-1}shape导致Symbolize失败
-  infered_nodes.clear();
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(pr.remaining_graph, inputs, infered_nodes), SUCCESS);
-  EXPECT_EQ(infered_nodes.size(), pr.remaining_graph->GetAllNodes().size());
+  inferred_nodes.clear();
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(pr.remaining_graph, inputs, inferred_nodes), SUCCESS);
+  EXPECT_EQ(inferred_nodes.size(), pr.remaining_graph->GetAllNodes().size());
 }
 
 /**

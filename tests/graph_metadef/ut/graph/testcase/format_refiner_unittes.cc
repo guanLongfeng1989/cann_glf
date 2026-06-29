@@ -635,7 +635,7 @@ TEST_F(UTEST_FormatRefiner, biasadd_special_process) {
   auto builder = BuildGraph9();
   auto graph = builder.GetGraph();
   SetFirstInferFlag(graph, false);
-  EXPECT_EQ(FormatRefiner::InferOrigineFormat(graph), GRAPH_SUCCESS);
+  EXPECT_EQ(FormatRefiner::InferOriginalFormat(graph), GRAPH_SUCCESS);
   auto square = graph->FindNode("square");
   auto biasadd = graph->FindNode("biasadd");
   EXPECT_EQ(square->GetOpDesc()->GetInputDesc(0).GetOriginFormat(), FORMAT_NCHW);
@@ -647,7 +647,7 @@ TEST_F(UTEST_FormatRefiner, biasadd_special_process) {
 // only main graph own anchor point
 TEST_F(UTEST_FormatRefiner, with_if_sub_graph_1) {
   auto main_graph = BuildMainGraphWithIf("main");
-  EXPECT_EQ(FormatRefiner::InferOrigineFormat(main_graph), GRAPH_SUCCESS);
+  EXPECT_EQ(FormatRefiner::InferOriginalFormat(main_graph), GRAPH_SUCCESS);
   // check main graph format
   auto if1 = main_graph->FindNode("if");
   auto relu = main_graph->FindNode("relu");
@@ -700,7 +700,7 @@ TEST_F(UTEST_FormatRefiner, with_if_sub_graph_1) {
 // If节点FORMAT_ND, 通过RefRelation对子图格式进行推导
 TEST_F(UTEST_FormatRefiner, InferOriginFormat_IfIsNDWithSubgraph_ReflectionProcessOK) {
   auto main_graph = BuildMainGraphWithIfAndVariable("main", Format::FORMAT_ND);
-  EXPECT_EQ(FormatRefiner::InferOrigineFormat(main_graph), GRAPH_SUCCESS);
+  EXPECT_EQ(FormatRefiner::InferOriginalFormat(main_graph), GRAPH_SUCCESS);
   // check main graph format
   auto if1 = main_graph->FindNode("if");
   auto relu = main_graph->FindNode("relu");
@@ -749,7 +749,7 @@ TEST_F(UTEST_FormatRefiner, InferOriginFormat_IfIsNDWithSubgraph_ReflectionProce
 // only sub graph own anchor point
 TEST_F(UTEST_FormatRefiner, with_if_sub_graph_2) {
   auto main_graph = BuildMainGraphWithIf("sub");
-  EXPECT_EQ(FormatRefiner::InferOrigineFormat(main_graph), GRAPH_SUCCESS);
+  EXPECT_EQ(FormatRefiner::InferOriginalFormat(main_graph), GRAPH_SUCCESS);
   // check main graph format
   auto if1 = main_graph->FindNode("if");
   auto relu = main_graph->FindNode("relu");
@@ -804,7 +804,7 @@ TEST_F(UTEST_FormatRefiner, data_format) {
   auto graph = builder.GetGraph();
   SetFirstInferFlag(graph, false);
   graph->SaveDataFormat(FORMAT_NCHW);
-  EXPECT_EQ(FormatRefiner::InferOrigineFormat(graph), GRAPH_SUCCESS);
+  EXPECT_EQ(FormatRefiner::InferOriginalFormat(graph), GRAPH_SUCCESS);
   auto data2 = graph->FindNode("data2");
   auto relu = graph->FindNode("relu");
   EXPECT_EQ(data2->GetOpDesc()->GetInputDesc(0).GetOriginFormat(), FORMAT_NCHW);
@@ -818,7 +818,7 @@ TEST_F(UTEST_FormatRefiner, constantFail) {
   auto builder = BuildGraph6();
   auto graph = builder.GetGraph();
   SetFirstInferFlag(graph, true);
-  EXPECT_EQ(FormatRefiner::InferOrigineFormat(graph), GRAPH_FAILED);
+  EXPECT_EQ(FormatRefiner::InferOriginalFormat(graph), GRAPH_FAILED);
 }
 TEST_F(UTEST_FormatRefiner, scalarNodesInfer) {
   auto builder = BuildGraph6();
@@ -827,13 +827,13 @@ TEST_F(UTEST_FormatRefiner, scalarNodesInfer) {
   auto constant = graph->FindNode("constant");
   ge::GeTensorPtr value = std::make_shared<GeTensor>();
   AttrUtils::SetTensor(constant->GetOpDesc(), "value", value);
-  EXPECT_EQ(FormatRefiner::InferOrigineFormat(graph), GRAPH_SUCCESS);
+  EXPECT_EQ(FormatRefiner::InferOriginalFormat(graph), GRAPH_SUCCESS);
 }
 
 TEST_F(UTEST_FormatRefiner, ForwardAndDefaultInferFunc) {
   auto builder = BuildGraph1();
   auto graph = builder.GetGraph();
-  EXPECT_EQ(FormatRefiner::InferOrigineFormat(graph), GRAPH_SUCCESS);
+  EXPECT_EQ(FormatRefiner::InferOriginalFormat(graph), GRAPH_SUCCESS);
   auto var1 = graph->FindNode("var1");
   EXPECT_EQ(var1->GetOpDesc()->GetOutputDesc(0).GetOriginFormat(), FORMAT_NCHW);
   auto var2 = graph->FindNode("var2");
@@ -860,7 +860,7 @@ TEST_F(UTEST_FormatRefiner, ForwardAndSpecifedInferFunc) {
     return GRAPH_SUCCESS;
   });
 
-  EXPECT_EQ(FormatRefiner::InferOrigineFormat(graph), GRAPH_SUCCESS);
+  EXPECT_EQ(FormatRefiner::InferOriginalFormat(graph), GRAPH_SUCCESS);
   auto var1 = graph->FindNode("var1");
   EXPECT_EQ(var1->GetOpDesc()->GetOutputDesc(0).GetOriginFormat(), FORMAT_NCHW);
   auto var2 = graph->FindNode("var2");
@@ -877,14 +877,14 @@ TEST_F(UTEST_FormatRefiner, FailedWhenInfer) {
   auto relu1 = graph->FindNode("relu1");
   relu1->GetOpDesc()->AddInferFormatFunc([](Operator &op) { return GRAPH_FAILED; });
 
-  EXPECT_EQ(FormatRefiner::InferOrigineFormat(graph), GRAPH_SUCCESS);
+  EXPECT_EQ(FormatRefiner::InferOriginalFormat(graph), GRAPH_SUCCESS);
 }
 
 TEST_F(UTEST_FormatRefiner, ForwardBackward) {
   auto builder = BuildGraph2();
   auto graph = builder.GetGraph();
 
-  EXPECT_EQ(FormatRefiner::InferOrigineFormat(graph), GRAPH_SUCCESS);
+  EXPECT_EQ(FormatRefiner::InferOriginalFormat(graph), GRAPH_SUCCESS);
   auto bn1 = graph->FindNode("bn1");
   EXPECT_EQ(bn1->GetOpDesc()->GetInputDesc(0).GetOriginFormat(), FORMAT_NCHW);
   EXPECT_EQ(bn1->GetOpDesc()->GetOutputDesc(0).GetOriginFormat(), FORMAT_NCHW);
@@ -897,7 +897,7 @@ TEST_F(UTEST_FormatRefiner, ForwardBackward) {
 TEST_F(UTEST_FormatRefiner, FormatConflict) {
   auto builder = BuildGraph3();
   auto graph = builder.GetGraph();
-  EXPECT_EQ(FormatRefiner::InferOrigineFormat(graph), GRAPH_SUCCESS);
+  EXPECT_EQ(FormatRefiner::InferOriginalFormat(graph), GRAPH_SUCCESS);
 }
 
 TEST_F(UTEST_FormatRefiner, InferStopND) {
@@ -905,7 +905,7 @@ TEST_F(UTEST_FormatRefiner, InferStopND) {
   auto graph = builder.GetGraph();
   auto relu1 = graph->FindNode("relu1");
   relu1->GetOpDesc()->AddInferFormatFunc([](Operator &op) { return GRAPH_SUCCESS; });
-  EXPECT_EQ(FormatRefiner::InferOrigineFormat(graph), GRAPH_SUCCESS);
+  EXPECT_EQ(FormatRefiner::InferOriginalFormat(graph), GRAPH_SUCCESS);
   auto var1 = graph->FindNode("var1");
   EXPECT_EQ(var1->GetOpDesc()->GetOutputDesc(0).GetOriginFormat(), FORMAT_NCHW);
   auto var2 = graph->FindNode("var2");
@@ -924,7 +924,7 @@ TEST_F(UTEST_FormatRefiner, InferStopND) {
 TEST_F(UTEST_FormatRefiner, InferStopSameFormat) {
   auto builder = BuildGraph4();
   auto graph = builder.GetGraph();
-  EXPECT_EQ(FormatRefiner::InferOrigineFormat(graph), GRAPH_SUCCESS);
+  EXPECT_EQ(FormatRefiner::InferOriginalFormat(graph), GRAPH_SUCCESS);
 }
 
 TEST_F(UTEST_FormatRefiner, ForwardMultiOutput) {
@@ -944,7 +944,7 @@ TEST_F(UTEST_FormatRefiner, ForwardMultiOutput) {
     return GRAPH_SUCCESS;
   });
 
-  EXPECT_EQ(FormatRefiner::InferOrigineFormat(graph), GRAPH_SUCCESS);
+  EXPECT_EQ(FormatRefiner::InferOriginalFormat(graph), GRAPH_SUCCESS);
 
   auto data1 = graph->FindNode("data1");
   EXPECT_EQ(data1->GetOpDesc()->GetOutputDesc(0).GetOriginFormat(), FORMAT_NCHW);
@@ -983,7 +983,7 @@ TEST_F(UTEST_FormatRefiner, FormatInferWithLockedNode) {
   EXPECT_EQ(add1->GetOpDesc()->GetOutputDesc(0).GetFormat(), FORMAT_FRACTAL_Z);
   EXPECT_EQ(add1->GetOpDesc()->GetOutputDesc(0).GetOriginFormat(), FORMAT_FRACTAL_Z);
 
-  EXPECT_EQ(FormatRefiner::InferOrigineFormat(graph), GRAPH_SUCCESS);
+  EXPECT_EQ(FormatRefiner::InferOriginalFormat(graph), GRAPH_SUCCESS);
   auto var1 = graph->FindNode("var1");
   EXPECT_EQ(var1->GetOpDesc()->GetOutputDesc(0).GetOriginFormat(), FORMAT_NCHW);
   auto var2 = graph->FindNode("var2");
@@ -1004,7 +1004,7 @@ TEST_F(UTEST_FormatRefiner, FormatInferWithLockedNode) {
 
 TEST_F(UTEST_FormatRefiner, InferOrigineFormatFailed) {
   ge::ComputeGraphPtr graph = nullptr;
-  auto status = FormatRefiner::InferOrigineFormat(graph);
+  auto status = FormatRefiner::InferOriginalFormat(graph);
   EXPECT_EQ(status, GRAPH_FAILED);
 }
 TEST_F(UTEST_FormatRefiner, SaveFormat) {

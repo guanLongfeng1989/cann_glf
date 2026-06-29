@@ -47,8 +47,8 @@ bool CheckNodesIsExist(const ComputeGraphPtr &graph, const std::vector<NodePtr> 
  *                      |
  *                  netoutput
  */
-void BuildDynamicGraphAndNodes(ComputeGraphPtr &graph, std::vector<NodePtr> &infered_nodes,
-                               std::vector<NodePtr> &uninfer_nodes) {
+void BuildDynamicGraphAndNodes(ComputeGraphPtr &graph, std::vector<NodePtr> &inferred_nodes,
+                               std::vector<NodePtr> &uninferred_nodes) {
   auto builder = ut::GraphBuilder("Origin_Graph");
   const auto &data1 = builder.AddNode("data1", DATA, 1, 1);
   const auto &const1 = builder.AddNode("const1", CONSTANTOP, 0, 1);
@@ -76,29 +76,29 @@ void BuildDynamicGraphAndNodes(ComputeGraphPtr &graph, std::vector<NodePtr> &inf
 
   graph = builder.GetGraph();
 
-  infered_nodes.push_back(data1);
-  infered_nodes.push_back(const1);
-  infered_nodes.push_back(add1);
-  infered_nodes.push_back(const2);
-  infered_nodes.push_back(data2);
-  infered_nodes.push_back(mul);
-  infered_nodes.push_back(var);
-  infered_nodes.push_back(gather);
+  inferred_nodes.push_back(data1);
+  inferred_nodes.push_back(const1);
+  inferred_nodes.push_back(add1);
+  inferred_nodes.push_back(const2);
+  inferred_nodes.push_back(data2);
+  inferred_nodes.push_back(mul);
+  inferred_nodes.push_back(var);
+  inferred_nodes.push_back(gather);
 
-  uninfer_nodes.push_back(reshape);
-  uninfer_nodes.push_back(add2);
-  uninfer_nodes.push_back(netoutput);
+  uninferred_nodes.push_back(reshape);
+  uninferred_nodes.push_back(add2);
+  uninferred_nodes.push_back(netoutput);
 }
 
 TEST_F(BinaryPartitionerUT, return_remaining_nullptr_when_input_all_nodes) {
   ComputeGraphPtr graph;
-  std::vector<NodePtr> infered_nodes;
-  std::vector<NodePtr> uninfer_nodes;
-  BuildDynamicGraphAndNodes(graph, infered_nodes, uninfer_nodes);
+  std::vector<NodePtr> inferred_nodes;
+  std::vector<NodePtr> uninferred_nodes;
+  BuildDynamicGraphAndNodes(graph, inferred_nodes, uninferred_nodes);
   std::vector<NodePtr> all_nodes;
-  all_nodes.insert(all_nodes.end(), infered_nodes.begin(), infered_nodes.end());
-  all_nodes.insert(all_nodes.end(), uninfer_nodes.begin(), uninfer_nodes.end());
-  PartionResult partition_result;
+  all_nodes.insert(all_nodes.end(), inferred_nodes.begin(), inferred_nodes.end());
+  all_nodes.insert(all_nodes.end(), uninferred_nodes.begin(), uninferred_nodes.end());
+  PartitionResult partition_result;
   auto ret = BinaryPartitioner::Partition(graph, all_nodes, partition_result);
   ASSERT_EQ(ret, GRAPH_SUCCESS);
   EXPECT_EQ(partition_result.sliced_graph->GetAllNodesSize(), graph->GetAllNodesSize());
@@ -107,50 +107,50 @@ TEST_F(BinaryPartitionerUT, return_remaining_nullptr_when_input_all_nodes) {
 
 TEST_F(BinaryPartitionerUT, return_failed_when_input_nodes_contain_cycle) {
   ComputeGraphPtr graph;
-  std::vector<NodePtr> infered_nodes;
-  std::vector<NodePtr> uninfer_nodes;
-  BuildDynamicGraphAndNodes(graph, infered_nodes, uninfer_nodes);
+  std::vector<NodePtr> inferred_nodes;
+  std::vector<NodePtr> uninferred_nodes;
+  BuildDynamicGraphAndNodes(graph, inferred_nodes, uninferred_nodes);
 
   // build cycle
   auto add1 = graph->FindNode("add1");
-  auto it = std::find(infered_nodes.begin(), infered_nodes.end(), add1);
-  infered_nodes.erase(it);  // remove node add1
+  auto it = std::find(inferred_nodes.begin(), inferred_nodes.end(), add1);
+  inferred_nodes.erase(it);  // remove node add1
 
-  PartionResult partition_result;
-  auto ret = BinaryPartitioner::Partition(graph, infered_nodes, partition_result);
+  PartitionResult partition_result;
+  auto ret = BinaryPartitioner::Partition(graph, inferred_nodes, partition_result);
   ASSERT_EQ(ret, GRAPH_PARAM_INVALID);
 }
 
 TEST_F(BinaryPartitionerUT, return_failed_when_input_nodes_contain_control_cycle) {
   ComputeGraphPtr graph;
-  std::vector<NodePtr> infered_nodes;
-  std::vector<NodePtr> uninfer_nodes;
-  BuildDynamicGraphAndNodes(graph, infered_nodes, uninfer_nodes);
+  std::vector<NodePtr> inferred_nodes;
+  std::vector<NodePtr> uninferred_nodes;
+  BuildDynamicGraphAndNodes(graph, inferred_nodes, uninferred_nodes);
 
   // build cycle
   auto add2 = graph->FindNode("add2");
   auto const2 = graph->FindNode("const2");
   ASSERT_EQ(GraphUtils::AddEdge(add2->GetOutControlAnchor(), const2->GetInControlAnchor()), GRAPH_SUCCESS);
 
-  PartionResult partition_result;
-  auto ret = BinaryPartitioner::Partition(graph, infered_nodes, partition_result);
+  PartitionResult partition_result;
+  auto ret = BinaryPartitioner::Partition(graph, inferred_nodes, partition_result);
   ASSERT_EQ(ret, GRAPH_PARAM_INVALID);
 }
 
-TEST_F(BinaryPartitionerUT, return_sliced_graph_and_remaining_graph_when_input_infered_nodes) {
+TEST_F(BinaryPartitionerUT, return_sliced_graph_and_remaining_graph_when_input_inferred_nodes) {
   ComputeGraphPtr graph;
-  std::vector<NodePtr> infered_nodes;
-  std::vector<NodePtr> uninfer_nodes;
-  BuildDynamicGraphAndNodes(graph, infered_nodes, uninfer_nodes);
+  std::vector<NodePtr> inferred_nodes;
+  std::vector<NodePtr> uninferred_nodes;
+  BuildDynamicGraphAndNodes(graph, inferred_nodes, uninferred_nodes);
 
-  PartionResult partition_result;
-  auto ret = BinaryPartitioner::Partition(graph, infered_nodes, partition_result);
+  PartitionResult partition_result;
+  auto ret = BinaryPartitioner::Partition(graph, inferred_nodes, partition_result);
   ASSERT_EQ(ret, GRAPH_SUCCESS);
 
   EXPECT_NE(partition_result.sliced_graph, nullptr);
   EXPECT_NE(partition_result.remaining_graph, nullptr);
-  EXPECT_TRUE(CheckNodesIsExist(partition_result.sliced_graph, infered_nodes));
-  EXPECT_TRUE(CheckNodesIsExist(partition_result.remaining_graph, uninfer_nodes));
+  EXPECT_TRUE(CheckNodesIsExist(partition_result.sliced_graph, inferred_nodes));
+  EXPECT_TRUE(CheckNodesIsExist(partition_result.remaining_graph, uninferred_nodes));
   EXPECT_EQ(partition_result.sliced_graph->GetAllNodesSize(), 9);
   EXPECT_EQ(partition_result.remaining_graph->GetAllNodesSize(), 6);
   EXPECT_EQ(partition_result.out_idx_2_in_idxs.size(), 2);
@@ -158,14 +158,14 @@ TEST_F(BinaryPartitionerUT, return_sliced_graph_and_remaining_graph_when_input_i
 
 TEST_F(BinaryPartitionerUT, return_failed_when_input_nodes_empty) {
   ComputeGraphPtr graph;
-  std::vector<NodePtr> infered_nodes;
-  std::vector<NodePtr> uninfer_nodes;
-  BuildDynamicGraphAndNodes(graph, infered_nodes, uninfer_nodes);
+  std::vector<NodePtr> inferred_nodes;
+  std::vector<NodePtr> uninferred_nodes;
+  BuildDynamicGraphAndNodes(graph, inferred_nodes, uninferred_nodes);
 
   // build empty
-  infered_nodes.clear();
+  inferred_nodes.clear();
 
-  PartionResult partition_result;
-  auto ret = BinaryPartitioner::Partition(graph, infered_nodes, partition_result);
+  PartitionResult partition_result;
+  auto ret = BinaryPartitioner::Partition(graph, inferred_nodes, partition_result);
   ASSERT_EQ(ret, GRAPH_FAILED);
 }

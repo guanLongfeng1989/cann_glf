@@ -21,7 +21,7 @@
 namespace ge {
 const std::string SLICED_GRAPH_NAME = "Sliced_Graph";
 const std::string REMAINING_GRAPH_NAME = "Remaining_Graph";
-struct PartionResult {
+struct PartitionResult {
   ComputeGraphPtr sliced_graph{nullptr};
   ComputeGraphPtr remaining_graph{nullptr};
   // io:<out_idx, in_idx>
@@ -32,19 +32,19 @@ class BinaryPartitioner {
   /*
    * Splits the original graph into two separate graphs based on node sets.
    * @param[in] graph : The original graph before slicing.
-   * @param[in] infered_nodes : The set of nodes that have completed symbol inference.
+   * @param[in] inferred_nodes : The set of nodes that have completed symbol inference.
    * @param[out] p_ret : Contains two graphs, where the first graph includes nodes that have been inferred, and the
    * second graph includes nodes that have not been inferred.
    * @return Status : Return GRAPH_SUCCESS on success, and return GRAPH_FAILED on failure.
    */
-  static Status Partition(const ComputeGraphPtr &graph, const std::vector<NodePtr> &infered_nodes,
-                          PartionResult &p_ret);
+  static Status Partition(const ComputeGraphPtr &graph, const std::vector<NodePtr> &inferred_nodes,
+                          PartitionResult &p_ret);
 
  private:
   static std::vector<NodePtr> GetRemainingNodes(const ComputeGraphPtr &graph,
-                                                const std::vector<NodePtr> &infered_nodes);
-  static bool CheckNodesContainsCycle(const std::vector<NodePtr> &infered_nodes,
-                                      const std::vector<NodePtr> &uninfer_nodes);
+                                                const std::vector<NodePtr> &inferred_nodes);
+  static bool CheckNodesContainsCycle(const std::vector<NodePtr> &inferred_nodes,
+                                      const std::vector<NodePtr> &uninferred_nodes);
 
  private:
   static BinaryGraphBuilder graph_builder_;

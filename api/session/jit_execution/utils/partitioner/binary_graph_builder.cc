@@ -84,19 +84,19 @@ Status BinaryGraphBuilder::GetIOMapping(BinaryGraphIOLinkage &io_link) const {
 }
 
 Status BinaryGraphBuilder::GetIONodeMapping(BinaryGraphIOLinkage &io_link) const {
-  for (const auto &node : io_link.infered_nodes) {
+  for (const auto &node : io_link.inferred_nodes) {
     std::list<std::pair<std::string, uint32_t>> peer_data;
     for (const auto &out_data_anchor : node->GetAllOutDataAnchors()) {
       peer_data.clear();
       const auto &peer_in_anchors = out_data_anchor->GetPeerInDataAnchorsPtr();
       (void)std::for_each(
           peer_in_anchors.begin(), peer_in_anchors.end(), [io_link, &peer_data](const InDataAnchor *peer_in_anchor) {
-            if (std::count(io_link.infered_nodes.begin(), io_link.infered_nodes.end(),
+            if (std::count(io_link.inferred_nodes.begin(), io_link.inferred_nodes.end(),
                            peer_in_anchor->GetOwnerNode()) == 0) {
               peer_data.emplace_back(peer_in_anchor->GetOwnerNode()->GetName(), peer_in_anchor->GetIdx());
             }
           });
-      GE_ASSERT_TRUE(CheckPeerNodeIsValid(peer_data, io_link.uninfer_nodes),
+      GE_ASSERT_TRUE(CheckPeerNodeIsValid(peer_data, io_link.uninferred_nodes),
                      "GetIONodeMapping failed! peer node is not in remaining graph");
       if (!peer_data.empty()) {
         auto it = io_link.binary_graph_mapping.find(node->GetName());

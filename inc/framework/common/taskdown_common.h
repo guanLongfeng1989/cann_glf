@@ -28,7 +28,7 @@ enum class ccStatus_t : uint32_t {
   CC_STATUS_INTERNAL_ERROR = 4,  /**< internal error */
   CC_STATUS_KERNEL_ERROR = 5,    /**< kernel error */
   CC_STATUS_RUNTIME_ERROR = 6,   /**< runtime error */
-  CC_STATUS_NOT_SUPPORTED = 7,   /**< unsupport error */
+  CC_STATUS_NOT_SUPPORTED = 7,   /**< unsupported error */
   CC_STATUS_INVALID_VALUE = 7,   /**< invalid value error for blas*/
   CC_STATUS_RESERVED = 8,        /**< just for check */
 };

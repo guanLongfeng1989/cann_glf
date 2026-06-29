@@ -73,9 +73,9 @@ TEST_F(JitInferUtilsUT, InferGraphAndGetInferredNodes) {
     nodes.push_back(node);
   }
 
-  std::vector<NodePtr> infered_nodes;
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, infered_nodes), SUCCESS);
-  ASSERT_EQ(infered_nodes, nodes);
+  std::vector<NodePtr> inferred_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, inferred_nodes), SUCCESS);
+  ASSERT_EQ(inferred_nodes, nodes);
 }
 
 TEST_F(JitInferUtilsUT, InferGraphSkipWhenSingleOpScene) {
@@ -88,9 +88,9 @@ TEST_F(JitInferUtilsUT, InferGraphSkipWhenSingleOpScene) {
   td.SetOriginShape((GeShape({4, 5, 6})));
   inputs.emplace_back(td);
 
-  std::vector<NodePtr> infered_nodes;
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, infered_nodes), SUCCESS);
-  ASSERT_EQ(infered_nodes.size(), 0);
+  std::vector<NodePtr> inferred_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, inferred_nodes), SUCCESS);
+  ASSERT_EQ(inferred_nodes.size(), 0);
 }
 
 std::vector<NodePtr> getPreviousNodes(ComputeGraphPtr graph, size_t nodeNum) {
@@ -154,9 +154,9 @@ TEST_F(JitInferUtilsUT, graphContainsUnInferableReshapeShouldBeSliceReshape) {
 
   std::vector<NodePtr> nodes = getPreviousNodes(graph, 7);
 
-  std::vector<NodePtr> infered_nodes;
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, infered_nodes), SUCCESS);
-  ASSERT_EQ(infered_nodes, nodes);
+  std::vector<NodePtr> inferred_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, inferred_nodes), SUCCESS);
+  ASSERT_EQ(inferred_nodes, nodes);
 }
 
 ComputeGraphPtr BuildAddAbsReLuReduceSumAbsGraph(const vector<int64_t> &shape) {
@@ -218,9 +218,9 @@ TEST_F(JitInferUtilsUT, graphContainsUnInferableReduceSumShouldBeSliceReducesum)
 
   std::vector<NodePtr> nodes = getPreviousNodes(graph, 6);
 
-  std::vector<NodePtr> infered_nodes;
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, infered_nodes), SUCCESS);
-  ASSERT_EQ(infered_nodes, nodes);
+  std::vector<NodePtr> inferred_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, inferred_nodes), SUCCESS);
+  ASSERT_EQ(inferred_nodes, nodes);
 }
 
 /**
@@ -282,9 +282,9 @@ TEST_F(JitInferUtilsUT, graphContainsConstReshapeShouldContinueInfer) {
     nodes.push_back(node);
   }
 
-  std::vector<NodePtr> infered_nodes;
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(computerGraph, inputs, infered_nodes), SUCCESS);
-  ASSERT_EQ(infered_nodes, nodes);
+  std::vector<NodePtr> inferred_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(computerGraph, inputs, inferred_nodes), SUCCESS);
+  ASSERT_EQ(inferred_nodes, nodes);
 }
 
 ComputeGraphPtr BuildAddAbsReLuConstReduceSumAbsGraph(const vector<int64_t> &shape) {
@@ -351,9 +351,9 @@ TEST_F(JitInferUtilsUT, graphContainsInferableConstReduceSumShouldBeContinueInfe
     nodes.push_back(node);
   }
 
-  std::vector<NodePtr> infered_nodes;
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, infered_nodes), SUCCESS);
-  ASSERT_EQ(infered_nodes, nodes);
+  std::vector<NodePtr> inferred_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, inferred_nodes), SUCCESS);
+  ASSERT_EQ(inferred_nodes, nodes);
 }
 
 /**
@@ -427,16 +427,16 @@ TEST_F(JitInferUtilsUT, AddReluReluTransposeDGraphInferV2) {
     nodes.push_back(node);
   }
 
-  std::vector<NodePtr> infered_nodes;
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, infered_nodes), SUCCESS);
-  ASSERT_EQ(infered_nodes, nodes);
+  std::vector<NodePtr> inferred_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, inferred_nodes), SUCCESS);
+  ASSERT_EQ(inferred_nodes, nodes);
 
   ASSERT_EQ(JitInferUtils::PrepareBeforeInferSymbol(graph, inputs), SUCCESS);
   nodes.clear();
   for (const auto &node : graph->GetDirectNode()) {
     nodes.push_back(node);
   }
-  ASSERT_EQ(infered_nodes, nodes);
+  ASSERT_EQ(inferred_nodes, nodes);
 
   std::map<std::string, size_t> node_types_to_count0;
   node_types_to_count0.emplace("Data", 1);
@@ -525,9 +525,9 @@ TEST_F(JitInferUtilsUT, graphContainsConstNodeWithControlEdge) {
 
   std::vector<NodePtr> nodes = getPreviousNodes(graph, 4);
 
-  std::vector<NodePtr> infered_nodes;
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, infered_nodes), SUCCESS);
-  ASSERT_EQ(infered_nodes, nodes);
+  std::vector<NodePtr> inferred_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, inferred_nodes), SUCCESS);
+  ASSERT_EQ(inferred_nodes, nodes);
 }
 
 ComputeGraphPtr BuildAddReshapeReLuConstReshapeConstReduceSumAbsGraph(const vector<int64_t> &shape) {
@@ -627,9 +627,9 @@ TEST_F(JitInferUtilsUT, graphContainsConstNodeWithControlEdge2) {
 
   std::vector<NodePtr> nodes = getPreviousNodes(graph, 4);
 
-  std::vector<NodePtr> infered_nodes;
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, infered_nodes), SUCCESS);
-  ASSERT_EQ(infered_nodes, nodes);
+  std::vector<NodePtr> inferred_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(graph, inputs, inferred_nodes), SUCCESS);
+  ASSERT_EQ(inferred_nodes, nodes);
 }
 
 // 验证 Phase A deadend 传播: 值依赖输入来自无kernel的非Const源节点 → deadend传播
@@ -679,9 +679,9 @@ TEST_F(JitInferUtilsUT, value_dep_deadend_propagation) {
   td.SetOriginShape(GeShape({4, 5, 6}));
   inputs.emplace_back(td);
 
-  std::vector<NodePtr> infered_nodes;
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(cg, inputs, infered_nodes), SUCCESS);
-  ASSERT_GE(infered_nodes.size(), 3);  // data + XopA(deadend) + Reshape(propagated)
+  std::vector<NodePtr> inferred_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(cg, inputs, inferred_nodes), SUCCESS);
+  ASSERT_GE(inferred_nodes.size(), 3);  // data + XopA(deadend) + Reshape(propagated)
 }
 
 // 验证 HasNoSymbolicCallback: Xop无kernel且全部输出{-2} → deadend传播
@@ -725,9 +725,9 @@ TEST_F(JitInferUtilsUT, no_kernel_all_outputs_unknown) {
   td.SetOriginShape(GeShape({4, 5}));
   inputs.emplace_back(td);
 
-  std::vector<NodePtr> infered_nodes;
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(cg, inputs, infered_nodes), SUCCESS);
-  ASSERT_GE(infered_nodes.size(), 4);  // data + 3 Xop(propagated)
+  std::vector<NodePtr> inferred_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(cg, inputs, inferred_nodes), SUCCESS);
+  ASSERT_GE(inferred_nodes.size(), 4);  // data + 3 Xop(propagated)
 }
 
 // 验证 IsValueDepOnDeadendSource: 值依赖输入来自有kernel的源 → 不传播
@@ -762,9 +762,9 @@ TEST_F(JitInferUtilsUT, value_dep_from_const_no_propagation) {
   td.SetOriginShape(GeShape({4, 5, 6}));
   inputs.emplace_back(td);
 
-  std::vector<NodePtr> infered_nodes;
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(cg, inputs, infered_nodes), SUCCESS);
-  ASSERT_GE(infered_nodes.size(), 2);
+  std::vector<NodePtr> inferred_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(cg, inputs, inferred_nodes), SUCCESS);
+  ASSERT_GE(inferred_nodes.size(), 2);
 }
 
 // 验证 no_lowering 拉入逻辑: 自定义算子无 lowering 注册 → 被拉入当前 EP
@@ -807,9 +807,9 @@ TEST_F(JitInferUtilsUT, no_lowering_breakpoint_pulled_in) {
   td.SetOriginShape(GeShape({4, 5, 6}));
   inputs.emplace_back(td);
 
-  std::vector<NodePtr> infered_nodes;
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(cg, inputs, infered_nodes), SUCCESS);
-  ASSERT_GE(infered_nodes.size(), 2);  // data + CustomNoLowering(pulled by no_lowering)
+  std::vector<NodePtr> inferred_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(cg, inputs, inferred_nodes), SUCCESS);
+  ASSERT_GE(inferred_nodes.size(), 2);  // data + CustomNoLowering(pulled by no_lowering)
 }
 
 // 验证 no_lowering 拉入逻辑 - 场景1: data -> reshape -> opx -> abs -> opx
@@ -872,11 +872,11 @@ TEST_F(JitInferUtilsUT, no_lowering_cascade_blocked_by_lowering_op) {
   td.SetOriginShape(GeShape({4, 5, 6}));
   inputs.emplace_back(td);
 
-  std::vector<NodePtr> infered_nodes;
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(cg, inputs, infered_nodes), SUCCESS);
+  std::vector<NodePtr> inferred_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(cg, inputs, inferred_nodes), SUCCESS);
   // data + Relu(inferred) + Reshape(breakpoint) + CustomOp_1(no_lowering拉入) = 4
   // Abs 有 lowering → 不被拉入, CustomOp_2 的父节点 Abs 不在 inferred → 不被拉入
-  ASSERT_EQ(infered_nodes.size(), 4);
+  ASSERT_EQ(inferred_nodes.size(), 4);
 }
 
 // 验证 no_lowering 拉入逻辑 - 场景2: data -> reshape -> opx -> opx
@@ -935,10 +935,10 @@ TEST_F(JitInferUtilsUT, no_lowering_cascade_consecutive) {
   td.SetOriginShape(GeShape({4, 5, 6}));
   inputs.emplace_back(td);
 
-  std::vector<NodePtr> infered_nodes;
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(cg, inputs, infered_nodes), SUCCESS);
+  std::vector<NodePtr> inferred_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(cg, inputs, inferred_nodes), SUCCESS);
   // data + Relu(inferred) + Reshape(breakpoint) + CustomOp_1(no_lowering) + CustomOp_2(no_lowering级联) + NetOutput = 6
-  ASSERT_EQ(infered_nodes.size(), 6);
+  ASSERT_EQ(inferred_nodes.size(), 6);
 }
 
 // 验证 no_lowering 不拉入逻辑 - 场景3: opx 有两个输入，一个来自 reshape(breakpoint)，一个来自 data
@@ -1005,9 +1005,9 @@ TEST_F(JitInferUtilsUT, no_lowering_pulled_when_parents_inferred) {
   inputs.emplace_back(td);
   inputs.emplace_back(td);
 
-  std::vector<NodePtr> infered_nodes;
-  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(cg, inputs, infered_nodes), SUCCESS);
+  std::vector<NodePtr> inferred_nodes;
+  ASSERT_EQ(JitInferUtils::InferGraphAndGetInferredNodes(cg, inputs, inferred_nodes), SUCCESS);
   // data0 + data1 + Relu(inferred) + Reshape(breakpoint) + CustomOp(no_lowering拉入) + NetOutput = 6
   // CustomOp 的父节点 Reshape 在 inferred → 被 no_lowering 拉入
-  ASSERT_EQ(infered_nodes.size(), 6);
+  ASSERT_EQ(inferred_nodes.size(), 6);
 }

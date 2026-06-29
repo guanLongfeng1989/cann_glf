@@ -53,7 +53,7 @@ class ExecutionOrder {
   Status ConstructInputTensors(const ComputeGraphPtr &compute_graph);
   Status NormalizeOutputs(const ComputeGraphPtr &compute_graph) const;
   void SeperateGraphOptions(const std::map<std::string, std::string> &user_graph_options);
-  const std::map<std::string, std::string> &SelectEpOption(const PartionResult &partition_ret) const;
+  const std::map<std::string, std::string> &SelectEpOption(const PartitionResult &partition_ret) const;
   UserGraph user_graph_;
   // 临时实现
   // 若不同输入shape产生不同的切图结果，需要切换为树实现

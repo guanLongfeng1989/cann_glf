@@ -105,11 +105,11 @@ Status ExecutionOrder::NextPoint(const ExecutionPoint &ep, const std::vector<GeT
 
 Status ExecutionOrder::AddNewSlice(const ComputeGraphPtr &graph, const std::vector<GeTensor> &inputs,
                                    ExecutionPoint *&new_ep) {
-  std::vector<NodePtr> infered_nodes;
-  GE_ASSERT_SUCCESS(JitInferUtils::InferSymbolForGraph(graph, inputs, infered_nodes));
-  PartionResult partition_result;
-  if (!infered_nodes.empty()) {
-    GE_ASSERT_SUCCESS(BinaryPartitioner::Partition(graph, infered_nodes, partition_result));
+  std::vector<NodePtr> inferred_nodes;
+  GE_ASSERT_SUCCESS(JitInferUtils::InferSymbolForGraph(graph, inputs, inferred_nodes));
+  PartitionResult partition_result;
+  if (!inferred_nodes.empty()) {
+    GE_ASSERT_SUCCESS(BinaryPartitioner::Partition(graph, inferred_nodes, partition_result));
   } else {
     partition_result.sliced_graph = graph;
   }
@@ -196,7 +196,7 @@ UserGraph ExecutionOrder::GetUserGraph() const {
   return user_graph_;
 }
 
-const std::map<std::string, std::string> &ExecutionOrder::SelectEpOption(const PartionResult &partition_ret) const {
+const std::map<std::string, std::string> &ExecutionOrder::SelectEpOption(const PartitionResult &partition_ret) const {
   if (slice_graphs_.empty()) {
     return first_ep_options_;
   }

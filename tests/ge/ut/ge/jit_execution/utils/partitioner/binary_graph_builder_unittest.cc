@@ -100,8 +100,8 @@ void BuildGraphForTestInOrOutNodeGenerate(ComputeGraphPtr &graph, std::vector<No
 }
 
 TEST_F(BinaryGraphBuilderUT, return_nullptr_when_input_null_nodes) {
-  std::vector<NodePtr> infered_nodes;
-  auto graph = graph_builder_.BuildGraph(infered_nodes, "Sliced_Graph");
+  std::vector<NodePtr> inferred_nodes;
+  auto graph = graph_builder_.BuildGraph(inferred_nodes, "Sliced_Graph");
   EXPECT_EQ(graph, nullptr);
 }
 
@@ -157,8 +157,8 @@ TEST_F(BinaryGraphBuilderUT, return_two_graph_with_io_link_when_give_two_nodes_f
   BinaryGraphIOLinkage io_link;
   io_link.sliced_graph = sliced_graph;
   io_link.remaining_graph = remaining_graph;
-  io_link.infered_nodes = sliced_nodes;
-  io_link.uninfer_nodes = remaining_nodes;
+  io_link.inferred_nodes = sliced_nodes;
+  io_link.uninferred_nodes = remaining_nodes;
 
   auto ret = graph_builder_.GetIOMapping(io_link);
   EXPECT_EQ(ret, GRAPH_SUCCESS);
@@ -207,8 +207,8 @@ TEST_F(BinaryGraphBuilderUT, return_remaining_graph_input_with_var_node_when_sli
   BinaryGraphIOLinkage io_link;
   io_link.sliced_graph = sliced_graph;
   io_link.remaining_graph = remaining_graph;
-  io_link.infered_nodes = sliced_nodes;
-  io_link.uninfer_nodes = remaining_nodes;
+  io_link.inferred_nodes = sliced_nodes;
+  io_link.uninferred_nodes = remaining_nodes;
 
   auto ret = graph_builder_.GetIOMapping(io_link);
   EXPECT_EQ(ret, GRAPH_SUCCESS);
@@ -255,8 +255,8 @@ TEST_F(BinaryGraphBuilderUT, return_sliced_graph_output_unlink_var_node_when_sli
   BinaryGraphIOLinkage io_link;
   io_link.sliced_graph = sliced_graph;
   io_link.remaining_graph = remaining_graph;
-  io_link.infered_nodes = sliced_nodes;
-  io_link.uninfer_nodes = remaining_nodes;
+  io_link.inferred_nodes = sliced_nodes;
+  io_link.uninferred_nodes = remaining_nodes;
 
   auto ret = graph_builder_.GetIOMapping(io_link);
   EXPECT_EQ(ret, GRAPH_SUCCESS);
@@ -320,8 +320,8 @@ TEST_F(BinaryGraphBuilderUT, return_remaining_graph_input_merge_node_when_sliced
   BinaryGraphIOLinkage io_link;
   io_link.sliced_graph = sliced_graph;
   io_link.remaining_graph = remaining_graph;
-  io_link.infered_nodes = sliced_nodes;
-  io_link.uninfer_nodes = remaining_nodes;
+  io_link.inferred_nodes = sliced_nodes;
+  io_link.uninferred_nodes = remaining_nodes;
 
   auto ret = graph_builder_.GetIOMapping(io_link);
   EXPECT_EQ(ret, GRAPH_SUCCESS);
@@ -346,8 +346,8 @@ TEST_F(BinaryGraphBuilderUT, return_remaining_graph_input_node_with_desc_when_or
   BinaryGraphIOLinkage io_link;
   io_link.sliced_graph = sliced_graph;
   io_link.remaining_graph = remaining_graph;
-  io_link.infered_nodes = sliced_nodes;
-  io_link.uninfer_nodes = remaining_nodes;
+  io_link.inferred_nodes = sliced_nodes;
+  io_link.uninferred_nodes = remaining_nodes;
 
   auto ret = graph_builder_.GetIOMapping(io_link);
   EXPECT_EQ(ret, GRAPH_SUCCESS);

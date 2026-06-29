@@ -621,7 +621,7 @@ Status SymbolicShapeInference::Infer(const ComputeGraphPtr &graph) const {
     const auto ret = InferOneNode(node);
     GE_ASSERT_TRUE((ret == SUCCESS) || (ret == UNSUPPORTED), "[InferOneNode] failed,name[%s]", node->GetName().c_str());
     if (ret == UNSUPPORTED) {
-      GELOGW("InferOneNode unsupport, node %s[%s]", node->GetName().c_str(), node->GetType().c_str());
+      GELOGW("InferOneNode unsupported, node %s[%s]", node->GetName().c_str(), node->GetType().c_str());
     }
     GE_ASSERT_SUCCESS(UpdateSymbolShapeAndDtypeToPeerInputs(node));
   }

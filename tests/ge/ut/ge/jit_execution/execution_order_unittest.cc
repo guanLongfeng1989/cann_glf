@@ -166,6 +166,6 @@ TEST_F(ExecutionOrderUT, seperate_graph_options_and_select_ep_option) {
 
   auto ep = MakeUnique<ExecutionPoint>(0, compute_graph, compute_graph, graph_options);
   eo.slice_graphs_.emplace_back(std::move(ep));
-  EXPECT_EQ(eo.SelectEpOption(PartionResult{nullptr, compute_graph, {}}), eo.middle_ep_options_);
-  EXPECT_EQ(eo.SelectEpOption(PartionResult{nullptr, nullptr, {}}), eo.last_ep_options_);
+  EXPECT_EQ(eo.SelectEpOption(PartitionResult{nullptr, compute_graph, {}}), eo.middle_ep_options_);
+  EXPECT_EQ(eo.SelectEpOption(PartitionResult{nullptr, nullptr, {}}), eo.last_ep_options_);
 }
