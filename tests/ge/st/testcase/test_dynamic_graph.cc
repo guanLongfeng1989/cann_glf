@@ -1184,9 +1184,8 @@ TEST_F(DynamicGraphTest, TestDynamicOfflineModel_aicore_with_atomic_output) {
 
 TEST_F(DynamicGraphTest, GenerateOfflineModelInvalidHostEnvFailsAfterDynamicBuild) {
   MockForGenerateTask("AIcoreEngine", GenerateTaskForAiCore);
-  const std::map<std::string, std::string> invalid_options = {
-      {std::string(OPTION_HOST_ENV_OS), "linux"},
-      {std::string(OPTION_HOST_ENV_CPU), "unsupported_cpu"}};
+  const std::map<std::string, std::string> invalid_options = {{std::string(OPTION_HOST_ENV_OS), "linux"},
+                                                              {std::string(OPTION_HOST_ENV_CPU), "unsupported_cpu"}};
   ScopedGraphOptions guard(invalid_options);
 
   GeGenerator generator;

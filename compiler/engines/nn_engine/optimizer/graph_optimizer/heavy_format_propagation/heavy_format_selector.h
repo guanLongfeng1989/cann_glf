@@ -198,7 +198,7 @@ class HeavyFormatSelector {
 
   ~HeavyFormatSelector();
 
-  Status Initalize();
+  Status Initialize();
   /* Sort the format by loop around all inputs and outputs in ops kernel.
    * Sort format in ops-kernel by the following priority:
    * The highest priority: as same as the input heavy format
