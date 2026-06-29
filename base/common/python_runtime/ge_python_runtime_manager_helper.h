@@ -222,10 +222,10 @@ inline bool EnsureLibpythonLoaded(void **handle) {
   }
 
   if (!has_probe_result) {
-    GELOGE(FAILED, "[GePythonRuntime] Probe target python runtime failed.");
+    GELOGW("[GePythonRuntime] Probe target python runtime failed.");
     return false;
   }
-  GELOGE(FAILED, "[GePythonRuntime] Load libpython failed for all probed python runtime candidates.");
+  GELOGW("[GePythonRuntime] Load libpython failed for all probed python runtime candidates.");
   return false;
 }
 

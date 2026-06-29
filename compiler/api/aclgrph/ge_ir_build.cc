@@ -441,7 +441,10 @@ static graphStatus aclgrphBuildInitializeImpl(std::map<std::string, std::string>
   ge::PrintOptionMap(global_options, "global option");
   GE_ASSERT_GRAPH_SUCCESS(OpLibRegistry::GetInstance().PreProcessForCustomOp());
   LoadOpsProto();
-  GE_ASSERT_SUCCESS(GePythonRuntimeManager::Instance().EnsureReady());
+  auto python_runtime_ret = GePythonRuntimeManager::Instance().EnsureReady();
+  if (python_runtime_ret != SUCCESS) {
+    GELOGW("[Ensure][PythonRuntime] failed, continue initialization, ret[%u].", python_runtime_ret);
+  }
   GE_DISMISSABLE_GUARD(release_python_runtime, []() { (void)GePythonRuntimeManager::Instance().ShutdownProcess(); });
   GE_ASSERT_SUCCESS(fusion::LoadPassPlugins());
 
