@@ -1692,15 +1692,12 @@ Status KernelTaskInfo::PreprocessForSkNode() {
   auto &arg_descs = args_format_holder_.arg_descs;
   int32_t sub_node_id = -1;
   for (const auto &arg_format : arg_descs) {
-    ArgDesc tmp_arg_desc = arg_format;
+    ArgDesc tmp_arg_desc{};
+    int32_t tmp_sub_node_id = 0;
+    GE_ASSERT_SUCCESS(ArgsFormatDesc::ConvertArgDescSkToNormal(arg_format, tmp_arg_desc, tmp_sub_node_id));
     if (arg_format.addr_type == AddrType::SUPER_KERNEL_SUB_NODE) {
-      const SkArgDesc *sk_args_desc = reinterpret_cast<const SkArgDesc *>(&arg_format);
-      tmp_arg_desc.addr_type = sk_args_desc->sub_addr_type;
-      tmp_arg_desc.ir_idx = sk_args_desc->sub_idx;
-      tmp_arg_desc.folded = sk_args_desc->folded;
-      sub_node_id = sk_args_desc->ir_idx;
+      sub_node_id = tmp_sub_node_id;
     }
-    sub_arg_descs.emplace_back(tmp_arg_desc);
   }
   GE_ASSERT_TRUE(sub_node_id != -1);
   NodePtr sub_node;
@@ -1724,6 +1721,7 @@ Status KernelTaskInfo::ParseTaskRunParam(const domi::TaskDef &task_def, DavinciM
     args_size_ = static_cast<uint32_t>(kernel_def.args().size());
     context = kernel_def.context();
     kernel_type_ = static_cast<ccKernelType>(context.kernel_type());
+    GELOGD("SJMMMM0 come to the all kernel branch with args size:[%u].", op_desc_->GetNamePtr(), args_size_);
   } else {
     const domi::KernelDef &kernel_def = task_def.kernel();
     args_size_ = static_cast<uint32_t>(kernel_def.args().size());
@@ -1731,6 +1729,10 @@ Status KernelTaskInfo::ParseTaskRunParam(const domi::TaskDef &task_def, DavinciM
     kernel_type_ = static_cast<ccKernelType>(context.kernel_type());
     if (kernel_type_ == ccKernelType::AI_CPU_KFC) {
       extra_name_size = kernel_def.so_name().size() + 1UL + kernel_def.kernel_name().size() + 1UL;
+      GELOGD("SJMMMM1 args size with type AI_CPU_KFC kernel_def.so_name():[%s],size:[%u],kernel_def.kernel_name():[%s],size:[%u],extra_name_size:[%" PRIu64 "]",
+              kernel_def.so_name().c_str(), kernel_def.so_name().size(), kernel_def.kernel_name().c_str(), kernel_def.kernel_name().size(), extra_name_size);
+    } else {
+      GELOGD("SJMMMM2 args size not type AI_CPU_KFC extra_name_size:[%u]", extra_name_size);
     }
   }
 
@@ -2202,6 +2204,7 @@ Status KernelTaskInfo::InitAicpuKfcTask(const domi::KernelDef &kernel_def) {
 
   size_t cur_offset = 0UL;
   size_t args_size_max = static_cast<size_t>(args_size_);
+  GELOGI("SJMMM1 node[%s] with args_size_max %d", op_desc_->GetName().c_str(), args_size_max);
   if (!io_addrs_.empty()) {
     // refresh io addrs
     const size_t addrs_size = sizeof(uint64_t) * io_addrs_.size();
@@ -2209,6 +2212,7 @@ Status KernelTaskInfo::InitAicpuKfcTask(const domi::KernelDef &kernel_def) {
     cur_offset += addrs_size;
     args_size_max -= addrs_size;
   }
+  GELOGI("SJMMM2 node[%s] with args_size_max %d", op_desc_->GetName().c_str(), args_size_max);
   // kernel_name
   const size_t kernel_name_size = kernel_name_.size() + 1UL;
   GE_ASSERT(args_size_max >= kernel_name_size);
@@ -2219,6 +2223,7 @@ Status KernelTaskInfo::InitAicpuKfcTask(const domi::KernelDef &kernel_def) {
 
   // so_name
   const size_t so_name_size = so_name_.size() + 1UL;
+  GELOGI("SJMMM3 node[%s] with args_size_max %d and so_name_size %d", op_desc_->GetName().c_str(), args_size_max, so_name_size);
   GE_ASSERT(args_size_max >= so_name_size);
   GE_ASSERT_EOK(strncpy_s(reinterpret_cast<char_t *>(&(args_addr_[cur_offset])), args_size_max, so_name_.c_str(),
                           so_name_.size()));
