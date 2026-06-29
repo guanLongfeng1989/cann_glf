@@ -16,31 +16,10 @@
 
 #include "graph/ge_error_codes.h"
 #include "graph/op_desc.h"
+#include "graph/utils/args_format_desc.h"
 #include "register/hidden_inputs_func_registry.h"
 
 namespace ge {
-enum class AddrType {
-  INPUT = 0,
-  OUTPUT,
-  WORKSPACE,
-  TILING,
-  INPUT_DESC,
-  OUTPUT_DESC,
-  FFTS_ADDR,
-  OVERFLOW_ADDR,
-  TILING_FFTS,
-  HIDDEN_INPUT,
-  TILING_CONTEXT,
-  OP_TYPE,
-  PLACEHOLDER,
-  CUSTOM_VALUE,
-  INPUT_INSTANCE,
-  OUTPUT_INSTANCE,
-  SUPER_KERNEL_SUB_NODE,
-  EVENT_ADDR,
-  MAX  // the end, add new value before MAX.
-};
-
 enum class TilingContextSubType {
   TILING_CONTEXT = -1,
   TILING_DATA,
@@ -56,14 +35,6 @@ enum class TilingContextSubType {
 // 对于hidden input，支持多个，idx表示索引，从0开始，reserved字段表示类型（uint32）
 // 对于custom value，reserved字段表示需要透传的值（uint64），其他字段无意义
 // 对于其他类型, idx和fold暂时没有意义
-struct ArgDesc {
-  AddrType addr_type;
-  int32_t ir_idx;
-  bool folded;
-  uint8_t reserved[8];
-};
-static_assert(std::is_standard_layout<ArgDesc>::value, "The class ArgDesc must be a POD");
-
 class ArgsFormatDescUtils {
  public:
   static void Append(std::vector<ArgDesc> &arg_descs, AddrType type, int32_t ir_idx = -1, bool folded = false);

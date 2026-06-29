@@ -10,18 +10,33 @@
 
 #include <gtest/gtest.h>
 #include <atomic>
+#include <cstdint>
+#include <cstring>
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "engines/custom_engine/custom_graph_optimizer.h"
+#include "engines/custom_engine/custom_ops_kernel_builder.h"
 #include "engines/custom_engine/custom_ops_kernel_info_store.h"
+#include "common/checker.h"
+#include "exe_graph/runtime/offline_launch_context.h"
+#include "exe_graph/runtime/offline_launch_task.h"
 #include "graph/compute_graph.h"
 #include "graph/custom_op_factory.h"
 #include "graph/ascend_string.h"
+#include "graph/debug/ge_attr_define.h"
 #include "graph/ge_tensor.h"
+#include "graph/op_kernel_bin.h"
 #include "graph/op_desc.h"
 #include "graph/custom_op.h"
+#include "graph/ge_context.h"
+#include "graph/ge_local_context.h"
 #include "debug/ge_util.h"
+#include "graph/utils/args_format_desc_utils.h"
+#include "graph/utils/attr_utils.h"
+#include "graph/utils/tensor_utils.h"
 
 namespace ge {
 namespace custom {
@@ -60,8 +75,37 @@ class MockCompilableCustomOp : public EagerExecuteOp, public CompilableOp {
 };
 
 int32_t MockCompilableCustomOp::compile_count_ = 0;
+class MockBaseOnlyCustomOp : public BaseCustomOp {};
+
+class MockPortableCustomOp : public PortableOp {
+ public:
+  graphStatus Serialize(std::vector<uint8_t> &buffer) override {
+    static const uint8_t kBin[] = {0x51U, 0x52U};
+    buffer.assign(kBin, kBin + sizeof(kBin));
+    return GRAPH_SUCCESS;
+  }
+
+  graphStatus Deserialize(const std::vector<uint8_t> &buffer) override {
+    (void)buffer;
+    return GRAPH_SUCCESS;
+  }
+};
 
 std::atomic_bool g_compile_context_output_called{false};
+constexpr uintptr_t kLogicDataMemBase = 0x80000000UL;
+constexpr uintptr_t kLogicWeightMemBase = 0x90000000UL;
+
+uint64_t ReadUint64Slot(const std::string &args, const size_t index) {
+  uint64_t value = 0U;
+  (void)std::memcpy(&value, args.data() + (index * sizeof(value)), sizeof(value));
+  return value;
+}
+
+uint16_t ReadUint16Slot(const std::string &args, const size_t index) {
+  uint16_t value = 0U;
+  (void)std::memcpy(&value, args.data() + (index * sizeof(value)), sizeof(value));
+  return value;
+}
 
 class MockCompileContextOutputOp : public EagerExecuteOp, public CompilableOp {
  public:
@@ -107,11 +151,399 @@ class MockCompileContextOutputOp : public EagerExecuteOp, public CompilableOp {
   }
 };
 
+class MockOfflineLaunchCustomOp : public OfflineLaunchOp, public MockPortableCustomOp {
+ public:
+  graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
+    static const uint8_t kBin[] = {0x11U, 0x22U, 0x33U, 0x44U};
+    auto input = ctx.GetInputTensor(0U);
+    auto output = ctx.GetOutputTensor(0U);
+    GE_ASSERT_NOTNULL(input);
+    GE_ASSERT_NOTNULL(output);
+    gert::AnnotatedKernelArgs args(gert::InputAddr{0U, input->GetAddr()},
+                                   gert::OutputAddr{0U, output->GetAddr()},
+                                   uint64_t{7U});
+    auto task = gert::OfflineLaunchTask::CreateBuilder()
+                    .SetKernel("custom_add_kernel", kBin, sizeof(kBin))
+                    .SetBlockDim(8U)
+                    .SetArgs(std::move(args))
+                    .Build();
+    return ctx.AddLaunch(std::move(task));
+  }
+};
+
+class MockOfflineLaunchWithConstInputCustomOp : public OfflineLaunchOp, public MockPortableCustomOp {
+ public:
+  graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
+    static const uint8_t kBin[] = {0x11U, 0x22U, 0x33U, 0x44U};
+    auto input0 = ctx.GetInputTensor(0U);
+    auto input1 = ctx.GetInputTensor(1U);
+    auto output = ctx.GetOutputTensor(0U);
+    GE_ASSERT_NOTNULL(input0);
+    GE_ASSERT_NOTNULL(input1);
+    GE_ASSERT_NOTNULL(output);
+    gert::AnnotatedKernelArgs args(gert::InputAddr{0U, input0->GetAddr()},
+                                   gert::InputAddr{1U, input1->GetAddr()},
+                                   gert::OutputAddr{0U, output->GetAddr()},
+                                   uint64_t{7U});
+    auto task = gert::OfflineLaunchTask::CreateBuilder()
+                    .SetKernel("custom_add_kernel", kBin, sizeof(kBin))
+                    .SetBlockDim(8U)
+                    .SetArgs(std::move(args))
+                    .Build();
+    return ctx.AddLaunch(std::move(task));
+  }
+};
+
+class MockOfflineLaunchWithWorkspaceCustomOp : public OfflineLaunchOp, public MockPortableCustomOp {
+ public:
+  graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
+    static const uint8_t kBin[] = {0x21U, 0x22U, 0x23U, 0x24U};
+    auto input = ctx.GetInputTensor(0U);
+    auto output = ctx.GetOutputTensor(0U);
+    GE_ASSERT_NOTNULL(input);
+    GE_ASSERT_NOTNULL(output);
+    auto workspace = ctx.MallocWorkSpace(100U);
+    GE_ASSERT_NOTNULL(workspace.addr);
+    gert::AnnotatedKernelArgs args(gert::InputAddr{0U, input->GetAddr()},
+                                   gert::OutputAddr{0U, output->GetAddr()},
+                                   workspace);
+    auto task = gert::OfflineLaunchTask::CreateBuilder()
+                    .SetKernel("custom_workspace_kernel", kBin, sizeof(kBin))
+                    .SetBlockDim(4U)
+                    .SetArgs(std::move(args))
+                    .Build();
+    return ctx.AddLaunch(std::move(task));
+  }
+};
+
+class MockOfflineLaunchWithMultipleWorkspacesCustomOp : public OfflineLaunchOp, public MockPortableCustomOp {
+ public:
+  graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
+    static const uint8_t kBin[] = {0x25U, 0x26U, 0x27U, 0x28U};
+    auto input = ctx.GetInputTensor(0U);
+    auto output = ctx.GetOutputTensor(0U);
+    GE_ASSERT_NOTNULL(input);
+    GE_ASSERT_NOTNULL(output);
+    auto workspace0 = ctx.MallocWorkSpace(100U);
+    auto workspace1 = ctx.MallocWorkSpace(600U);
+    GE_ASSERT_NOTNULL(workspace0.addr);
+    GE_ASSERT_NOTNULL(workspace1.addr);
+    gert::AnnotatedKernelArgs args(gert::InputAddr{0U, input->GetAddr()},
+                                   gert::OutputAddr{0U, output->GetAddr()},
+                                   workspace0,
+                                   workspace1);
+    auto task = gert::OfflineLaunchTask::CreateBuilder()
+                    .SetKernel("custom_multi_workspace_kernel", kBin, sizeof(kBin))
+                    .SetBlockDim(4U)
+                    .SetArgs(std::move(args))
+                    .Build();
+    return ctx.AddLaunch(std::move(task));
+  }
+};
+
+class MockOfflineLaunchWithMultipleLaunchesCustomOp : public OfflineLaunchOp, public MockPortableCustomOp {
+ public:
+  graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
+    static const uint8_t kBin0[] = {0x61U, 0x62U};
+    static const uint8_t kBin1[] = {0x71U, 0x72U};
+    auto input = ctx.GetInputTensor(0U);
+    auto output = ctx.GetOutputTensor(0U);
+    GE_ASSERT_NOTNULL(input);
+    GE_ASSERT_NOTNULL(output);
+    gert::AnnotatedKernelArgs args0(gert::InputAddr{0U, input->GetAddr()});
+    auto task0 = gert::OfflineLaunchTask::CreateBuilder()
+                     .SetKernel("custom_multi_launch_kernel0", kBin0, sizeof(kBin0))
+                     .SetBlockDim(4U)
+                     .SetArgs(std::move(args0))
+                     .Build();
+    GE_ASSERT_SUCCESS(ctx.AddLaunch(std::move(task0)));
+    gert::AnnotatedKernelArgs args1(gert::OutputAddr{0U, output->GetAddr()});
+    auto task1 = gert::OfflineLaunchTask::CreateBuilder()
+                     .SetKernel("custom_multi_launch_kernel1", kBin1, sizeof(kBin1))
+                     .SetBlockDim(4U)
+                     .SetArgs(std::move(args1))
+                     .Build();
+    return ctx.AddLaunch(std::move(task1));
+  }
+};
+
+class MockOfflineLaunchWithAttachedStreamCustomOp : public OfflineLaunchOp, public MockPortableCustomOp {
+ public:
+  graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
+    static const uint8_t kBin[] = {0x81U, 0x82U};
+    auto input = ctx.GetInputTensor(0U);
+    GE_ASSERT_NOTNULL(input);
+    const uint32_t attached_stream = ctx.RequestAttachedStream(gert::AttachStreamSyncMode::kSyncWithMainStream);
+    gert::AnnotatedKernelArgs args(gert::InputAddr{0U, input->GetAddr()});
+    auto task = gert::OfflineLaunchTask::CreateBuilder()
+                    .SetKernel("custom_attached_stream_kernel", kBin, sizeof(kBin))
+                    .SetBlockDim(4U)
+                    .SetStreamId(attached_stream)
+                    .SetArgs(std::move(args))
+                    .Build();
+    return ctx.AddLaunch(std::move(task));
+  }
+};
+
+class MockOfflineLaunchWithMismatchStreamCustomOp : public OfflineLaunchOp, public MockPortableCustomOp {
+ public:
+  graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
+    static const uint8_t kBin[] = {0x91U, 0x92U};
+    auto input = ctx.GetInputTensor(0U);
+    GE_ASSERT_NOTNULL(input);
+    gert::AnnotatedKernelArgs args(gert::InputAddr{0U, input->GetAddr()});
+    auto task = gert::OfflineLaunchTask::CreateBuilder()
+                    .SetKernel("custom_mismatch_stream_kernel", kBin, sizeof(kBin))
+                    .SetBlockDim(4U)
+                    .SetStreamId(ctx.GetStreamId() + 1U)
+                    .SetArgs(std::move(args))
+                    .Build();
+    return ctx.AddLaunch(std::move(task));
+  }
+};
+
+std::atomic_uint32_t g_mismatch_workspace_execute_count{0U};
+
+class MockOfflineLaunchWithMismatchedWorkspaceCustomOp : public OfflineLaunchOp, public MockPortableCustomOp {
+ public:
+  graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
+    static const uint8_t kBin[] = {0x31U, 0x32U, 0x33U, 0x34U};
+    const uint32_t count = g_mismatch_workspace_execute_count.fetch_add(1U);
+    const size_t workspace_size = (count == 0U) ? 100U : 200U;
+    auto workspace = ctx.MallocWorkSpace(workspace_size);
+    GE_ASSERT_NOTNULL(workspace.addr);
+    auto input = ctx.GetInputTensor(0U);
+    GE_ASSERT_NOTNULL(input);
+    gert::AnnotatedKernelArgs args(gert::InputAddr{0U, input->GetAddr()},
+                                   workspace);
+    auto task = gert::OfflineLaunchTask::CreateBuilder()
+                    .SetKernel("custom_mismatch_workspace_kernel", kBin, sizeof(kBin))
+                    .SetBlockDim(4U)
+                    .SetArgs(std::move(args))
+                    .Build();
+    return ctx.AddLaunch(std::move(task));
+  }
+};
+
+class MockOfflineLaunchWithConstInputAndWorkspaceCustomOp : public OfflineLaunchOp, public MockPortableCustomOp {
+ public:
+  graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
+    static const uint8_t kBin[] = {0x41U, 0x42U, 0x43U, 0x44U};
+    auto input0 = ctx.GetInputTensor(0U);
+    auto input1 = ctx.GetInputTensor(1U);
+    auto output = ctx.GetOutputTensor(0U);
+    GE_ASSERT_NOTNULL(input0);
+    GE_ASSERT_NOTNULL(input1);
+    GE_ASSERT_NOTNULL(output);
+    auto workspace = ctx.MallocWorkSpace(100U);
+    GE_ASSERT_NOTNULL(workspace.addr);
+    gert::AnnotatedKernelArgs args(gert::InputAddr{0U, input0->GetAddr()},
+                                   gert::InputAddr{1U, input1->GetAddr()},
+                                   gert::OutputAddr{0U, output->GetAddr()},
+                                   workspace);
+    auto task = gert::OfflineLaunchTask::CreateBuilder()
+                    .SetKernel("custom_const_workspace_kernel", kBin, sizeof(kBin))
+                    .SetBlockDim(4U)
+                    .SetArgs(std::move(args))
+                    .Build();
+    return ctx.AddLaunch(std::move(task));
+  }
+};
+
+enum class InvalidOfflineLaunchCase {
+  kEmptyName,
+  kEmptyBin,
+  kZeroBlockDim,
+  kEmptyArgs,
+};
+
+class MockOfflineLaunchWithoutPortableCustomOp : public OfflineLaunchOp {
+ public:
+  graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
+    static const uint8_t kBin[] = {0xA1U, 0xA2U, 0xA3U, 0xA4U};
+    auto input = ctx.GetInputTensor(0U);
+    auto output = ctx.GetOutputTensor(0U);
+    GE_ASSERT_NOTNULL(input);
+    GE_ASSERT_NOTNULL(output);
+    gert::AnnotatedKernelArgs args(gert::InputAddr{0U, input->GetAddr()},
+                                   gert::OutputAddr{0U, output->GetAddr()},
+                                   uint64_t{9U});
+    auto task = gert::OfflineLaunchTask::CreateBuilder()
+                    .SetKernel("custom_without_portable_kernel", kBin, sizeof(kBin))
+                    .SetBlockDim(2U)
+                    .SetArgs(std::move(args))
+                    .Build();
+    return ctx.AddLaunch(std::move(task));
+  }
+};
+
+class MockOfflineLaunchWithoutAddLaunchCustomOp : public OfflineLaunchOp, public MockPortableCustomOp {
+ public:
+  graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
+    (void)ctx;
+    return GRAPH_SUCCESS;
+  }
+};
+
+class MockOfflineLaunchReturnsInternalErrorCustomOp : public OfflineLaunchOp, public MockPortableCustomOp {
+ public:
+  graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
+    (void)ctx;
+    return INTERNAL_ERROR;
+  }
+};
+
+class MockInvalidOfflineLaunchCustomOp : public OfflineLaunchOp, public MockPortableCustomOp {
+ public:
+  explicit MockInvalidOfflineLaunchCustomOp(const InvalidOfflineLaunchCase invalid_case) : invalid_case_(invalid_case) {}
+
+  graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
+    static const uint8_t kBin[] = {0x11U, 0x22U, 0x33U, 0x44U};
+    auto input = ctx.GetInputTensor(0U);
+    GE_ASSERT_NOTNULL(input);
+    gert::AnnotatedKernelArgs valid_args(gert::InputAddr{0U, input->GetAddr()});
+    gert::AnnotatedKernelArgs empty_args;
+    gert::OfflineLaunchTask task;
+    switch (invalid_case_) {
+      case InvalidOfflineLaunchCase::kEmptyName:
+        task = gert::OfflineLaunchTask::CreateBuilder()
+                   .SetKernel("", kBin, sizeof(kBin))
+                   .SetBlockDim(8U)
+                   .SetArgs(std::move(valid_args))
+                   .Build();
+        return ctx.AddLaunch(std::move(task));
+      case InvalidOfflineLaunchCase::kEmptyBin:
+        task = gert::OfflineLaunchTask::CreateBuilder()
+                   .SetKernel("custom_add_kernel", kBin, 0U)
+                   .SetBlockDim(8U)
+                   .SetArgs(std::move(valid_args))
+                   .Build();
+        return ctx.AddLaunch(std::move(task));
+      case InvalidOfflineLaunchCase::kZeroBlockDim:
+        task = gert::OfflineLaunchTask::CreateBuilder()
+                   .SetKernel("custom_add_kernel", kBin, sizeof(kBin))
+                   .SetBlockDim(0U)
+                   .SetArgs(std::move(valid_args))
+                   .Build();
+        return ctx.AddLaunch(std::move(task));
+      case InvalidOfflineLaunchCase::kEmptyArgs:
+        task = gert::OfflineLaunchTask::CreateBuilder()
+                   .SetKernel("custom_add_kernel", kBin, sizeof(kBin))
+                   .SetBlockDim(8U)
+                   .SetArgs(std::move(empty_args))
+                   .Build();
+        return ctx.AddLaunch(std::move(task));
+      default:
+        return GRAPH_FAILED;
+    }
+  }
+
+ private:
+  InvalidOfflineLaunchCase invalid_case_;
+};
+
 class UtestCustomOpsKernelInfoStore : public testing::Test {
  protected:
-  void SetUp() {}
-  void TearDown() {}
+  void SetUp() override {
+    graph_options_ = GetThreadLocalContext().GetAllGraphOptions();
+    session_options_ = GetThreadLocalContext().GetAllSessionOptions();
+    global_options_ = GetThreadLocalContext().GetAllGlobalOptions();
+    GetThreadLocalContext().SetGraphOption({{ge::SOC_VERSION, "KirinX90"}});
+  }
+
+  void TearDown() override {
+    GetThreadLocalContext().SetGraphOption(graph_options_);
+    GetThreadLocalContext().SetSessionOption(session_options_);
+    GetThreadLocalContext().SetGlobalOption(global_options_);
+  }
+
+ private:
+  std::map<std::string, std::string> graph_options_;
+  std::map<std::string, std::string> session_options_;
+  std::map<std::string, std::string> global_options_;
 };
+
+NodePtr BuildStaticCustomNode(const std::string &op_type) {
+  auto graph = std::make_shared<ComputeGraph>("custom_builder_graph");
+  auto op_desc = std::make_shared<OpDesc>("custom_builder_node", op_type);
+  op_desc->SetId(7);
+  op_desc->SetStreamId(3);
+  op_desc->AppendIrInput("x", kIrInputRequired);
+  op_desc->AppendIrOutput("y", kIrOutputRequired);
+
+  GeTensorDesc input_desc(GeShape({1, 16}), FORMAT_ND, DT_FLOAT16);
+  input_desc.SetOriginShape(GeShape({1, 16}));
+  GeTensorDesc output_desc(GeShape({1, 16}), FORMAT_ND, DT_FLOAT16);
+  output_desc.SetOriginShape(GeShape({1, 16}));
+  (void)op_desc->AddInputDesc("x", input_desc);
+  (void)op_desc->AddOutputDesc("y", output_desc);
+  op_desc->SetInputOffset({1024});
+  op_desc->SetOutputOffset({2048});
+  auto node = graph->AddNode(op_desc);
+  if (node != nullptr) {
+    node->GetOpDesc()->SetId(7);
+  }
+  return node;
+}
+
+NodePtr BuildStaticCustomNodeWithConstInput(const std::string &op_type) {
+  auto node = BuildStaticCustomNode(op_type);
+  if (node == nullptr) {
+    return nullptr;
+  }
+  auto op_desc = node->GetOpDesc();
+  if (op_desc == nullptr) {
+    return nullptr;
+  }
+
+  op_desc->AppendIrInput("w", kIrInputRequired);
+  GeTensorDesc weight_desc(GeShape({1, 16}), FORMAT_ND, DT_FLOAT16);
+  weight_desc.SetOriginShape(GeShape({1, 16}));
+  TensorUtils::SetDataOffset(weight_desc, 4096);
+  (void)op_desc->AddInputDesc("w", weight_desc);
+  op_desc->SetInputOffset({1024, 8192});
+  op_desc->SetIsInputConst({false, true});
+  return node;
+}
+
+Status GenerateTaskForNode(const NodePtr &node, std::vector<domi::TaskDef> &tasks) {
+  CustomOpsKernelBuilder builder;
+  RunContext context = {};
+  context.dataMemBase = reinterpret_cast<uint8_t *>(kLogicDataMemBase);
+  context.dataMemSize = 4096U;
+  context.weightMemBase = reinterpret_cast<uint8_t *>(kLogicWeightMemBase);
+  context.weightMemSize = 4096U;
+  return builder.GenerateTask(*node, context, tasks);
+}
+
+void FinalizeCustomWorkspaceForDirectBuilderTest(const NodePtr &node, const int64_t workspace_offset) {
+  ASSERT_NE(node, nullptr);
+  auto op_desc = node->GetOpDesc();
+  ASSERT_NE(op_desc, nullptr);
+  std::vector<int64_t> append_ws;
+  ASSERT_TRUE(AttrUtils::GetListInt(op_desc, "_append_ws", append_ws));
+  ASSERT_EQ(append_ws.size(), 1U);
+  op_desc->SetWorkspace({workspace_offset});
+  op_desc->SetWorkspaceBytes(append_ws);
+}
+
+void ExpectGenerateTaskFailed(const std::string &op_type) {
+  auto node = BuildStaticCustomNode(op_type);
+  ASSERT_NE(node, nullptr);
+
+  std::vector<domi::TaskDef> tasks;
+  EXPECT_NE(GenerateTaskForNode(node, tasks), SUCCESS);
+  EXPECT_TRUE(tasks.empty());
+}
+
+void ExpectGenerateTaskFailedWithStatus(const std::string &op_type, const Status expected_status) {
+  auto node = BuildStaticCustomNode(op_type);
+  ASSERT_NE(node, nullptr);
+
+  std::vector<domi::TaskDef> tasks;
+  EXPECT_EQ(GenerateTaskForNode(node, tasks), expected_status);
+  EXPECT_TRUE(tasks.empty());
+}
 
 TEST_F(UtestCustomOpsKernelInfoStore, InitializeSuccess) {
   CustomOpsKernelInfoStore store;
@@ -250,6 +682,352 @@ TEST_F(UtestCustomOpsKernelInfoStore, OOptimizeWholeGraphConstructsCompileContex
   CustomGraphOptimizer optimizer;
   EXPECT_EQ(optimizer.OptimizeWholeGraph(*graph), SUCCESS);
   EXPECT_TRUE(g_compile_context_output_called.load());
+}
+
+TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskDeclaresOfflineLaunchAndFillsKernelDef) {
+  const std::string kTestOpType = "TestOfflineLaunchCustomOp_BuilderTest";
+  auto creator = []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<MockOfflineLaunchWithConstInputCustomOp>();
+  };
+  ASSERT_EQ(CustomOpFactory::RegisterCustomOpCreator(AscendString(kTestOpType.c_str()), creator), GRAPH_SUCCESS);
+
+  auto node = BuildStaticCustomNodeWithConstInput(kTestOpType);
+  ASSERT_NE(node, nullptr);
+
+  std::vector<domi::TaskDef> tasks;
+  EXPECT_EQ(GenerateTaskForNode(node, tasks), SUCCESS);
+
+  ASSERT_EQ(tasks.size(), 1U);
+  const auto &task = tasks[0];
+  EXPECT_EQ(task.stream_id(), 3U);
+  EXPECT_EQ(task.type(), static_cast<uint32_t>(ModelTaskType::MODEL_TASK_CUSTOM_KERNEL));
+  const auto &kernel = task.kernel();
+  EXPECT_EQ(kernel.stub_func(), "custom_add_kernel");
+  EXPECT_EQ(kernel.kernel_name(), "custom_add_kernel");
+  EXPECT_EQ(kernel.block_dim(), 8U);
+  EXPECT_EQ(kernel.args_size(), 32U);
+  ASSERT_EQ(kernel.args().size(), 32);
+
+  EXPECT_EQ(ReadUint64Slot(kernel.args(), 0U), static_cast<uint64_t>(kLogicDataMemBase + 1024U));
+  EXPECT_EQ(ReadUint64Slot(kernel.args(), 1U), static_cast<uint64_t>(kLogicWeightMemBase + 4096U));
+  EXPECT_EQ(ReadUint64Slot(kernel.args(), 2U), static_cast<uint64_t>(kLogicDataMemBase + 2048U));
+  EXPECT_EQ(ReadUint64Slot(kernel.args(), 3U), 7U);
+
+  const auto &kernel_context = kernel.context();
+  EXPECT_EQ(kernel_context.op_index(), 7);
+  EXPECT_EQ(kernel_context.args_count(), 4U);
+  ASSERT_EQ(kernel_context.args_offset().size(), static_cast<int>(4U * sizeof(uint16_t)));
+  EXPECT_EQ(ReadUint16Slot(kernel_context.args_offset(), 0U), 0U);
+  EXPECT_EQ(ReadUint16Slot(kernel_context.args_offset(), 1U), 8U);
+  EXPECT_EQ(ReadUint16Slot(kernel_context.args_offset(), 2U), 16U);
+  EXPECT_EQ(ReadUint16Slot(kernel_context.args_offset(), 3U), 24U);
+
+  std::vector<ArgDesc> parsed_arg_descs;
+  ASSERT_EQ(ArgsFormatDescUtils::Parse(kernel_context.args_format(), parsed_arg_descs), GRAPH_SUCCESS);
+  ASSERT_EQ(parsed_arg_descs.size(), 4U);
+  EXPECT_EQ(parsed_arg_descs[0].addr_type, AddrType::INPUT);
+  EXPECT_EQ(parsed_arg_descs[0].ir_idx, 0);
+  EXPECT_EQ(parsed_arg_descs[1].addr_type, AddrType::INPUT);
+  EXPECT_EQ(parsed_arg_descs[1].ir_idx, 1);
+  EXPECT_EQ(parsed_arg_descs[2].addr_type, AddrType::OUTPUT);
+  EXPECT_EQ(parsed_arg_descs[2].ir_idx, 0);
+  EXPECT_EQ(parsed_arg_descs[3].addr_type, AddrType::CUSTOM_VALUE);
+
+  auto op_desc = node->GetOpDesc();
+  const auto *kernel_name = AttrUtils::GetStr(op_desc, ATTR_NAME_TBE_KERNEL_NAME);
+  ASSERT_NE(kernel_name, nullptr);
+  EXPECT_EQ(*kernel_name, "custom_add_kernel");
+  auto tbe_kernel = op_desc->TryGetExtAttr(OP_EXTATTR_NAME_TBE_KERNEL, OpKernelBinPtr());
+  ASSERT_NE(tbe_kernel, nullptr);
+  EXPECT_EQ(tbe_kernel->GetName(), "custom_add_kernel");
+  ASSERT_EQ(tbe_kernel->GetBinDataSize(), 4U);
+  const uint8_t expected_bin[] = {0x11U, 0x22U, 0x33U, 0x44U};
+  EXPECT_EQ(std::memcmp(tbe_kernel->GetBinData(), expected_bin, sizeof(expected_bin)), 0);
+}
+
+TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskOnNonMobileSocFillsBasicCustomKernelTask) {
+  GetThreadLocalContext().SetGraphOption({{ge::SOC_VERSION, "Ascend910B"}});
+
+  auto node = BuildStaticCustomNode("TestUnregisteredCustomOp_NonMobileSoc");
+  ASSERT_NE(node, nullptr);
+
+  std::vector<domi::TaskDef> tasks;
+  EXPECT_EQ(GenerateTaskForNode(node, tasks), SUCCESS);
+
+  ASSERT_EQ(tasks.size(), 1U);
+  const auto &task = tasks[0];
+  EXPECT_EQ(task.stream_id(), 3U);
+  EXPECT_EQ(task.type(), static_cast<uint32_t>(ModelTaskType::MODEL_TASK_CUSTOM_KERNEL));
+  EXPECT_EQ(task.sqe_num(), 5U);
+  EXPECT_EQ(task.kernel().context().op_index(), 7);
+}
+
+TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskProbeRecordsDynamicWorkspace) {
+  const std::string kTestOpType = "TestOfflineLaunchWithWorkspaceProbe_BuilderTest";
+  auto creator = []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<MockOfflineLaunchWithWorkspaceCustomOp>();
+  };
+  ASSERT_EQ(CustomOpFactory::RegisterCustomOpCreator(AscendString(kTestOpType.c_str()), creator), GRAPH_SUCCESS);
+
+  auto node = BuildStaticCustomNode(kTestOpType);
+  ASSERT_NE(node, nullptr);
+
+  std::vector<domi::TaskDef> tasks;
+  EXPECT_EQ(GenerateTaskForNode(node, tasks), SUCCESS);
+
+  std::vector<int64_t> append_ws;
+  ASSERT_TRUE(AttrUtils::GetListInt(node->GetOpDesc(), "_append_ws", append_ws));
+  ASSERT_EQ(append_ws.size(), 1U);
+  EXPECT_EQ(append_ws[0], 512);
+
+  bool custom_append_ws = false;
+  EXPECT_TRUE(AttrUtils::GetBool(node->GetOpDesc(), "_custom_omc_append_ws", custom_append_ws));
+  EXPECT_TRUE(custom_append_ws);
+}
+
+TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskSupportsMultipleWorkspaceArgs) {
+  const std::string kTestOpType = "TestOfflineLaunchWithMultipleWorkspaces_BuilderTest";
+  auto creator = []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<MockOfflineLaunchWithMultipleWorkspacesCustomOp>();
+  };
+  ASSERT_EQ(CustomOpFactory::RegisterCustomOpCreator(AscendString(kTestOpType.c_str()), creator), GRAPH_SUCCESS);
+
+  auto node = BuildStaticCustomNode(kTestOpType);
+  ASSERT_NE(node, nullptr);
+
+  std::vector<domi::TaskDef> tasks;
+  EXPECT_EQ(GenerateTaskForNode(node, tasks), SUCCESS);
+
+  ASSERT_EQ(tasks.size(), 1U);
+  const auto &kernel = tasks[0].kernel();
+  ASSERT_EQ(kernel.args().size(), 32);
+  EXPECT_EQ(ReadUint64Slot(kernel.args(), 0U), static_cast<uint64_t>(kLogicDataMemBase + 1024U));
+  EXPECT_EQ(ReadUint64Slot(kernel.args(), 1U), static_cast<uint64_t>(kLogicDataMemBase + 2048U));
+  EXPECT_EQ(ReadUint64Slot(kernel.args(), 2U), static_cast<uint64_t>(kLogicDataMemBase + 4096U));
+  EXPECT_EQ(ReadUint64Slot(kernel.args(), 3U), static_cast<uint64_t>(kLogicDataMemBase + 4096U + 512U));
+
+  std::vector<ArgDesc> parsed_arg_descs;
+  ASSERT_EQ(ArgsFormatDescUtils::Parse(kernel.context().args_format(), parsed_arg_descs), GRAPH_SUCCESS);
+  ASSERT_EQ(parsed_arg_descs.size(), 4U);
+  EXPECT_EQ(parsed_arg_descs[2].addr_type, AddrType::WORKSPACE);
+  EXPECT_EQ(parsed_arg_descs[2].ir_idx, 0);
+  EXPECT_EQ(parsed_arg_descs[3].addr_type, AddrType::WORKSPACE);
+  EXPECT_EQ(parsed_arg_descs[3].ir_idx, 1);
+}
+
+TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskFailsWhenDeclareAddsMultipleLaunches) {
+  const std::string kTestOpType = "TestMultipleLaunchesCustomOp_BuilderTest";
+  auto creator = []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<MockOfflineLaunchWithMultipleLaunchesCustomOp>();
+  };
+  ASSERT_EQ(CustomOpFactory::RegisterCustomOpCreator(AscendString(kTestOpType.c_str()), creator), GRAPH_SUCCESS);
+
+  ExpectGenerateTaskFailedWithStatus(kTestOpType, INTERNAL_ERROR);
+}
+
+TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskFailsWhenDeclareRequestsAttachedStream) {
+  const std::string kTestOpType = "TestAttachedStreamCustomOp_BuilderTest";
+  auto creator = []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<MockOfflineLaunchWithAttachedStreamCustomOp>();
+  };
+  ASSERT_EQ(CustomOpFactory::RegisterCustomOpCreator(AscendString(kTestOpType.c_str()), creator), GRAPH_SUCCESS);
+
+  ExpectGenerateTaskFailedWithStatus(kTestOpType, INTERNAL_ERROR);
+}
+
+TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskFailsWhenDeclareSetsMismatchStreamId) {
+  const std::string kTestOpType = "TestMismatchStreamCustomOp_BuilderTest";
+  auto creator = []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<MockOfflineLaunchWithMismatchStreamCustomOp>();
+  };
+  ASSERT_EQ(CustomOpFactory::RegisterCustomOpCreator(AscendString(kTestOpType.c_str()), creator), GRAPH_SUCCESS);
+
+  ExpectGenerateTaskFailedWithStatus(kTestOpType, INTERNAL_ERROR);
+}
+
+TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskFinalDeclareUsesPlannedWorkspaceOffset) {
+  const std::string kTestOpType = "TestOfflineLaunchWithWorkspaceFinal_BuilderTest";
+  auto creator = []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<MockOfflineLaunchWithWorkspaceCustomOp>();
+  };
+  ASSERT_EQ(CustomOpFactory::RegisterCustomOpCreator(AscendString(kTestOpType.c_str()), creator), GRAPH_SUCCESS);
+
+  auto node = BuildStaticCustomNode(kTestOpType);
+  ASSERT_NE(node, nullptr);
+
+  std::vector<domi::TaskDef> probe_tasks;
+  ASSERT_EQ(GenerateTaskForNode(node, probe_tasks), SUCCESS);
+  FinalizeCustomWorkspaceForDirectBuilderTest(node, 4096);
+
+  CustomOpsKernelBuilder builder;
+  RunContext final_context = {};
+  final_context.dataMemBase = reinterpret_cast<uint8_t *>(kLogicDataMemBase);
+  final_context.dataMemSize = 4608U;
+  final_context.weightMemBase = reinterpret_cast<uint8_t *>(kLogicWeightMemBase);
+  final_context.weightMemSize = 4096U;
+
+  std::vector<domi::TaskDef> final_tasks;
+  EXPECT_EQ(builder.GenerateTask(*node, final_context, final_tasks), SUCCESS);
+
+  ASSERT_EQ(final_tasks.size(), 1U);
+  const auto &kernel = final_tasks[0].kernel();
+  ASSERT_EQ(kernel.args().size(), 24);
+  EXPECT_EQ(ReadUint64Slot(kernel.args(), 0U), static_cast<uint64_t>(kLogicDataMemBase + 1024U));
+  EXPECT_EQ(ReadUint64Slot(kernel.args(), 1U), static_cast<uint64_t>(kLogicDataMemBase + 2048U));
+  EXPECT_EQ(ReadUint64Slot(kernel.args(), 2U), static_cast<uint64_t>(kLogicDataMemBase + 4096U));
+
+  std::vector<ArgDesc> parsed_arg_descs;
+  ASSERT_EQ(ArgsFormatDescUtils::Parse(kernel.context().args_format(), parsed_arg_descs), GRAPH_SUCCESS);
+  ASSERT_EQ(parsed_arg_descs.size(), 3U);
+  EXPECT_EQ(parsed_arg_descs[2].addr_type, AddrType::WORKSPACE);
+  EXPECT_EQ(parsed_arg_descs[2].ir_idx, 0);
+}
+
+TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskFailsWhenFinalWorkspaceSizeDiffersFromProbe) {
+  const std::string kTestOpType = "TestOfflineLaunchWithWorkspaceMismatch_BuilderTest";
+  auto creator = []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<MockOfflineLaunchWithMismatchedWorkspaceCustomOp>();
+  };
+  ASSERT_EQ(CustomOpFactory::RegisterCustomOpCreator(AscendString(kTestOpType.c_str()), creator), GRAPH_SUCCESS);
+
+  g_mismatch_workspace_execute_count.store(0U);
+  auto node = BuildStaticCustomNode(kTestOpType);
+  ASSERT_NE(node, nullptr);
+
+  std::vector<domi::TaskDef> probe_tasks;
+  ASSERT_EQ(GenerateTaskForNode(node, probe_tasks), SUCCESS);
+  FinalizeCustomWorkspaceForDirectBuilderTest(node, 4096);
+
+  std::vector<domi::TaskDef> final_tasks;
+  EXPECT_NE(GenerateTaskForNode(node, final_tasks), SUCCESS);
+  EXPECT_TRUE(final_tasks.empty());
+}
+
+TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskFinalDeclareRefreshesConstInputWeightBase) {
+  const std::string kTestOpType = "TestConstInputWorkspaceFinal_BuilderTest";
+  auto creator = []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<MockOfflineLaunchWithConstInputAndWorkspaceCustomOp>();
+  };
+  ASSERT_EQ(CustomOpFactory::RegisterCustomOpCreator(AscendString(kTestOpType.c_str()), creator), GRAPH_SUCCESS);
+
+  auto node = BuildStaticCustomNodeWithConstInput(kTestOpType);
+  ASSERT_NE(node, nullptr);
+
+  std::vector<domi::TaskDef> probe_tasks;
+  ASSERT_EQ(GenerateTaskForNode(node, probe_tasks), SUCCESS);
+  FinalizeCustomWorkspaceForDirectBuilderTest(node, 4096);
+
+  CustomOpsKernelBuilder builder;
+  RunContext final_context = {};
+  final_context.dataMemBase = reinterpret_cast<uint8_t *>(kLogicDataMemBase);
+  final_context.dataMemSize = 4608U;
+  final_context.weightMemBase = reinterpret_cast<uint8_t *>(kLogicWeightMemBase + 512U);
+  final_context.weightMemSize = 4096U;
+
+  std::vector<domi::TaskDef> final_tasks;
+  EXPECT_EQ(builder.GenerateTask(*node, final_context, final_tasks), SUCCESS);
+
+  ASSERT_EQ(final_tasks.size(), 1U);
+  const auto &kernel = final_tasks[0].kernel();
+  ASSERT_EQ(kernel.args().size(), 32);
+  EXPECT_EQ(ReadUint64Slot(kernel.args(), 0U), static_cast<uint64_t>(kLogicDataMemBase + 1024U));
+  EXPECT_EQ(ReadUint64Slot(kernel.args(), 1U), static_cast<uint64_t>(kLogicWeightMemBase + 512U + 4096U));
+  EXPECT_EQ(ReadUint64Slot(kernel.args(), 2U), static_cast<uint64_t>(kLogicDataMemBase + 2048U));
+  EXPECT_EQ(ReadUint64Slot(kernel.args(), 3U), static_cast<uint64_t>(kLogicDataMemBase + 4096U));
+}
+
+TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskFailsWhenCustomOpNotRegistered) {
+  ExpectGenerateTaskFailed("TestUnregisteredCustomOp_BuilderTest");
+}
+
+TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskFailsWhenRegisteredOpIsNotOfflineLaunchOp) {
+  const std::string kTestOpType = "TestBaseOnlyCustomOp_BuilderTest";
+  auto creator = []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<MockBaseOnlyCustomOp>();
+  };
+  ASSERT_EQ(CustomOpFactory::RegisterCustomOpCreator(AscendString(kTestOpType.c_str()), creator), GRAPH_SUCCESS);
+
+  ExpectGenerateTaskFailed(kTestOpType);
+}
+
+TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskSucceedsWhenRegisteredOpIsNotPortableOp) {
+  const std::string kTestOpType = "TestOfflineLaunchWithoutPortableOp_BuilderTest";
+  auto creator = []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<MockOfflineLaunchWithoutPortableCustomOp>();
+  };
+  ASSERT_EQ(CustomOpFactory::RegisterCustomOpCreator(AscendString(kTestOpType.c_str()), creator), GRAPH_SUCCESS);
+
+  auto node = BuildStaticCustomNode(kTestOpType);
+  ASSERT_NE(node, nullptr);
+
+  std::vector<domi::TaskDef> tasks;
+  EXPECT_EQ(GenerateTaskForNode(node, tasks), SUCCESS);
+
+  ASSERT_EQ(tasks.size(), 1U);
+  const auto &kernel = tasks[0].kernel();
+  EXPECT_EQ(kernel.kernel_name(), "custom_without_portable_kernel");
+  EXPECT_EQ(kernel.block_dim(), 2U);
+  ASSERT_EQ(kernel.args().size(), 24);
+  EXPECT_EQ(ReadUint64Slot(kernel.args(), 0U), static_cast<uint64_t>(kLogicDataMemBase + 1024U));
+  EXPECT_EQ(ReadUint64Slot(kernel.args(), 1U), static_cast<uint64_t>(kLogicDataMemBase + 2048U));
+  EXPECT_EQ(ReadUint64Slot(kernel.args(), 2U), 9U);
+}
+
+TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskFailsWhenDeclareDoesNotAddLaunch) {
+  const std::string kTestOpType = "TestNoOfflineLaunchCustomOp_BuilderTest";
+  auto creator = []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<MockOfflineLaunchWithoutAddLaunchCustomOp>();
+  };
+  ASSERT_EQ(CustomOpFactory::RegisterCustomOpCreator(AscendString(kTestOpType.c_str()), creator), GRAPH_SUCCESS);
+
+  ExpectGenerateTaskFailedWithStatus(kTestOpType, INTERNAL_ERROR);
+}
+
+TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskFailsWithGraphFailedWhenDeclareOfflineLaunchFails) {
+  const std::string kTestOpType = "TestDeclareOfflineLaunchFailsCustomOp_BuilderTest";
+  auto creator = []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<MockOfflineLaunchReturnsInternalErrorCustomOp>();
+  };
+  ASSERT_EQ(CustomOpFactory::RegisterCustomOpCreator(AscendString(kTestOpType.c_str()), creator), GRAPH_SUCCESS);
+
+  ExpectGenerateTaskFailedWithStatus(kTestOpType, GRAPH_FAILED);
+}
+
+TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskFailsWhenOutputShapeIsDynamic) {
+  const std::string kTestOpType = "TestDynamicShapeCustomOp_BuilderTest";
+  auto creator = []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<MockOfflineLaunchCustomOp>();
+  };
+  ASSERT_EQ(CustomOpFactory::RegisterCustomOpCreator(AscendString(kTestOpType.c_str()), creator), GRAPH_SUCCESS);
+
+  auto node = BuildStaticCustomNode(kTestOpType);
+  ASSERT_NE(node, nullptr);
+  auto op_desc = node->GetOpDesc();
+  ASSERT_NE(op_desc, nullptr);
+  op_desc->MutableOutputDesc(0U)->SetShape(GeShape({-1, 16}));
+
+  std::vector<domi::TaskDef> tasks;
+  EXPECT_NE(GenerateTaskForNode(node, tasks), SUCCESS);
+  EXPECT_TRUE(tasks.empty());
+}
+
+TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskFailsWhenOfflineLaunchRejectsParameters) {
+  const std::vector<std::pair<std::string, InvalidOfflineLaunchCase>> cases = {
+      {"TestInvalidEmptyKernelNameCustomOp_BuilderTest", InvalidOfflineLaunchCase::kEmptyName},
+      {"TestInvalidEmptyKernelBinCustomOp_BuilderTest", InvalidOfflineLaunchCase::kEmptyBin},
+      {"TestInvalidZeroBlockDimCustomOp_BuilderTest", InvalidOfflineLaunchCase::kZeroBlockDim},
+      {"TestInvalidEmptyArgsCustomOp_BuilderTest", InvalidOfflineLaunchCase::kEmptyArgs},
+  };
+
+  for (const auto &test_case : cases) {
+    const std::string &op_type = test_case.first;
+    const InvalidOfflineLaunchCase invalid_case = test_case.second;
+    auto creator = [invalid_case]() -> std::unique_ptr<BaseCustomOp> {
+      return std::make_unique<MockInvalidOfflineLaunchCustomOp>(invalid_case);
+    };
+    ASSERT_EQ(CustomOpFactory::RegisterCustomOpCreator(AscendString(op_type.c_str()), creator), GRAPH_SUCCESS);
+    ExpectGenerateTaskFailed(op_type);
+  }
 }
 
 }  // namespace custom

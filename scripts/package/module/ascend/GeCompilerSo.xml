@@ -29,6 +29,7 @@
         <file value="libaicpu_engine_common.so" file_type="shared"/>
         <file value="libfmk_parser.so" file_type="shared"/>
         <file value="libge_compiler.so" file_type="shared"/>
+        <file value="liblowering.so" file_type="shared"/>
         <file value="libfmk_onnx_parser.so" file_type="shared"/>
         <file value="libhcom_graph_adaptor.so" file_type="shared"/>
         <file value="libhcom_opskernel_builder.so" file_type="shared" dst_path="lib64/plugin/opskernel" install_path="$(TARGET_ENV)/lib64/plugin/opskernel"/>
@@ -66,6 +67,7 @@
     <file_info value="devlib" copy_type="delivery" dst_path="devlib/linux/x86_64" install_path="$(TARGET_ENV)/devlib/linux/x86_64" install_mod="440" optional="true">
         <file value="libfmk_parser.so" file_type="shared" install_type="devel"/>
         <file value="libge_compiler.so" file_type="shared" install_type="devel"/>
+        <file value="liblowering.so" file_type="shared" install_type="devel"/>
         <file value="libfmk_onnx_parser.so" file_type="shared" install_type="devel"/>
         <file value="libge_runner.so" file_type="shared" install_type="devel"/>
         <file value="libge_runner_v2.so" file_type="shared" install_type="devel"/>
@@ -74,6 +76,7 @@
     <file_info value="devlib" copy_type="delivery" dst_path="devlib/linux/aarch64" install_path="$(TARGET_ENV)/devlib/linux/aarch64" install_mod="440" optional="true">
         <file value="libfmk_parser.so" file_type="shared" install_type="devel"/>
         <file value="libge_compiler.so" file_type="shared" install_type="devel"/>
+        <file value="liblowering.so" file_type="shared" install_type="devel"/>
         <file value="libfmk_onnx_parser.so" file_type="shared" install_type="devel"/>
         <file value="libge_runner.so" file_type="shared" install_type="devel"/>
         <file value="libge_runner_v2.so" file_type="shared" install_type="devel"/>
