@@ -10,7 +10,6 @@
 
 #include <gtest/gtest.h>
 
-#include "common/python_runtime/ge_python_runtime_manager.h"
 #include "macro_utils/dt_public_scope.h"
 #include "generator/ge_generator.h"
 #include "graph/utils/tensor_utils.h"
