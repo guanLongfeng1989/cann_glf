@@ -79,25 +79,24 @@ void TracingRecordDuration(const ge::TracingModule stage, const std::vector<std:
 void ReportTracingRecordDuration(const ge::TracingModule stage) {};
 }
 
-#include "common/platform_context.h"
+#include "common/autofuse_platform_api.h"
 namespace ge {
-std::mutex PlatformContext::mutex_;
 static std::string g_soc_ver;
-PlatformContext &PlatformContext::GetInstance() {
-  static PlatformContext instance;
-  return instance;
-}
-void PlatformContext::SetPlatform(const std::string &platform_name) {
+
+ge::Status SetAutofusePlatform(const std::string &platform_name) {
   g_soc_ver = platform_name;
+  return ge::SUCCESS;
 }
-ge::Status PlatformContext::GetCurrentPlatformString(std::string &platform_name) {
+
+ge::Status GetAutofusePlatform(std::string &platform_name) {
   if (g_soc_ver.empty()) {
     g_soc_ver = "2201";
   }
   platform_name = g_soc_ver;
   return ge::SUCCESS;
 }
-ge::Status PlatformContext::Initialize() {
-  return ge::SUCCESS;
+
+void ResetAutofusePlatform() {
+  g_soc_ver.clear();
 }
 }  // namespace ge
