@@ -14,10 +14,9 @@
 
 from __future__ import annotations
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Optional, Union
+from typing import Optional, Union
 
-if TYPE_CHECKING:
-    from .context import EagerOpExecutionContext
+from ._native import EagerOpExecutionContext, KernelArgs, Shape, StorageFormat, StorageShape, Tensor, TensorPlacement
 
 
 StatusLike = Optional[Union[bool, int]]
@@ -31,5 +30,5 @@ class EagerExecuteOp(BaseCustomOp):
     """Base class for Python eager execute custom ops."""
 
     @abstractmethod
-    def execute(self, ctx: "EagerOpExecutionContext") -> StatusLike:
+    def execute(self, ctx: EagerOpExecutionContext) -> StatusLike:
         raise NotImplementedError

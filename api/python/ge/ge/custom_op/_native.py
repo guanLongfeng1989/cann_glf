@@ -10,11 +10,28 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-"""Python type declarations for custom op execution context."""
+"""Load and re-export the Python custom op native module."""
 
+from __future__ import annotations
 
-class EagerOpExecutionContext:
-    """Borrowed view of gert::EagerOpExecutionContext provided by native binding."""
+__all__ = [
+    "EagerOpExecutionContext",
+    "KernelArgs",
+    "Shape",
+    "StorageFormat",
+    "StorageShape",
+    "Tensor",
+    "TensorPlacement",
+]
 
-    def __init__(self) -> None:
-        raise TypeError("EagerOpExecutionContext cannot be constructed from Python")
+from importlib import import_module
+
+_native = import_module("ge.custom_op._ge_custom_op_native")
+
+EagerOpExecutionContext = _native.EagerOpExecutionContext
+KernelArgs = _native.KernelArgs
+Shape = _native.Shape
+StorageFormat = _native.StorageFormat
+StorageShape = _native.StorageShape
+Tensor = _native.Tensor
+TensorPlacement = _native.TensorPlacement

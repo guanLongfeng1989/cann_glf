@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 try:
+    bootstrap = importlib.import_module("ge.custom_op.bootstrap")
     bridge = importlib.import_module("ge.custom_op._bridge")
     custom_op = importlib.import_module("ge.custom_op")
 except ImportError as exc:
@@ -27,7 +28,7 @@ except ImportError as exc:
 
 @pytest.fixture(autouse=True)
 def clear_python_custom_op_runtime(monkeypatch):
-    monkeypatch.delenv(custom_op.ENV_PY_CUSTOM_OP_PATH, raising=False)
+    monkeypatch.delenv(bootstrap.ENV_PY_CUSTOM_OP_PATH, raising=False)
     custom_op.clear_registered_custom_ops()
     bridge.clear_custom_op_holders()
     bridge.clear_loaded_custom_op_modules()
@@ -142,7 +143,7 @@ def test_bridge_rejects_unknown_descriptor_key():
 
 def test_bridge_loads_custom_op_plugins_from_env_path(tmp_path, monkeypatch):
     module_path = _write_custom_op_module(tmp_path, "env_custom_op", "EnvCustomOp", "EnvCustom")
-    monkeypatch.setenv(custom_op.ENV_PY_CUSTOM_OP_PATH, str(module_path))
+    monkeypatch.setenv(bootstrap.ENV_PY_CUSTOM_OP_PATH, str(module_path))
 
     descriptors = bridge.load_and_get_custom_op_descriptors()
 
@@ -153,7 +154,7 @@ def test_bridge_loads_custom_op_plugins_from_env_path(tmp_path, monkeypatch):
 
 
 def test_load_custom_op_plugins_rejects_missing_path(monkeypatch):
-    monkeypatch.setenv(custom_op.ENV_PY_CUSTOM_OP_PATH, "/path/not/exist/custom_op.py")
+    monkeypatch.setenv(bootstrap.ENV_PY_CUSTOM_OP_PATH, "/path/not/exist/custom_op.py")
 
     with pytest.raises(FileNotFoundError, match="python custom op path does not exist"):
         bridge.load_and_get_custom_op_descriptors()

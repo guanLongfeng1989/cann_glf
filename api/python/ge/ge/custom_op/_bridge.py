@@ -49,7 +49,7 @@ def _get_holder(instance_id: str) -> _CustomOpHolder:
 def _get_eager_execute_op(instance_id: str) -> EagerExecuteOp:
     instance = _get_holder(instance_id).instance
     if not isinstance(instance, EagerExecuteOp):
-        raise TypeError(f"python custom op holder is not EagerExecuteOp: {instance_id}")
+        raise TypeError(f"python custom op does not implement EagerExecuteOp: {instance_id}")
     return instance
 
 
@@ -74,8 +74,11 @@ def destroy_custom_op_holder(instance_id: str) -> bool:
 
 
 def call_execute(instance_id: str, ctx) -> StatusLike:
-    custom_op = _get_eager_execute_op(instance_id)
-    return custom_op.execute(ctx)
+    try:
+        custom_op = _get_eager_execute_op(instance_id)
+        return custom_op.execute(ctx)
+    finally:
+        ctx._invalidate()
 
 
 def clear_custom_op_holders() -> None:
