@@ -686,41 +686,6 @@ def _strip_optional_werror(
     return bridge_target, native_target
 
 
-def _compile_and_link_targets(
-    args: argparse.Namespace,
-    bridge_target: TargetBuildInfo,
-    native_target: TargetBuildInfo,
-    tag_work_dir: Path,
-    artifact_dir: Path,
-    python_info: PythonBuildInfo,
-) -> None:
-    bridge_objects = _compile_sources(
-        args,
-        bridge_target,
-        [args.source_dir / BRIDGE_SOURCE],
-        tag_work_dir / "bridge_obj",
-        python_info,
-    )
-    native_sources = [args.source_dir / source for source in NATIVE_SOURCES]
-    native_objects = _compile_sources(
-        args, native_target, native_sources, tag_work_dir / "native_obj", python_info
-    )
-    _link_shared(
-        args,
-        bridge_target,
-        artifact_dir / "libge_python_pass_bridge.so",
-        bridge_objects,
-        python_info,
-    )
-    _link_shared(
-        args,
-        native_target,
-        artifact_dir / "_ge_pass_native.so",
-        native_objects,
-        python_info,
-    )
-
-
 def _build_native_artifacts(
     args: argparse.Namespace, python_info: PythonBuildInfo, is_current_tag: bool
 ) -> Optional[Path]:
@@ -750,9 +715,39 @@ def _build_native_artifacts(
             file=sys.stderr,
         )
         return None
-    _compile_and_link_targets(
-        args, bridge_target, native_target, tag_work_dir, artifact_dir, python_info
-    )
+
+    def _compile_and_link() -> None:
+        bridge_objects = _compile_sources(
+            args,
+            bridge_target,
+            [args.source_dir / BRIDGE_SOURCE],
+            tag_work_dir / "bridge_obj",
+            python_info,
+        )
+        native_sources = [args.source_dir / source for source in NATIVE_SOURCES]
+        native_objects = _compile_sources(
+            args,
+            native_target,
+            native_sources,
+            tag_work_dir / "native_obj",
+            python_info,
+        )
+        _link_shared(
+            args,
+            bridge_target,
+            artifact_dir / "libge_python_pass_bridge.so",
+            bridge_objects,
+            python_info,
+        )
+        _link_shared(
+            args,
+            native_target,
+            artifact_dir / "_ge_pass_native.so",
+            native_objects,
+            python_info,
+        )
+
+    _compile_and_link()
     _write_manifest(artifact_dir, python_info, args.platform_tag, args.bridge_abi)
     return artifact_dir
 
