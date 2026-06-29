@@ -27,6 +27,8 @@ if (NOT TARGET metadef_graph_protos_obj_af)
     add_dependencies(metadef_graph_protos_obj_af metadef_protos_af)
     target_compile_definitions(metadef_graph_protos_obj_af PRIVATE
         google=ascend_private
+        PROTOBUF_INLINE_NOT_IN_HEADERS=0
+        _GLIBCXX_USE_CXX11_ABI=0
     )
     target_compile_options(metadef_graph_protos_obj_af PRIVATE
         -fPIC
