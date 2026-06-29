@@ -14,7 +14,7 @@
 #include "ge_common/ge_api_error_codes.h"
 #include "graph/debug/ge_attr_define.h"
 #include "common/checker.h"
-#include "common/platform_context.h"
+#include "common/autofuse_platform_api.h"
 #include "graph/utils/graph_utils.h"
 #include "graph/operator_reg.h"
 #include "pattern_fusion/pattern_fusion.h"
@@ -120,7 +120,7 @@ ge::Status UpdateAutoFuseConfigByChipType() {
   if (fe::PlatformInfoManager::GeInstance().GetPlatformInfos(soc_version, plat_form_infos, optional_infos) == 0U) {
     std::string npu_arch;
     GE_ASSERT_TRUE(plat_form_infos.GetPlatformRes("version", "NpuArch", npu_arch));
-    ge::PlatformContext::GetInstance().SetPlatform(npu_arch);
+    GE_ASSERT_SUCCESS(ge::SetAutofusePlatform(npu_arch));
   }
 
   const auto backend_spec = optimize::BackendSpec::GetInstance();
