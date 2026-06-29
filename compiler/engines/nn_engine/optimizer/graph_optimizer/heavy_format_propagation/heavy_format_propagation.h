@@ -67,7 +67,7 @@ class HeavyFormatPropagation {
 
   HeavyFormatPropagation &operator=(const HeavyFormatPropagation &) = delete;
 
-  Status Initalize();
+  Status Initialize();
   /**
    * The main function of distributing heavy format and it is also the
    * interface given to graph optimizer.
