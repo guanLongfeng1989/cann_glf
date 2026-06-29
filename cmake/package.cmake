@@ -78,11 +78,12 @@ if("ge-compiler" IN_LIST BUILD_COMPONENT)
         install(TARGETS parser_common aicore_utils fusion_pass op_compile_adapter aicpu_engine_common fmk_parser ge_compiler fmk_onnx_parser opskernel ge_runner
                         slice aicpu_const_folding llm_engine jit_exe _caffe_parser func2graph flow_graph aihac_autofusion dflow_runner eager_style_graph_builder_base
                         eager_style_graph_builder_base_static ge_runner_v2 aihac_symbolizer compress compressweight
-                        hcom_gradient_split_tune hcom_graph_adaptor acl_op_compiler
+                        hcom_gradient_split_tune hcom_graph_adaptor acl_op_compiler lowering
                 LIBRARY DESTINATION ${ARCH_LINUX_PATH}/lib64 COMPONENT ge-compiler
                 ARCHIVE DESTINATION ${ARCH_LINUX_PATH}/lib64 COMPONENT ge-compiler
         )
-        install(TARGETS fmk_onnx_parser_stub fmk_parser_stub atc_stub_ge_compiler fwk_stub_ge_runner fwk_stub_ge_runner_v2 stub_acl_op_compiler
+        install(TARGETS fmk_onnx_parser_stub fmk_parser_stub atc_stub_ge_compiler fwk_stub_ge_runner fwk_stub_ge_runner_v2
+                        stub_acl_op_compiler stub_lowering
                 LIBRARY DESTINATION ${ARCH_LINUX_PATH}/devlib/linux/${TARGET_ARCH} COMPONENT ge-compiler
                 ARCHIVE DESTINATION ${ARCH_LINUX_PATH}/devlib/linux/${TARGET_ARCH} COMPONENT ge-compiler
         )
@@ -205,6 +206,21 @@ if("ge-compiler" IN_LIST BUILD_COMPONENT)
     install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/inc/external/acl/acl_op_compiler.h
             DESTINATION ${ARCH_LINUX_PATH}/include/acl COMPONENT ge-compiler
     )
+    install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/inc/graph_metadef/external/exe_graph/runtime/annotated_kernel_args.h
+                  ${CMAKE_CURRENT_SOURCE_DIR}/inc/graph_metadef/external/exe_graph/runtime/eager_op_execution_context.h
+                  ${CMAKE_CURRENT_SOURCE_DIR}/inc/graph_metadef/external/exe_graph/runtime/offline_launch_context.h
+                  ${CMAKE_CURRENT_SOURCE_DIR}/inc/graph_metadef/external/exe_graph/runtime/offline_launch_task.h
+                  ${CMAKE_CURRENT_SOURCE_DIR}/inc/graph_metadef/external/exe_graph/runtime/op_compile_context.h
+                  ${CMAKE_CURRENT_SOURCE_DIR}/inc/graph_metadef/external/exe_graph/runtime/update_args_context.h
+                  ${CMAKE_CURRENT_SOURCE_DIR}/inc/graph_metadef/external/exe_graph/runtime/kernel_args.h
+            DESTINATION ${ARCH_LINUX_PATH}/include/exe_graph/runtime COMPONENT ge-compiler
+    )
+    install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/inc/graph_metadef/external/graph/custom_op.h
+            DESTINATION ${ARCH_LINUX_PATH}/include/graph COMPONENT ge-compiler
+    )
+    install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/inc/graph_metadef/external/graph/utils/args_format_desc.h
+            DESTINATION ${ARCH_LINUX_PATH}/include/graph/utils COMPONENT ge-compiler
+    )
     install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/parser/parser/func_to_graph/func2graph.py
             DESTINATION ${ARCH_LINUX_PATH}/python/func2graph COMPONENT ge-compiler
     )
@@ -269,7 +285,10 @@ if("ge-executor" IN_LIST BUILD_COMPONENT)
     install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/inc/external/acl/ops/acl_cblas.h
             DESTINATION ${ARCH_LINUX_PATH}/include/acl/ops COMPONENT ge-executor
     )
-    install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/inc/graph_metadef/external/exe_graph/runtime/eager_op_execution_context.h
+    install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/inc/graph_metadef/external/exe_graph/runtime/annotated_kernel_args.h
+            ${CMAKE_CURRENT_SOURCE_DIR}/inc/graph_metadef/external/exe_graph/runtime/eager_op_execution_context.h
+            ${CMAKE_CURRENT_SOURCE_DIR}/inc/graph_metadef/external/exe_graph/runtime/offline_launch_context.h
+            ${CMAKE_CURRENT_SOURCE_DIR}/inc/graph_metadef/external/exe_graph/runtime/offline_launch_task.h
             ${CMAKE_CURRENT_SOURCE_DIR}/inc/graph_metadef/external/exe_graph/runtime/op_compile_context.h
             ${CMAKE_CURRENT_SOURCE_DIR}/inc/graph_metadef/external/exe_graph/runtime/update_args_context.h
             ${CMAKE_CURRENT_SOURCE_DIR}/inc/graph_metadef/external/exe_graph/runtime/kernel_args.h
@@ -293,6 +312,9 @@ if("ge-executor" IN_LIST BUILD_COMPONENT)
     )
     install(FILES ${EXTERNAL_GRAPH_FILES}
             DESTINATION ${ARCH_LINUX_PATH}/include/graph COMPONENT ge-executor
+    )
+    install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/inc/graph_metadef/external/graph/utils/args_format_desc.h
+            DESTINATION ${ARCH_LINUX_PATH}/include/graph/utils COMPONENT ge-executor
     )
     install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/compiler/engines/hccl_engine/inc/hcom_executor.h
             DESTINATION ${ARCH_LINUX_PATH}/include/graph COMPONENT ge-executor
