@@ -85,19 +85,29 @@ def _query_current_python_build_info() -> Optional[PythonBuildInfo]:
         pybind_include = None
 
     version = sysconfig.get_config_var("VERSION") or f"{sys.version_info.major}.{sys.version_info.minor}"
-    libdir = sysconfig.get_config_var("LIBDIR") or ""
+    lib_version = version + ("m" if sys.version_info[:2] <= (3, 7) else "") if version else ""
+    libdirs: List[Path] = []
+    for item in [
+        Path(sys.prefix) / "lib",
+        Path(sys.exec_prefix) / "lib",
+        Path(sys.executable).resolve().parent.parent / "lib",
+        sysconfig.get_config_var("LIBDIR") or "",
+    ]:
+        path = Path(item)
+        if item and path not in libdirs:
+            libdirs.append(path)
     candidates = [
         sysconfig.get_config_var("LDLIBRARY"),
         sysconfig.get_config_var("INSTSONAME"),
         sysconfig.get_config_var("LIBRARY"),
-        f"libpython{version}.so.1.0" if version else "",
-        f"libpython{version}.so" if version else "",
+        f"libpython{lib_version}.so.1.0" if lib_version else "",
+        f"libpython{lib_version}.so" if lib_version else "",
     ]
     seen: List[str] = []
     for candidate in candidates:
         if candidate and candidate not in seen:
             seen.append(candidate)
-    matches = [Path(libdir) / item for item in seen if libdir and (Path(libdir) / item).exists()]
+    matches = [directory / item for item in seen for directory in libdirs if (directory / item).exists()]
     shared = next((item for item in matches if ".so" in item.name), None)
     library = shared or (matches[0] if matches else None)
 
