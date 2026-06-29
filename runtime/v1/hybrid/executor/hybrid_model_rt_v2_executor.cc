@@ -12,6 +12,8 @@
 
 #include <sys/syscall.h>
 #include <sys/mman.h>
+#include <time.h>
+#include <stdio.h>
 #include <memory>
 #include "lowering/model_converter.h"
 #include "framework/runtime/model_v2_executor.h"
@@ -1516,7 +1518,16 @@ Status HybridModelRtV2Executor::Execute(const std::vector<gert::Tensor> &inputs,
   GE_ASSERT_SUCCESS(CheckInputIsOnDevice());
 
   if (!memcpy_batch_params_.dsts.empty()) {
+    struct timespec ts_h2d_start, ts_h2d_end;
+    clock_gettime(CLOCK_REALTIME, &ts_h2d_start);
     GE_ASSERT_SUCCESS(TensorTransUtils::TryBatchMemcpy(memcpy_batch_params_));
+    clock_gettime(CLOCK_REALTIME, &ts_h2d_end);
+    printf("[thj_ts] H2D batch_memcpy start=%lld end=%lld cost=%lld num_inputs=%zu\n",
+           (long long)((int64_t)ts_h2d_start.tv_sec * 1000000000 + ts_h2d_start.tv_nsec),
+           (long long)((int64_t)ts_h2d_end.tv_sec * 1000000000 + ts_h2d_end.tv_nsec),
+           (long long)((int64_t)(ts_h2d_end.tv_sec - ts_h2d_start.tv_sec) * 1000000000 +
+                       (ts_h2d_end.tv_nsec - ts_h2d_start.tv_nsec)),
+           memcpy_batch_params_.dsts.size());
   }
 
   outputs.clear();
