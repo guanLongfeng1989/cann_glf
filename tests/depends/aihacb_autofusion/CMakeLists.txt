@@ -72,7 +72,6 @@ target_include_directories(aihacb_autofusion_stub PRIVATE
         ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/ascir
         ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/ascir/meta
         ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/ascir/utils
-        ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/common
         ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/graph_metadef
         ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/graph_metadef/graph
         ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse/graph_metadef/graph/ascendc_ir
