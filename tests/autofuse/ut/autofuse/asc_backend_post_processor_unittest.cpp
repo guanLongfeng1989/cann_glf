@@ -26,7 +26,7 @@
 #include "attribute_group/attr_group_shape_env.h"
 #include "can_fuse/backend/asc_backend_fusion_decider.h"
 #include "post_process/scheduler_adapter/adaption_complete_node_attrs.h"
-#include "ascir_registry.h"
+#include "graph/ascendc_ir/ascir_registry.h"
 #include "platform_context.h"
 
 namespace ge {
