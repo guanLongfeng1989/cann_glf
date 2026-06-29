@@ -2594,4 +2594,42 @@ TEST_F(STEST_stream_allocator, dynamic_multi_stream_with_auto_multistream_parall
   EXPECT_EQ(ret, SUCCESS);
   unsetenv("ENABLE_DYNAMIC_SHAPE_MULTI_STREAM");
 }
+
+/**
+ * 用例描述：测试动态shape多流通过环境变量回退读取auto multi-stream并行模式
+ * 预置条件：通过环境变量开启动态shape多流，Session选项中auto multi-stream为空
+ * 测试步骤：
+ *   1. 构造一张动态shape图
+ *   2. 设置ENABLE_DYNAMIC_SHAPE_MULTI_STREAM=1和GE_AUTO_MULTISTREAM_PARALLEL_MODE=LoadBalance:8
+ *   3. 通过Session执行AddGraph和BuildGraph触发编译
+ * 预期结果：
+ *   1. AddGraph成功
+ *   2. BuildGraph成功，MiniDAGStreamPass不因Session选项为空被跳过
+ */
+TEST_F(STEST_stream_allocator, dynamic_multi_stream_with_auto_multistream_parallel_mode_env_success) {
+  REGISTER_CUSTOM_PASS("MiniDAGStreamPass")
+      .CustomAllocateStreamPassFn([](const ge::ConstGraphPtr &graph, ge::StreamPassContext &context) -> ge::Status {
+        return ge::RunMiniDAGStreamPass(graph, context);
+      })
+      .Stage(ge::CustomPassStage::kAfterAssignLogicStream);
+  error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+  setenv("ENABLE_DYNAMIC_SHAPE_MULTI_STREAM", "1", 0);
+  setenv("GE_AUTO_MULTISTREAM_PARALLEL_MODE", "LoadBalance:8", 1);
+  gert::GertRuntimeStub runtime_stub;
+  gert::MagicOpFakerBuilder(RELU).KernelFunc([](gert::KernelContext *) { return ge::GRAPH_SUCCESS; }).Build(runtime_stub);
+  auto root_graph = BuildSimpleDynamicGraph();
+  auto graph = GraphUtilsEx::CreateGraphFromComputeGraph(root_graph);
+
+  map<string, string> options = {{"ge.autoMultistreamParallelMode", ""}};
+  Session session(options);
+  auto ret = session.AddGraph(0, graph, options);
+  EXPECT_EQ(ret, SUCCESS);
+
+  std::vector<InputTensorInfo> inputs;
+  ret = session.BuildGraph(0, inputs);
+  EXPECT_EQ(ret, SUCCESS);
+  unsetenv("GE_AUTO_MULTISTREAM_PARALLEL_MODE");
+  unsetenv("ENABLE_DYNAMIC_SHAPE_MULTI_STREAM");
+}
+
 }  // namespace ge

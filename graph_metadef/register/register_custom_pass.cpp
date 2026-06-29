@@ -10,6 +10,8 @@
 
 #include "register/register_custom_pass.h"
 
+#include <cstdlib>
+
 #include "common/checker.h"
 
 #include "register/custom_pass_helper.h"
@@ -33,13 +35,31 @@ const std::map<CustomPassStage, std::string> kCustomPassStageToStringMap = {
     {CustomPassStage::kInvalid, "InvalidStage"}};
 
 namespace {
+constexpr const char_t *const kAutoMultistreamParallelMode = "ge.autoMultistreamParallelMode";
+constexpr const char_t *const kEnvAutoMultistreamParallelMode = "GE_AUTO_MULTISTREAM_PARALLEL_MODE";
+
 std::string CustomPassStageToString(CustomPassStage stage) {
   GE_ASSERT_TRUE(stage <= CustomPassStage::kInvalid);
   return kCustomPassStageToStringMap.find(stage)->second;
 }
 
+std::string GetAutoMultistreamParallelMode() {
+  std::string multi_stream_mode;
+  (void)GetContext().GetOption(kAutoMultistreamParallelMode, multi_stream_mode);
+  if (!multi_stream_mode.empty()) {
+    return multi_stream_mode;
+  }
+
+  const char_t *env_multi_stream_mode = std::getenv(kEnvAutoMultistreamParallelMode);
+  if (env_multi_stream_mode == nullptr) {
+    return "";
+  }
+  GELOGI("Use ge.autoMultistreamParallelMode from environment variable %s.", kEnvAutoMultistreamParallelMode);
+  return env_multi_stream_mode;
+}
+
 Status RunAllocateStreamPass(const PassRegistrationData &reg_data, const GraphPtr &graph,
-                             CustomPassContext &custom_pass_context) {
+                              CustomPassContext &custom_pass_context) {
   GE_ASSERT_NOTNULL(graph);
   const auto allocate_stream_pass_func = reg_data.GetCustomAllocateStreamPass();
   if (allocate_stream_pass_func == nullptr) {
@@ -56,9 +76,8 @@ Status RunAllocateStreamPass(const PassRegistrationData &reg_data, const GraphPt
 
   // DAG 模块开关判断：仅判断 option 是否存在，具体解析和错误处理由 RunMiniDAGStreamPass 负责
   if (reg_data.GetPassName() == "MiniDAGStreamPass") {
-    std::string multi_stream_mode;
-    if (GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode) != GRAPH_SUCCESS ||
-        multi_stream_mode.empty()) {
+    const std::string multi_stream_mode = GetAutoMultistreamParallelMode();
+    if (multi_stream_mode.empty()) {
       GELOGI("MiniDAGStreamPass skipped: ge.autoMultistreamParallelMode not set.");
       return SUCCESS;
     }

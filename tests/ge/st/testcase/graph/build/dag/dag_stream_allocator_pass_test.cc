@@ -579,4 +579,27 @@ TEST_F(MiniDAGStreamPassTest, RunPass_InvalidUnknownAlgoName) {
   ge::GetThreadLocalContext().SetGraphOption({});
 }
 
+/**
+ * 场景: ge.autoMultistreamParallelMode为空时，通过GE_AUTO_MULTISTREAM_PARALLEL_MODE回退读取配置
+ */
+TEST_F(MiniDAGStreamPassTest, RunPass_UseAutoMultistreamEnvWhenOptionEmpty) {
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+  setenv("GE_AUTO_MULTISTREAM_PARALLEL_MODE", ":812", 1);
+
+  auto compute_graph = gert::ShareGraph::BuildStaticAbsReluExpAddNodeGraph();
+  ASSERT_NE(compute_graph, nullptr);
+
+  auto graph = GraphUtilsEx::CreateGraphPtrFromComputeGraph(compute_graph);
+  ASSERT_NE(graph, nullptr);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::FAILED);
+
+  unsetenv("GE_AUTO_MULTISTREAM_PARALLEL_MODE");
+  ge::GetThreadLocalContext().SetGraphOption({});
+}
+
 }  // namespace ge
