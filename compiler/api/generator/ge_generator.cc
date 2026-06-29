@@ -102,15 +102,12 @@ bool IsOptional(const ge::GeTensorDesc &tensor_desc) {
   return tensor_desc.GetFormat() == ge::FORMAT_RESERVED && tensor_desc.GetDataType() == ge::DT_UNDEFINED;
 }
 
-bool IsMobile() {
-  const std::set<std::string> mobile_soc_version_list = {
-      "KirinX90",
-      "Kirin9030",
-  };
+bool IsMobile()
+{
   std::string soc_version;
   (void)ge::GetContext().GetOption(ge::SOC_VERSION, soc_version);
   GELOGI("[Mobile] SOC_VERSION: %s.", soc_version.c_str());
-  if (mobile_soc_version_list.find(soc_version) == mobile_soc_version_list.end()) {
+  if (ge::configure_option::kMobileSocVersions.find(soc_version) == ge::configure_option::kMobileSocVersions.end()) {
     return false;
   }
   GELOGI("[Mobile] SOC_VERSION: %s is mobile.", soc_version.c_str());

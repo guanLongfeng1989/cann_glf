@@ -244,6 +244,7 @@ static const char_t *const DETERMINISTIC_LEVEL = "ge.deterministicLevel";
 const char_t *const OP_DEBUG_OPTION = "op_debug_option";
 const char_t *const TILING_SCHEDULE_OPTIMIZE = "ge.tiling_schedule_optimize";
 const char_t *const GRAPH_MAX_PARALLEL_MODEL_NUM = "ge.graphMaxParallelModelNum";
+const std::set<std::string> kMobileSocVersions = {"KirinX90", "Kirin9030"};
 }  // namespace configure_option
 // Configure stream num by Session constructor options param,
 // its value should be int32_t type, default value is "1"

@@ -6,6 +6,10 @@
         <path value="$(TARGET_ENV)/include/ge/fusion/pass" install_mod="555"/>
         <path value="$(TARGET_ENV)/include/ge/cmake" install_mod="555"/>
         <path value="$(TARGET_ENV)/include/flow_graph" install_mod="555"/>
+        <path value="$(TARGET_ENV)/include/exe_graph" install_mod="555"/>
+        <path value="$(TARGET_ENV)/include/exe_graph/runtime" install_mod="555"/>
+        <path value="$(TARGET_ENV)/include/graph" install_mod="555"/>
+        <path value="$(TARGET_ENV)/include/graph/utils" install_mod="555"/>
         <path value="$(TARGET_ENV)/include/acl" install_mod="555"/>
         <path value="$(TARGET_ENV)/include/acl/error_codes" install_mod="555"/>
         <path value="$(TARGET_ENV)/include/parser" install_mod="555"/>
@@ -47,6 +51,21 @@
     </file_info>
     <file_info value="include" copy_type="source" dst_path="include/acl" install_path="$(TARGET_ENV)/include/acl" install_type="devel" install_mod="440">
         <file value="acl_op_compiler.h"/>
+    </file_info>
+    <file_info value="include" copy_type="source" src_path="include/external/exe_graph/runtime" dst_path="include/exe_graph/runtime" install_path="$(TARGET_ENV)/include/exe_graph/runtime" install_type="devel" install_mod="440">
+        <file value="annotated_kernel_args.h"/>
+        <file value="eager_op_execution_context.h"/>
+        <file value="offline_launch_context.h"/>
+        <file value="offline_launch_task.h"/>
+        <file value="op_compile_context.h"/>
+        <file value="update_args_context.h"/>
+        <file value="kernel_args.h"/>
+    </file_info>
+    <file_info value="include" copy_type="source" dst_path="include/graph" install_path="$(TARGET_ENV)/include/graph" install_type="devel" install_mod="440">
+        <file value="custom_op.h"/>
+    </file_info>
+    <file_info value="include" copy_type="source" src_path="include/external/graph/utils" dst_path="include/graph/utils" install_path="$(TARGET_ENV)/include/graph/utils" install_type="devel" install_mod="440">
+        <file value="args_format_desc.h"/>
     </file_info>
     <file_info value="include" copy_type="source" dst_path="include/ge/fusion" install_path="$(TARGET_ENV)/include/ge/fusion" install_type="devel" install_mod="440">
         <file value="graph_rewriter.h"/>
