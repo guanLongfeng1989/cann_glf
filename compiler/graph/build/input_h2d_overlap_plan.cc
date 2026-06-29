@@ -12,9 +12,7 @@
 
 #include <algorithm>
 #include <cinttypes>
-#include <cstdlib>
 #include <deque>
-#include <iterator>
 #include <limits>
 #include <map>
 #include <unordered_set>
@@ -52,7 +50,6 @@ constexpr const char *kInputH2DOverlapPlanAttrSize = "size";
 constexpr const char *kInputH2DOverlapPlanAttrStreamId = "stream_id";
 constexpr const char *kInputH2DOverlapPlanAttrEventId = "event_id";
 constexpr const char *kInputH2DOverlapPlanAttrWaitTaskId = "wait_task_id";
-constexpr const char *kInputH2DOverlapDisableGroupMergeEnv = "INPUTH2D_OVERLAP_DISABLE_GROUP_MERGE";
 
 using NodeToTopoIndex = std::map<NodePtr, int64_t>;
 
@@ -242,25 +239,6 @@ bool IsCopyInfoMatched(const InputH2DOverlapCandidateInput &input, const InputH2
   return input.output_offset == static_cast<int64_t>(copy_info.allocation_offset);
 }
 
-bool IsSameWaitPointPlacement(const InputH2DOverlapWaitPoint &lhs,
-                              const InputH2DOverlapWaitPoint &rhs) {
-  return (lhs.consumer_node == rhs.consumer_node) && (lhs.consumer_node_name == rhs.consumer_node_name) &&
-         (lhs.logical_stream_id == rhs.logical_stream_id) && (lhs.consumer_topo_index == rhs.consumer_topo_index);
-}
-
-bool IsSameWaitPointSet(const std::vector<InputH2DOverlapWaitPoint> &lhs,
-                        const std::vector<InputH2DOverlapWaitPoint> &rhs) {
-  if (lhs.size() != rhs.size()) {
-    return false;
-  }
-  for (size_t i = 0U; i < lhs.size(); ++i) {
-    if (!IsSameWaitPointPlacement(lhs[i], rhs[i])) {
-      return false;
-    }
-  }
-  return true;
-}
-
 bool IsTopoIndexBefore(const int64_t lhs, const int64_t rhs) {
   if (lhs == rhs) {
     return false;
@@ -290,17 +268,6 @@ uint32_t GetFirstInputIndex(const InputH2DOverlapCopyGroup &group) {
     first_input_index = std::min(first_input_index, input.input_index);
   }
   return first_input_index;
-}
-
-uint64_t GetCopyGroupBytes(const InputH2DOverlapCopyGroup &group) {
-  uint64_t group_bytes = 0U;
-  for (const auto &input : group.inputs) {
-    if (group_bytes > (std::numeric_limits<uint64_t>::max() - input.size)) {
-      return std::numeric_limits<uint64_t>::max();
-    }
-    group_bytes += input.size;
-  }
-  return group_bytes;
 }
 
 bool IsCopyGroupBefore(const InputH2DOverlapCopyGroup &lhs, const InputH2DOverlapCopyGroup &rhs) {
@@ -337,94 +304,11 @@ Status AddInputToCopyGroup(const InputH2DOverlapCandidateInput &input,
                            InputH2DOverlapCopyGroupPlan &group_plan) {
   GE_ASSERT_TRUE(!input.wait_points.empty(), "input:%u has no wait point.", input.input_index);
 
-  for (auto &group : group_plan.groups) {
-    if (!IsSameWaitPointSet(group.wait_points, input.wait_points)) {
-      continue;
-    }
-    group.inputs.emplace_back(copy_item);
-    return SUCCESS;
-  }
-
   InputH2DOverlapCopyGroup group;
   group.inputs.emplace_back(copy_item);
   group.wait_points = input.wait_points;
   group_plan.groups.emplace_back(std::move(group));
   return SUCCESS;
-}
-
-bool IsSingleStreamCopyGroup(const InputH2DOverlapCopyGroup &group) {
-  return group.wait_points.size() == 1U;
-}
-
-bool IsSameLogicalStreamGroup(const InputH2DOverlapCopyGroup &lhs, const InputH2DOverlapCopyGroup &rhs) {
-  return IsSingleStreamCopyGroup(lhs) && IsSingleStreamCopyGroup(rhs) &&
-         (lhs.wait_points[0].logical_stream_id == rhs.wait_points[0].logical_stream_id);
-}
-
-bool IsMergeTopoSpanAllowed(const InputH2DOverlapCopyGroup &lhs, const InputH2DOverlapCopyGroup &rhs) {
-  const auto lhs_topo = GetEarliestConsumerTopoIndex(lhs);
-  const auto rhs_topo = GetEarliestConsumerTopoIndex(rhs);
-  if ((lhs_topo == kInvalidTopoIndex) || (rhs_topo == kInvalidTopoIndex)) {
-    return false;
-  }
-  return (rhs_topo >= lhs_topo) && ((rhs_topo - lhs_topo) <= kInputH2DOverlapMaxMergedGroupTopoSpan);
-}
-
-bool CanMergeCopyGroup(const InputH2DOverlapCopyGroup &current, const InputH2DOverlapCopyGroup &next) {
-  if (!IsSameLogicalStreamGroup(current, next) || !IsMergeTopoSpanAllowed(current, next)) {
-    return false;
-  }
-  if ((current.inputs.size() + next.inputs.size()) > kInputH2DOverlapMaxMergedGroupInputCount) {
-    return false;
-  }
-  const uint64_t current_bytes = GetCopyGroupBytes(current);
-  const uint64_t next_bytes = GetCopyGroupBytes(next);
-  if (current_bytes > (std::numeric_limits<uint64_t>::max() - next_bytes)) {
-    return false;
-  }
-  return (current_bytes + next_bytes) <= kInputH2DOverlapMaxMergedGroupBytes;
-}
-
-void MergeCopyGroup(InputH2DOverlapCopyGroup &current, InputH2DOverlapCopyGroup &&next) {
-  current.inputs.insert(current.inputs.end(), std::make_move_iterator(next.inputs.begin()),
-                        std::make_move_iterator(next.inputs.end()));
-}
-
-bool IsAdjacentGroupMergeDisabled() {
-  const char *const env_value = std::getenv(kInputH2DOverlapDisableGroupMergeEnv);
-  return (env_value != nullptr) && (env_value[0] != '\0') && (env_value[0] != '0');
-}
-
-void MergeAdjacentCopyGroups(InputH2DOverlapCopyGroupPlan &group_plan) {
-  const size_t before_group_count = group_plan.groups.size();
-  if (before_group_count < 2U) {
-    return;
-  }
-  const size_t before_wait_point_count = group_plan.WaitPointCount();
-  const size_t input_count = group_plan.InputCount();
-  if (IsAdjacentGroupMergeDisabled()) {
-    GELOGI("[InputH2DOverlap] temporary env %s disables adjacent copy group merge, group_count:%zu, "
-           "input_count:%zu, wait_point_count:%zu.",
-           kInputH2DOverlapDisableGroupMergeEnv, before_group_count, input_count, before_wait_point_count);
-    return;
-  }
-
-  std::vector<InputH2DOverlapCopyGroup> merged_groups;
-  merged_groups.reserve(before_group_count);
-  for (auto &group : group_plan.groups) {
-    if (merged_groups.empty() || !CanMergeCopyGroup(merged_groups.back(), group)) {
-      merged_groups.emplace_back(std::move(group));
-      continue;
-    }
-    MergeCopyGroup(merged_groups.back(), std::move(group));
-  }
-  group_plan.groups = std::move(merged_groups);
-  const size_t after_group_count = group_plan.groups.size();
-  if (after_group_count < before_group_count) {
-    GELOGI("[InputH2DOverlap] merge adjacent copy groups, group_count:%zu->%zu, input_count:%zu, "
-           "wait_point_count:%zu->%zu.",
-           before_group_count, after_group_count, input_count, before_wait_point_count, group_plan.WaitPointCount());
-  }
 }
 }  // namespace
 
@@ -565,7 +449,6 @@ Status SelectInputs(const InputH2DOverlapCandidatePlan &plan,
                       "[Add][InputH2DOverlapCopyGroup] failed.");
   }
   std::stable_sort(group_plan.groups.begin(), group_plan.groups.end(), IsCopyGroupBefore);
-  MergeAdjacentCopyGroups(group_plan);
   return SUCCESS;
 }
 
