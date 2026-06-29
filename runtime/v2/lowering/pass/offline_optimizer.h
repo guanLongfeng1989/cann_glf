@@ -34,8 +34,9 @@ class OfflineOptimizer {
     // todo 这里不应该调用引擎的头文件，整改掉
     AddPass("AicpuFuseHostInputs", ge::MakeUnique<AicpuHostInputsFusePass>());
     if (IsEnableRmLaunchFreeEdge()) {
-      AddOncePass("RemoveLaunchFreeEdge", ge::MakeUnique<RemoveLaunchFreeEdge>());
-    }
+      // // AddOncePass("RemoveLaunchFreeEdge", ge::MakeUnique<RemoveLaunchFreeEdge>());
+      printf("[XGZ]remove RemoveLaunchFreeEdgePass\n");
+    // }
   }
 
   ge::graphStatus Run(ge::ExecuteGraph *graph) {
