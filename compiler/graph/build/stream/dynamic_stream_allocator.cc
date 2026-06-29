@@ -41,9 +41,8 @@ bool TopoOrderCompare(const NodePtr &n0, const NodePtr &n1) {
 }
 
 bool IsAutoMultistreamModeEnabled() {
-  std::string multi_stream_mode;
-  return (GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode) == GRAPH_SUCCESS) &&
-         (!multi_stream_mode.empty()) && (multi_stream_mode != "cv");
+  const std::string multi_stream_mode = StreamUtils::GetAutoMultistreamParallelMode();
+  return (!multi_stream_mode.empty()) && (multi_stream_mode != "cv");
 }
 
 void CollectUsedStreamIds(const ComputeGraphPtr &graph, std::set<int64_t> &used_streams) {
