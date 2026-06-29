@@ -32,6 +32,7 @@ enum StreamType : int64_t {
 Status ArgsFormatUtils::GetHcomHiddenInputs(const OpDescPtr &op_desc, const DavinciModel &davinci_model,
                                             std::vector<void *> &hidden_addrs, const HiddenInputsType hi_type) {
   GE_ASSERT_NOTNULL(op_desc);
+
   shared_ptr<std::vector<void *>> rt_resource_list = MakeShared<std::vector<void *>>();
   GE_CHECK_NOTNULL(rt_resource_list);
   const std::vector<aclrtStream> &stream_list = davinci_model.GetStreamList();
