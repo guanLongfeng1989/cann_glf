@@ -11,7 +11,11 @@
 #ifndef METADEF_CXX_INC_EXE_GRAPH_RUNTIME_EAGER_OP_EXECUTION_CONTEXT_H_
 #define METADEF_CXX_INC_EXE_GRAPH_RUNTIME_EAGER_OP_EXECUTION_CONTEXT_H_
 
+#include <cstddef>
+#include <cstdint>
 #include <type_traits>
+#include "exe_graph/runtime/annotated_kernel_args.h"
+#include "graph/ge_error_codes.h"
 #include "graph/tensor.h"
 #include "exe_graph/runtime/extended_kernel_context.h"
 #include "exe_graph/runtime/kernel_args.h"
@@ -122,17 +126,9 @@ class EagerOpExecutionContext : public ExtendedKernelContext {
    */
   const KernelArgs *MallocReadOnlyDevArgs(void *host_args, size_t args_size) const;
 
-  enum class AdditionalInputIndex : uint32_t {
-    kDeviceAllocator = 0,
-    kStream,
-    kNum
-  };
+  enum class AdditionalInputIndex : uint32_t { kDeviceAllocator = 0, kStream, kNum };
 
-  enum class AdditionalOutputIndex : uint32_t {
-    kWorkSpace = 0,
-    kArgsHandler,
-    kNum
-  };
+  enum class AdditionalOutputIndex : uint32_t { kWorkSpace = 0, kArgsHandler, kNum };
 
  protected:
   int64_t GetAdditionalInputStartIndex() const {
