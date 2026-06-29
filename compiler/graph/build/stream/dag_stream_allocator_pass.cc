@@ -20,6 +20,7 @@
 #include "graph/utils/node_adapter.h"
 #include "graph/utils/graph_utils_ex.h"
 #include "common/checker.h"
+#include "graph/build/stream/stream_utils.h"
 
 namespace ge {
 namespace {
@@ -141,9 +142,7 @@ Status RunMiniDAGStreamPass(const ConstGraphPtr &graph, StreamPassContext &conte
   GE_ASSERT_NOTNULL(graph);
 
   // 2. 读取 ge.autoMultistreamParallelMode（主配置）
-  std::string multi_stream_mode;
-  GE_ASSERT_SUCCESS(GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode),
-                    "Failed to get ge.autoMultistreamParallelMode option");
+  const std::string multi_stream_mode = StreamUtils::GetAutoMultistreamParallelMode();
 
   // 3. 特殊场景：LoadBalance 不带数字，使用默认 8 条流
   int64_t effective_max_stream_id = -1;

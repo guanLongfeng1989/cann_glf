@@ -10,6 +10,8 @@
 
 #include "stream_utils.h"
 
+#include <cstdlib>
+
 #include "graph/utils/node_adapter.h"
 #include "register/custom_pass_helper.h"
 #include "graph/utils/graph_utils_ex.h"
@@ -23,6 +25,7 @@
 namespace {
 constexpr const ge::char_t *const kTrueStr = "true";
 constexpr const ge::char_t *const kFalseStr = "false";
+constexpr const ge::char_t *const kEnvAutoMultistreamParallelMode = "GE_AUTO_MULTISTREAM_PARALLEL_MODE";
 const std::set<std::string> hccl_op_types({ge::HCOMBROADCAST, ge::HCOMALLGATHER, ge::HCOMALLREDUCE,
                                            ge::HCOMREDUCESCATTER, ge::HCOMREDUCE, ge::HCOMALLTOALLV,
                                            ge::HCOMGATHERALLTOALLV, ge::HCOMALLTOALLVC, ge::HCOMALLTOALL});
@@ -258,10 +261,24 @@ bool StreamUtils::EnableDynamicShapeMultiStream() {
   return false;
 }
 
-bool StreamUtils::EnableCvParallel() {
+std::string StreamUtils::GetAutoMultistreamParallelMode() {
   std::string multi_stream_mode;
-  if ((ge::GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode) == ge::GRAPH_SUCCESS) &&
-      (multi_stream_mode == "cv")) {
+  (void)ge::GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode);
+  if (!multi_stream_mode.empty()) {
+    return multi_stream_mode;
+  }
+
+  const char_t *env_multi_stream_mode = std::getenv(kEnvAutoMultistreamParallelMode);
+  if (env_multi_stream_mode == nullptr) {
+    return "";
+  }
+  GELOGI("Use ge.autoMultistreamParallelMode from environment variable %s.", kEnvAutoMultistreamParallelMode);
+  return env_multi_stream_mode;
+}
+
+bool StreamUtils::EnableCvParallel() {
+  const std::string multi_stream_mode = GetAutoMultistreamParallelMode();
+  if (multi_stream_mode == "cv") {
     GELOGI("auto multistream parallel mode is %s", multi_stream_mode.c_str());
     return true;
   }

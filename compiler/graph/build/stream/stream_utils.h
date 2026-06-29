@@ -66,6 +66,7 @@ class StreamUtils {
 
   static bool EnableSingleStream();
   static bool EnableDynamicShapeMultiStream();
+  static std::string GetAutoMultistreamParallelMode();
   static bool EnableCvParallel();
   static bool IsAivNode(const NodePtr &node);
   static bool IsAicNode(const NodePtr &node);
