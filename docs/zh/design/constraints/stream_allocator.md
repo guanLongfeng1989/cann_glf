@@ -56,7 +56,7 @@
    - `LoadBalance`、`MainStream`、`WeightedLoadBalance` 属于同一级逻辑流合并策略，由 `ge.autoMultistreamParallelMode` 选择
    - `WeightedLoadBalance` 策略只从 `DAGNode::NodeCost` 读取耗时与资源信息，不直接读取外部 JSON 文件
    - `NodeCost.execution_time < 0` 表示耗时缺失，合并时按 0 处理；`cube_block_num` 映射为 AIC core 使用量，`vec_block_num` 映射为 AIV core 使用量
-   - 运行配置 `ge.autoMultistreamParallelMode=WeightedLoadBalance[:N]` 控制策略选择和最大物理流数；加权控核开关由环境变量 `MINIDAG_ENABLE_CORE_CONTROL` 控制，默认关闭，仅设置为 `1` 时开启
+   - 运行配置 `ge.autoMultistreamParallelMode=WeightedLoadBalance[:N]` 控制策略选择和最大物理流数；核数信息仅作为加权排序参考，暂不提供独立核数开关，也不执行 AIV/AIC 容量约束
    - 加权合并仍必须保持图结构不变、topo id 稳定和最终 stream id 连续
 
 **静态shape物理流拆分**

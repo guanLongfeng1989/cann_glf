@@ -15,12 +15,10 @@
 #include "graph/build/dag/dag_stream_merger.h"
 #include "graph/build/dag/dag_weighted_stream_merger.h"
 #include <algorithm>
-#include <cstdlib>
 #include <map>
 #include <memory>
 #include <queue>
 #include <set>
-#include <string>
 #include <utility>
 #include <vector>
 
@@ -28,7 +26,6 @@ namespace minidag {
 namespace {
 
 constexpr int32_t kDefaultMaxPhysicalStreams = 8;
-constexpr char kEnableCoreControlEnv[] = "MINIDAG_ENABLE_CORE_CONTROL";
 
 using DAGNodePtr = std::shared_ptr<DAGNode>;
 
@@ -40,11 +37,6 @@ struct SerialGraphSplit {
 
 bool IsSerialNode(const DAGNodePtr &node) {
   return (node != nullptr) && (!node->GetSerialFlag().empty());
-}
-
-bool IsCoreControlEnabledByEnv() {
-  const auto env_value = std::getenv(kEnableCoreControlEnv);
-  return (env_value != nullptr) && (std::string(env_value) == "1");
 }
 
 void SortByTopoId(std::vector<DAGNodePtr> &nodes) {
@@ -289,9 +281,6 @@ graphStatus ByPathCoverCore(DAGGraph &graph, StreamAllocConfig &config) {
   if (config.merge_strategy == StreamMergeStrategy::kWeightedLoadBalance) {
     WeightedStreamMergeOptions options;
     options.physical_stream_limit = physical_stream_limit;
-    options.enable_core_control = IsCoreControlEnabledByEnv();
-    MINIDAG_LOG_INFO("WeightedLoadBalance core control is %s by %s.",
-                     options.enable_core_control ? "enabled" : "disabled", kEnableCoreControlEnv);
     WeightedStreamMerger merger(options);
     MINIDAG_ASSERT_SUCCESS(merger.Merge(graph, index_routes, logical_to_physical),
                            "WeightedStreamMerger failed, ByPathCover abort.");
