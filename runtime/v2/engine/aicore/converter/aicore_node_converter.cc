@@ -167,10 +167,10 @@ bool IsSingleOpScene(const ge::NodePtr &node) {
 }
 
 bool IsAllTensorNotEmpty() {
-  std::string all_tensor_not_empty_option;
-  if (ge::GetContext().GetOption(ge::OPTION_ALL_TENSOR_NOT_EMPTY, all_tensor_not_empty_option) == ge::GRAPH_SUCCESS) {
-    return all_tensor_not_empty_option == "1";
-  }
+  // std::string all_tensor_not_empty_option;
+  // if (ge::GetContext().GetOption(ge::OPTION_ALL_TENSOR_NOT_EMPTY, all_tensor_not_empty_option) == ge::GRAPH_SUCCESS) {
+  //   return all_tensor_not_empty_option == "1";
+  // }
   return false;
 }
 
