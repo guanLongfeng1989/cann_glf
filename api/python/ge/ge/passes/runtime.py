@@ -84,8 +84,13 @@ def _query_current_python_build_info() -> Optional[PythonBuildInfo]:
     except Exception:
         pybind_include = None
 
-    version = sysconfig.get_config_var("VERSION") or f"{sys.version_info.major}.{sys.version_info.minor}"
-    lib_version = version + ("m" if sys.version_info[:2] <= (3, 7) else "") if version else ""
+    version = (
+        sysconfig.get_config_var("VERSION")
+        or f"{sys.version_info.major}.{sys.version_info.minor}"
+    )
+    lib_version = (
+        version + ("m" if sys.version_info[:2] <= (3, 7) else "") if version else ""
+    )
     libdirs: List[Path] = []
     for item in [
         Path(sys.prefix) / "lib",
@@ -107,11 +112,18 @@ def _query_current_python_build_info() -> Optional[PythonBuildInfo]:
     for candidate in candidates:
         if candidate and candidate not in seen:
             seen.append(candidate)
-    matches = [directory / item for item in seen for directory in libdirs if (directory / item).exists()]
+    matches = [
+        directory / item
+        for item in seen
+        for directory in libdirs
+        if (directory / item).exists()
+    ]
     shared = next((item for item in matches if ".so" in item.name), None)
     library = shared or (matches[0] if matches else None)
 
-    include_dir = Path(sysconfig.get_path("include") or sysconfig.get_config_var("INCLUDEPY") or "")
+    include_dir = Path(
+        sysconfig.get_path("include") or sysconfig.get_config_var("INCLUDEPY") or ""
+    )
     if not include_dir.is_dir():
         return None
     if library is not None and not library.is_file():
@@ -141,7 +153,9 @@ def _build_inputs_from_root(root: Path, config: dict) -> Optional[_BuildInputs]:
     include_dir = root / "include"
     if not src_dir.is_dir() or not include_dir.is_dir():
         return None
-    return _BuildInputs(config=config, root=root, src_dir=src_dir, include_dir=include_dir)
+    return _BuildInputs(
+        config=config, root=root, src_dir=src_dir, include_dir=include_dir
+    )
 
 
 def _resolve_build_inputs() -> Optional[_BuildInputs]:
@@ -153,7 +167,9 @@ def _resolve_build_inputs() -> Optional[_BuildInputs]:
 
 
 def _load_fallback_resources_module(module_path: Path) -> Optional[ModuleType]:
-    spec = importlib.util.spec_from_file_location("_ge_pass_fallback_resources", module_path)
+    spec = importlib.util.spec_from_file_location(
+        "_ge_pass_fallback_resources", module_path
+    )
     if spec is None or spec.loader is None:
         return None
     module = importlib.util.module_from_spec(spec)
@@ -164,7 +180,9 @@ def _load_fallback_resources_module(module_path: Path) -> Optional[ModuleType]:
     return module
 
 
-def _materialize_fallback_resources(codegen_dir: Path, config: dict, work_dir: Path) -> Optional[_BuildInputs]:
+def _materialize_fallback_resources(
+    codegen_dir: Path, config: dict, work_dir: Path
+) -> Optional[_BuildInputs]:
     module_path = codegen_dir / _FALLBACK_RESOURCES_MODULE
     if not module_path.is_file():
         return None
@@ -236,11 +254,17 @@ def _replace_placeholders(value: str, replacements: Dict[str, str]) -> str:
     return resolved
 
 
-def _resolve_build_config(config: dict, python_info: PythonBuildInfo, fallback_root: Path) -> dict:
+def _resolve_build_config(
+    config: dict, python_info: PythonBuildInfo, fallback_root: Path
+) -> dict:
     if python_info.pybind_include is None:
-        raise RuntimeError("Cannot resolve pybind11 include. Please install pybind11 for this Python.")
+        raise RuntimeError(
+            "Cannot resolve pybind11 include. Please install pybind11 for this Python."
+        )
     if python_info.library is None:
-        raise RuntimeError("Cannot resolve libpython shared library for current Python.")
+        raise RuntimeError(
+            "Cannot resolve libpython shared library for current Python."
+        )
     cann_paths = _resolve_cann_paths()
     if cann_paths is None:
         raise RuntimeError("Cannot resolve CANN include/lib64/pkg_inc.")
@@ -277,10 +301,14 @@ def _run_command(command: List[str]) -> None:
         check=False,
     )
     if completed.returncode != 0:
-        raise RuntimeError("Command failed: {}\n{}".format(" ".join(command), completed.stdout))
+        raise RuntimeError(
+            "Command failed: {}\n{}".format(" ".join(command), completed.stdout)
+        )
 
 
-def _iter_target_sources(target_name: str, build_inputs: _BuildInputs) -> Iterable[Path]:
+def _iter_target_sources(
+    target_name: str, build_inputs: _BuildInputs
+) -> Iterable[Path]:
     source_dir = build_inputs.root / "src" / target_name
     if not source_dir.is_dir():
         raise RuntimeError(f"Cannot find fallback source dir: {source_dir}")
@@ -315,9 +343,15 @@ def _compile_target_objects(
     obj_dir.mkdir(parents=True, exist_ok=True)
     base_args = _target_compile_base_args(target_config)
     objects: List[Path] = []
-    for index, source_path in enumerate(_iter_target_sources(target_name, build_inputs)):
+    for index, source_path in enumerate(
+        _iter_target_sources(target_name, build_inputs)
+    ):
         object_path = obj_dir / f"{index}_{source_path.stem}.o"
-        command = [compiler] + base_args + ["-c", os.fspath(source_path), "-o", os.fspath(object_path)]
+        command = (
+            [compiler]
+            + base_args
+            + ["-c", os.fspath(source_path), "-o", os.fspath(object_path)]
+        )
         _run_command(command)
         objects.append(object_path)
     return objects
@@ -333,12 +367,18 @@ def _link_target(target_config: dict, objects: List[Path], work_dir: Path) -> Pa
     return output
 
 
-def _build_target(target_name: str, target_config: dict, build_inputs: _BuildInputs, work_dir: Path) -> Path:
-    objects = _compile_target_objects(target_name, target_config, build_inputs, work_dir)
+def _build_target(
+    target_name: str, target_config: dict, build_inputs: _BuildInputs, work_dir: Path
+) -> Path:
+    objects = _compile_target_objects(
+        target_name, target_config, build_inputs, work_dir
+    )
     return _link_target(target_config, objects, work_dir)
 
 
-def _build_targets(config: dict, build_inputs: _BuildInputs, work_dir: Path) -> Dict[str, Path]:
+def _build_targets(
+    config: dict, build_inputs: _BuildInputs, work_dir: Path
+) -> Dict[str, Path]:
     targets = config.get("targets", {})
     if not isinstance(targets, dict) or not targets:
         raise RuntimeError("Missing fallback target configs.")
@@ -352,11 +392,15 @@ def _build_targets(config: dict, build_inputs: _BuildInputs, work_dir: Path) -> 
         for key in ("cxx_defines", "cxx_includes", "cxx_flags", "link_args"):
             if not isinstance(target_config.get(key), list):
                 raise RuntimeError(f"Missing fallback target {key}: {target_name}")
-        built_targets[output_name] = _build_target(target_name, target_config, build_inputs, work_dir)
+        built_targets[output_name] = _build_target(
+            target_name, target_config, build_inputs, work_dir
+        )
     return built_targets
 
 
-def _compile_artifact_set(build_inputs: _BuildInputs, work_dir: Path) -> _CompiledArtifactSet:
+def _compile_artifact_set(
+    build_inputs: _BuildInputs, work_dir: Path
+) -> _CompiledArtifactSet:
     python_info = _query_current_python_build_info()
     if python_info is None:
         raise RuntimeError("Cannot resolve current Python build info.")
@@ -421,9 +465,12 @@ def _format_missing_artifact_error(load_errors: List[str]) -> str:
     python_tag = current_python_tag()
     platform_tag = current_platform_tag()
     discovered_artifacts = sorted(
-        f"{artifact.python_tag}-{artifact.platform_tag}-abi{artifact.bridge_abi}" for artifact in iter_artifacts()
+        f"{artifact.python_tag}-{artifact.platform_tag}-abi{artifact.bridge_abi}"
+        for artifact in iter_artifacts()
     )
-    discovered_text = ", ".join(discovered_artifacts) if discovered_artifacts else "none"
+    discovered_text = (
+        ", ".join(discovered_artifacts) if discovered_artifacts else "none"
+    )
     expected_wheel = f"ge_py_pass_bridge-*-{python_tag}-{python_tag}-*.whl"
     load_error_text = "; ".join(load_errors) if load_errors else "none"
     return (
@@ -451,7 +498,9 @@ def ensure_native_module() -> ModuleType:
             native = load_native_module(artifact.native_path)
             break
         except Exception as err:
-            load_errors.append(f"load native artifact '{artifact.native_path}' failed: {err}")
+            load_errors.append(
+                f"load native artifact '{artifact.native_path}' failed: {err}"
+            )
             continue
 
     if native is None:
@@ -463,7 +512,9 @@ def ensure_native_module() -> ModuleType:
             try:
                 native = load_native_module(artifact.native_path)
             except Exception as err:
-                load_errors.append(f"load fallback native artifact '{artifact.native_path}' failed: {err}")
+                load_errors.append(
+                    f"load fallback native artifact '{artifact.native_path}' failed: {err}"
+                )
 
     if native is None:
         raise ImportError(_format_missing_artifact_error(load_errors))
@@ -477,15 +528,21 @@ def run_fallback_codegen() -> PythonPassArtifact:
     try:
         build_inputs = _resolve_fallback_build_inputs(work_dir)
         if build_inputs is None:
-            raise RuntimeError("Fallback codegen unavailable: codegen resources are invalid or unavailable.")
+            raise RuntimeError(
+                "Fallback codegen unavailable: codegen resources are invalid or unavailable."
+            )
         compiled = _compile_artifact_set(build_inputs, work_dir)
         for filename, path in compiled.artifact_paths.items():
             _atomic_publish_file(path, final_dir / filename)
-        _atomic_write(final_dir / "manifest.json", _build_manifest_json(compiled.python_info))
+        _atomic_write(
+            final_dir / "manifest.json", _build_manifest_json(compiled.python_info)
+        )
     finally:
         _remove_tree_quietly(work_dir)
 
     artifact = load_artifact_from_dir(final_dir)
     if artifact is None:
-        raise RuntimeError(f"Fallback codegen completed but published artifact is incomplete: {final_dir}")
+        raise RuntimeError(
+            f"Fallback codegen completed but published artifact is incomplete: {final_dir}"
+        )
     return artifact

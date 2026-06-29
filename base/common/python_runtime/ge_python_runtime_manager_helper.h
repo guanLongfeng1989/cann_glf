@@ -93,15 +93,15 @@ constexpr int kOpenFlags = RTLD_NOW | RTLD_GLOBAL;
 
 inline PythonCApi g_python_api;
 
-#define GE_BIND_PY_SYMBOL(func_field, py_symbol) \
-  do { \
+#define GE_BIND_PY_SYMBOL(func_field, py_symbol)                                                     \
+  do {                                                                                               \
     resolved.func_field = reinterpret_cast<decltype(resolved.func_field)>(dlsym(handle, py_symbol)); \
-    if (resolved.func_field == nullptr) { \
-      if (log_failure) { \
-        GELOGW("[GePythonRuntime] Failed to dlsym python symbol[%s].", py_symbol); \
-      } \
-      return false; \
-    } \
+    if (resolved.func_field == nullptr) {                                                            \
+      if (log_failure) {                                                                             \
+        GELOGW("[GePythonRuntime] Failed to dlsym python symbol[%s].", py_symbol);                   \
+      }                                                                                              \
+      return false;                                                                                  \
+    }                                                                                                \
   } while (0)
 
 inline bool ResolvePythonCApi(void *libpython_handle, const bool log_failure) {
@@ -123,7 +123,7 @@ inline bool ResolvePythonCApi(void *libpython_handle, const bool log_failure) {
 #undef GE_BIND_PY_SYMBOL
 
 inline void ResetPythonCApi() {
-  g_python_api = PythonCApi {};
+  g_python_api = PythonCApi{};
 }
 
 inline std::string FirstLine(const std::string &text) {
