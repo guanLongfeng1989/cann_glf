@@ -37,7 +37,7 @@ namespace ge {
 // ShapeRefiner performs shape inference for compute graphs
 class METADEF_FUNC_VISIBILITY FormatRefiner {
  public:
-  static graphStatus InferOrigineFormat(const ge::ComputeGraphPtr &graph);
+  static graphStatus InferOriginalFormat(const ge::ComputeGraphPtr &graph);
 
  private:
   static graphStatus RefreshConstantOutProcess(const ComputeGraphPtr &com_graph, const OpDescPtr &op_desc);

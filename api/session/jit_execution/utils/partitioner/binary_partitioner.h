@@ -37,14 +37,14 @@ class BinaryPartitioner {
    * second graph includes nodes that have not been inferred.
    * @return Status : Return GRAPH_SUCCESS on success, and return GRAPH_FAILED on failure.
    */
-  static Status Partition(const ComputeGraphPtr &graph, const std::vector<NodePtr> &infered_nodes,
+  static Status Partition(const ComputeGraphPtr &graph, const std::vector<NodePtr> &inferred_nodes,
                           PartionResult &p_ret);
 
  private:
   static std::vector<NodePtr> GetRemainingNodes(const ComputeGraphPtr &graph,
-                                                const std::vector<NodePtr> &infered_nodes);
-  static bool CheckNodesContainsCycle(const std::vector<NodePtr> &infered_nodes,
-                                      const std::vector<NodePtr> &uninfer_nodes);
+                                                const std::vector<NodePtr> &inferred_nodes);
+  static bool CheckNodesContainsCycle(const std::vector<NodePtr> &inferred_nodes,
+                                      const std::vector<NodePtr> &uninferred_nodes);
 
  private:
   static BinaryGraphBuilder graph_builder_;

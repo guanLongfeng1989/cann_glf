@@ -28,7 +28,7 @@
 
 namespace ge {
 graphStatus GraphUtilsEx::InferOriginFormat(const ComputeGraphPtr &graph) {
-  return FormatRefiner::InferOrigineFormat(graph);
+  return FormatRefiner::InferOriginalFormat(graph);
 }
 
 graphStatus GraphUtilsEx::InferShapeInNeed(const ComputeGraphPtr &graph) {

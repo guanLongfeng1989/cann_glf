@@ -26,8 +26,8 @@ using GraphMapping = std::unordered_map<std::string, OutIdxToInput>;
 struct BinaryGraphIOLinkage {
   ComputeGraphPtr sliced_graph{nullptr};
   ComputeGraphPtr remaining_graph{nullptr};
-  std::vector<NodePtr> infered_nodes;
-  std::vector<NodePtr> uninfer_nodes;
+  std::vector<NodePtr> inferred_nodes;
+  std::vector<NodePtr> uninferred_nodes;
   GraphMapping binary_graph_mapping;
   std::vector<std::pair<int64_t, int64_t>> out_idx_2_in_idxs;
 };

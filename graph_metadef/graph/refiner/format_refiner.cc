@@ -256,7 +256,7 @@ graphStatus FormatRefiner::GetAnchorPoints(const ge::ComputeGraphPtr &com_graph,
       continue;
     }
     // special process for biasAdd op
-    // In tensorflow, biasAdd's format is alwayse NHWC even though set the arg
+    // In tensorflow, biasAdd's format is always NHWC even though set the arg
     // "data_format" to NDHWC or NCDHW.It will destroy our format-infer mechanism
     // so here do special process
     ret_status = BiasAddFormatFixProcess(one_node_ptr);
@@ -392,7 +392,7 @@ graphStatus FormatRefiner::ForwardInferProcess(std::deque<ge::NodePtr> &nodes, c
 void FormatRefiner::RefreshOriginFormatOfAnchor(const std::vector<ge::NodePtr> &anchor_points) {
   for (const auto &node : anchor_points) {
     for (const auto &input_desc : node->GetOpDesc()->GetAllInputsDescPtr()) {
-      // single op support private format set, its origin format should not be override
+      // single op support private format set, its origin format should not be overridden
       const auto ori_format = input_desc->GetOriginFormat();
       const auto format = input_desc->GetFormat();
       if (TypeUtilsInner::IsInternalFormat(format)) {
@@ -424,7 +424,7 @@ graphStatus FormatRefiner::DataNodeFormatProcess(const ComputeGraphPtr &graph,
     return GRAPH_SUCCESS;
   }
   GELOGD("Enter DataNodeFormatProcess");
-  std::vector<ge::NodePtr> uninfered_data_nodes;
+  std::vector<ge::NodePtr> uninferred_data_nodes;
   // Check and renew data nodes format
   for (const auto &data_node : anchor_data_nodes) {
     GE_CHECK_NOTNULL(data_node);
@@ -445,15 +445,15 @@ graphStatus FormatRefiner::DataNodeFormatProcess(const ComputeGraphPtr &graph,
     if (input_desc->MutableShape().GetDimNum() < kDimSizeOf4D) {
       continue;
     }
-    // Set format for un-infered data node
+    // Set format for uninferred data node
     input_desc->SetOriginFormat(data_format);
     input_desc->SetFormat(data_format);
     output_desc->SetOriginFormat(data_format);
     output_desc->SetFormat(data_format);
-    uninfered_data_nodes.push_back(data_node);
+    uninferred_data_nodes.push_back(data_node);
   }
-  // Reinfer format from uninfered data nodes
-  for (const auto &node : uninfered_data_nodes) {
+  // Reinfer format from uninferred data nodes
+  for (const auto &node : uninferred_data_nodes) {
     if (node == nullptr) {
       continue;
     }
@@ -468,8 +468,8 @@ graphStatus FormatRefiner::DataNodeFormatProcess(const ComputeGraphPtr &graph,
   return GRAPH_SUCCESS;
 }
 
-graphStatus FormatRefiner::InferOrigineFormat(const ge::ComputeGraphPtr &graph) {
-  GELOGI("Enter InferOrigineFormat process!");
+graphStatus FormatRefiner::InferOriginalFormat(const ge::ComputeGraphPtr &graph) {
+  GELOGI("Enter InferOriginalFormat process!");
 
   // True: inferred false:no-inferred
   std::vector<ge::NodePtr> anchor_points;
