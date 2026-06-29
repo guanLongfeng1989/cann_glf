@@ -24,7 +24,10 @@ constexpr size_t kEndInputIndex = 2UL;
 constexpr size_t kStridesInputIndex = 3UL;
 constexpr size_t kAxesV2InputIndex = 3UL;     // V2: axes 在 index 3
 constexpr size_t kStridesV2InputIndex = 4UL;  // V2: strides 在 index 4
+constexpr size_t kAxesInputIndex = 3UL;
+constexpr size_t kStridedSliceV2StridesInputIndex = 4UL;
 constexpr size_t kOutputIndex = 0UL;
+constexpr const char_t *kStridedSliceV2 = "StridedSliceV2";
 
 enum class StridedSliceAttrIndex {
   kAttrBeginMaskIndex,
@@ -81,6 +84,32 @@ graphStatus GetValueFromInputConstData(const gert::InferSymbolComputeContext *co
     }
     dims.emplace_back(dim);
   }
+  return SUCCESS;
+}
+
+graphStatus GetValueFromOptionalInputConstData(const gert::InferSymbolComputeContext *context, const size_t index,
+                                                   std::vector<int64_t> &dims, bool &has_value) {
+  auto symbol_tensor = context->GetInputSymbolTensor(index);
+  if (symbol_tensor == nullptr) {
+    has_value = false;
+    return SUCCESS;
+  }
+  auto symbols = symbol_tensor->GetSymbolicValue();
+  if (symbols == nullptr) {
+    GELOGW("SymbolicKernel compute unsupported, reason: get optional %zu input symbolic value failed, node %s[%s].",
+           index, context->GetNodeName(), context->GetNodeType());
+    return UNSUPPORTED;
+  }
+  for (size_t i = 0UL; i < symbols->size(); i++) {
+    int64_t dim = 0L;
+    if (!(*symbols)[i].GetConstValue(dim)) {
+      GELOGW("SymbolicKernel compute unsupported, reason: get optional %zu input const value failed, node %s[%s].",
+             index, context->GetNodeName(), context->GetNodeType());
+      return UNSUPPORTED;
+    }
+    dims.emplace_back(dim);
+  }
+  has_value = true;
   return SUCCESS;
 }
 
@@ -413,24 +442,74 @@ Status GetStridedSliceDIndexInput(const gert::InferSymbolComputeContext *context
   return SUCCESS;
 }
 
+Status GetStridedSliceV2IndexInput(const gert::InferSymbolComputeContext *context,
+                                   const std::vector<int64_t> &input_x_dims, StrdedSliceIndexInputs &index_input) {
+  std::vector<int64_t> begin_indexes;
+  std::vector<int64_t> end_indexes;
+  std::vector<int64_t> axes_indexes;
+  std::vector<int64_t> strides_indexes;
+  GE_ASSERT_GRAPH_SUCCESS(GetValueFromInputConstData(context, kStartInputIndex, begin_indexes));
+  GE_ASSERT_GRAPH_SUCCESS(GetValueFromInputConstData(context, kEndInputIndex, end_indexes));
+  GE_ASSERT_TRUE(begin_indexes.size() == end_indexes.size(), "begin size: %zu should equal to end size: %zu",
+                 begin_indexes.size(), end_indexes.size());
+
+  bool has_axes = false;
+  GE_ASSERT_GRAPH_SUCCESS(GetValueFromOptionalInputConstData(context, kAxesInputIndex, axes_indexes, has_axes));
+  if (!has_axes) {
+    for (size_t i = 0UL; i < begin_indexes.size(); ++i) {
+      axes_indexes.emplace_back(static_cast<int64_t>(i));
+    }
+  }
+  GE_ASSERT_TRUE(axes_indexes.size() == begin_indexes.size(), "axes size: %zu should equal to begin size: %zu",
+                 axes_indexes.size(), begin_indexes.size());
+
+  bool has_strides = false;
+  GE_ASSERT_GRAPH_SUCCESS(
+      GetValueFromOptionalInputConstData(context, kStridedSliceV2StridesInputIndex, strides_indexes, has_strides));
+  if (!has_strides) {
+    strides_indexes.assign(begin_indexes.size(), 1L);
+  }
+  GE_ASSERT_TRUE(strides_indexes.size() == begin_indexes.size(), "strides size: %zu should equal to begin size: %zu",
+                 strides_indexes.size(), begin_indexes.size());
+
+  index_input.start_indexes.assign(input_x_dims.size(), 0L);
+  index_input.end_indexes = input_x_dims;
+  index_input.strides_indexes.assign(input_x_dims.size(), 1L);
+  for (size_t i = 0UL; i < axes_indexes.size(); ++i) {
+    auto axis = axes_indexes[i];
+    if (axis < 0L) {
+      axis += static_cast<int64_t>(input_x_dims.size());
+    }
+    GE_ASSERT_TRUE(axis >= 0L && axis < static_cast<int64_t>(input_x_dims.size()), "axes[%zu]=%lld is out of range.", i,
+                   axis);
+    const auto axis_index = static_cast<size_t>(axis);
+    index_input.start_indexes[axis_index] = begin_indexes[i];
+    index_input.end_indexes[axis_index] = end_indexes[i];
+    index_input.strides_indexes[axis_index] = strides_indexes[i];
+  }
+  return SUCCESS;
+}
+
 Status GetStridedSliceMaskAttr(const gert::InferSymbolComputeContext *context, StridedSliceAttr &strided_slice_attr) {
   auto attrs = context->GetAttrs();
   GE_ASSERT_NOTNULL(attrs);
 
-  auto begin_mask_ptr = (strcmp(context->GetNodeType(), STRIDEDSLICE) == 0)
+  const bool has_tensor_index_inputs =
+          (strcmp(context->GetNodeType(), STRIDEDSLICE) == 0) || (strcmp(context->GetNodeType(), kStridedSliceV2) == 0);
+  auto begin_mask_ptr = has_tensor_index_inputs
                             ? attrs->GetInt(static_cast<size_t>(StridedSliceAttrIndex::kAttrBeginMaskIndex))
                             : attrs->GetInt(static_cast<size_t>(StridedSliceDAttrIndex::kAttrBeginMaskIndex));
-  auto end_mask_ptr = (strcmp(context->GetNodeType(), STRIDEDSLICE) == 0)
+  auto end_mask_ptr = has_tensor_index_inputs
                           ? attrs->GetInt(static_cast<size_t>(StridedSliceAttrIndex::kAttrEndMaskIndex))
                           : attrs->GetInt(static_cast<size_t>(StridedSliceDAttrIndex::kAttrEndMaskIndex));
-  auto ellipsis_mask_ptr = (strcmp(context->GetNodeType(), STRIDEDSLICE) == 0)
+  auto ellipsis_mask_ptr = has_tensor_index_inputs
                                ? attrs->GetInt(static_cast<size_t>(StridedSliceAttrIndex::kAttrEllipsisMaskIndex))
                                : attrs->GetInt(static_cast<size_t>(StridedSliceDAttrIndex::kAttrEllipsisMaskIndex));
-  auto new_axis_mask_ptr = (strcmp(context->GetNodeType(), STRIDEDSLICE) == 0)
+  auto new_axis_mask_ptr = has_tensor_index_inputs
                                ? attrs->GetInt(static_cast<size_t>(StridedSliceAttrIndex::kAttrNewAxisMaskIndex))
                                : attrs->GetInt(static_cast<size_t>(StridedSliceDAttrIndex::kAttrNewAxisMaskIndex));
   auto shrink_axis_mask_ptr =
-      (strcmp(context->GetNodeType(), STRIDEDSLICE) == 0)
+    has_tensor_index_inputs
           ? attrs->GetInt(static_cast<size_t>(StridedSliceAttrIndex::kAttrShrinkAxisMaskIndex))
           : attrs->GetInt(static_cast<size_t>(StridedSliceDAttrIndex::kAttrShrinkAxisMaskIndex));
 
@@ -556,19 +635,21 @@ static graphStatus StridedSliceSymbolicKernelCompute(gert::InferSymbolComputeCon
   GELOGD("StridedSlice Symbolic Kernel in, node %s[%s].", context->GetNodeName(), context->GetNodeType());
   StrdedSliceIndexInputs index_input;
   Status ret = PARAM_INVALID;
+  std::vector<int64_t> input_x_dims;
+  if (!context->GetConstInputDims(kXInputIndex, input_x_dims)) {
+    return UNSUPPORTED;
+  }
   if (strcmp(context->GetNodeType(), STRIDEDSLICE) == 0) {
     ret = GetStridedSliceIndexInput(context, index_input);
   } else if (strcmp(context->GetNodeType(), STRIDEDSLICED) == 0) {
     ret = GetStridedSliceDIndexInput(context, index_input);
+  } else if (strcmp(context->GetNodeType(), kStridedSliceV2) == 0) {
+    ret = GetStridedSliceV2IndexInput(context, input_x_dims, index_input);
   } else {
-    GELOGW("Node type: %s is not StridedSlice or StridedSliceD.", context->GetNodeType());
+    GELOGW("Node type: %s is not StridedSlice、StridedSliceD or StridedSliceV2.", context->GetNodeType());
   }
   if (ret != SUCCESS) {
     return ret;
-  }
-  std::vector<int64_t> input_x_dims;
-  if (!context->GetConstInputDims(kXInputIndex, input_x_dims)) {
-    return UNSUPPORTED;
   }
   auto input_x_symbols = context->GetInputSymbolTensor(kXInputIndex)->GetSymbolicValue();
   if (input_x_symbols == nullptr) {
@@ -608,20 +689,53 @@ REGISTER_SYMBOLIC_KERNEL(StridedSliceV2, StridedSliceV2SymbolicKernelCompute);
 // StridedSliceV3: 无 mask 属性，仅按 axes 对 begin/end/strides 做切片，输出 shape 保留全部维度
 static graphStatus StridedSliceV3SymbolicKernelCompute(gert::InferSymbolComputeContext *context) {
   GE_ASSERT_NOTNULL(context);
-  GELOGD("StridedSliceV3 Symbolic Kernel in, node %s[%s].", context->GetNodeName(), context->GetNodeType());
+  GELOGW("StridedSliceV3 Symbolic Kernel in, node %s[%s].", context->GetNodeName(), context->GetNodeType());
+
+  // 步骤1: 打印输入符号化shape状态
+  auto in_sym_shape = context->GetInputSymbolShape(kXInputIndex);
+  if (in_sym_shape == nullptr) {
+    GELOGW("StridedSliceV3 Kernel step1: GetInputSymbolShape(0) is null, node %s[%s].", context->GetNodeName(),
+           context->GetNodeType());
+  } else {
+    const auto &dims = in_sym_shape->GetDims();
+    GELOGW("StridedSliceV3 Kernel step1: input symbol shape=%s, node %s[%s].",
+           SymbolicInferUtil::VectorExpressionToStr(dims).c_str(), context->GetNodeName(), context->GetNodeType());
+    for (size_t d = 0UL; d < dims.size(); ++d) {
+      GELOGW("  input_sym_dim[%zu]: %s, is_const=%d, is_var=%d, expr_type=%u.", d, dims[d].Serialize().get(),
+             dims[d].IsConstExpr(), dims[d].IsVariableExpr(), static_cast<uint32_t>(dims[d].GetExprType()));
+    }
+  }
+
+  // 步骤2: GetConstInputDims
   std::vector<int64_t> input_x_dims;
   if (!context->GetConstInputDims(kXInputIndex, input_x_dims)) {
+    GELOGW("StridedSliceV3 Kernel step2: GetConstInputDims failed, return UNSUPPORTED, node %s[%s].",
+           context->GetNodeName(), context->GetNodeType());
     return UNSUPPORTED;
   }
-  auto input_x_symbols = context->GetInputSymbolTensor(kXInputIndex)->GetSymbolicValue();
+  GELOGW("StridedSliceV3 Kernel step2: GetConstInputDims success, input_x_dims=%s, node %s[%s].",
+         SymbolicInferUtil::VectorToStr(input_x_dims).c_str(), context->GetNodeName(), context->GetNodeType());
 
+  // 步骤3: GetSymbolicValue
+  auto input_x_symbols = context->GetInputSymbolTensor(kXInputIndex)->GetSymbolicValue();
+  GELOGW("StridedSliceV3 Kernel step3: input_x_symbols is %s, node %s[%s].",
+         input_x_symbols != nullptr ? "not null" : "null", context->GetNodeName(), context->GetNodeType());
+
+  // 步骤4: ConstructV2IndexInput
   StrdedSliceIndexInputs index_input;
   auto ret = ConstructV2IndexInput(context, input_x_dims, index_input);
   if (ret != SUCCESS) {
+    GELOGW("StridedSliceV3 Kernel step4: ConstructV2IndexInput failed, ret=%u, node %s[%s].",
+           static_cast<uint32_t>(ret), context->GetNodeName(), context->GetNodeType());
     return ret;
   }
+  GELOGW("StridedSliceV3 Kernel step4: ConstructV2IndexInput success, start=%s, end=%s, strides=%s, node %s[%s].",
+         SymbolicInferUtil::VectorToStr(index_input.start_indexes).c_str(),
+         SymbolicInferUtil::VectorToStr(index_input.end_indexes).c_str(),
+         SymbolicInferUtil::VectorToStr(index_input.strides_indexes).c_str(), context->GetNodeName(),
+         context->GetNodeType());
 
-  // V3 无 mask，直接逐轴计算：Ceiling((end - begin) / stride)
+  // 步骤5: 逐轴计算输出维度
   std::vector<int64_t> output_dims = input_x_dims;
   for (size_t i = 0UL; i < index_input.start_indexes.size() && i < index_input.end_indexes.size(); i++) {
     auto stride = i < index_input.strides_indexes.size() ? index_input.strides_indexes[i] : 1L;
@@ -630,9 +744,14 @@ static graphStatus StridedSliceV3SymbolicKernelCompute(gert::InferSymbolComputeC
         0L,
         static_cast<int64_t>(std::ceil(static_cast<float>(index_input.end_indexes[i] - index_input.start_indexes[i]) /
                                        static_cast<float>(stride))));
+    GELOGW("StridedSliceV3 Kernel step5: axe=%zu, begin=%lld, end=%lld, stride=%lld, result_dim=%lld.", i,
+           index_input.start_indexes[i], index_input.end_indexes[i], stride, result_dim);
     output_dims[i] = result_dim;
   }
+  GELOGW("StridedSliceV3 Kernel step5: computed output_dims=%s, node %s[%s].",
+         SymbolicInferUtil::VectorToStr(output_dims).c_str(), context->GetNodeName(), context->GetNodeType());
 
+  // 步骤6: 设置输出符号化shape
   auto out_symbols_tensor = context->GetOutputSymbolTensor(kOutputIndex);
   GE_ASSERT_NOTNULL(out_symbols_tensor);
   std::vector<Expression> output_symbols_shape;
@@ -641,13 +760,32 @@ static graphStatus StridedSliceV3SymbolicKernelCompute(gert::InferSymbolComputeC
   }
   GE_ASSERT_NOTNULL(out_symbols_tensor->MutableSymbolicValue());
   out_symbols_tensor->MutableOriginSymbolShape().MutableDims() = output_symbols_shape;
+  GELOGW("StridedSliceV3 Kernel step6: output_symbols_shape=%s, node %s[%s].",
+         SymbolicInferUtil::VectorExpressionToStr(output_symbols_shape).c_str(), context->GetNodeName(),
+         context->GetNodeType());
+  for (size_t d = 0UL; d < output_symbols_shape.size(); ++d) {
+    GELOGW("  output_sym_dim[%zu]: %s, is_const=%d, is_var=%d, expr_type=%u.", d,
+           output_symbols_shape[d].Serialize().get(), output_symbols_shape[d].IsConstExpr(),
+           output_symbols_shape[d].IsVariableExpr(), static_cast<uint32_t>(output_symbols_shape[d].GetExprType()));
+  }
+
+  // 步骤7: StridedSliceOutputSymbolsValue
   if (input_x_symbols != nullptr) {
     auto output_symbols_value = out_symbols_tensor->MutableSymbolicValue();
-    GE_ASSERT_SUCCESS(
-        StridedSliceOutputSymbolsValue(*input_x_symbols, input_x_dims, index_input, *output_symbols_value));
+    auto sret = StridedSliceOutputSymbolsValue(*input_x_symbols, input_x_dims, index_input, *output_symbols_value);
+    if (sret != SUCCESS) {
+      GELOGW("StridedSliceV3 Kernel step7: StridedSliceOutputSymbolsValue failed, ret=%u, node %s[%s].",
+             static_cast<uint32_t>(sret), context->GetNodeName(), context->GetNodeType());
+      return sret;
+    }
+    GELOGW("StridedSliceV3 Kernel step7: StridedSliceOutputSymbolsValue success, node %s[%s].", context->GetNodeName(),
+           context->GetNodeType());
+  } else {
+    GELOGW("StridedSliceV3 Kernel step7: skip StridedSliceOutputSymbolsValue, input_x_symbols is null, node %s[%s].",
+           context->GetNodeName(), context->GetNodeType());
   }
-  GELOGD("%s[%s] kernel success, %s", context->GetNodeName(), context->GetNodeType(),
-         SymbolicInferUtil::DumpSymbolTensor(*out_symbols_tensor).c_str());
+  GELOGW("StridedSliceV3 Symbolic Kernel success, node %s[%s], output=%s.", context->GetNodeName(),
+         context->GetNodeType(), SymbolicInferUtil::DumpSymbolTensor(*out_symbols_tensor).c_str());
   return SUCCESS;
 }
 REGISTER_SYMBOLIC_KERNEL(StridedSliceV3, StridedSliceV3SymbolicKernelCompute);

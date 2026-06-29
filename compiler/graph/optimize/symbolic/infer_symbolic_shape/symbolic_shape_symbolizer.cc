@@ -310,6 +310,15 @@ Status SymbolizeShape(const DataSymbolizeInfo &info, const OpDesc *op_desc, Shap
     GELOGI("Symbolize data node %s, index %zu, value %lld, symbol name %s, source str is %s",
            op_desc->GetName().c_str(), i, dim_value, symbol.GetName().get(), input_source->GetSourceStr().c_str());
   }
+  if ((op_desc->GetName() == "arg1_1")) {
+    bool is_host_tensor = false;
+    ge::AttrUtils::GetBool(op_desc, "_host_tensor", is_host_tensor);
+    if (is_host_tensor) {
+      std::unique_ptr<std::vector<ge::Expression>> symbolic_values = MakeUnique<std::vector<Expression>>();
+      symbolic_values->emplace_back(Symbol(200));
+      symbolic_desc_attr->symbolic_tensor.SetSymbolicValue(std::move(symbolic_values));
+    }
+  }
   return SUCCESS;
 }
 

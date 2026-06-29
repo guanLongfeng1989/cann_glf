@@ -196,7 +196,7 @@ Status ConstructComputeSymbolShapeContextInputs(const NodePtr &node,
 }
 
 std::unique_ptr<gert::SymbolTensor> GetInputSymbolTensorHolder(const Operator &op, const OpDescPtr &op_desc, size_t idx,
-                                                               bool is_data_dependency) {
+                                                                bool is_data_dependency) {
   const auto &input_desc = op_desc->GetInputDesc(idx);
   auto input_holder = ge::ComGraphMakeUnique<gert::SymbolTensor>();
   GE_ASSERT_NOTNULL(input_holder);
@@ -404,7 +404,7 @@ Status SymbolicShapeInference::SimplifyTensorSymbol(const GeTensorDescPtr &ge_te
 }
 
 Status SymbolicShapeInference::Simplify(const ComputeGraphPtr &graph) const {
-  for (auto &node : graph->GetAllNodes()) {
+  for (auto &node : graph->GetDirectNode()) {
     GE_ASSERT_NOTNULL(node);
     const auto op_desc = node->GetOpDesc();
     GE_ASSERT_NOTNULL(op_desc);
@@ -422,8 +422,14 @@ Status SymbolicShapeInference::Infer(const ComputeGraphPtr &graph) const {
   GE_ASSERT_NOTNULL(root_graph);
   // 设置context
   ShapeEnvGuarder guarder(root_graph->GetAttrsGroup<ShapeEnvAttr>());
-  for (auto &node : graph->GetAllNodes()) {
+
+  // GetAllNodes() 通过 deque 重新收集节点，会打乱拓扑序。GetDirectNode() 直接返回 nodes_，
+  // 与 TopologicalSortingGraph() 排序结果一致。这里先做拓扑排序，再用 GetDirectNode() 按拓扑序遍历。
+  GE_ASSERT_GRAPH_SUCCESS(graph->TopologicalSortingGraph(),
+                           "[TopologicalSortingGraph] failed, graph %s", graph->GetName().c_str());
+  for (auto &node : graph->GetDirectNode()) {
     GE_ASSERT_NOTNULL(node);
+    const auto op_desc = node->GetOpDesc();
     GuardDfxContext dfx_context("node name:" + node->GetName() + " node type:" + node->GetType());
     // 每个算子不管能不能推导都需要更新对端的符号shape，这里不允许添加continue语句
     const auto ret = InferOneNode(node);
@@ -535,12 +541,50 @@ Status SymbolicShapeInference::InferOneNode(NodePtr &node) const {
 
   // 推导前清理残留shape
   GE_ASSERT_SUCCESS(ClearOutputSymbol(*op_desc.get()));
+  // 打印 RecoverOpDescIrDefinition 前后输入符号化属性状态
+  for (size_t i = 0UL; i < op_desc->GetAllInputsSize(); i++) {
+    auto in_desc = op_desc->MutableInputDesc(i);
+    if (in_desc == nullptr) { continue; }
+    auto in_attr = in_desc->GetAttrsGroup<SymbolicDescAttr>();
+    GELOGW("InferOneNode before recover: node %s[%s] input[%zu] attr=%d, sym_shape=%s.", op_desc->GetNamePtr(),
+           op_desc->GetTypePtr(), i, in_attr != nullptr,
+           (in_attr != nullptr) ? SymbolicInferUtil::VectorExpressionToStr(
+               in_attr->symbolic_tensor.GetOriginSymbolShape().GetDims()).c_str() : "N/A");
+  }
   GE_ASSERT_SUCCESS(RecoverOpDescIrDefinition(op_desc, op_desc->GetType()));
+  for (size_t i = 0UL; i < op_desc->GetAllInputsSize(); i++) {
+    auto in_desc = op_desc->MutableInputDesc(i);
+    if (in_desc == nullptr) { continue; }
+    auto in_attr = in_desc->GetAttrsGroup<SymbolicDescAttr>();
+    GELOGW("InferOneNode after recover: node %s[%s] input[%zu] attr=%d, sym_shape=%s.", op_desc->GetNamePtr(),
+           op_desc->GetTypePtr(), i, in_attr != nullptr,
+           (in_attr != nullptr) ? SymbolicInferUtil::VectorExpressionToStr(
+               in_attr->symbolic_tensor.GetOriginSymbolShape().GetDims()).c_str() : "N/A");
+  }
   auto kernel_func = SymbolicKernelFactory::GetInstance().Create(op_desc->GetType());
   if (kernel_func != nullptr) {
+    // 打印 DoComputeAndUpdate 前后输入符号化属性状态
+    for (size_t i = 0UL; i < op_desc->GetAllInputsSize(); i++) {
+      auto in_desc = op_desc->MutableInputDesc(i);
+      if (in_desc == nullptr) { continue; }
+      auto in_attr = in_desc->GetAttrsGroup<SymbolicDescAttr>();
+      GELOGW("InferOneNode before kernel: node %s[%s] input[%zu] attr=%d, sym_shape=%s.", op_desc->GetNamePtr(),
+             op_desc->GetTypePtr(), i, in_attr != nullptr,
+             (in_attr != nullptr) ? SymbolicInferUtil::VectorExpressionToStr(
+                 in_attr->symbolic_tensor.GetOriginSymbolShape().GetDims()).c_str() : "N/A");
+    }
     auto ret = DoComputeAndUpdate(node, op_desc, kernel_func);
     GE_ASSERT_TRUE(ret == SUCCESS || ret == UNSUPPORTED, "[DoComputeAndUpdate] failed, name[%s]",
                    op_desc->GetName().c_str());
+    for (size_t i = 0UL; i < op_desc->GetAllInputsSize(); i++) {
+      auto in_desc = op_desc->MutableInputDesc(i);
+      if (in_desc == nullptr) { continue; }
+      auto in_attr = in_desc->GetAttrsGroup<SymbolicDescAttr>();
+      GELOGW("InferOneNode after kernel: node %s[%s] input[%zu] attr=%d, sym_shape=%s.", op_desc->GetNamePtr(),
+             op_desc->GetTypePtr(), i, in_attr != nullptr,
+             (in_attr != nullptr) ? SymbolicInferUtil::VectorExpressionToStr(
+                 in_attr->symbolic_tensor.GetOriginSymbolShape().GetDims()).c_str() : "N/A");
+    }
     if (ret == SUCCESS) {
       GELOGI("symbolic compute success, name[%s]", op_desc->GetName().c_str());
       return ge::SUCCESS;

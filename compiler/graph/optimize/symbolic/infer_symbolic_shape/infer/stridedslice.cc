@@ -358,9 +358,10 @@ graphStatus GetValueFromInputData(const gert::InferSymbolShapeContext *context, 
   for (const auto &symbol : *symbols) {
     int64_t dim = 0L;
     bool is_const = symbol.GetConstValue(dim);
-    dims.emplace_back(is_const ? Symbol(dim) : symbol);
+    dims.emplace_back(symbol);
     GELOGD("GetValueFromInputData: idx=%zu is_const=%d val=%s node=%s[%s]", index, is_const,
            dims.back().Serialize().get(), context->GetNodeName(), context->GetNodeType());
+
   }
   return SUCCESS;
 }
@@ -602,7 +603,7 @@ Expression CalculateBeginValue(const Expression &begin_input, const Expression &
 }
 
 Expression CalculateEndValue(const Expression &end_input, const Expression &cur_axis_input_size,
-                             const Expression &step_value) {
+                              const Expression &step_value) {
   int64_t step_const = 0;
   const auto clip_lower = (step_value.GetConstValue(step_const) && step_const < 0) ? Symbol(-1) : kSymbolZero;
   Expression normalized_end =
@@ -613,7 +614,7 @@ Expression CalculateEndValue(const Expression &end_input, const Expression &cur_
 }
 
 void CalculateOutputDimsForV3(const std::vector<int64_t> &axes, const std::vector<Expression> &input_x_dims,
-                              const StrdedSliceIndexInputs &index_input, std::vector<Expression> &output_dims) {
+                               const StrdedSliceIndexInputs &index_input, std::vector<Expression> &output_dims) {
   for (size_t i = 0UL; i < axes.size(); ++i) {
     const int64_t axis_value = axes[i];
     const Expression step_value = i < index_input.strides_indexes.size() ? index_input.strides_indexes[i] : Symbol(1);
