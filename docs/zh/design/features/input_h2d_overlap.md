@@ -184,15 +184,15 @@ H2D overlap 的性能目标是把输入 H2D 推迟到模型执行期，并用前
 | `non_first_group_bytes` | 除首批次外的输入总字节数 | `planned_total_bytes - first_group_bytes` | 用于 plan summary 和调优观察；默认策略不再用固定阈值硬拒绝。 |
 | `first_group_bytes / planned_total_bytes` | 首批次字节占比 | 由前两个字节数计算 | 用于 plan summary 和调优观察；默认策略改为 DP 切分，避免首批次比例把后段大输入整体误拒绝。 |
 | `first_consumer_task_index` | 首批次最早 wait point 对应的模型 task list 位置 | wait 节点插入和 GenTask 结果 | 位置越靠前，模型启动后越早等待 H2D，可用于遮盖首批次的计算越少。当前实现不再把 analyzer 阶段的 `first_consumer_topo_index` 作为独立拒绝条件，仅保留在 plan summary 中用于排障和后续真实 `wait_task_id` 阈值校准。 |
-| `new_event_count` | 本特性新增 event 数 | 每个 copy group 的去重 consumer stream 集合 | event 多会增加 record/wait/reset 开销，并消耗模型 event 资源；cost model 把 wait point 数计入 planned 成本，硬件上限仍按 record 数检查。 |
-| `new_wait_task_count` | 新增 `EventWait` task 数 | wait point 数量 | wait task 多会增加模型 task 数和调度开销；cost model 把 wait point 数计入 planned 成本。 |
+| `new_event_count` | 本特性新增 event 数 | 每个 copy group 的去重 consumer stream 集合 | event 多会增加 record/wait/reset 开销，并消耗模型 event 资源；cost model 按最终 group 内 logical stream 数计 planned event 成本，硬件上限仍按 record 数检查。 |
+| `new_wait_task_count` | 新增 `EventWait` task 数 | 最终 copy group 的 wait point 数量 | wait task 多会增加模型 task 数和调度开销；默认单流 DP 下一个 planned group 只保留最早 wait point，因此 wait task 数等于 planned group 数。 |
 | `planned_h2d_call_count` | 执行期 planned H2D API 调用次数 | copy group 数；direct async 路径单输入 group 调 `aclrtMemcpyAsync`、多输入 group 调 `aclrtMemcpyBatchAsync`；sync worker 路径单输入 group 调同步 `aclrtMemcpy`、多输入 group 调同步 `aclrtMemcpyBatch` | 调用次数过多时，host 下发和 runtime 调度固定开销变高。 |
 | `planned_h2d_item_count` | 执行期 planned H2D item 数 | plan 中输入数 | batch copy 后 item 数不等于 API 调用次数，用于观察实际 planned 输入规模。 |
 | `record_event_count` | 执行期 copy stream 上 record event 调用次数 | `new_event_count` | record 太多会增加 copy stream 动态入队数量和 event 调度开销。 |
 | `copy_stream_record_count` | 每次执行向 copy stream 入队的 record event 数 | `record_event_count` | worker sync 方案下 copy stream 上只有 record event 需要受 normal stream 单流 task 上限控制；H2D 同步 API 调用发生在 host worker 线程，不按 copy stream task 计数。 |
 | `avg_h2d_bytes` | 平均单次 planned H2D 字节数 | `planned_total_bytes / planned_h2d_call_count` | 平均值过小表示大量小拷贝，容易被 API 调用和 event 开销抵消。 |
 
-这些指标在编译期可获得：输入大小来自模型输入描述和内存分配结果，first consumer 和 wait point 来自依赖分析，最终 stream/event 信息在 `RefreshRealStream` 后回填，wait task 信息在 `ReGetTaskInfo` 补齐或更新 task def 后回填，copy group、新增 event 数、planned H2D 调用数和 copy stream record 数在序列化 plan 前已经确定。当前实现先把单输入 base group 按最早 `consumer_topo_index` 升序排列；`1` 默认策略在此基础上用 cost model 估算 legacy 同步 H2D、planned worker H2D、first consumer 之间可覆盖的 compute 窗口和 event 成本，再由 DP 同时决定 legacy/planned 切分和 planned 区间合并。配置文件路径跳过默认 DP，用于 profiling 调优。资源硬上限方面，当前实现用 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 获取 normal stream 单流 task 上限，并要求 `copy_stream_record_count = record_event_count` 不超过该上限，配置文件路径也不能绕过该硬件限制。当前尚未接入可靠的编译期 event 总数硬件查询。
+这些指标在编译期可获得：输入大小来自模型输入描述和内存分配结果，first consumer 和 wait point 来自依赖分析，最终 stream/event 信息在 `RefreshRealStream` 后回填，wait task 信息在 `ReGetTaskInfo` 补齐或更新 task def 后回填，copy group、新增 event 数、planned H2D 调用数和 copy stream record 数在序列化 plan 前已经确定。当前实现先把单输入 base group 按最早 `consumer_topo_index` 升序排列；`1` 默认策略在此基础上用 cost model 估算 legacy 同步 H2D、planned worker H2D、first consumer 之间可覆盖的 compute 窗口和 event 成本，再由 DP 同时决定 legacy/planned 切分和 planned 区间合并。合并后的 group 对每条 logical stream 只保留最早 wait point，默认单流 DP 下一个 planned group 只对应一个 record/wait。配置文件路径跳过默认 DP，用于 profiling 调优。资源硬上限方面，当前实现用 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 获取 normal stream 单流 task 上限，并要求 `copy_stream_record_count = record_event_count` 不超过该上限，配置文件路径也不能绕过该硬件限制。当前尚未接入可靠的编译期 event 总数硬件查询。
 
 首期不能给出“生成 plan 必然收益”的绝对保证，因为实际收益还受用户 host 内存类型、PCIe/HCCS 带宽竞争、算子真实执行时长和运行时调度影响；其中用户 host 内存类型只有执行期才能判断。设计目标是通过默认策略把明显不收益的模型排除掉，使生成 feature OM 的场景大概率满足：拷贝总量足够大、后续批次占比足够高、首批次占比不过高、同步开销受控。`HOST_TO_BUF_TO_DEVICE` staging 成本不是单纯编译期阈值能可靠判断的问题；最终阈值和 copy kind 策略需要用 ACL API timeline、msprof device timeline 和端到端耗时一起校准，并作为默认策略的内部实现参数固化。
 
@@ -560,7 +560,7 @@ compute stream 0:
 
 这个优化也有代价：第一个例子里 `task_a` 只读取 `input0`，但它会被 `input1/input2` 的 H2D 一起阻塞。因此只有当这些输入的 first consumer 足够接近、输入较小、或 event/wait 数量需要受控时才合并批次；否则会降低 overlap。收益准入和批次合并阈值就是为了避免把不该等在一起的输入强行放进同一个 group。
 
-当前实现不在 DP 前做固定 group 合并。编译期先生成单输入 base group，并按 `consumer_topo_index` 升序排列；默认 DP 决定哪些连续 base group 合成最终 copy group。合并后保留去重后的 wait point，从而减少 event/wait 数，但可能让较晚 consumer 对应输入提前到更早 wait 前完成 H2D；是否值得合并由 cost model 和 DP 决定。
+当前实现不在 DP 前做固定 group 合并。编译期先生成单输入 base group，并按 `consumer_topo_index` 升序排列；默认 DP 决定哪些连续 base group 合成最终 copy group。合并后每条 logical stream 只保留最早 wait point：同一条计算流上，最早 wait 之后的后续 consumer 由流内顺序自然保护；默认单流 DP 下一个最终 group 只需要一个 record/wait。这个合并会让较晚 consumer 对应输入提前到更早 wait 前完成 H2D；是否值得合并由 cost model 和 DP 决定。
 
 如果一个批次被多个 compute stream 消费，则每个 consumer stream 仍需要自己的 event 和 wait：
 
@@ -593,7 +593,7 @@ new_event_count <= copy_group_count * compute_stream_num
 
 含义是：每个拷贝批次 `group` 可能被一个或多个 compute stream 首次消费；由于每个 consumer stream 需要独立 event，所以该批次新增 event 数等于这个批次涉及的去重 consumer stream 数。所有批次求和就是本特性新增 event 数。上界里 `compute_stream_num` 表示承载模型 task 的 stream 数，不包含 copy stream；一个批次最多被所有 compute stream 消费，因此得到 `copy_group_count * compute_stream_num`。
 
-编译期可以知道 planned event/wait 数量。原因是 wait point 在 `RefreshRealStream` 后已回填最终 stream/event 信息，序列化 `InputH2DOverlapPlan` 前已经知道 copy group 数、每个 group 的 consumer stream 集合、已有 `ATTR_MODEL_EVENT_NUM` 和本特性新增 event 数。当前尚未接入可靠的编译期 event 总数硬件查询，因此 cost model 把 wait point 数作为 planned 成本输入；后续仍需补充 runtime event 总数硬件上限查询或等价能力。
+编译期可以知道 planned event/wait 数量。原因是 wait point 在 `RefreshRealStream` 后已回填最终 stream/event 信息，序列化 `InputH2DOverlapPlan` 前已经知道 copy group 数、每个 group 的 consumer stream 集合、已有 `ATTR_MODEL_EVENT_NUM` 和本特性新增 event 数。当前尚未接入可靠的编译期 event 总数硬件查询，因此 cost model 把最终 group 内 logical stream 数作为 planned event 成本输入；默认单流 DP 下每个 planned group 只计一个 event。后续仍需补充 runtime event 总数硬件上限查询或等价能力。
 
 worker sync 方案下，planned H2D 由常驻 host worker 调同步 `aclrtMemcpy` 或 `aclrtMemcpyBatch`；copy stream 上动态入队的是 record event，不属于模型 task list，也不参与 `StreamAllocator` 基于模型 task 数的单流拆分。因此还需要单独控制每次执行在 copy stream 上的 record event 数量：
 
@@ -604,7 +604,7 @@ record_event_count = new_event_count
 copy_stream_record_count = record_event_count
 ```
 
-运行期以 copy group 为 H2D API 调用单元：worker 路径中单输入 group 调一次同步 `aclrtMemcpy`，多输入 group 调一次同步 `aclrtMemcpyBatch`，batch item 数等于该 group 的输入数。每个独立 event 需要在 copy stream 上 record 一次，所以 `record_event_count` 等于 `new_event_count`。编译期需要用 `copy_stream_record_count` 对比 normal stream 单流 task 上限；该上限通过现有 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 查询，查询失败时返回错误，避免在未知硬件能力下生成 feature OM。收益策略方面，当前 `1` 默认策略采用单流 DP，由 DP 决定连续 planned base group 是否合并，从而控制 record event 数；后续还需要继续基于真实 `wait_task_id` 做位置校准。
+运行期以 copy group 为 H2D API 调用单元：worker 路径中单输入 group 调一次同步 `aclrtMemcpy`，多输入 group 调一次同步 `aclrtMemcpyBatch`，batch item 数等于该 group 的输入数。每个独立 event 需要在 copy stream 上 record 一次，所以 `record_event_count` 等于 `new_event_count`。默认单流 DP 下 `record_event_count = copy_group_count`；若配置文件显式形成跨多条 consumer stream 的 group，则每条 logical stream 各自保留一个最早 wait point，`record_event_count` 可能大于 `copy_group_count`。编译期需要用 `copy_stream_record_count` 对比 normal stream 单流 task 上限；该上限通过现有 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 查询，查询失败时返回错误，避免在未知硬件能力下生成 feature OM。收益策略方面，当前 `1` 默认策略采用单流 DP，由 DP 决定连续 planned base group 是否合并，从而控制 record event 数；后续还需要继续基于真实 `wait_task_id` 做位置校准。
 
 ## 接口设计
 

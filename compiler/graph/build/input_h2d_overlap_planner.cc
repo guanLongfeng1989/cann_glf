@@ -707,9 +707,26 @@ double GetInputH2DOverlapDpStateCost(const InputH2DOverlapDpState &state) {
   return state.sync_us + state.max_delay_us;
 }
 
-std::string GetInputH2DOverlapWaitPointKey(const InputH2DOverlapWaitPoint &wait_point) {
-  return wait_point.consumer_node_name + ":" + std::to_string(wait_point.logical_stream_id) +
-         ":" + std::to_string(wait_point.consumer_topo_index);
+bool IsInputH2DOverlapWaitPointBefore(const InputH2DOverlapWaitPoint &lhs,
+                                      const InputH2DOverlapWaitPoint &rhs) {
+  if (lhs.consumer_topo_index != rhs.consumer_topo_index) {
+    if (lhs.consumer_topo_index < 0) {
+      return false;
+    }
+    if (rhs.consumer_topo_index < 0) {
+      return true;
+    }
+    return lhs.consumer_topo_index < rhs.consumer_topo_index;
+  }
+  return lhs.consumer_node_name < rhs.consumer_node_name;
+}
+
+void AddEarliestInputH2DOverlapWaitPoint(const InputH2DOverlapWaitPoint &wait_point,
+                                         std::map<int64_t, InputH2DOverlapWaitPoint> &stream_to_wait_point) {
+  const auto iter = stream_to_wait_point.find(wait_point.logical_stream_id);
+  if ((iter == stream_to_wait_point.end()) || IsInputH2DOverlapWaitPointBefore(wait_point, iter->second)) {
+    stream_to_wait_point[wait_point.logical_stream_id] = wait_point;
+  }
 }
 
 void AddInputH2DOverlapDpState(std::vector<InputH2DOverlapDpState> &states, InputH2DOverlapDpState &&new_state) {
@@ -738,15 +755,16 @@ InputH2DOverlapCopyGroup MergeInputH2DOverlapCopyGroupRange(const InputH2DOverla
                                                             const size_t begin,
                                                             const size_t end) {
   InputH2DOverlapCopyGroup merged_group;
-  std::unordered_set<std::string> wait_point_keys;
+  std::map<int64_t, InputH2DOverlapWaitPoint> stream_to_wait_point;
   for (size_t group_index = begin; group_index < end; ++group_index) {
     const auto &group = group_plan.groups[group_index];
     merged_group.inputs.insert(merged_group.inputs.end(), group.inputs.begin(), group.inputs.end());
     for (const auto &wait_point : group.wait_points) {
-      if (wait_point_keys.emplace(GetInputH2DOverlapWaitPointKey(wait_point)).second) {
-        merged_group.wait_points.emplace_back(wait_point);
-      }
+      AddEarliestInputH2DOverlapWaitPoint(wait_point, stream_to_wait_point);
     }
+  }
+  for (const auto &stream_and_wait_point : stream_to_wait_point) {
+    merged_group.wait_points.emplace_back(stream_and_wait_point.second);
   }
   return merged_group;
 }
@@ -765,6 +783,9 @@ void LogInputH2DOverlapDpErrorSummary(const std::string &graph_name,
                                       const InputH2DOverlapDpEstimation &estimation,
                                       const InputH2DOverlapCopyGroupPlan &group_plan,
                                       const std::vector<InputH2DOverlapDpGroupEstimate> &group_estimates,
+                                      const std::vector<std::vector<double>> &planned_interval_us,
+                                      const std::vector<std::vector<double>> &event_interval_us,
+                                      const std::vector<double> &compute_cover_to_group,
                                       const std::unordered_set<size_t> &planned_group_indexes,
                                       const InputH2DOverlapDpState &best_state) {
   if (!IsInputH2DOverlapErrorSummaryEnabled()) {
@@ -797,6 +818,44 @@ void LogInputH2DOverlapDpErrorSummary(const std::string &graph_name,
            group.inputs.size(), group.wait_points.size(), GetInputH2DOverlapCopyGroupFirstConsumerTopoIndex(group),
            estimate.legacy_us, estimate.planned_us, estimate.event_us, estimate.cover_us,
            inputs.c_str(), wait_points.c_str());
+  }
+
+  size_t planned_range_index = 0U;
+  size_t group_index = 0U;
+  double sync_us = 0.0;
+  double worker_us = 0.0;
+  double max_delay_us = 0.0;
+  while (group_index < group_plan.groups.size()) {
+    if ((planned_range_index < best_state.planned_group_ranges.size()) &&
+        (best_state.planned_group_ranges[planned_range_index].first == group_index)) {
+      const auto &range = best_state.planned_group_ranges[planned_range_index];
+      const auto merged_group = MergeInputH2DOverlapCopyGroupRange(group_plan, range.first, range.second);
+      const double range_planned_us = planned_interval_us[range.first][range.second];
+      const double range_event_us = event_interval_us[range.first][range.second];
+      const double worker_before_us = worker_us;
+      worker_us += range_planned_us + range_event_us;
+      const double cover_to_first_wait_us = compute_cover_to_group[range.first];
+      const double exposed_delay_us = std::max(0.0, worker_us - sync_us - cover_to_first_wait_us);
+      max_delay_us = std::max(max_delay_us, exposed_delay_us);
+      const auto inputs = BuildInputH2DOverlapInputSummary(merged_group);
+      const auto wait_points = BuildInputH2DOverlapWaitSummary(merged_group);
+      GELOGE(FAILED, "[InputH2DOverlap][TEMP_DFX] default dp planned range[%zu], base_group_range:[%zu,%zu), "
+             "base_group_count:%zu, input_count:%zu, bytes:%" PRIu64 ", final_wait_point_count:%zu, "
+             "first_consumer_topo:%" PRId64 ", estimate_h2d_us:%f, estimate_event_us:%f, "
+             "estimate_worker_before_us:%f, estimate_worker_after_us:%f, estimate_sync_before_us:%f, "
+             "estimate_cover_to_first_wait_us:%f, estimate_exposed_delay_us:%f, estimate_max_delay_us:%f, "
+             "inputs:%s, wait_points:%s.",
+             planned_range_index, range.first, range.second, range.second - range.first, merged_group.inputs.size(),
+             GetInputH2DOverlapCopyGroupBytes(merged_group), merged_group.wait_points.size(),
+             GetInputH2DOverlapCopyGroupFirstConsumerTopoIndex(merged_group), range_planned_us, range_event_us,
+             worker_before_us, worker_us, sync_us, cover_to_first_wait_us, exposed_delay_us, max_delay_us,
+             inputs.c_str(), wait_points.c_str());
+      group_index = range.second;
+      ++planned_range_index;
+      continue;
+    }
+    sync_us += group_estimates[group_index].legacy_us;
+    ++group_index;
   }
 }
 
@@ -838,13 +897,13 @@ void ApplyInputH2DOverlapDefaultDp(const std::string &graph_name,
   std::vector<std::vector<double>> event_interval_us(group_plan.groups.size(),
                                                      std::vector<double>(group_plan.groups.size() + 1U, 0.0));
   for (size_t begin = 0U; begin < group_plan.groups.size(); ++begin) {
-    std::unordered_set<std::string> wait_point_keys;
+    std::map<int64_t, InputH2DOverlapWaitPoint> stream_to_wait_point;
     for (size_t end = begin + 1U; end <= group_plan.groups.size(); ++end) {
       for (const auto &wait_point : group_plan.groups[end - 1U].wait_points) {
-        (void)wait_point_keys.emplace(GetInputH2DOverlapWaitPointKey(wait_point));
+        AddEarliestInputH2DOverlapWaitPoint(wait_point, stream_to_wait_point);
       }
       planned_interval_us[begin][end] = estimation.batch_copy_base_us + legacy_prefix[end] - legacy_prefix[begin];
-      event_interval_us[begin][end] = static_cast<double>(wait_point_keys.size()) * estimation.event_us;
+      event_interval_us[begin][end] = static_cast<double>(stream_to_wait_point.size()) * estimation.event_us;
     }
   }
 
@@ -888,8 +947,8 @@ void ApplyInputH2DOverlapDefaultDp(const std::string &graph_name,
   const size_t before_wait_point_count = group_plan.WaitPointCount();
   const uint64_t before_total_bytes = GetInputH2DOverlapPlannedTotalBytes(group_plan);
   const auto planned_group_indexes = GetPlannedGroupIndexes(*best_iter);
-  LogInputH2DOverlapDpErrorSummary(graph_name, estimation, group_plan, group_estimates, planned_group_indexes,
-                                   *best_iter);
+  LogInputH2DOverlapDpErrorSummary(graph_name, estimation, group_plan, group_estimates, planned_interval_us,
+                                   event_interval_us, compute_cover_to_group, planned_group_indexes, *best_iter);
   std::vector<InputH2DOverlapCopyGroup> planned_groups;
   planned_groups.reserve(best_iter->planned_group_ranges.size());
   for (const auto &range : best_iter->planned_group_ranges) {
