@@ -451,13 +451,13 @@ OM2RtVarManager 提供以下主要功能：
                          const ge::GeTensorDesc &tensor_desc) const;
       std::string GetBatchVarKeyName(const std::string &var_name) const;
       static int64_t GetVarMallocSize(const ge::GeTensorDesc &tensor_desc);
-      uint8_t *AllocatePhysicalAddr(const std::string &graph_name,
+      uint8_t *GetAutoMallocVarAddr(const std::string &graph_name,
                                      const uint8_t *logic_addr,
                                      rtMemType_t memory_type,
                                      uint32_t device_id);
-      uint64_t FindContainingVar(const uint8_t *logic_addr,
+      uint64_t CheckLogicAddrValid(const uint8_t *logic_addr,
                                   uint64_t &inner_offset) const;
-      const ge::OM2VarAddrInfo *FindVarAddrInfoByOffset(uint64_t offset) const;
+      const ge::OM2VarAddrInfo *GetVarMgrInfo(uint64_t offset) const;
       void InitVarIfHasInitValue(const std::string &var_key, void *dev_addr);
       Status CopyAndTransformVar(uint8_t *src_dev,
                                   const ge::OM2VarTransRoad *road,
@@ -494,10 +494,10 @@ OM2RtVarManager 提供以下主要功能：
     A. **GetVarMemoryAddr — 逻辑地址→物理地址转换**：
     - 快速路径 1：RDMA 内存类型 → 直接返回逻辑地址（已是物理指针）
     - 快速路径 2：外部变量内存 → 偏移计算返回物理地址
-    - 默认路径：调用 AllocatePhysicalAddr 进行延迟分配
+    - 默认路径：调用 GetAutoMallocVarAddr 进行延迟分配
 
-    B. **AllocatePhysicalAddr — 物理地址分配**：
-    - 查缓存（dev_addr_cache_），处理子张量访问场景（FindContainingVar）
+    B. **GetAutoMallocVarAddr — 物理地址分配**：
+    - 查缓存（dev_addr_cache_），处理子张量访问场景（CheckLogicAddrValid）
     - 首次访问时分配物理内存：优先使用 ExpandableMemoryAllocator，失败后回退到 MemoryManager
     - 缓存分配结果，从快照读取初始值（InitVarIfHasInitValue）
 
@@ -688,7 +688,7 @@ OM2RtVarManager 提供以下主要功能：
 ### 执行性能
 
 - **GetVarMemoryAddr 快速路径**：RDMA 和外部变量内存路径无锁操作，性能不受影响
-- **AllocatePhysicalAddr**：首次分配时加锁，后续命中缓存。与现有 VarManager 行为一致
+- **GetAutoMallocVarAddr**：首次分配时加锁，后续命中缓存。与现有 VarManager 行为一致
 - **TransVarDataIfNeeded**：线程池并行处理，与现有 TransVarDataUtils 行为一致
 - **VarKey 生成**：内部复制实现，字符串拼接操作，与现有 VarResource::VarKey 行为一致
 
@@ -831,19 +831,19 @@ std::string OM2RtVarManager::VarKey(const std::string &var_name,
 }
 ```
 
-**2. FindContainingVar — 子张量访问查找**
+**2. CheckLogicAddrValid — 子张量访问查找**
 
 遍历 var_addr_mgr_map 做范围匹配，找到包含指定逻辑地址的变量：
 
 ```cpp
-uint64_t OM2RtVarManager::FindContainingVar(const uint8_t *logic_addr,
+uint64_t OM2RtVarManager::CheckLogicAddrValid(const uint8_t *logic_addr,
                                              uint64_t &inner_offset) const {
     uint64_t addr_val = PtrToValue(logic_addr);
     for (const auto &[key, info] : var_resource_.var_addr_mgr_map) {
         uint64_t start = PtrToValue(info.address);
         int64_t size = GetVarMallocSize(info.tensor_desc);
         uint64_t end = start + size;
-        if (addr_val >= start && addr_val < end) {
+        if (addr_val > start && addr_val < end) {
             inner_offset = addr_val - start;
             return start;
         }

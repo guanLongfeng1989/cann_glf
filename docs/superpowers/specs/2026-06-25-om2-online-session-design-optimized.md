@@ -14,6 +14,7 @@
 
 **包含：**
 - CompileGraph 阶段追加 OM2 打包步骤
+- BuildGraph 阶段追加 OM2 打包步骤（复用共享方法）
 - LoadGraph 阶段新增 OM2 在线加载路径
 - ExecuteGraphWithStreamAsync 阶段新增 OM2 执行路径
 - aarch64 本地编译支持
@@ -23,8 +24,126 @@
 - 动态 Shape 场景
 - 地址刷新（FM 刷新）
 - 离线 ATC 编译路径（不受影响）
-- `RunGraph` / `BuildGraph` 旧路径（不受影响）
 - 外置权重（FileConstant）场景
+
+### 在线 Session 接口适配计划
+
+**对外 API 零变更**：Session API（`ge_api.h` / `ge_api_v2.h`）不新增、不修改任何接口签名。OM2 模式通过 graph option `ge.om2BuildMode=1` 控制。
+
+**V1/V2 统一路由机制**：V1 API（`ge::Tensor`）与 V2 API（`gert::Tensor`）的执行类接口共享同一条 OM2 路由。V1 接口通过现有 `TensorTransUtils::AsTensorsView()`（零拷贝视图）转换为 `gert::Tensor` 后自动进入 OM2 路由，结果通过 `TensorTransUtils::GertTensors2Tensors()` 转回。
+
+#### 图生命周期接口
+
+| 接口 | API | 适配方式 | 说明 |
+|------|-----|---------|------|
+| `AddGraph(graph_id, graph)` | V1+V2 | 需适配 | 解析 `ge.om2BuildMode` 选项，设置 `GraphNode::is_om2_mode_` |
+| `AddGraph(graph_id, graph, options)` | V1+V2 | 需适配 | 同上，从 options 中解析 OM2 标志 |
+| `AddGraphWithCopy(graph_id, graph)` | V1 | 需适配 | 同 AddGraph，OM2 标志需正确传递 |
+| `AddGraphClone(graph_id, graph)` | V2 | 需适配 | 同 AddGraphWithCopy，OM2 标志需正确传递 |
+| `RemoveGraph(graph_id)` | V1+V2 | 需适配 | OM2 模式路由到 `ModelExecutor::UnloadGraph` → `Om2ModelManager::UnloadModel` |
+
+#### 编译接口
+
+| 接口 | API | 适配方式 | 说明 |
+|------|-----|---------|------|
+| `CompileGraph(graph_id)` | V1 | 需适配 | PreRun 后追加 OM2 打包（`BuildOm2PackageIfNeeded`） |
+| `CompileGraph(graph_id, inputs)` | V2 | 需适配 | 同上，带 inputs 的编译重载，复用同一共享方法 |
+| `BuildGraph(graph_id, inputs)` | V1（InputTensorInfo） | 需适配 | `StartForRunGraph` 中 PreRun 后追加 OM2 打包（`BuildOm2PackageIfNeeded`），紧接 `InnerLoadGraph` |
+| `BuildGraph(graph_id, inputs)` | V1（ge::Tensor） | 需适配 | 同上 |
+
+#### 加载接口
+
+| 接口 | API | 适配方式 | 说明 |
+|------|-----|---------|------|
+| `LoadGraph(graph_id, options, stream)` | V1+V2 | 需适配 | `ModelExecutor::LoadGraph` 内部按 `IsOm2Mode()` 路由到 `Om2ModelManager` |
+
+#### 执行接口
+
+| 接口 | API | 适配方式 | 说明 |
+|------|-----|---------|------|
+| `RunGraph(graph_id, inputs, outputs)` | V1（ge::Tensor） | 自动覆盖 | V1 通过 `TensorTransUtils` 转 `gert::Tensor` 后进入路由 |
+| `RunGraph(graph_id, inputs, outputs)` | V2（gert::Tensor） | 自动覆盖 | `GraphManager::RunGraph(gert::Tensor)` → `ModelExecutor::RunGraph` → OM2 路由 |
+| `RunGraphWithStreamAsync(graph_id, stream, inputs, outputs)` | V1（ge::Tensor） | 自动覆盖 | V1 通过 `TensorAdapter::AsGeTensorShared` 转 `GeTensor` 后进入路由 |
+| `RunGraphWithStreamAsync(graph_id, stream, inputs, outputs)` | V2（gert::Tensor） | 自动覆盖 | 同 RunGraph 路由机制 |
+| `ExecuteGraphWithStreamAsync(graph_id, stream, inputs, outputs)` | V1（gert::Tensor） | 需适配 | `ModelExecutor::ExecuteGraphWithStream` 内部按 `IsOm2Mode()` 路由 |
+| `ExecuteGraphWithStreamAsync(graph_id, stream, inputs, outputs)` | V2（gert::Tensor） | 需适配 | 同上 |
+| `RunGraphAsync(graph_id, inputs, callback)` | V1（ge::Tensor） | 自动覆盖 | V1 通过 `TensorTransUtils` 转换后路由到 V2 路径 |
+| `RunGraphAsync(graph_id, inputs, callback)` | V2（gert::Tensor） | 自动覆盖 | `GraphManager::RunGraphAsync` → `ModelExecutor` → OM2 路由 |
+
+#### 查询/调试接口
+
+| 接口 | API | 适配方式 | 说明 |
+|------|-----|---------|------|
+| `GetCompiledGraphSummary(graph_id)` | V1+V2 | 无需改动 | 纯编译阶段产物，不涉及执行器 |
+| `GetCompiledModel(graph_id, model_buffer)` | V2 | 需适配 | OM2 模式下从 `GeRootModel::om2_model_buffer_` 返回内存 buffer |
+| `IsGraphNeedRebuild(graph_id)` | V1+V2 | 无需改动 | 基于 GraphNode 标志判断，与 OM2 无关 |
+| `GraphDebugJSONPrint(graph_id, flags, json_result)` | V1+V2 | 不支持 | 维测能力，依赖 kernel 下发时缓存 `aclrtCacheLastTaskExtendInfo`，OM2 暂不支持 |
+| `GetSessionId()` | V1+V2 | 无需改动 | Session 级属性，与执行模式无关 |
+
+#### 内存管理接口（OM2 模式下不支持）
+
+| 接口 | API | 适配方式 | 说明 |
+|------|-----|---------|------|
+| `SetGraphConstMemoryBase(graph_id, memory, size)` | V1+V2 | 不支持 | 依赖 OM2 地址刷新，暂不支持 |
+| `UpdateGraphFeatureMemoryBase(graph_id, memory, size)` | V1+V2 | 不支持 | 依赖 OM2 地址刷新，暂不支持 |
+| `SetGraphFixedFeatureMemoryBase(graph_id, memory, size)` | V1+V2 | 不支持 | 依赖 OM2 地址刷新，暂不支持 |
+| `SetGraphFixedFeatureMemoryBaseWithType(graph_id, type, memory, size)` | V1+V2 | 不支持 | 依赖 OM2 地址刷新，暂不支持 |
+| `UpdateGraphRefreshableFeatureMemoryBase(graph_id, memory, size)` | V1+V2 | 不支持 | 依赖 OM2 地址刷新，暂不支持 |
+
+#### 图管理接口
+
+| 接口 | API | 适配方式 | 说明 |
+|------|-----|---------|------|
+| `ForkGraph(origin, forked)` | InnerSession | 需适配 | OM2 标志和 `GeRootModel::om2_model_buffer_` 需正确 Fork |
+| `PaRemapped(va, new_pa, len)` | V1+V2 | 需评估 | PA 重映射，OM2 模式下内存管理方式不同 |
+
+#### 变量/回调/资源接口
+
+| 接口 | API | 适配方式 | 说明 |
+|------|-----|---------|------|
+| `GetVariables(var_names, var_values)` | V1 | 需适配 | OM2 模式下需设计 Om2 VarManager 获取变量值，方案待定 |
+| `RegisterCallBackFunc(key, callback)` | V1+V2 | 无需改动 | 回调注册，与执行模式无关 |
+| `RegisterExternalAllocator(stream, allocator)` | V1+V2 | 无需改动 | 外部内存分配器注册，与执行模式无关 |
+| `UnregisterExternalAllocator(stream)` | V1+V2 | 无需改动 | 同上 |
+
+#### 数据流/序列化接口（与 OM2 静态图无关）
+
+| 接口 | API | 适配方式 | 说明 |
+|------|-----|---------|------|
+| `FeedDataFlowGraph(...)` 全部重载 | V1 | 无需改动 | 数据流图接口，与 OM2 静态图执行模式无关 |
+| `FetchDataFlowGraph(...)` 全部重载 | V1 | 无需改动 | 同上 |
+| `FeedRawData(...)` | V1 | 无需改动 | 同上 |
+| `ShardGraphsToFile(file_path)` | V1 | 无需改动 | 图分片序列化 |
+| `ShardGraphs()` | V1 | 无需改动 | 同上 |
+| `SaveGraphsToPb(file_path)` | V1 | 无需改动 | 图序列化到 PB |
+
+#### C 接口
+
+| 接口 | API | 适配方式 | 说明 |
+|------|-----|---------|------|
+| `GeSessionLoadGraph(session, graph_id, options, stream)` | C | 自动覆盖 | 委托 `Session::LoadGraph`，路由统一 |
+| `GeSessionExecuteGraphWithStreamAsync(session, graph_id, stream, inputs, outputs)` | C | 自动覆盖 | 委托 `Session::ExecuteGraphWithStreamAsync`，路由统一 |
+| `GeSessionGraphDebugJSONPrint(session, graph_id, flags, json_result)` | C | 不支持 | 委托 `Session::GraphDebugJSONPrint`，OM2 暂不支持维测能力 |
+
+#### 全局接口
+
+| 接口 | API | 适配方式 | 说明 |
+|------|-----|---------|------|
+| `GEInitialize(options)` | V1+V2 | 无需改动 | 进程级初始化，与执行模式无关 |
+| `GEFinalize()` | V1+V2 | 无需改动 | 进程级清理 |
+| `GEGetErrorMsg()` / `GEGetWarningMsg()` | V1+V2 | 无需改动 | 错误信息获取 |
+| `GetRegisteredIrDef(op_type, inputs, outputs, attrs)` | V1+V2 | 无需改动 | IR 定义查询 |
+
+#### 接口适配方式统计
+
+| 适配方式 | V1 接口数 | V2 接口数 | C 接口数 | 合计 | 占比 | 说明 |
+|---------|:--------:|:--------:|:-------:|:----:|:----:|------|
+| **需适配** | 10 | 6 | 0 | 16 | 44% | 需新增 OM2 分支代码（AddGraph/RemoveGraph/CompileGraph/BuildGraph/LoadGraph/ExecuteGraphWithStreamAsync/GetCompiledModel/ForkGraph/GetVariables） |
+| **自动覆盖** | 5 | 3 | 2 | 10 | 28% | V1→V2 TensorTransUtils 转换或 C 接口委托调用，路由统一后自动生效 |
+| **无需改动** | 14 | 7 | 0 | 21 | 58% | 纯编译产物、Session 属性、数据流、序列化、全局接口等，与执行模式无关 |
+| **不支持** | 5 | 2 | 0 | 7 | 19% | 内存管理接口（5）和维测接口 GraphDebugJSONPrint（2），依赖 OM2 地址刷新或暂不支持维测 |
+| **需评估** | 1 | 0 | 0 | 1 | 3% | PaRemapped，OM2 模式下内存管理方式不同，需确认行为 |
+| **合计** | **35** | **18** | **2** | **55** | 100% | 注：V1+V2 共享接口在两个版本中各计 1 次 |
 
 # 总体概述
 
@@ -49,6 +168,125 @@ GE Session 层（InnerSession → GraphManager → ModelExecutor）
     └── OM2 路径：Om2ModelManager（单例） → Om2ModelExecutor
                       ↓
                ACL Runtime（aclrt / aclmdlRI）
+```
+
+### 整体设计
+
+在线场景中，GE Session API 支持 OM1 和 OM2 两种执行模式，核心组件及其交互流程如下图所示：
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         上层框架（TorchAir / TF Adapter）                     │
+│                    调用 ge::Session API（V1 或 V2）                          │
+└──────────────────────────────────┬──────────────────────────────────────────┘
+                                   │
+                                   ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                              GE Session 层                                   │
+│  ┌──────────────┐    ┌──────────────────┐    ┌──────────────────────┐     │
+│  │ InnerSession │───▶│   GraphManager   │───▶│    ModelExecutor     │     │
+│  │  (会话管理)   │    │  (图生命周期管理)  │    │  (路由分发中心)       │     │
+│  └──────────────┘    └──────────────────┘    └──────────┬───────────┘     │
+│                                                          │                  │
+│                          ┌───────────────────────────────┼───────────────┐ │
+│                          │         GraphNode             │               │ │
+│                          │  (图元数据 + is_om2_mode_)    │               │ │
+│                          │                               │               │ │
+│                          └───────────────────────────────┼───────────────┘ │
+└──────────────────────────────────────────────────────────┼─────────────────┘
+                                                           │
+                          ┌────────────────────────────────┼────────────────────────────────┐
+                          │                                ▼                                │
+                          │              ┌─────────────────────────────────┐               │
+                          │              │    IsOm2Mode() 路由判断          │               │
+                          │              └──────────┬──────────────────┬───┘               │
+                          │                         │                  │                    │
+                          │                OM1 路径  │                  │  OM2 路径          │
+                          │                         ▼                  ▼                    │
+                          │              ┌──────────────────┐  ┌─────────────────────┐     │
+                          │              │   GraphLoader    │  │  Om2ModelManager    │     │
+                          │              │   (图加载器)      │  │  (OM2 模型管理器)   │     │
+                          │              └────────┬─────────┘  └──────────┬──────────┘     │
+                          │                       │                       │                 │
+                          │                       ▼                       ▼                 │
+                          │              ┌──────────────────┐  ┌─────────────────────┐     │
+                          │              │  ModelManager    │  │  Om2ModelExecutor   │     │
+                          │              │  (OM1 单例)      │  │  (OM2 执行器)       │     │
+                          │              └────────┬─────────┘  └──────────┬──────────┘     │
+                          │                       │                       │                 │
+                          │                       ▼                       ▼                 │
+                          │              ┌──────────────────┐  ┌─────────────────────┐     │
+                          │              │  DavinciModel    │  │   .so 动态库         │     │
+                          │              │  (OM1 模型)      │  │  (编译产物)          │     │
+                          │              └────────┬─────────┘  └──────────┬──────────┘     │
+                          └───────────────────────┼───────────────────────┼─────────────────┘
+                                                  │                       │
+                                                  └───────────┬───────────┘
+                                                              ▼
+                          ┌───────────────────────────────────────────────────────────────┐
+                          │                    ACL Runtime (aclrt / aclmdlRI)              │
+                          │                      昇腾 NPU 设备驱动                         │
+                          └───────────────────────────────────────────────────────────────┘
+```
+
+**核心组件角色说明：**
+
+| 组件 | 职责 | 阶段 | 备注 |
+|------|------|------|------|
+| **InnerSession** | 会话管理 | 全局 | 对外 API 入口，无需感知 OM2 |
+| **GraphManager** | 图生命周期管理 | 全局 | 调用 ModelExecutor 执行操作 |
+| **ModelExecutor** | 路由分发中心 | 执行期 | 根据 `IsOm2Mode()` 分发请求 |
+| **GraphNode** | 图元数据 + 标志 | 全局 | 持有 `is_om2_mode_` 标志 |
+| **GeRootModel** | 编译产物存储 | 编译期 | OM1: GeModel; OM2: om2_model_buffer_ |
+| **GraphLoader** | OM1 图加载器 | 执行期 | 加载 DavinciModel |
+| **ModelManager** | OM1 单例管理 | 执行期 | 管理 DavinciModel 实例 |
+| **Om2ModelManager** | OM2 单例管理 | 执行期 | **新增**，管理 Om2ModelExecutor |
+| **Om2ModelExecutor** | OM2 执行器 | 执行期 | 加载 .so 并执行推理 |
+| **Om2PackageHelper** | OM2 打包工具 | 编译期 | **新增调用点**，打包为内存 buffer |
+
+**全链路交互流程：**
+
+```
+阶段                    OM1 路径                              OM2 路径
+─────────────────────────────────────────────────────────────────────────────
+
+1. AddGraph             GraphManager::AddGraph                同左
+                        → 创建 GraphNode                      → 创建 GraphNode
+                                                              → 解析 ge.om2BuildMode
+                                                              → SetOm2Mode(true)
+
+2. CompileGraph         GraphManager::CompileGraph            同左
+                        → PreRun (编译优化)                   → PreRun (编译优化)
+                        → GeRootModel                        → GeRootModel
+                                                              → [新增] Om2PackageHelper
+                                                              → 打包为内存 buffer
+                                                              → 存入 GeRootModel
+
+3. BuildGraph           GraphManager::BuildGraph              同左（含 OM2 打包）
+(编译+加载一步完成)      → StartForRunGraph                    → StartForRunGraph
+                        → PreRun                             → PreRun
+                        → InnerLoadGraph                     → [新增] Om2PackageHelper
+                                                              → InnerLoadGraph
+
+4. LoadGraph            ModelExecutor::LoadGraph              ModelExecutor::LoadGraph
+                        → IsOm2Mode()? → 否                   → IsOm2Mode()? → 是
+                        → GraphLoader::LoadModel             → Om2ModelManager::LoadModel
+                        → ModelManager 单例存储              → Om2ModelExecutor::Load
+                        → DavinciModel                       → 解析 .so + 加载到 NPU
+                                                              → Om2ModelManager 单例存储
+
+5. Execute              ModelExecutor::RunGraph               ModelExecutor::RunGraph
+                        → IsOm2Mode()? → 否                   → IsOm2Mode()? → 是
+                        → ModelManager::ExecuteModel         → Om2ModelManager::RunModel
+                        → DavinciModel 推理                  → Om2ModelExecutor::RunAsync
+                        → aclrt 调用                         → aclmdlRIExecuteAsync
+
+6. Unload/Remove        ModelExecutor::UnloadGraph            ModelExecutor::UnloadGraph
+                        → IsOm2Mode()? → 否                   → IsOm2Mode()? → 是
+                        → ModelManager::Unload               → Om2ModelManager::UnloadModel
+                        → DavinciModel 析构                  → Om2ModelExecutor 析构
+                                                              → dlclose(.so)
+                                                              → 释放 device 内存
 ```
 
 ## 软件功能
@@ -899,7 +1137,7 @@ Status GraphManager::ExecuteGraphWithStreamAsync(...) {
 | `GE_OM2_DYNAMIC_SHAPE_NOT_SUPPORTED` | OM2 模式下图包含动态维度 | Om2PackageHelper 内部校验，CompileGraph 透传 |
 | `GE_GRAPH_ALREADY_LOADED` | 已加载的图重复 LoadGraph | Om2ModelManager::LoadModel 检查 model_map_ 返回 |
 | `GE_GRAPH_NOT_LOADED` | 未加载的图执行 RunGraph | ModelExecutor::RunOm2Graph 检查 om2_graph_to_model_map_ 返回 |
-| `UNSUPPORTED` | OM2 模式下调用 RunGraph/BuildGraph | 旧路径与 OM2 不兼容 |
+| `UNSUPPORTED` | OM2 模式下调用内存管理接口（SetGraphConstMemoryBase 等） | OM2 .so 内部固化内存布局，外部内存管理不兼容 |
 
 ## 安全检查
 
@@ -935,7 +1173,7 @@ Status GraphManager::ExecuteGraphWithStreamAsync(...) {
 | 动态 Shape | ❌ 不适用 | 本期仅支持静态 shape。Om2PackageHelper::SaveToOmModel 内部已有动态 shape 校验，若包含动态维度返回错误 |
 | 动态 Shape 静态子图（图拆分） | ❌ 不适用 | 图拆分后的静态子图走 DavinciModelKernel（v2→v1），本方案不涉及 v2 路径 |
 | 离线场景（atc 编译） | ❌ 不受影响 | 离线 OM2 通过 atc --mode=7 生成 .om2 文件，完全不经过 Session API。本方案的在线路径复用 Om2PackageHelper，不影响离线路径 |
-| 在线场景（框架适配） | ⚠ 需兼容 | 上层框架通过 Session API 调用。需确保：(1) 未设置 OM2 选项时走原有 DavinciModel 路径；(2) RunGraph（旧路径）不受影响 |
+| 在线场景（框架适配） | ⚠ 需兼容 | 上层框架通过 Session API 调用。需确保：(1) 未设置 OM2 选项时走原有 DavinciModel 路径；(2) V1/V2 全部执行接口通过统一路由支持 OM2 |
 | OM1/OM2 混合 Session | ✅ 适用 | 同一个 Session 可同时包含 OM1 和 OM2 的图。ModelExecutor 内部按 graph_node->IsOm2Mode() 逐图路由，互不干扰 |
 
 ### 关键约束文档交叉检查
