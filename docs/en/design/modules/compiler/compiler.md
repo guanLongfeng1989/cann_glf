@@ -453,6 +453,8 @@ GE's strategy is:
 3. Split overly long streams based on task count (`SplitStreams`)
 4. Optimize sync Event reuse (`ReuseEvent`)
 
+After logical stream covering, the MiniDAG multi-stream path supports three peer merge strategies: `LoadBalance`, `MainStream`, and `WeightedLoadBalance`. `WeightedLoadBalance` reads operator duration and AIC/AIV core usage from `DAGNode::NodeCost` and uses them in candidate stream scoring. `NodeCost` is populated when GE Graph is converted to MiniDAG, from profiling CSV or node-attribute fallback. Runtime configuration uses `ge.autoMultistreamParallelMode=WeightedLoadBalance[:N]` to select this strategy and the maximum physical stream count. Core-count information is only used as a weighted sorting reference; there is currently no independent core-count switch and no AIV/AIC capacity constraint is enforced.
+
 `StreamSplitHelper` structure tracks task count and split state on each stream. When tasks on some stream exceed hardware limit, automatically split into multiple physical streams.
 
 ### 5.4 Memory Planning (GraphMemoryAssigner)

@@ -171,6 +171,11 @@ Users can influence stream allocation behavior through the following methods:
 | `USER_STREAM_LABEL` (Node Attribute) | All Scenarios | User-level stream label, highest priority |
 | `PARALLEL_GROUP` (Node Attribute) | Static Shape | Parallel group identifier, operators in same group are allocated to independent streams |
 | `ATTACHED_STREAM_INFO` (Node Attribute) | Static Shape | Attached stream information, one node can produce multiple streams |
+| `ge.autoMultistreamParallelMode` | MiniDAG Multi-stream | Supports `LoadBalance[:N]`, `MainStream:N`, and `WeightedLoadBalance[:N]`. `WeightedLoadBalance` uses `execution_time`, `cube_block_num`, and `vec_block_num` in `NodeCost` for weighted merging |
+
+Single-stream mode is mutually exclusive with `STREAM_LABEL` / `USER_STREAM_LABEL`. If the external parameter corresponding to `ge.enableSingleStream` is set to true and a subgraph has StreamLabel, logical stream allocation returns a parameter error and reports `E10055`.
+
+The MiniDAG weighted merge strategy no longer directly reads external runtime JSON. Operator duration and resource usage are written by `DAGAdapter` into `DAGNode::NodeCost` when GE Graph is converted to MiniDAG. `execution_time` represents execution duration, `cube_block_num` maps to AIC core usage, and `vec_block_num` maps to AIV core usage. Missing duration participates in weighted calculation as 0, and missing core information is treated as 0. Runtime configuration uses `ge.autoMultistreamParallelMode=WeightedLoadBalance[:N]` to select the strategy and maximum physical stream count. Core-count information is only used as a weighted sorting reference; there is currently no independent core-count switch and no AIV/AIC capacity constraint is enforced.
 
 ## 4 Specific Implementation
 

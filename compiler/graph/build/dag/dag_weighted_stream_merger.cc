@@ -3,8 +3,8 @@
  * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS PROGRAM IS DISTRIBUTED IN THE HOPE THAT IT WILL BE USEFUL, BUT WITHOUT ANY WARRANTY; WITHOUT EVEN THE
- * IMPLIED WARRANTY OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -154,6 +154,19 @@ class WeightedStreamMergeSolver {
     }
   };
 
+  using RunningNodeHeap = std::priority_queue<RunningNode, std::vector<RunningNode>, RunningNodeGreater>;
+
+  struct SimulationContext {
+    std::vector<int32_t> node_streams;
+    std::map<int32_t, std::deque<int32_t>> stream_to_queue;
+    std::vector<std::vector<int32_t>> filtered_preds;
+    std::vector<char> finished;
+    std::vector<char> running_in_stream;
+    RunningNodeHeap running_heap;
+    double current_time = 0.0;
+    int32_t executed_count = 0;
+  };
+
   static int32_t CompareDouble(const double lhs, const double rhs) {
     const auto diff = lhs - rhs;
     if (std::fabs(diff) <= kImproveEps) {
@@ -279,47 +292,67 @@ class WeightedStreamMergeSolver {
     node_to_unit_.assign(topo_nodes_.size(), -1);
 
     for (size_t route_id = 0UL; route_id < logical_stream_routes_.size(); ++route_id) {
-      std::vector<int32_t> node_indices;
-      node_indices.reserve(logical_stream_routes_[route_id].size());
-      for (const auto node_index : logical_stream_routes_[route_id]) {
-        if ((node_index < 0) || (node_index >= static_cast<int32_t>(topo_nodes_.size()))) {
-          MINIDAG_LOG_ERROR("Node index %d is out of range [0, %zu).", node_index, topo_nodes_.size());
-          return graphStatus::FAILED;
-        }
-        if (node_to_unit_[node_index] != -1) {
-          MINIDAG_LOG_ERROR("Node %s appears in more than one logical stream.",
-                            topo_nodes_[node_index]->GetName().c_str());
-          return graphStatus::FAILED;
-        }
-        node_to_unit_[node_index] = static_cast<int32_t>(route_id);
-        node_indices.emplace_back(node_index);
-      }
-      if (node_indices.empty()) {
-        MINIDAG_LOG_ERROR("Weighted logical stream %zu should not be empty.", route_id);
+      if (BuildUnitProfile(route_id) != graphStatus::SUCCESS) {
         return graphStatus::FAILED;
       }
-      std::sort(node_indices.begin(), node_indices.end(), [this](const int32_t lhs, const int32_t rhs) {
-        return topo_position_[lhs] < topo_position_[rhs];
-      });
-
-      std::vector<int32_t> level_hist(static_cast<size_t>(max_level_ + 1), 0);
-      int32_t earliest_level = max_level_;
-      int32_t latest_level = 0;
-      for (const auto node_index : node_indices) {
-        const auto level = levels_[node_index];
-        ++level_hist[level];
-        earliest_level = std::min(earliest_level, level);
-        latest_level = std::max(latest_level, level);
-      }
-      int32_t peak_level_load = 0;
-      for (const auto load : level_hist) {
-        peak_level_load = std::max(peak_level_load, load);
-      }
-      unit_profiles_.push_back({static_cast<int32_t>(route_id), std::move(node_indices),
-                                static_cast<int32_t>(logical_stream_routes_[route_id].size()), earliest_level,
-                                latest_level, peak_level_load, std::move(level_hist), 0});
     }
 
+    return ValidateAllNodesAssigned();
+  }
+
+  graphStatus BuildUnitProfile(const size_t route_id) {
+    std::vector<int32_t> node_indices;
+    node_indices.reserve(logical_stream_routes_[route_id].size());
+    for (const auto node_index : logical_stream_routes_[route_id]) {
+      if (AddNodeToUnit(route_id, node_index, node_indices) != graphStatus::SUCCESS) {
+        return graphStatus::FAILED;
+      }
+    }
+    if (node_indices.empty()) {
+      MINIDAG_LOG_ERROR("Weighted logical stream %zu should not be empty.", route_id);
+      return graphStatus::FAILED;
+    }
+    std::sort(node_indices.begin(), node_indices.end(), [this](const int32_t lhs, const int32_t rhs) {
+      return topo_position_[lhs] < topo_position_[rhs];
+    });
+    unit_profiles_.emplace_back(MakeUnitProfile(route_id, std::move(node_indices)));
+    return graphStatus::SUCCESS;
+  }
+
+  graphStatus AddNodeToUnit(const size_t route_id, const int32_t node_index, std::vector<int32_t> &node_indices) {
+    if ((node_index < 0) || (node_index >= static_cast<int32_t>(topo_nodes_.size()))) {
+      MINIDAG_LOG_ERROR("Node index %d is out of range [0, %zu).", node_index, topo_nodes_.size());
+      return graphStatus::FAILED;
+    }
+    if (node_to_unit_[node_index] != -1) {
+      MINIDAG_LOG_ERROR("Node %s appears in more than one logical stream.", topo_nodes_[node_index]->GetName().c_str());
+      return graphStatus::FAILED;
+    }
+    node_to_unit_[node_index] = static_cast<int32_t>(route_id);
+    node_indices.emplace_back(node_index);
+    return graphStatus::SUCCESS;
+  }
+
+  UnitProfile MakeUnitProfile(const size_t route_id, std::vector<int32_t> node_indices) const {
+    std::vector<int32_t> level_hist(static_cast<size_t>(max_level_ + 1), 0);
+    int32_t earliest_level = max_level_;
+    int32_t latest_level = 0;
+    for (const auto node_index : node_indices) {
+      const auto level = levels_[node_index];
+      ++level_hist[level];
+      earliest_level = std::min(earliest_level, level);
+      latest_level = std::max(latest_level, level);
+    }
+    int32_t peak_level_load = 0;
+    for (const auto load : level_hist) {
+      peak_level_load = std::max(peak_level_load, load);
+    }
+    return {static_cast<int32_t>(route_id), std::move(node_indices),
+            static_cast<int32_t>(logical_stream_routes_[route_id].size()), earliest_level, latest_level,
+            peak_level_load, std::move(level_hist), 0};
+  }
+
+  graphStatus ValidateAllNodesAssigned() const {
     for (size_t node_index = 0UL; node_index < node_to_unit_.size(); ++node_index) {
       if (node_to_unit_[node_index] < 0) {
         MINIDAG_LOG_ERROR("Node %s is not assigned to any logical stream.",
@@ -388,6 +421,13 @@ class WeightedStreamMergeSolver {
   }
 
   void BuildResourceUnitProfiles() {
+    InitResourceUnitProfiles();
+    for (const auto &unit : unit_profiles_) {
+      BuildResourceUnitProfile(unit);
+    }
+  }
+
+  void InitResourceUnitProfiles() {
     const auto level_count = static_cast<size_t>(max_level_ + 1);
     unit_total_duration_.assign(static_cast<size_t>(unit_count_), 0.0);
     unit_total_aiv_time_.assign(static_cast<size_t>(unit_count_), 0.0);
@@ -400,47 +440,56 @@ class WeightedStreamMergeSolver {
     unit_rank_.assign(static_cast<size_t>(unit_count_), 0.0);
     unit_origin_stream_hint_.assign(static_cast<size_t>(unit_count_), -1);
     unit_active_levels_.assign(static_cast<size_t>(unit_count_), {});
+  }
 
-    for (const auto &unit : unit_profiles_) {
-      std::map<int32_t, int32_t> origin_counter;
-      const auto unit_id = unit.unit_id;
-      for (const auto node_index : unit.node_indices) {
-        const auto level = levels_[node_index];
-        const auto duration = node_durations_[node_index];
-        const auto aiv = node_aiv_cores_[node_index];
-        const auto aic = node_aic_cores_[node_index];
-        ++origin_counter[node_origin_stream_hints_[node_index]];
-        unit_total_duration_[unit_id] += duration;
-        unit_total_aiv_time_[unit_id] += duration * static_cast<double>(aiv);
-        unit_total_aic_time_[unit_id] += duration * static_cast<double>(aic);
-        unit_duration_hist_[unit_id][level] += duration;
-        unit_peak_aiv_hist_[unit_id][level] = std::max(unit_peak_aiv_hist_[unit_id][level], aiv);
-        unit_peak_aic_hist_[unit_id][level] = std::max(unit_peak_aic_hist_[unit_id][level], aic);
-        unit_rank_[unit_id] = std::max(unit_rank_[unit_id], node_bottom_ranks_[node_index]);
+  void BuildResourceUnitProfile(const UnitProfile &unit) {
+    std::map<int32_t, int32_t> origin_counter;
+    const auto unit_id = unit.unit_id;
+    for (const auto node_index : unit.node_indices) {
+      AccumulateUnitResourceNode(unit_id, node_index, origin_counter);
+    }
+    unit_peak_aiv_[unit_id] =
+        *std::max_element(unit_peak_aiv_hist_[unit_id].begin(), unit_peak_aiv_hist_[unit_id].end());
+    unit_peak_aic_[unit_id] =
+        *std::max_element(unit_peak_aic_hist_[unit_id].begin(), unit_peak_aic_hist_[unit_id].end());
+    unit_origin_stream_hint_[unit_id] = SelectOriginStreamHint(origin_counter);
+    BuildUnitActiveLevels(unit_id);
+  }
+
+  void AccumulateUnitResourceNode(const int32_t unit_id, const int32_t node_index,
+                                  std::map<int32_t, int32_t> &origin_counter) {
+    const auto level = levels_[node_index];
+    const auto duration = node_durations_[node_index];
+    const auto aiv = node_aiv_cores_[node_index];
+    const auto aic = node_aic_cores_[node_index];
+    ++origin_counter[node_origin_stream_hints_[node_index]];
+    unit_total_duration_[unit_id] += duration;
+    unit_total_aiv_time_[unit_id] += duration * static_cast<double>(aiv);
+    unit_total_aic_time_[unit_id] += duration * static_cast<double>(aic);
+    unit_duration_hist_[unit_id][level] += duration;
+    unit_peak_aiv_hist_[unit_id][level] = std::max(unit_peak_aiv_hist_[unit_id][level], aiv);
+    unit_peak_aic_hist_[unit_id][level] = std::max(unit_peak_aic_hist_[unit_id][level], aic);
+    unit_rank_[unit_id] = std::max(unit_rank_[unit_id], node_bottom_ranks_[node_index]);
+  }
+
+  int32_t SelectOriginStreamHint(const std::map<int32_t, int32_t> &origin_counter) const {
+    int32_t best_count = -1;
+    int32_t best_stream = -1;
+    for (const auto &origin_and_count : origin_counter) {
+      if ((origin_and_count.second > best_count) ||
+          ((origin_and_count.second == best_count) && (origin_and_count.first < best_stream))) {
+        best_count = origin_and_count.second;
+        best_stream = origin_and_count.first;
       }
-      unit_peak_aiv_[unit_id] =
-          *std::max_element(unit_peak_aiv_hist_[unit_id].begin(), unit_peak_aiv_hist_[unit_id].end());
-      unit_peak_aic_[unit_id] =
-          *std::max_element(unit_peak_aic_hist_[unit_id].begin(), unit_peak_aic_hist_[unit_id].end());
+    }
+    return best_stream;
+  }
 
-      if (!origin_counter.empty()) {
-        int32_t best_count = -1;
-        int32_t best_stream = -1;
-        for (const auto &origin_and_count : origin_counter) {
-          if ((origin_and_count.second > best_count) ||
-              ((origin_and_count.second == best_count) && (origin_and_count.first < best_stream))) {
-            best_count = origin_and_count.second;
-            best_stream = origin_and_count.first;
-          }
-        }
-        unit_origin_stream_hint_[unit_id] = best_stream;
-      }
-
-      for (int32_t level = 0; level <= max_level_; ++level) {
-        if ((unit_duration_hist_[unit_id][level] > kImproveEps) || (unit_peak_aiv_hist_[unit_id][level] > 0) ||
-            (unit_peak_aic_hist_[unit_id][level] > 0)) {
-          unit_active_levels_[unit_id].emplace_back(level);
-        }
+  void BuildUnitActiveLevels(const int32_t unit_id) {
+    for (int32_t level = 0; level <= max_level_; ++level) {
+      if ((unit_duration_hist_[unit_id][level] > kImproveEps) || (unit_peak_aiv_hist_[unit_id][level] > 0) ||
+          (unit_peak_aic_hist_[unit_id][level] > 0)) {
+        unit_active_levels_[unit_id].emplace_back(level);
       }
     }
   }
@@ -584,7 +633,24 @@ class WeightedStreamMergeSolver {
 
   std::vector<int32_t> CandidateFlows(const int32_t unit_id, const int32_t level, const StreamingState &state,
                                       const bool include_new_flow) const {
-    std::vector<int32_t> candidates;
+    auto candidates = AdjacentCandidateFlows(unit_id, state);
+    const auto hint_flows = OriginHintFlows(unit_id, state);
+    candidates.insert(candidates.end(), hint_flows.begin(), hint_flows.end());
+
+    const auto light_flows = LightCandidateFlows(level, state);
+    candidates.insert(candidates.end(), light_flows.begin(), light_flows.end());
+    if (include_new_flow && (state.active_stream_count < options_.physical_stream_limit)) {
+      candidates.emplace_back(state.active_stream_count);
+    }
+
+    const auto unique_candidates = UniqueLimitedCandidates(candidates);
+    if (!unique_candidates.empty()) {
+      return unique_candidates;
+    }
+    return FallbackCandidateFlows(state, include_new_flow);
+  }
+
+  std::vector<int32_t> AdjacentCandidateFlows(const int32_t unit_id, const StreamingState &state) const {
     const auto adjacent_flow_weights = AdjacentAssignedFlows(unit_id, state.assignment);
     std::vector<std::pair<int32_t, int32_t>> weighted_flows(adjacent_flow_weights.begin(), adjacent_flow_weights.end());
     std::sort(weighted_flows.begin(), weighted_flows.end(),
@@ -598,13 +664,14 @@ class WeightedStreamMergeSolver {
                 }
                 return lhs.first < rhs.first;
               });
+    std::vector<int32_t> candidates;
     for (const auto &flow_and_weight : weighted_flows) {
       candidates.emplace_back(flow_and_weight.first);
     }
+    return candidates;
+  }
 
-    const auto hint_flows = OriginHintFlows(unit_id, state);
-    candidates.insert(candidates.end(), hint_flows.begin(), hint_flows.end());
-
+  std::vector<int32_t> LightCandidateFlows(const int32_t level, const StreamingState &state) const {
     std::vector<int32_t> light_flows;
     for (int32_t stream = 0; stream < state.active_stream_count; ++stream) {
       light_flows.emplace_back(stream);
@@ -620,15 +687,15 @@ class WeightedStreamMergeSolver {
       }
       return lhs < rhs;
     });
+    std::vector<int32_t> candidates;
     for (int32_t idx = 0; (idx < options_.light_stream_limit) && (idx < static_cast<int32_t>(light_flows.size()));
          ++idx) {
       candidates.emplace_back(light_flows[idx]);
     }
+    return candidates;
+  }
 
-    if (include_new_flow && (state.active_stream_count < options_.physical_stream_limit)) {
-      candidates.emplace_back(state.active_stream_count);
-    }
-
+  std::vector<int32_t> UniqueLimitedCandidates(const std::vector<int32_t> &candidates) const {
     std::vector<int32_t> unique_candidates;
     std::set<int32_t> seen;
     for (const auto candidate : candidates) {
@@ -639,10 +706,10 @@ class WeightedStreamMergeSolver {
         break;
       }
     }
+    return unique_candidates;
+  }
 
-    if (!unique_candidates.empty()) {
-      return unique_candidates;
-    }
+  std::vector<int32_t> FallbackCandidateFlows(const StreamingState &state, const bool include_new_flow) const {
     if (include_new_flow && (state.active_stream_count < options_.physical_stream_limit)) {
       return {state.active_stream_count};
     }
@@ -732,8 +799,60 @@ class WeightedStreamMergeSolver {
 
   ResourceScheduleResult SimulateAssignment(const std::vector<int32_t> &assignment,
                                             const bool include_unassigned) const {
+    return BuildAndRunSimulation(assignment, include_unassigned);
+  }
+
+  ResourceScheduleResult BuildAndRunSimulation(const std::vector<int32_t> &assignment,
+                                               const bool include_unassigned) const {
     std::vector<int32_t> node_streams(topo_nodes_.size(), -1);
     std::vector<char> active_mask(topo_nodes_.size(), 0);
+    const auto active_nodes = BuildSimulationNodeStreams(assignment, include_unassigned, node_streams, active_mask);
+    if (active_nodes < 0) {
+      return {false, 0.0};
+    }
+    if (active_nodes == 0) {
+      return {true, 0.0};
+    }
+
+    auto context = NewSimulationContext(node_streams, active_mask);
+    return RunSimulation(active_nodes, context);
+  }
+
+  SimulationContext NewSimulationContext(const std::vector<int32_t> &node_streams,
+                                         const std::vector<char> &active_mask) const {
+    SimulationContext context;
+    context.node_streams = node_streams;
+    context.stream_to_queue = BuildSimulationQueues(node_streams, active_mask);
+    context.filtered_preds = BuildSimulationFilteredPreds(active_mask);
+    context.finished.assign(topo_nodes_.size(), 0);
+    context.running_in_stream.assign(static_cast<size_t>(options_.physical_stream_limit), 0);
+    return context;
+  }
+
+  ResourceScheduleResult RunSimulation(const int32_t active_nodes, SimulationContext &context) const {
+    while (context.executed_count < active_nodes) {
+      if (!RunSimulationStep(context)) {
+        return {false, context.current_time};
+      }
+    }
+    return {true, context.current_time};
+  }
+
+  bool RunSimulationStep(SimulationContext &context) const {
+    const auto ready_heads = SimulationReadyHeads(context.stream_to_queue, context.filtered_preds, context.finished,
+                                                 context.running_in_stream);
+    if (!StartSimulationReadyHead(ready_heads, context)) {
+      return false;
+    }
+    if (context.running_heap.empty()) {
+      return false;
+    }
+    FinishNextSimulationNodes(context);
+    return true;
+  }
+
+  int32_t BuildSimulationNodeStreams(const std::vector<int32_t> &assignment, const bool include_unassigned,
+                                     std::vector<int32_t> &node_streams, std::vector<char> &active_mask) const {
     int32_t active_nodes = 0;
     for (size_t node_index = 0UL; node_index < topo_nodes_.size(); ++node_index) {
       const auto unit_id = node_to_unit_[node_index];
@@ -741,7 +860,7 @@ class WeightedStreamMergeSolver {
       if (physical_stream < 0) {
         if (include_unassigned) {
           MINIDAG_LOG_ERROR("There is still an unassigned weighted unit in final simulation.");
-          return {false, 0.0};
+          return -1;
         }
         continue;
       }
@@ -749,10 +868,11 @@ class WeightedStreamMergeSolver {
       active_mask[node_index] = 1;
       ++active_nodes;
     }
-    if (active_nodes == 0) {
-      return {true, 0.0};
-    }
+    return active_nodes;
+  }
 
+  std::map<int32_t, std::deque<int32_t>> BuildSimulationQueues(const std::vector<int32_t> &node_streams,
+                                                               const std::vector<char> &active_mask) const {
     std::map<int32_t, std::deque<int32_t>> stream_to_queue;
     for (const auto node_index : topo_order_) {
       if (active_mask[node_index] == 0) {
@@ -760,7 +880,10 @@ class WeightedStreamMergeSolver {
       }
       stream_to_queue[node_streams[node_index]].emplace_back(node_index);
     }
+    return stream_to_queue;
+  }
 
+  std::vector<std::vector<int32_t>> BuildSimulationFilteredPreds(const std::vector<char> &active_mask) const {
     std::vector<std::vector<int32_t>> filtered_preds(topo_nodes_.size());
     for (size_t node_index = 0UL; node_index < topo_nodes_.size(); ++node_index) {
       if (active_mask[node_index] == 0) {
@@ -772,82 +895,82 @@ class WeightedStreamMergeSolver {
         }
       }
     }
+    return filtered_preds;
+  }
 
-    std::vector<char> finished(topo_nodes_.size(), 0);
-    std::vector<char> running_in_stream(static_cast<size_t>(options_.physical_stream_limit), 0);
-    std::priority_queue<RunningNode, std::vector<RunningNode>, RunningNodeGreater> running_heap;
-    double current_time = 0.0;
-    int32_t executed_count = 0;
-
-    while (executed_count < active_nodes) {
-      std::vector<int32_t> ready_heads;
-      for (const auto &stream_and_queue : stream_to_queue) {
-        const auto stream = stream_and_queue.first;
-        const auto &queue = stream_and_queue.second;
-        if (queue.empty() || (running_in_stream[stream] != 0)) {
-          continue;
-        }
-        const auto node_index = queue.front();
-        bool preds_finished = true;
-        for (const auto pred_index : filtered_preds[node_index]) {
-          if (finished[pred_index] == 0) {
-            preds_finished = false;
-            break;
-          }
-        }
-        if (preds_finished) {
-          ready_heads.emplace_back(node_index);
-        }
+  std::vector<int32_t> SimulationReadyHeads(
+      const std::map<int32_t, std::deque<int32_t>> &stream_to_queue,
+      const std::vector<std::vector<int32_t>> &filtered_preds, const std::vector<char> &finished,
+      const std::vector<char> &running_in_stream) const {
+    std::vector<int32_t> ready_heads;
+    for (const auto &stream_and_queue : stream_to_queue) {
+      const auto stream = stream_and_queue.first;
+      const auto &queue = stream_and_queue.second;
+      if (queue.empty() || (running_in_stream[stream] != 0)) {
+        continue;
       }
-
-      if (!ready_heads.empty()) {
-        std::sort(ready_heads.begin(), ready_heads.end(), [this](const int32_t lhs, const int32_t rhs) {
-          if (CompareDouble(node_bottom_ranks_[lhs], node_bottom_ranks_[rhs]) != 0) {
-            return node_bottom_ranks_[lhs] > node_bottom_ranks_[rhs];
-          }
-          if (CompareDouble(node_durations_[lhs], node_durations_[rhs]) != 0) {
-            return node_durations_[lhs] > node_durations_[rhs];
-          }
-          if (topo_position_[lhs] != topo_position_[rhs]) {
-            return topo_position_[lhs] < topo_position_[rhs];
-          }
-          return lhs < rhs;
-        });
-
-        bool started_task = false;
-        for (const auto node_index : ready_heads) {
-          if (started_task) {
-            continue;
-          }
-          const auto stream = node_streams[node_index];
-          auto &queue = stream_to_queue[stream];
-          if (queue.empty() || (queue.front() != node_index)) {
-            MINIDAG_LOG_ERROR("Weighted stream simulation queue state is inconsistent.");
-            return {false, current_time};
-          }
-          queue.pop_front();
-          running_in_stream[stream] = 1;
-          running_heap.push({current_time + node_durations_[node_index], topo_position_[node_index], node_index});
-          started_task = true;
-        }
-      }
-
-      if (running_heap.empty()) {
-        return {false, current_time};
-      }
-
-      const auto next_finish = running_heap.top().finish_time;
-      current_time = next_finish;
-      while (!running_heap.empty() && (CompareDouble(running_heap.top().finish_time, next_finish) == 0)) {
-        const auto finished_node = running_heap.top();
-        running_heap.pop();
-        finished[finished_node.node_index] = 1;
-        running_in_stream[node_streams[finished_node.node_index]] = 0;
-        ++executed_count;
+      if (AreSimulationPredsFinished(queue.front(), filtered_preds, finished)) {
+        ready_heads.emplace_back(queue.front());
       }
     }
+    SortSimulationReadyHeads(ready_heads);
+    return ready_heads;
+  }
 
-    return {true, current_time};
+  bool AreSimulationPredsFinished(const int32_t node_index,
+                                  const std::vector<std::vector<int32_t>> &filtered_preds,
+                                  const std::vector<char> &finished) const {
+    for (const auto pred_index : filtered_preds[node_index]) {
+      if (finished[pred_index] == 0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void SortSimulationReadyHeads(std::vector<int32_t> &ready_heads) const {
+    std::sort(ready_heads.begin(), ready_heads.end(), [this](const int32_t lhs, const int32_t rhs) {
+      if (CompareDouble(node_bottom_ranks_[lhs], node_bottom_ranks_[rhs]) != 0) {
+        return node_bottom_ranks_[lhs] > node_bottom_ranks_[rhs];
+      }
+      if (CompareDouble(node_durations_[lhs], node_durations_[rhs]) != 0) {
+        return node_durations_[lhs] > node_durations_[rhs];
+      }
+      if (topo_position_[lhs] != topo_position_[rhs]) {
+        return topo_position_[lhs] < topo_position_[rhs];
+      }
+      return lhs < rhs;
+    });
+  }
+
+  bool StartSimulationReadyHead(const std::vector<int32_t> &ready_heads, SimulationContext &context) const {
+    if (ready_heads.empty()) {
+      return true;
+    }
+    const auto node_index = ready_heads.front();
+    const auto stream = context.node_streams[node_index];
+    auto &queue = context.stream_to_queue[stream];
+    if (queue.empty() || (queue.front() != node_index)) {
+      MINIDAG_LOG_ERROR("Weighted stream simulation queue state is inconsistent.");
+      return false;
+    }
+    queue.pop_front();
+    context.running_in_stream[stream] = 1;
+    context.running_heap.push({context.current_time + node_durations_[node_index], topo_position_[node_index],
+                               node_index});
+    return true;
+  }
+
+  void FinishNextSimulationNodes(SimulationContext &context) const {
+    const auto next_finish = context.running_heap.top().finish_time;
+    context.current_time = next_finish;
+    while (!context.running_heap.empty() && (CompareDouble(context.running_heap.top().finish_time, next_finish) == 0)) {
+      const auto finished_node = context.running_heap.top();
+      context.running_heap.pop();
+      context.finished[finished_node.node_index] = 1;
+      context.running_in_stream[context.node_streams[finished_node.node_index]] = 0;
+      ++context.executed_count;
+    }
   }
 
   int32_t SelectBestStream(const int32_t unit_id, const int32_t level, const std::vector<int32_t> &candidate_flows,

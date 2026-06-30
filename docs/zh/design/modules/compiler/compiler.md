@@ -456,7 +456,7 @@ GE 的策略是：
 3. 根据任务数量拆分过长的流（`SplitStreams`）
 4. 优化同步 Event 的复用（`ReuseEvent`）
 
-MiniDAG 多流路径在逻辑流覆盖后支持三类同级合并策略：`LoadBalance`、`MainStream` 和 `WeightedLoadBalance`。`WeightedLoadBalance` 策略从 `DAGNode::NodeCost` 读取算子耗时与 AIC/AIV core 使用量，参与候选流评分和资源约束模拟；`NodeCost` 由 GE Graph 转 MiniDAG 时填充，来源可以是 profiling CSV 或节点属性 fallback。运行配置通过 `ge.autoMultistreamParallelMode=WeightedLoadBalance[:N]` 选择该策略和最大物理流数，加权控核开关由 `MINIDAG_ENABLE_CORE_CONTROL` 控制，默认关闭，设置为 `1` 时开启。
+MiniDAG 多流路径在逻辑流覆盖后支持三类同级合并策略：`LoadBalance`、`MainStream` 和 `WeightedLoadBalance`。`WeightedLoadBalance` 策略从 `DAGNode::NodeCost` 读取算子耗时与 AIC/AIV core 使用量，参与候选流评分；`NodeCost` 由 GE Graph 转 MiniDAG 时填充，来源可以是 profiling CSV 或节点属性 fallback。运行配置通过 `ge.autoMultistreamParallelMode=WeightedLoadBalance[:N]` 选择该策略和最大物理流数；核数信息仅作为加权排序参考，暂不提供独立核数开关，也不执行 AIV/AIC 容量约束。
 
 `StreamSplitHelper` 结构体跟踪每个流上的任务数量和拆分状态。当某个流上的任务超过硬件限制时，自动拆分为多个物理流。
 
