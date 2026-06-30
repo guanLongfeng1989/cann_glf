@@ -1609,6 +1609,7 @@ class DavinciModel {
 
   std::vector<rtNotify_t> notify_list_;
   std::vector<aclrtEvent> event_list_;
+  std::set<uint32_t> input_h2d_overlap_legacy_prepared_inputs_;
 
   std::unordered_set<std::string> hccl_group_id_set_;
   std::vector<aclrtEvent> hccl_group_ordered_event_list_;

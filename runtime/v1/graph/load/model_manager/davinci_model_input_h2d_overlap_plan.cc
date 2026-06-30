@@ -114,6 +114,8 @@ struct InputH2DOverlapCopyRequest {
   std::vector<aclrtEvent> event_list;
   std::vector<InputH2DOverlapCopyRequestGroup> groups;
   size_t input_count = 0U;
+  size_t copy_input_count = 0U;
+  size_t skip_prepared_input_count = 0U;
   uint64_t planned_bytes = 0U;
   uint64_t copy_bytes = 0U;
 };
@@ -421,6 +423,9 @@ class InputH2DOverlapSyncCopyWorker {
                                 size_t &batch_copy_call_count, size_t &batch_copy_item_count,
                                 uint64_t &memcpy_sync_us, uint64_t &max_memcpy_sync_us,
                                 uint32_t &max_input, uint64_t &max_copy_bytes) const {
+    if (group.inputs.empty()) {
+      return SUCCESS;
+    }
     if (group.inputs.size() <= 1U) {
       return CopyGroupInputsOneByOne(request, group, copy_call_count, single_copy_call_count,
                                     memcpy_sync_us, max_memcpy_sync_us, max_input, max_copy_bytes);
@@ -514,26 +519,30 @@ class InputH2DOverlapSyncCopyWorker {
       last_done_request_id_ = request.request_id;
     }
     GELOGD("[InputH2DOverlap] sync worker launch summary, model_id:%u, request_id:%" PRIu64
-           ", copy_stream_id:%u, group_count:%zu, input_count:%zu, copy_call_count:%zu, "
+           ", copy_stream_id:%u, group_count:%zu, input_count:%zu, copy_input_count:%zu, "
+           "skip_prepared_input_count:%zu, copy_call_count:%zu, "
            "single_copy_call_count:%zu, batch_copy_call_count:%zu, batch_copy_item_count:%zu, "
            "planned_bytes:%" PRIu64 ", copy_bytes:%" PRIu64 ", record_event_count:%zu, "
            "host_launch_us:%" PRIu64 ", host_memcpy_sync_us:%" PRIu64
            ", host_record_event_us:%" PRIu64 ", max_memcpy_sync_us:%" PRIu64
            ", max_input:%u, max_copy_bytes:%" PRIu64 ".",
            request.model_id, request.request_id, request.copy_stream_id, request.groups.size(), request.input_count,
-           copy_call_count, single_copy_call_count, batch_copy_call_count, batch_copy_item_count,
+           request.copy_input_count, request.skip_prepared_input_count, copy_call_count, single_copy_call_count,
+           batch_copy_call_count, batch_copy_item_count,
            request.planned_bytes, request.copy_bytes, record_event_count, launch_us, memcpy_sync_us, record_event_us,
            max_memcpy_sync_us, max_input, max_copy_bytes);
     if (IsInputH2DOverlapErrorSummaryEnabled()) {
       GELOGE(FAILED, "[InputH2DOverlap][TEMP_DFX] sync worker launch summary, model_id:%u, "
              "request_id:%" PRIu64 ", copy_stream_id:%u, group_count:%zu, input_count:%zu, "
-             "copy_call_count:%zu, single_copy_call_count:%zu, batch_copy_call_count:%zu, "
+             "copy_input_count:%zu, skip_prepared_input_count:%zu, copy_call_count:%zu, "
+             "single_copy_call_count:%zu, batch_copy_call_count:%zu, "
              "batch_copy_item_count:%zu, planned_bytes:%" PRIu64 ", copy_bytes:%" PRIu64
              ", record_event_count:%zu, host_launch_us:%" PRIu64 ", host_memcpy_sync_us:%" PRIu64
              ", host_record_event_us:%" PRIu64 ", max_memcpy_sync_us:%" PRIu64
              ", max_input:%u, max_copy_bytes:%" PRIu64 ".",
              request.model_id, request.request_id, request.copy_stream_id, request.groups.size(), request.input_count,
-             copy_call_count, single_copy_call_count, batch_copy_call_count, batch_copy_item_count,
+             request.copy_input_count, request.skip_prepared_input_count, copy_call_count, single_copy_call_count,
+             batch_copy_call_count, batch_copy_item_count,
              request.planned_bytes, request.copy_bytes, record_event_count, launch_us, memcpy_sync_us,
              record_event_us, max_memcpy_sync_us, max_input, max_copy_bytes);
     }
@@ -561,6 +570,7 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
                     const size_t logical_mem_allocation_count,
                     const uint64_t *const allocation_ids_to_active_base_addr,
                     InputH2DOverlapSyncCopyWorker *const sync_copy_worker,
+                    const std::set<uint32_t> &prepared_input_indexes,
                     const GetInputBuffer &get_input_buffer, const CheckInputSize &check_input_size) {
   if (!enabled) {
     return SUCCESS;
@@ -577,6 +587,8 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
   size_t single_copy_call_count = 0U;
   size_t batch_copy_call_count = 0U;
   size_t batch_copy_item_count = 0U;
+  size_t copy_input_count = 0U;
+  size_t skip_prepared_input_count = 0U;
   size_t record_event_count = 0U;
   uint64_t planned_bytes = 0U;
   uint64_t copy_bytes = 0U;
@@ -598,6 +610,9 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
     }
     for (const auto &item : group.inputs) {
       ++input_count;
+      if (prepared_input_indexes.count(item.input_index) > 0U) {
+        continue;
+      }
       void *data = nullptr;
       uint64_t buffer_length = 0U;
       uint32_t buffer_placement = kPlaceHostData;
@@ -642,17 +657,20 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
       sync_group.wait_points = group.wait_points;
     }
     InputH2DOverlapBatchCopyParam batch_param;
-    if (group.inputs.size() > 1U) {
-      batch_param.dsts.reserve(group.inputs.size());
-      batch_param.dst_sizes.reserve(group.inputs.size());
-      batch_param.srcs.reserve(group.inputs.size());
-      batch_param.src_sizes.reserve(group.inputs.size());
-      batch_param.attrs.emplace_back(BuildInputH2DOverlapBatchAttr(cur_device_id));
-      batch_param.attr_indexes.emplace_back(0U);
-    }
+    batch_param.dsts.reserve(group.inputs.size());
+    batch_param.dst_sizes.reserve(group.inputs.size());
+    batch_param.srcs.reserve(group.inputs.size());
+    batch_param.src_sizes.reserve(group.inputs.size());
     uint64_t group_copy_bytes = 0U;
     uint32_t group_first_input = kInvalidInputH2DOverlapAllocationId;
     for (const auto &item : group.inputs) {
+      if (prepared_input_indexes.count(item.input_index) > 0U) {
+        planned_bytes += item.size;
+        ++skip_prepared_input_count;
+        GELOGD("[InputH2DOverlap] skip planned H2D for legacy prepared input:%u, model_id:%u.",
+               item.input_index, model_id);
+        continue;
+      }
       void *data = nullptr;
       uint64_t buffer_length = 0U;
       uint32_t buffer_placement = kPlaceHostData;
@@ -672,37 +690,13 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
       planned_bytes += item.size;
       copy_bytes += src_len;
       group_copy_bytes += src_len;
+      ++copy_input_count;
       if (group_first_input == kInvalidInputH2DOverlapAllocationId) {
         group_first_input = item.input_index;
       }
       if (use_sync_worker) {
         sync_group.inputs.push_back({item.input_index, item.allocation_id, item.allocation_offset, dst_addr,
                                      item.size, data, src_len});
-        continue;
-      }
-      if (group.inputs.size() == 1U) {
-        const auto copy_begin = SteadyClock::now();
-        const auto copy_ret = aclrtMemcpyAsync(dst_addr, item.size, data, src_len,
-                                               ACL_MEMCPY_HOST_TO_DEVICE, copy_stream);
-        const uint64_t copy_us = GetElapsedUs(copy_begin, SteadyClock::now());
-        ++copy_call_count;
-        ++single_copy_call_count;
-        host_memcpy_async_us += copy_us;
-        if (copy_us > max_memcpy_async_us) {
-          max_memcpy_async_us = copy_us;
-          max_memcpy_async_input = item.input_index;
-          max_memcpy_async_bytes = src_len;
-        }
-        GELOGD("[InputH2DOverlap] aclrtMemcpyAsync input:%u, src:%p, dst:%p, dst_max:%" PRIu64
-               ", copy_bytes:%" PRIu64 ", allocation:%u, offset:%" PRIu64 ", copy_stream_id:%u, "
-               "copy_stream:%p, host_us:%" PRIu64 ", model_id:%u.",
-               item.input_index, data, dst_addr, item.size, src_len, item.allocation_id, item.allocation_offset,
-               copy_stream_id, copy_stream, copy_us, model_id);
-        if (copy_ret != ACL_SUCCESS) {
-          GELOGE(RT_FAILED, "[Launch][InputH2DOverlap] H2D failed, input:%u, ret:%d, host_us:%" PRIu64
-                 ", model_id:%u.", item.input_index, copy_ret, copy_us, model_id);
-          return RT_ERROR_TO_GE_STATUS(copy_ret);
-        }
         continue;
       }
       batch_param.dsts.emplace_back(dst_addr);
@@ -719,7 +713,31 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
       sync_request.groups.emplace_back(std::move(sync_group));
       continue;
     }
-    if (!batch_param.dsts.empty()) {
+    if (batch_param.dsts.size() == 1U) {
+      const auto copy_begin = SteadyClock::now();
+      const auto copy_ret = aclrtMemcpyAsync(batch_param.dsts[0], batch_param.dst_sizes[0], batch_param.srcs[0],
+                                             batch_param.src_sizes[0], ACL_MEMCPY_HOST_TO_DEVICE, copy_stream);
+      const uint64_t copy_us = GetElapsedUs(copy_begin, SteadyClock::now());
+      ++copy_call_count;
+      ++single_copy_call_count;
+      host_memcpy_async_us += copy_us;
+      if (copy_us > max_memcpy_async_us) {
+        max_memcpy_async_us = copy_us;
+        max_memcpy_async_input = group_first_input;
+        max_memcpy_async_bytes = group_copy_bytes;
+      }
+      GELOGD("[InputH2DOverlap] aclrtMemcpyAsync input:%u, dst:%p, dst_max:%zu, src:%p, copy_bytes:%zu, "
+             "copy_stream_id:%u, copy_stream:%p, host_us:%" PRIu64 ", model_id:%u.",
+             group_first_input, batch_param.dsts[0], batch_param.dst_sizes[0], batch_param.srcs[0],
+             batch_param.src_sizes[0], copy_stream_id, copy_stream, copy_us, model_id);
+      if (copy_ret != ACL_SUCCESS) {
+        GELOGE(RT_FAILED, "[Launch][InputH2DOverlap] H2D failed, input:%u, ret:%d, host_us:%" PRIu64
+               ", model_id:%u.", group_first_input, copy_ret, copy_us, model_id);
+        return RT_ERROR_TO_GE_STATUS(copy_ret);
+      }
+    } else if (batch_param.dsts.size() > 1U) {
+      batch_param.attrs.emplace_back(BuildInputH2DOverlapBatchAttr(cur_device_id));
+      batch_param.attr_indexes.emplace_back(0U);
       size_t fail_index = std::numeric_limits<size_t>::max();
       const auto copy_begin = SteadyClock::now();
       const auto copy_ret = aclrtMemcpyBatchAsync(batch_param.dsts.data(), batch_param.dst_sizes.data(),
@@ -770,6 +788,8 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
   const uint64_t launch_us = GetElapsedUs(launch_begin, SteadyClock::now());
   if (use_sync_worker) {
     sync_request.input_count = input_count;
+    sync_request.copy_input_count = copy_input_count;
+    sync_request.skip_prepared_input_count = skip_prepared_input_count;
     sync_request.planned_bytes = planned_bytes;
     sync_request.copy_bytes = copy_bytes;
     const auto submit_begin = SteadyClock::now();
@@ -777,8 +797,9 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
                       "[Submit][InputH2DOverlapSyncWorker] failed, model_id:%u.", model_id);
     const uint64_t submit_us = GetElapsedUs(submit_begin, SteadyClock::now());
     GELOGD("[InputH2DOverlap] launch planned H2D summary, mode:sync_worker, model_id:%u, copy_stream_id:%u, "
-           "copy_stream:%p, group_count:%zu, input_count:%zu, copy_call_count:%zu, single_copy_call_count:%zu, "
-           "batch_copy_call_count:%zu, batch_copy_item_count:%zu, planned_bytes:%" PRIu64
+           "copy_stream:%p, group_count:%zu, input_count:%zu, prepared_input_count:%zu, "
+           "copy_input_count:%zu, skip_prepared_input_count:%zu, copy_call_count:%zu, "
+           "single_copy_call_count:%zu, batch_copy_call_count:%zu, batch_copy_item_count:%zu, planned_bytes:%" PRIu64
            ", copy_bytes:%" PRIu64 ", record_event_count:%zu, host_launch_us:%" PRIu64
            ", host_worker_submit_us:%" PRIu64 ", host_memcpy_async_us:%" PRIu64
            ", host_record_event_us:%" PRIu64 ", max_memcpy_async_us:%" PRIu64 ", max_input:%u, "
@@ -787,9 +808,10 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
            "src_attr_device_count:%zu, src_attr_other_count:%zu, src_attr_first_type:%u, "
            "src_attr_first_page_size:%u, src_attr_first_location_id:%u, src_attr_first_fail_ret:%d, "
            "host_src_attr_us:%" PRIu64 ".",
-           model_id, copy_stream_id, copy_stream, groups.size(), input_count, copy_call_count, single_copy_call_count,
-           batch_copy_call_count, batch_copy_item_count, planned_bytes, copy_bytes, record_event_count, launch_us,
-           submit_us, host_memcpy_async_us, host_record_event_us, max_memcpy_async_us, max_memcpy_async_input,
+           model_id, copy_stream_id, copy_stream, groups.size(), input_count, prepared_input_indexes.size(),
+           copy_input_count, skip_prepared_input_count, copy_call_count, single_copy_call_count, batch_copy_call_count,
+           batch_copy_item_count, planned_bytes, copy_bytes, record_event_count, launch_us, submit_us,
+           host_memcpy_async_us, host_record_event_us, max_memcpy_async_us, max_memcpy_async_input,
            max_memcpy_async_bytes, src_attr_summary.query_count, src_attr_summary.fail_count,
            src_attr_summary.unregistered_count, src_attr_summary.host_count, src_attr_summary.host_numa_count,
            src_attr_summary.device_count, src_attr_summary.other_count, src_attr_summary.first_success_type,
@@ -798,6 +820,7 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
     if (IsInputH2DOverlapErrorSummaryEnabled()) {
       GELOGE(FAILED, "[InputH2DOverlap][TEMP_DFX] launch planned H2D summary, mode:sync_worker, "
              "model_id:%u, copy_stream_id:%u, copy_stream:%p, group_count:%zu, input_count:%zu, "
+             "prepared_input_count:%zu, copy_input_count:%zu, skip_prepared_input_count:%zu, "
              "copy_call_count:%zu, single_copy_call_count:%zu, batch_copy_call_count:%zu, "
              "batch_copy_item_count:%zu, planned_bytes:%" PRIu64 ", copy_bytes:%" PRIu64
              ", record_event_count:%zu, host_launch_us:%" PRIu64 ", host_worker_submit_us:%" PRIu64
@@ -807,9 +830,10 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
              "src_attr_host_count:%zu, src_attr_host_numa_count:%zu, src_attr_device_count:%zu, "
              "src_attr_other_count:%zu, src_attr_first_type:%u, src_attr_first_page_size:%u, "
              "src_attr_first_location_id:%u, src_attr_first_fail_ret:%d, host_src_attr_us:%" PRIu64 ".",
-             model_id, copy_stream_id, copy_stream, groups.size(), input_count, copy_call_count,
-             single_copy_call_count, batch_copy_call_count, batch_copy_item_count, planned_bytes, copy_bytes,
-             record_event_count, launch_us, submit_us, host_memcpy_async_us, host_record_event_us,
+             model_id, copy_stream_id, copy_stream, groups.size(), input_count, prepared_input_indexes.size(),
+             copy_input_count, skip_prepared_input_count, copy_call_count, single_copy_call_count,
+             batch_copy_call_count, batch_copy_item_count, planned_bytes, copy_bytes, record_event_count, launch_us,
+             submit_us, host_memcpy_async_us, host_record_event_us,
              max_memcpy_async_us, max_memcpy_async_input, max_memcpy_async_bytes, src_attr_summary.query_count,
              src_attr_summary.fail_count, src_attr_summary.unregistered_count, src_attr_summary.host_count,
              src_attr_summary.host_numa_count, src_attr_summary.device_count, src_attr_summary.other_count,
@@ -820,7 +844,8 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
     return SUCCESS;
   }
   GELOGD("[InputH2DOverlap] launch planned H2D summary, model_id:%u, copy_stream_id:%u, copy_stream:%p, "
-         "group_count:%zu, input_count:%zu, copy_call_count:%zu, single_copy_call_count:%zu, "
+         "group_count:%zu, input_count:%zu, prepared_input_count:%zu, copy_input_count:%zu, "
+         "skip_prepared_input_count:%zu, copy_call_count:%zu, single_copy_call_count:%zu, "
          "batch_copy_call_count:%zu, batch_copy_item_count:%zu, planned_bytes:%" PRIu64 ", copy_bytes:%" PRIu64
          ", record_event_count:%zu, host_launch_us:%" PRIu64 ", host_memcpy_async_us:%" PRIu64
          ", host_record_event_us:%" PRIu64 ", max_memcpy_async_us:%" PRIu64 ", max_input:%u, "
@@ -829,10 +854,11 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
          "src_attr_device_count:%zu, src_attr_other_count:%zu, src_attr_first_type:%u, "
          "src_attr_first_page_size:%u, src_attr_first_location_id:%u, src_attr_first_fail_ret:%d, "
          "host_src_attr_us:%" PRIu64 ".",
-         model_id, copy_stream_id, copy_stream, groups.size(), input_count, copy_call_count, single_copy_call_count,
-         batch_copy_call_count, batch_copy_item_count, planned_bytes, copy_bytes, record_event_count, launch_us,
-         host_memcpy_async_us, host_record_event_us, max_memcpy_async_us, max_memcpy_async_input,
-         max_memcpy_async_bytes, src_attr_summary.query_count, src_attr_summary.fail_count,
+         model_id, copy_stream_id, copy_stream, groups.size(), input_count, prepared_input_indexes.size(),
+         copy_input_count, skip_prepared_input_count, copy_call_count, single_copy_call_count, batch_copy_call_count,
+         batch_copy_item_count, planned_bytes, copy_bytes, record_event_count, launch_us, host_memcpy_async_us,
+         host_record_event_us, max_memcpy_async_us, max_memcpy_async_input, max_memcpy_async_bytes,
+         src_attr_summary.query_count, src_attr_summary.fail_count,
          src_attr_summary.unregistered_count, src_attr_summary.host_count, src_attr_summary.host_numa_count,
          src_attr_summary.device_count, src_attr_summary.other_count, src_attr_summary.first_success_type,
          src_attr_summary.first_success_page_size, src_attr_summary.first_success_location_id,
@@ -1176,11 +1202,13 @@ Status InputH2DOverlapRuntimePlan::Launch(const uint32_t model_id, const std::ve
                                           const std::vector<aclrtEvent> &event_list,
                                           const std::vector<MemAllocation> &logical_mem_allocations,
                                           const uint64_t *const allocation_ids_to_active_base_addr,
-                                          const std::vector<gert::Tensor> &tensors, const bool is_dynamic,
+                                          const std::vector<gert::Tensor> &tensors,
+                                          const std::set<uint32_t> &prepared_input_indexes,
+                                          const bool is_dynamic,
                                           const bool is_dynamic_aipp, const int32_t log_level) const {
   return LaunchGroups(
       enabled_, copy_stream_id_, groups_, model_id, stream_list, event_list, logical_mem_allocations.size(),
-      allocation_ids_to_active_base_addr, sync_copy_worker_.get(),
+      allocation_ids_to_active_base_addr, sync_copy_worker_.get(), prepared_input_indexes,
       [model_id, &tensors](const uint32_t input_index, void *&data, uint64_t &buffer_length,
                            uint32_t &buffer_placement) {
         return GetTensorInputBufferForPlan(model_id, input_index, tensors, data, buffer_length, buffer_placement);
@@ -1195,11 +1223,12 @@ Status InputH2DOverlapRuntimePlan::Launch(const uint32_t model_id, const std::ve
                                           const std::vector<MemAllocation> &logical_mem_allocations,
                                           const uint64_t *const allocation_ids_to_active_base_addr,
                                           const InputData &input_data, const std::vector<GeTensor> &tensors,
+                                          const std::set<uint32_t> &prepared_input_indexes,
                                           const bool use_tensor_desc_placement, const bool is_dynamic,
                                           const bool is_dynamic_aipp, const int32_t log_level) const {
   return LaunchGroups(
       enabled_, copy_stream_id_, groups_, model_id, stream_list, event_list, logical_mem_allocations.size(),
-      allocation_ids_to_active_base_addr, sync_copy_worker_.get(),
+      allocation_ids_to_active_base_addr, sync_copy_worker_.get(), prepared_input_indexes,
       [model_id, &input_data, &tensors, use_tensor_desc_placement](const uint32_t input_index, void *&data,
                                                                    uint64_t &buffer_length,
                                                                    uint32_t &buffer_placement) {
