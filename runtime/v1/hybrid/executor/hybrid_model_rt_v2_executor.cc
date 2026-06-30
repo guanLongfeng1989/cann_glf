@@ -727,9 +727,9 @@ void HybridModelRtV2Executor::InitHostInputFlags(const ge::ComputeGraphPtr &root
       continue;
     }
     bool is_host = false;
-    (void)AttrUtils::GetBool(node->GetOpDesc(), ATTR_NAME_HOST_TENSOR, is_host);
+    (void)AttrUtils::GetBool(node->GetOpDesc(), ATTR_NAME_HOST_TENSOR_AS_MODEL_INPUT, is_host);
     is_host_input_[data_index] = is_host;
-    GELOGD("[IS-HOST-INPUT]Input[%d] data node [%s] is_host_tensor=%d", data_index, node->GetName().c_str(),
+    GELOGD("[IS-HOST-INPUT]Input[%d] data node [%s] is_host_tensor_as_model_input=%d", data_index, node->GetName().c_str(),
            static_cast<int>(is_host));
   }
 }
