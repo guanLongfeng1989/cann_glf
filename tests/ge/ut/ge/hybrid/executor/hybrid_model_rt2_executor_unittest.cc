@@ -403,6 +403,59 @@ void HybridRt2ExecutorRunImpl() {
   executor.Stop();
 }
 
+TEST_F(UtestHybridRt2Executor, InitHostInputFlagsCollectsHostModelInput) {
+  auto graph = ShareGraph::AicoreGraph();
+  auto data1 = graph->FindNode("data1");
+  auto data2 = graph->FindNode("data2");
+  ASSERT_NE(data1, nullptr);
+  ASSERT_NE(data2, nullptr);
+  (void)AttrUtils::SetBool(data2->GetOpDesc(), ATTR_NAME_HOST_TENSOR_AS_MODEL_INPUT, true);
+
+  HybridModelRtV2Executor executor_rt_v2(nullptr, 0, nullptr);
+  executor_rt_v2.num_inputs_ = 2U;
+  executor_rt_v2.InitHostInputFlags(graph);
+
+  ASSERT_EQ(executor_rt_v2.is_host_input_.size(), 2U);
+  EXPECT_FALSE(executor_rt_v2.IsHostModelInput(0U));
+  EXPECT_TRUE(executor_rt_v2.IsHostModelInput(1U));
+  EXPECT_FALSE(executor_rt_v2.IsHostModelInput(2U));
+}
+
+TEST_F(UtestHybridRt2Executor, SetInputOnHostSetsTensorDataPlacement) {
+  HybridModelRtV2Executor executor_rt_v2(nullptr, 0, nullptr);
+  std::unique_ptr<uint8_t[]> data_buf(new (std::nothrow) uint8_t[16]);
+  ASSERT_NE(data_buf, nullptr);
+  gert::Tensor input;
+
+  EXPECT_EQ(executor_rt_v2.SetInputOnHost(0U, data_buf.get(), 16U, input), SUCCESS);
+  EXPECT_EQ(input.GetPlacement(), gert::kOnHost);
+  EXPECT_EQ(input.GetAddr(), data_buf.get());
+  EXPECT_EQ(input.GetSize(), 16U);
+}
+
+TEST_F(UtestHybridRt2Executor, CheckInputIsOnDeviceSkipsHostModelInput) {
+  HybridModelRtV2Executor executor_rt_v2(nullptr, 0, nullptr);
+  executor_rt_v2.num_inputs_ = 2U;
+  executor_rt_v2.run_ctx_.host_exec_flag_ = false;
+  executor_rt_v2.is_host_input_ = {true, false};
+
+  gert::Tensor host_input;
+  host_input.SetPlacement(gert::kOnHost);
+  gert::Tensor device_input;
+  device_input.SetPlacement(gert::kOnDeviceHbm);
+  executor_rt_v2.rt_inputs_ = {&host_input, &device_input};
+
+  std::map<std::string, std::string> options;
+  options["ge.inputPlacement"] = "DeviceHbm";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+  EXPECT_EQ(executor_rt_v2.CheckInputIsOnDevice(), SUCCESS);
+
+  device_input.SetPlacement(gert::kOnHost);
+  EXPECT_NE(executor_rt_v2.CheckInputIsOnDevice(), SUCCESS);
+  std::map<std::string, std::string> empty_options;
+  ge::GetThreadLocalContext().SetGraphOption(empty_options);
+}
+
 TEST_F(UtestHybridRt2Executor, run_success) {
   HybridRt2ExecutorRunImpl();
 }
