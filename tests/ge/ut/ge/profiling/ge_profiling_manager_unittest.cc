@@ -635,3 +635,29 @@ TEST_F(UtestGeProfilingManager, Om2ProfilingNotifier_NotifiesRegisteredCallback)
   RegisterOm2ProfilingCommandNotifier(nullptr);
   ResetOm2NotifierState();
 }
+
+TEST_F(UtestGeProfilingManager, handle_ctrl_switch_enable_scale_profiling) {
+  MsprofCommandHandle command = {};
+  command.type = static_cast<uint32_t>(ProfCommandHandleType::kProfCommandHandleModelSubscribe);
+  command.profSwitch = PROF_OP_MASK;
+  command.modelId = 1U;
+  diagnoseSwitch::DisableProfiling();
+
+  const auto ret = HandleCtrlSwitch(command);
+  EXPECT_EQ(ret, RT_ERROR_NONE);
+  EXPECT_TRUE(diagnoseSwitch::GetProfiling().GetEnableFlag() &
+              gert::BuiltInSubscriberUtil::BuildEnableFlags<gert::ProfilingType>({gert::ProfilingType::kScale}));
+}
+
+TEST_F(UtestGeProfilingManager, handle_ctrl_switch_non_subscribe_command_not_enable_scale_profiling) {
+  MsprofCommandHandle command = {};
+  command.type = static_cast<uint32_t>(ProfCommandHandleType::kProfCommandHandleFinalize);
+  command.profSwitch = PROF_OP_MASK;
+  diagnoseSwitch::DisableProfiling();
+
+  const auto ret = HandleCtrlSwitch(command);
+  EXPECT_EQ(ret, RT_ERROR_NONE);
+  EXPECT_EQ(diagnoseSwitch::GetProfiling().GetEnableFlag() &
+                gert::BuiltInSubscriberUtil::BuildEnableFlags<gert::ProfilingType>({gert::ProfilingType::kScale}),
+            0UL);
+}

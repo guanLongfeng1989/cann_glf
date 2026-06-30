@@ -98,6 +98,8 @@ void EnableCannHostProfiling();
 
 void EnableMemoryProfiling();
 
+void EnableScaleProfiling();
+
 void EnableProfiling(const std::vector<gert::ProfilingType> &prof_type);
 
 void DisableProfiling();

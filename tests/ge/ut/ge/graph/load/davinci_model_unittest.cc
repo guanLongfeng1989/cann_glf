@@ -58,6 +58,66 @@ extern std::string g_runtime_stub_mock;
 
 namespace ge {
 namespace {
+std::function<bool(uint32_t, const char *, size_t)> &GetMsprofCheckOpSwitchStub() {
+  static std::function<bool(uint32_t, const char *, size_t)> stub;
+  return stub;
+}
+
+void SetMsprofCheckOpSwitchStub(const std::function<bool(uint32_t, const char *, size_t)> &stub) {
+  GetMsprofCheckOpSwitchStub() = stub;
+}
+
+void ClearMsprofCheckOpSwitchStub() {
+  GetMsprofCheckOpSwitchStub() = nullptr;
+}
+
+struct ProfilingReportCounters {
+  size_t compact_info_count = 0UL;
+  size_t additional_info_count = 0UL;
+  size_t api_count = 0UL;
+};
+
+void EnableProfilingForTaskTimeTest(const std::vector<gert::ProfilingType> &profiling_types) {
+  ge::diagnoseSwitch::DisableProfiling();
+  ge::diagnoseSwitch::EnableProfiling(profiling_types);
+}
+
+auto CreateProfilingCounterFunc(ProfilingReportCounters &counters) {
+  return [&counters](uint32_t, uint32_t type, void *, uint32_t) -> int32_t {
+    if (type == InfoType::kCompactInfo) {
+      ++counters.compact_info_count;
+    } else if (type == InfoType::kInfo) {
+      ++counters.additional_info_count;
+    } else if (type == InfoType::kApiInfo) {
+      ++counters.api_count;
+    }
+    return 0;
+  };
+}
+
+void ResetProfilingTestState() {
+  ProfilingTestUtil::Instance().Clear();
+  ge::diagnoseSwitch::DisableProfiling();
+  ClearMsprofCheckOpSwitchStub();
+}
+
+void AddContextInfo(DavinciModel &model, const std::string &op_name) {
+  ContextIdInfoWrapper context_info{};
+  context_info.op_name = op_name;
+  auto *prof_context_info = reinterpret_cast<MsprofContextIdInfo *>(context_info.context_id_info.data);
+  prof_context_info->opName = 0UL;
+  prof_context_info->ctxIdNum = 1U;
+  prof_context_info->ctxIds[0] = 0U;
+  model.context_id_infos_.push_back(context_info);
+}
+
+void AddLaunchApi(DavinciModel &model, const std::string &op_name) {
+  ApiInfoWrapper launch_api{};
+  launch_api.op_name = op_name;
+  launch_api.api.itemId = 0UL;
+  model.prof_launch_apis_.push_back(launch_api);
+}
+
 ModelParam default_parm;
 class MockRtExecute : public ge::RuntimeStub {
  public:
@@ -157,6 +217,14 @@ void TestNnExecute() {
   input_data.blobs[0].length = 128;  // 128 not enough.
   EXPECT_NE(model.NnExecute(stream, false, input_data, output_data, input_tensor, output_tensor), SUCCESS);
   dlog_setlevel(GE_MODULE_NAME, DLOG_ERROR, 0);
+}
+
+extern "C" bool MsprofCheckOpSwitch(uint32_t type, const char *op, size_t len) {
+  auto &stub = GetMsprofCheckOpSwitchStub();
+  if (stub == nullptr) {
+    return true;
+  }
+  return stub(type, op, len);
 }
 
 TEST(DavinciModelCustomOpRegistry, SetAndGetCustomOpRegistry) {
@@ -4860,6 +4928,83 @@ TEST_F(UtestDavinciModel, save_profile_task_info) {
   all_kernel_context.set_kernel_type(static_cast<uint32_t>(ccKernelType::AI_CPU));
   block_dim = model.GetBlockDim(static_cast<ModelTaskType>(task_def.type()), task_def, ifa_op_desc);
   EXPECT_EQ(block_dim, 8);
+}
+
+TEST_F(UtestDavinciModel, ReportTaskTimeL1Info_FilterByScaleSwitch) {
+  DavinciModel model(0, nullptr);
+  EnableProfilingForTaskTimeTest({gert::ProfilingType::kDevice, gert::ProfilingType::kScale});
+  model.node_basic_infos_.push_back(NodeBasicInfoWrapper{"relu_node", "Relu", {}});
+  model.node_basic_infos_.push_back(NodeBasicInfoWrapper{"add_node", "Add", {}});
+  SetMsprofCheckOpSwitchStub([](uint32_t, const char *op, size_t) { return std::string(op) == "Relu"; });
+
+  ProfilingReportCounters counters;
+  ProfilingTestUtil::Instance().SetProfFunc(CreateProfilingCounterFunc(counters));
+  EXPECT_EQ(model.ReportTaskTimeL1Info(), SUCCESS);
+  EXPECT_EQ(counters.compact_info_count, 1UL);
+  ResetProfilingTestState();
+}
+
+TEST_F(UtestDavinciModel, ReportTaskTimeL0Info_FilterContextIdInfosByScaleSwitch) {
+  DavinciModel model(0, nullptr);
+  EnableProfilingForTaskTimeTest({gert::ProfilingType::kTaskTime, gert::ProfilingType::kScale});
+  model.node_basic_infos_.push_back(NodeBasicInfoWrapper{"relu_node", "Relu", {}});
+  model.node_basic_infos_.push_back(NodeBasicInfoWrapper{"add_node", "Add", {}});
+  AddContextInfo(model, "relu_node");
+  AddContextInfo(model, "add_node");
+  SetMsprofCheckOpSwitchStub([](uint32_t, const char *op, size_t) { return std::string(op) == "Relu"; });
+
+  ProfilingReportCounters counters;
+  ProfilingTestUtil::Instance().SetProfFunc(CreateProfilingCounterFunc(counters));
+  EXPECT_EQ(model.ReportTaskTimeL0Info(1U), SUCCESS);
+  EXPECT_EQ(counters.additional_info_count, 1UL);
+  EXPECT_EQ(counters.api_count, 0UL);
+  ResetProfilingTestState();
+}
+
+TEST_F(UtestDavinciModel, ReportTaskTimeL0Info_FilterLaunchApisByScaleSwitch) {
+  DavinciModel model(0, nullptr);
+  EnableProfilingForTaskTimeTest({gert::ProfilingType::kTaskTime, gert::ProfilingType::kScale});
+  model.node_basic_infos_.push_back(NodeBasicInfoWrapper{"relu_node", "Relu", {}});
+  model.node_basic_infos_.push_back(NodeBasicInfoWrapper{"add_node", "Add", {}});
+  AddLaunchApi(model, "relu_node");
+  AddLaunchApi(model, "add_node");
+  SetMsprofCheckOpSwitchStub([](uint32_t, const char *op, size_t) { return std::string(op) == "Relu"; });
+
+  ProfilingReportCounters counters;
+  ProfilingTestUtil::Instance().SetProfFunc(CreateProfilingCounterFunc(counters));
+  EXPECT_EQ(model.ReportTaskTimeL0Info(1U), SUCCESS);
+  EXPECT_EQ(counters.additional_info_count, 0UL);
+  EXPECT_EQ(counters.api_count, 1UL);
+  ResetProfilingTestState();
+}
+
+TEST_F(UtestDavinciModel, ReportTaskTimeL1Info_DoNotFilterWhenScaleSwitchDisabled) {
+  DavinciModel model(0, nullptr);
+  EnableProfilingForTaskTimeTest({gert::ProfilingType::kDevice});
+  model.node_basic_infos_.push_back(NodeBasicInfoWrapper{"relu_node", "Relu", {}});
+  model.node_basic_infos_.push_back(NodeBasicInfoWrapper{"add_node", "Add", {}});
+  SetMsprofCheckOpSwitchStub([](uint32_t, const char *, size_t) { return false; });
+
+  ProfilingReportCounters counters;
+  ProfilingTestUtil::Instance().SetProfFunc(CreateProfilingCounterFunc(counters));
+  EXPECT_EQ(model.ReportTaskTimeL1Info(), SUCCESS);
+  EXPECT_EQ(counters.compact_info_count, 2UL);
+  ResetProfilingTestState();
+}
+
+TEST_F(UtestDavinciModel, ReportTaskTimeL0Info_DoNotFilterWhenOpTypeMappingMissing) {
+  DavinciModel model(0, nullptr);
+  EnableProfilingForTaskTimeTest({gert::ProfilingType::kTaskTime, gert::ProfilingType::kScale});
+  AddContextInfo(model, "missing_context_node");
+  AddLaunchApi(model, "missing_launch_node");
+  SetMsprofCheckOpSwitchStub([](uint32_t, const char *, size_t) { return false; });
+
+  ProfilingReportCounters counters;
+  ProfilingTestUtil::Instance().SetProfFunc(CreateProfilingCounterFunc(counters));
+  EXPECT_EQ(model.ReportTaskTimeL0Info(1U), SUCCESS);
+  EXPECT_EQ(counters.additional_info_count, 1UL);
+  EXPECT_EQ(counters.api_count, 1UL);
+  ResetProfilingTestState();
 }
 
 TEST_F(UtestDavinciModel, save_profile_task_info_vector) {

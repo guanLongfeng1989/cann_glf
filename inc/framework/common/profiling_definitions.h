@@ -86,6 +86,7 @@ enum {
 }  // namespace gert
 
 namespace ge {
+
 namespace profiling {
 enum {
   kAclCompileAndExecute,

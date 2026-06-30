@@ -17,6 +17,7 @@
 #include "graph/load/model_manager/model_manager.h"
 #include "graph/ge_context.h"
 #include "acl/acl_rt.h"
+#include "common/global_variables/diagnose_switch.h"
 
 namespace ge {
 using Om2ProfilingCommandNotifier = void (*)(const void *, uint32_t);
@@ -216,11 +217,18 @@ rtError_t HandleCtrlSwitch(const MsprofCommandHandle &prof_command_handle) {
   std::string run_mode;
   if ((type == ProfCommandHandleType::kProfCommandHandleModelSubscribe) &&
       (GetContext().GetOption(ge::OPTION_GRAPH_RUN_MODE, run_mode) == SUCCESS) && (!run_mode.empty())) {
+    if ((prof_command_handle.profSwitch & PROF_OP_MASK) == PROF_OP_MASK) {
+      diagnoseSwitch::EnableScaleProfiling();
+    }
     GELOGD("Subscribe in training.");
     ProfilingProperties::Instance().SetSubscribeInfo(prof_command_handle.profSwitch, prof_command_handle.modelId, true);
     return RT_ERROR_NONE;
   }
   SubscribeInfoToParam(type, prof_command_handle, prof_params);
+  if ((type == ProfCommandHandleType::kProfCommandHandleModelSubscribe) &&
+      ((prof_command_handle.profSwitch & PROF_OP_MASK) == PROF_OP_MASK)) {
+    diagnoseSwitch::EnableScaleProfiling();
+  }
 
   // GraphId is actually stored in prof_command_handle
   const uint32_t graph_id = prof_command_handle.modelId;
