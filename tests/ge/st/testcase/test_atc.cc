@@ -3571,8 +3571,8 @@ TEST_F(AtcCommonSTest, pb_model_load_custom_op_with_legacy_so) {
   std::string cmd = "mkdir -p " + plugin_dir + " && mkdir -p " + lib_dir;
   system(cmd.c_str());
 
-  std::vector<std::string> fake_sos = {"libcustom_op1.so", "libcustom_op2_legacy.so",
-                                        "libcustom_op3.so", "libcustom_op4_legacy.so"};
+  std::vector<std::string> fake_sos = {"libcustom_op1.so", "libcustom_op2_legacy.so", "libcustom_op3.so",
+                                       "libcustom_op4_legacy.so"};
   for (const auto &so_name : fake_sos) {
     std::ofstream(plugin_dir + so_name) << "fake";
   }
