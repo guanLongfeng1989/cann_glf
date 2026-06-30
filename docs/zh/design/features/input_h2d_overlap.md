@@ -245,25 +245,28 @@ dp[pos] 保存处理完前 pos 个 base group 后的一组 Pareto 状态：
 | 参数 | 初始估计 | 说明 |
 | --- | --- | --- |
 | `compute_op_us` | 2 us/op | 在没有 profiling cost 时，把单流 compute window 内每个可执行算子按 2 us 估算。 |
-| `compute_scale` | 可取 `1/2`、`1/3`、`1/4`、`1/5` | 用于压低静态 compute 估计，做保守配置扫描；最终值需要用 PB1 和 example profiling 校准。 |
-| `h2d_peak_bandwidth_gbps` | A2/A3: 32 GB/s, A5: 64 GB/s | 平台 H2D 峰值带宽估计。 |
+| `h2d_peak_bandwidth_gbps` | 32 GB/s | A2 形态 H2D 峰值带宽估计；A5 等平台可在配置文件中调大。 |
 | `h2d_large_alpha` | 0.31 | 单 item 大于 8 MB 时的有效带宽系数。 |
 | `h2d_mid_alpha` | 0.15 | 单 item 64 KB 到 8 MB 时的有效带宽系数。 |
 | `h2d_small_us` | 6 us/item | 单 item 小于 64 KB 时按固定耗时估计。 |
 | `h2d_small_threshold` | 64 KB | 小 item 阈值。 |
 | `h2d_large_threshold` | 8 MB | 大 item 阈值。 |
 | `batch_copy_base_us` | 待校准 | `aclrtMemcpyBatch` 的单次 API 固定成本；首版可先置 0 或从 example/PB1 日志拟合。 |
+| `h2d_item_us` | 16 us/item | planned worker 路径中每个 batch item 的额外固定成本，用于覆盖 batch 内逐 item 校验、描述构造、unregistered host staging 等非字节带宽开销；legacy sync 路径不套用该项。 |
 | `event_us` | 1 us/event | 每个 planned wait point 对应一次 record/wait 额外开销。 |
 
-planned group 的 H2D 估计不按 group 总字节一次性除以带宽计算，而是：
+legacy sync H2D 估计只按每个输入的字节成本累加；planned worker H2D 估计不按 group 总字节一次性除以带宽计算，而是：
 
 ```text
+legacy_h2d_us(group) =
+  sum(bytes_cost(input_k))
+
 planned_h2d_us(group) =
   batch_copy_base_us
-  + sum(h2d_item_us(input_k))
+  + sum(bytes_cost(input_k) + h2d_item_us)
 ```
 
-原因是执行期虽然调用 `aclrtMemcpyBatch`，但 batch 内仍是多个 src/dst item，runtime/driver 内部仍可能逐 item 校验、建描述和调度 DMA。PB1 这类小块多 item 网络若按总字节估算，会明显低估 planned H2D 成本。
+原因是执行期虽然调用 `aclrtMemcpyBatch`，但 batch 内仍是多个 src/dst item，runtime/driver 内部仍可能逐 item 校验、建描述和调度 DMA。PB1 这类小块多 item 网络若按总字节估算，会明显低估 planned H2D 成本。`h2d_item_us` 只修正新增 worker planned 路径；原有 legacy `InputCopy` 路径内部实现不同，暂不共用该固定成本。
 
 这些估计值不建议全部暴露为正式 GE option。首期可在配置文件中增加一个内部 `dp_estimation` 节点用于穿刺验证；只配置 `dp_estimation` 时仍走默认 DP，只配置 include/exclude、topo、bytes 过滤规则时才进入显式配置选择模式。
 
@@ -271,14 +274,14 @@ planned_h2d_us(group) =
 {
   "dp_estimation": {
     "compute_op_us": 2,
-    "compute_scale": 0.25,
-    "h2d_peak_bandwidth_gbps": 64,
+    "h2d_peak_bandwidth_gbps": 32,
     "h2d_large_alpha": 0.31,
     "h2d_mid_alpha": 0.15,
     "h2d_small_us": 6,
     "h2d_small_threshold": 65536,
     "h2d_large_threshold": 8388608,
     "batch_copy_base_us": 0,
+    "h2d_item_us": 16,
     "event_us": 1
   }
 }
