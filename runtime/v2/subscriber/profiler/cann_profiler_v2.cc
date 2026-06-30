@@ -857,6 +857,7 @@ ge::Status CannProfilerV2::DoProfByNodeId(NodeIdentity report_node, uint64_t pro
   const std::string op_type = GetOpType(report_node);
   if (GetGlobalProf()->IsEnabled(ProfilingType::kScale)) {
     bool enabled = MsprofCheckOpSwitch(0U, op_type.c_str(), op_type.length());
+    GELOGD("[Scale Profiling] DoProfByNodeId, node_id=%zu, op_type=%s, enabled=%d", report_node, op_type.c_str(), enabled);
     if (!enabled) {
       return ge::SUCCESS;
     }

@@ -595,6 +595,8 @@ Status KernelTaskInfo::DistributeTask() {
       gert::GlobalProfilingWrapper::GetInstance()->IsEnabled(gert::ProfilingType::kScale)) {
     const std::string &op_type = op_desc_->GetType();
     bool enabled = MsprofCheckOpSwitch(0U, op_type.c_str(), op_type.length());
+    GELOGD("[Scale Profiling] kernel_task_info op=%s, op_type=%s, enable_profiling=%d",
+           op_name.c_str(), op_type.c_str(), enabled);
     launch_kernel_param.launch_config.enable_profiling = enabled ? 1U : 0U;
   }
   if ((task_type_ == ModelTaskType::MODEL_TASK_VECTOR_ALL_KERNEL) || (task_type_ == ModelTaskType::MODEL_TASK_VECTOR_KERNEL)) {

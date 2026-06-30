@@ -642,6 +642,7 @@ ge::graphStatus AiCoreLaunchKernelWithHandle(KernelContext *context) {
   if ((compute_node_info != nullptr) && GlobalProfilingWrapper::GetInstance()->IsEnabled(ProfilingType::kScale)) {
     const char *op_type = compute_node_info->GetNodeType();
     bool enabled = MsprofCheckOpSwitch(0U, op_type, strlen(op_type));
+    GELOGD("[Scale Profiling] AiCoreLaunchKernelWithHandle, op_type=%s, enableProfiling=%d", op_type, enabled);
     cfg->enableProfiling = enabled ? 1U : 0U;
   } else {
     cfg->enableProfiling = 0U;
@@ -683,6 +684,7 @@ ge::graphStatus AiCoreLaunchMixKernelWithHandle(KernelContext *context) {
   if ((compute_node_info != nullptr) && GlobalProfilingWrapper::GetInstance()->IsEnabled(ProfilingType::kScale)) {
     const char *op_type = compute_node_info->GetNodeType();
     bool enabled = MsprofCheckOpSwitch(0U, op_type, strlen(op_type));
+    GELOGD("[Scale Profiling] AiCoreLaunchMixKernelWithHandle, op_type=%s, enableProfiling=%d", op_type, enabled);
     cfg->enableProfiling = enabled ? 1U : 0U;
   } else {
     cfg->enableProfiling = 0U;
