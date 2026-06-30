@@ -63,6 +63,8 @@ struct Om2DebugInfo {
   ge::JsonFile op_attr_json;
   std::string onnx_graph_pbtxt;
   std::string ge_proto_txt;
+  std::string onnx_entry_name;  // ZIP entry path for onnx pbtxt
+  std::string ge_proto_entry_name;  // ZIP entry path for ge proto txt
 };
 
 /// OM2 模型统一数据结构
