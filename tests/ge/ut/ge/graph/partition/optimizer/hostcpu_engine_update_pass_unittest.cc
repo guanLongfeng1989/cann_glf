@@ -284,8 +284,7 @@ ComputeGraphPtr BuildGraphMapIndex() {
   sub_graph2->FindNode("const")->GetOpDesc()->SetOpKernelLibName(kEngineNameGeLocal);
   sub_graph2->FindNode("mapindex")->GetOpDesc()->SetOpKernelLibName(kEngineNameAiCore);
   sub_graph2->FindNode("netoutput")->GetOpDesc()->SetOpKernelLibName(kEngineNameGeLocal);
-  bool is_execute_host = true;
-  (void)ge::AttrUtils::SetBool(sub_graph2->FindNode("data")->GetOpDesc(), "_host_tensor", is_execute_host);
+  (void)ge::AttrUtils::SetStr(sub_graph2->FindNode("data")->GetOpDesc(), "device_type", "CPU");
   return sub_graph2;
 }
 
@@ -415,6 +414,12 @@ TEST_F(UtestHostcpuEngineUpdatePass, IsExecOnHost) {
   ge::ComputeGraphPtr graph = std::make_shared<ge::ComputeGraph>("default");
   ge::NodePtr node = graph->AddNode(op_desc);
   EXPECT_EQ(pass.IsExecOnHost(node), true);
+
+  ge::OpDescPtr device_type_op_desc = std::make_shared<OpDesc>("cpu_data", "Data");
+  device_type_op_desc->AddInputDesc(GeTensorDesc(GeShape(std::vector<int64_t>{4}), FORMAT_NCHW, DT_INT32));
+  AttrUtils::SetStr(device_type_op_desc, "device_type", "CPU");
+  ge::NodePtr device_type_node = graph->AddNode(device_type_op_desc);
+  EXPECT_EQ(pass.IsExecOnHost(device_type_node), true);
 }
 
 TEST_F(UtestHostcpuEngineUpdatePass, TestOolevelSucc) {
