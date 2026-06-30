@@ -53,7 +53,7 @@ enum class SplitFusionRatioRequirementState : uint32_t {
 };
 
 struct AutofuseInnerAttrs {
-  std::vector<const af::Node *> origin_nodes;  // Asc节点对应的原始节点，用于Dfx打印、获取融合前ComputeGraph片段等
+  std::vector<const af::Node *> origin_nodes;       // Asc节点对应的原始节点，用于Dfx打印、获取融合前ComputeGraph片段等
   std::vector<af::OutDataAnchor *> output_buffers;  // Asc节点负责写入的原始输出anchor，用于lifting
   // Asc输入anchor对应的原始Edge，由于Asc会在Lowering阶段，进行Load的Case，因此一个输出可能对应多个原始Edge
   std::map<size_t, std::set<const af::InDataAnchor *>> concrete_edges;
@@ -61,14 +61,14 @@ struct AutofuseInnerAttrs {
   std::set<std::pair<af::NodePtr, af::NodePtr>>
       possible_fusion_nodes;  // 两个fused subgraph融合后可能出现的循环合并的nodes
   std::unique_ptr<FusionDecider> decider;
-  std::vector<af::NodePtr> fused_subgraph_outputs;  // 字图融合记录的保序输出信息
-  optimize::autoschedule::AxisGroup axis_group;     // 记录一个子图融合产生的axis group信息
-  uint64_t fuse_type;                               // 融合后的type，同步bit位记录融合后的ascgraph类型
-  size_t fusion_nodes_size_;                        // 被融合的节点数
+  std::vector<af::NodePtr> fused_subgraph_outputs;                    // 字图融合记录的保序输出信息
+  optimize::autoschedule::AxisGroup axis_group;                       // 记录一个子图融合产生的axis group信息
+  uint64_t fuse_type;                                                 // 融合后的type，同步bit位记录融合后的ascgraph类型
+  size_t fusion_nodes_size_;                                          // 被融合的节点数
   std::vector<std::pair<std::string, int32_t>> origin_output_names_;  // 融合节点与原始ge节点的输出映射关系
-  std::vector<std::pair<std::string, int32_t>> origin_input_names_;  // 融合节点与原始ge节点的输入映射关系
-  int32_t vector_core_num;                                           // user set vector vore num scope
-  size_t reduce_fused_elementwise_node_num = 0U;  // reduce节点向后融合的elementwise节点数量
+  std::vector<std::pair<std::string, int32_t>> origin_input_names_;   // 融合节点与原始ge节点的输入映射关系
+  int32_t vector_core_num;                                            // user set vector vore num scope
+  size_t reduce_fused_elementwise_node_num = 0U;                      // reduce节点向后融合的elementwise节点数量
   int64_t split_global_id = kNonSplitGlobalId;  // split op 在 lowering 之前的全局编号，不是split节点的话，这个编号为-1
   SplitFusionRatioRequirementState split_fusion_ratio_requirement_state =
       SplitFusionRatioRequirementState::NOT_DETERMINED;  // 缓存对split融合比例是否超过阈值的预测结果
