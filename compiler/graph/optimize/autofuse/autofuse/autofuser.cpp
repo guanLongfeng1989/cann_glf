@@ -10,7 +10,7 @@
 
 #include "autofuser.h"
 #include "ge_context.h"
-#include "backend/backend_spec.h"
+#include "common/autofuse_backend_spec_api.h"
 #include "ge_common/ge_api_error_codes.h"
 #include "graph/debug/ge_attr_define.h"
 #include "common/checker.h"
@@ -123,7 +123,7 @@ ge::Status UpdateAutoFuseConfigByChipType() {
     GE_ASSERT_SUCCESS(ge::SetAutofusePlatform(npu_arch));
   }
 
-  const auto backend_spec = optimize::BackendSpec::GetInstance();
+  const auto backend_spec = ge::GetAutofuseBackendSpec();
   if (backend_spec != nullptr) {
     AutoFuseConfig::MutableConfig().GetMutableFusionStrategySolver().max_input_nums_after_fuse =
         backend_spec->max_input_nums_after_fuse;

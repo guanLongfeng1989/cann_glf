@@ -19,7 +19,7 @@
 #include "lowering/lowerings.h"
 #include "lowering/op_lowering_impl/lowering_impl.h"
 #include "utils/auto_fuse_config.h"
-#include "backend/backend_spec.h"
+#include "common/autofuse_backend_spec_api.h"
 #include "common/autofuse_platform_api.h"
 #include "ascgen_log.h"
 

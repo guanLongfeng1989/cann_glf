@@ -30,7 +30,7 @@
 #include "expression/testcase/source_stub.h"
 #include "depends/runtime/src/runtime_stub.h"
 
-#include "backend/backend_spec.h"
+#include "common/autofuse_backend_spec_api.h"
 #include "common/autofuse_platform_api.h"
 
 #include <regex>

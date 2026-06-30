@@ -12,16 +12,16 @@
 #include "fusion/autofuse_attrs.h"
 #include "graph/ascendc_ir/utils/asc_graph_utils.h"
 #include "common/scope_tracing_recorder.h"
-#include "backend/backend_spec.h"
+#include "common/autofuse_backend_spec_api.h"
 
-namespace optimize {
-std::unique_ptr<BackendSpec> BackendSpec::GetInstance() {
-  auto instance = std::make_unique<BackendSpec>();
+namespace ge {
+std::unique_ptr<AutofuseBackendSpec> GetAutofuseBackendSpec() {
+  auto instance = std::make_unique<AutofuseBackendSpec>();
   instance->concat_max_input_num = 0;
   instance->concat_alg = 0;
   return instance;
 }
-}  // namespace optimize
+}  // namespace ge
 namespace optimize::autoschedule {
 std::string optimize::autoschedule::AxisGroup::ToString() const {
   std::ostringstream oss;
