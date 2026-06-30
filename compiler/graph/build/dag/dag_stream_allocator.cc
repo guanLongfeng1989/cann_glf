@@ -276,8 +276,8 @@ graphStatus ByPathCoverCore(DAGGraph &graph, StreamAllocConfig &config) {
   auto index_routes = ConvertRoutesToIndexRoutes(routes);
 
   std::vector<int32_t> logical_to_physical;
-  const auto physical_stream_limit = (config.max_stream_id >= 0)
-                                     ? static_cast<int32_t>(config.max_stream_id + 1) : kDefaultMaxPhysicalStreams;
+  const auto physical_stream_limit =
+      (config.max_stream_id >= 0) ? static_cast<int32_t>(config.max_stream_id + 1) : kDefaultMaxPhysicalStreams;
   if (config.merge_strategy == StreamMergeStrategy::kWeightedLoadBalance) {
     WeightedStreamMergeOptions options;
     options.physical_stream_limit = physical_stream_limit;

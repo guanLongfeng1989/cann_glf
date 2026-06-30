@@ -312,9 +312,8 @@ class WeightedStreamMergeSolver {
       MINIDAG_LOG_ERROR("Weighted logical stream %zu should not be empty.", route_id);
       return graphStatus::FAILED;
     }
-    std::sort(node_indices.begin(), node_indices.end(), [this](const int32_t lhs, const int32_t rhs) {
-      return topo_position_[lhs] < topo_position_[rhs];
-    });
+    std::sort(node_indices.begin(), node_indices.end(),
+              [this](const int32_t lhs, const int32_t rhs) { return topo_position_[lhs] < topo_position_[rhs]; });
     unit_profiles_.emplace_back(MakeUnitProfile(route_id, std::move(node_indices)));
     return graphStatus::SUCCESS;
   }
@@ -347,16 +346,20 @@ class WeightedStreamMergeSolver {
     for (const auto load : level_hist) {
       peak_level_load = std::max(peak_level_load, load);
     }
-    return {static_cast<int32_t>(route_id), std::move(node_indices),
-            static_cast<int32_t>(logical_stream_routes_[route_id].size()), earliest_level, latest_level,
-            peak_level_load, std::move(level_hist), 0};
+    return {static_cast<int32_t>(route_id),
+            std::move(node_indices),
+            static_cast<int32_t>(logical_stream_routes_[route_id].size()),
+            earliest_level,
+            latest_level,
+            peak_level_load,
+            std::move(level_hist),
+            0};
   }
 
   graphStatus ValidateAllNodesAssigned() const {
     for (size_t node_index = 0UL; node_index < node_to_unit_.size(); ++node_index) {
       if (node_to_unit_[node_index] < 0) {
-        MINIDAG_LOG_ERROR("Node %s is not assigned to any logical stream.",
-                          topo_nodes_[node_index]->GetName().c_str());
+        MINIDAG_LOG_ERROR("Node %s is not assigned to any logical stream.", topo_nodes_[node_index]->GetName().c_str());
         return graphStatus::FAILED;
       }
     }
@@ -392,11 +395,11 @@ class WeightedStreamMergeSolver {
       }
     }
     if (missing_cost_count > 0UL) {
-      MINIDAG_LOG_WARN("Weighted stream NodeCost summary: valid=%zu, missing=%zu.",
-                       valid_cost_count, missing_cost_count);
+      MINIDAG_LOG_WARN("Weighted stream NodeCost summary: valid=%zu, missing=%zu.", valid_cost_count,
+                       missing_cost_count);
     } else {
-      MINIDAG_LOG_INFO("Weighted stream NodeCost summary: valid=%zu, missing=%zu.",
-                       valid_cost_count, missing_cost_count);
+      MINIDAG_LOG_INFO("Weighted stream NodeCost summary: valid=%zu, missing=%zu.", valid_cost_count,
+                       missing_cost_count);
     }
 
     ComputeBottomRanks();
@@ -615,16 +618,17 @@ class WeightedStreamMergeSolver {
       return flows;
     }
     std::vector<std::pair<int32_t, int32_t>> flow_counts(hint_iter->second.begin(), hint_iter->second.end());
-    std::sort(flow_counts.begin(), flow_counts.end(), [&state](const std::pair<int32_t, int32_t> &lhs,
-                                                               const std::pair<int32_t, int32_t> &rhs) {
-      if (lhs.second != rhs.second) {
-        return lhs.second > rhs.second;
-      }
-      if (CompareDouble(state.stream_total_durations[lhs.first], state.stream_total_durations[rhs.first]) != 0) {
-        return state.stream_total_durations[lhs.first] < state.stream_total_durations[rhs.first];
-      }
-      return lhs.first < rhs.first;
-    });
+    std::sort(
+        flow_counts.begin(), flow_counts.end(),
+        [&state](const std::pair<int32_t, int32_t> &lhs, const std::pair<int32_t, int32_t> &rhs) {
+          if (lhs.second != rhs.second) {
+            return lhs.second > rhs.second;
+          }
+          if (CompareDouble(state.stream_total_durations[lhs.first], state.stream_total_durations[rhs.first]) != 0) {
+            return state.stream_total_durations[lhs.first] < state.stream_total_durations[rhs.first];
+          }
+          return lhs.first < rhs.first;
+        });
     for (const auto &flow_and_count : flow_counts) {
       flows.emplace_back(flow_and_count.first);
     }
@@ -653,17 +657,17 @@ class WeightedStreamMergeSolver {
   std::vector<int32_t> AdjacentCandidateFlows(const int32_t unit_id, const StreamingState &state) const {
     const auto adjacent_flow_weights = AdjacentAssignedFlows(unit_id, state.assignment);
     std::vector<std::pair<int32_t, int32_t>> weighted_flows(adjacent_flow_weights.begin(), adjacent_flow_weights.end());
-    std::sort(weighted_flows.begin(), weighted_flows.end(),
-              [&state](const std::pair<int32_t, int32_t> &lhs, const std::pair<int32_t, int32_t> &rhs) {
-                if (lhs.second != rhs.second) {
-                  return lhs.second > rhs.second;
-                }
-                if (CompareDouble(state.stream_total_durations[lhs.first], state.stream_total_durations[rhs.first]) !=
-                    0) {
-                  return state.stream_total_durations[lhs.first] < state.stream_total_durations[rhs.first];
-                }
-                return lhs.first < rhs.first;
-              });
+    std::sort(
+        weighted_flows.begin(), weighted_flows.end(),
+        [&state](const std::pair<int32_t, int32_t> &lhs, const std::pair<int32_t, int32_t> &rhs) {
+          if (lhs.second != rhs.second) {
+            return lhs.second > rhs.second;
+          }
+          if (CompareDouble(state.stream_total_durations[lhs.first], state.stream_total_durations[rhs.first]) != 0) {
+            return state.stream_total_durations[lhs.first] < state.stream_total_durations[rhs.first];
+          }
+          return lhs.first < rhs.first;
+        });
     std::vector<int32_t> candidates;
     for (const auto &flow_and_weight : weighted_flows) {
       candidates.emplace_back(flow_and_weight.first);
@@ -743,8 +747,7 @@ class WeightedStreamMergeSolver {
     score.time_load = state.stream_total_durations[candidate_stream] + unit_total_duration_[unit_id];
     score.candidate_stream = candidate_stream;
     score.total = options_.event_local_weight * static_cast<double>(score.event_local) +
-                  options_.time_conflict_weight * score.time_conflict +
-                  options_.time_load_weight * score.time_load +
+                  options_.time_conflict_weight * score.time_conflict + options_.time_load_weight * score.time_load +
                   options_.new_flow_penalty_weight * static_cast<double>(opens_new_stream ? 1 : 0);
     return score;
   }
@@ -840,7 +843,7 @@ class WeightedStreamMergeSolver {
 
   bool RunSimulationStep(SimulationContext &context) const {
     const auto ready_heads = SimulationReadyHeads(context.stream_to_queue, context.filtered_preds, context.finished,
-                                                 context.running_in_stream);
+                                                  context.running_in_stream);
     if (!StartSimulationReadyHead(ready_heads, context)) {
       return false;
     }
@@ -898,10 +901,10 @@ class WeightedStreamMergeSolver {
     return filtered_preds;
   }
 
-  std::vector<int32_t> SimulationReadyHeads(
-      const std::map<int32_t, std::deque<int32_t>> &stream_to_queue,
-      const std::vector<std::vector<int32_t>> &filtered_preds, const std::vector<char> &finished,
-      const std::vector<char> &running_in_stream) const {
+  std::vector<int32_t> SimulationReadyHeads(const std::map<int32_t, std::deque<int32_t>> &stream_to_queue,
+                                            const std::vector<std::vector<int32_t>> &filtered_preds,
+                                            const std::vector<char> &finished,
+                                            const std::vector<char> &running_in_stream) const {
     std::vector<int32_t> ready_heads;
     for (const auto &stream_and_queue : stream_to_queue) {
       const auto stream = stream_and_queue.first;
@@ -917,8 +920,7 @@ class WeightedStreamMergeSolver {
     return ready_heads;
   }
 
-  bool AreSimulationPredsFinished(const int32_t node_index,
-                                  const std::vector<std::vector<int32_t>> &filtered_preds,
+  bool AreSimulationPredsFinished(const int32_t node_index, const std::vector<std::vector<int32_t>> &filtered_preds,
                                   const std::vector<char> &finished) const {
     for (const auto pred_index : filtered_preds[node_index]) {
       if (finished[pred_index] == 0) {
@@ -956,8 +958,8 @@ class WeightedStreamMergeSolver {
     }
     queue.pop_front();
     context.running_in_stream[stream] = 1;
-    context.running_heap.push({context.current_time + node_durations_[node_index], topo_position_[node_index],
-                               node_index});
+    context.running_heap.push(
+        {context.current_time + node_durations_[node_index], topo_position_[node_index], node_index});
     return true;
   }
 
@@ -988,8 +990,7 @@ class WeightedStreamMergeSolver {
     bool has_best_resim = false;
     double best_resim_span = 0.0;
     LiteScore best_resim_score;
-    const auto resim_limit =
-        std::min(static_cast<int32_t>(scored_candidates.size()), options_.resim_candidate_limit);
+    const auto resim_limit = std::min(static_cast<int32_t>(scored_candidates.size()), options_.resim_candidate_limit);
     for (int32_t idx = 0; idx < resim_limit; ++idx) {
       const auto &candidate = scored_candidates[idx];
       const auto previous_active_stream_count = state.active_stream_count;
@@ -1010,7 +1011,8 @@ class WeightedStreamMergeSolver {
     return has_best_resim ? best_resim_score.candidate_stream : scored_candidates.front().candidate_stream;
   }
 
-  void RepairRecentUnits(const int32_t level, const std::vector<int32_t> &recent_unit_ids, StreamingState &state) const {
+  void RepairRecentUnits(const int32_t level, const std::vector<int32_t> &recent_unit_ids,
+                         StreamingState &state) const {
     int32_t move_count = 0;
     while (move_count < options_.repair_moves) {
       BestRepairMove best_move;
