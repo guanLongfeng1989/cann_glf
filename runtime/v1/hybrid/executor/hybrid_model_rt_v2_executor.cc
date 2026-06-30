@@ -715,6 +715,17 @@ Status HybridModelRtV2Executor::CheckInputIsOnDevice() {
   return SUCCESS;
 }
 
+bool HybridModelRtV2Executor::IsHostModelInput(const size_t input_index) const {
+  return (input_index < is_host_input_.size()) && is_host_input_[input_index];
+}
+
+Status HybridModelRtV2Executor::SetInputOnHost(const size_t input_index, const void *const addr, const size_t size,
+                                               gert::Tensor &input) const {
+  GELOGD("Construct RT2 host model input index[%zu], no need to execute H2D copy.", input_index);
+  input.SetData(gert::TensorData(const_cast<void *>(addr), nullptr, size, gert::kOnHost));
+  return SUCCESS;
+}
+
 void HybridModelRtV2Executor::InitHostInputFlags(const ge::ComputeGraphPtr &root_graph) {
   is_host_input_.resize(num_inputs_, false);
   for (const auto &node : root_graph->GetDirectNode()) {
@@ -728,9 +739,9 @@ void HybridModelRtV2Executor::InitHostInputFlags(const ge::ComputeGraphPtr &root
     }
     bool is_host = false;
     (void)AttrUtils::GetBool(node->GetOpDesc(), ATTR_NAME_HOST_TENSOR_AS_MODEL_INPUT, is_host);
-    is_host_input_[data_index] = is_host;
-    GELOGD("[IS-HOST-INPUT]Input[%d] data node [%s] is_host_tensor_as_model_input=%d", data_index, node->GetName().c_str(),
-           static_cast<int>(is_host));
+    is_host_input_[data_index] = is_host_input_[data_index] || is_host;
+    GELOGD("[IS-HOST-INPUT]Input[%d] data node [%s] is_host_tensor_as_model_input=%d", data_index,
+           node->GetName().c_str(), static_cast<int>(is_host));
   }
 }
 
@@ -1105,6 +1116,15 @@ Status HybridModelRtV2Executor::ExecuteWithStreamAsync(const std::vector<gert::T
   auto *allocator =
       allocators->GetAllocator(gert::kOnDeviceHbm, static_cast<size_t>(gert::AllocatorUsage::kAllocNodeOutput));
   GE_ASSERT_NOTNULL(allocator, "Failed get scalable allocator");
+  for (size_t i = 0U; i < num_inputs_; i++) {
+    if (!run_ctx_.host_exec_flag_ && IsHostModelInput(i)) {
+      GE_ASSERT_TRUE(!gert::TensorPlacementUtils::IsOnDevice(inputs[i].GetPlacement()),
+                     "Input %zu is marked as host model input, but actual input placement is device.", i);
+      if (inputs[i].GetPlacement() == gert::kTensorPlacementEnd) {
+        const_cast<gert::Tensor &>(inputs[i]).SetPlacement(gert::TensorPlacement::kOnHost);
+      }
+    }
+  }
   GE_ASSERT_SUCCESS(InputTensorValidate(inputs, num_inputs_, run_ctx_.host_exec_flag_, logLevel_));
 
   model_args.external_allocator = allocators;
@@ -1175,7 +1195,11 @@ Status HybridModelRtV2Executor::ExecuteWithStreamAsync(const std::vector<GeTenso
     SmallVecDimsAsRtShape(inputs[i].GetTensorDesc().GetShape().GetMutableDims(), rt_input->MutableStorageShape());
     // 对于同一个输入而言，当前不允许用户两次RungraphWithStreamAsync时，传递不同的placement
     // 由于从TensorDesc上获取Placement的代价较高，因此只在第一次时做placement转换处理，并且不做校验,只打印INFO日志
-    if (rt_input->GetPlacement() == gert::kTensorPlacementEnd) {
+    if (!run_ctx_.host_exec_flag_ && IsHostModelInput(i)) {
+      GE_ASSERT_TRUE(inputs[i].GetTensorDesc().GetPlacement() != Placement::kPlacementDevice,
+                     "Input %zu is marked as host model input, but actual input placement is device.", i);
+      rt_input->SetPlacement(gert::TensorPlacement::kOnHost);
+    } else if (rt_input->GetPlacement() == gert::kTensorPlacementEnd) {
       ge::Placement placement = inputs[i].GetTensorDesc().GetPlacement();
       gert::TensorPlacement rt_placement =
           placement == ge::kPlacementHost ? gert::TensorPlacement::kOnHost : gert::TensorPlacement::kOnDeviceHbm;
@@ -1190,7 +1214,9 @@ Status HybridModelRtV2Executor::ExecuteWithStreamAsync(const std::vector<GeTenso
     size_t size = inputs[i].GetData().size();
     auto address = reinterpret_cast<const void *>(inputs[i].GetData().data());
 
-    if (run_ctx_.host_exec_flag_) {
+    if (IsHostModelInput(i)) {
+      rt_input->MutableTensorData().SetPlacement(gert::kOnHost);
+    } else if (run_ctx_.host_exec_flag_) {
       rt_input->MutableTensorData().SetPlacement(gert::kOnHost);
     } else if (gert::TensorPlacementUtils::IsOnDevice(rt_input->GetPlacement())) {
       GELOGD(
@@ -1310,6 +1336,10 @@ Status HybridModelRtV2Executor::Execute(const InputData &input_data, ExecuteArgs
 
     if (run_ctx_.host_exec_flag_) {
       input->SetData(gert::TensorData(input_data.blobs[i].data, nullptr, input_data.blobs[i].length, gert::kOnHost));
+    } else if (IsHostModelInput(i)) {
+      GE_ASSERT_TRUE(input_data.blobs[i].placement != static_cast<uint32_t>(Placement::kPlacementDevice),
+                     "Input %zu is marked as host model input, but actual input placement is device.", i);
+      GE_ASSERT_SUCCESS(SetInputOnHost(i, input_data.blobs[i].data, input_data.blobs[i].length, *input));
     } else if (input_data.blobs[i].placement == static_cast<uint32_t>(Placement::kPlacementDevice)) {
       GELOGD("Construct RT2 input index[%u], placement: %u, no need to execute aclrtMemcpy.", i,
              input_data.blobs[i].placement);
@@ -1418,6 +1448,7 @@ Status HybridModelRtV2Executor::Execute(const InputData &input_data, ExecuteArgs
  * 输入内存说明：
  * inputs 为输入数据，可能位于host或device, 但是模型执行一般是要求输入位于device，因此有了rt_inputs_，
  * rt_inputs_只是引用内存，不负责释放。
+ *  如果Data被标记为host model input，则rt_inputs_[i]直接引用host内存，供HostCPU节点消费
  *  如果args.inputs[i]为host内存，则新申请device内存，并把数据拷贝过去，内存释放由input_mem_block负责。rt_inputs_[i]引用新申请内存
  *  如果args.inputs[i]为device内存，rt_inputs_[i]引用args.inputs[i]，内存由args.inputs[i]负责释放。
  *
@@ -1464,6 +1495,10 @@ Status HybridModelRtV2Executor::Execute(const std::vector<gert::Tensor> &inputs,
                      "host exec, but ref_input[%zu] is on device", i);
       ref_input->SetData(
           gert::TensorData(const_cast<void *>(arg_input.GetAddr()), nullptr, arg_input.GetSize(), gert::kOnHost));
+    } else if (IsHostModelInput(i)) {
+      GE_ASSERT_TRUE(!gert::TensorPlacementUtils::IsOnDevice(arg_input.GetPlacement()),
+                     "Input %zu is marked as host model input, but actual input placement is device.", i);
+      GE_ASSERT_SUCCESS(SetInputOnHost(i, arg_input.GetAddr(), arg_input.GetSize(), *ref_input));
     } else if (arg_input.GetPlacement() == gert::TensorPlacement::kOnDeviceHbm) {
       GELOGD("Construct RT2 ref_input index[%u], placement: %u, no need to execute aclrtMemcpy.", i,
              gert::TensorPlacement::kOnDeviceHbm);
