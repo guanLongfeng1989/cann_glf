@@ -1,3 +1,13 @@
+/**
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 // Generated from asc-ir definition files, any modification made to this file may be overwritten after compile.
 // If you want to add self-defined asc-ir, please create a seperated header file.
 #ifndef ASCIR_OPS_ASCIR_OPS_H_
@@ -28,23 +38,29 @@ struct Data : public Operator {
   using AscDataIrAttrDef = af::AscDataIrAttrDef;
   AscDataIrAttrDef &ir_attr;
   af::AscOpOutput y;
-  inline Data(const char *name, af::AscGraph &graph) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscDataIrAttrDef>(*this)), ir_attr(dynamic_cast<AscDataIrAttrDef&>(*(attr.ir_attr))),
-    y(this, 0) {
+  inline Data(const char *name, af::AscGraph &graph)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscDataIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscDataIrAttrDef &>(*(attr.ir_attr))),
+        y(this, 0) {
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(11);
-    graph.AddNode(*this) ;
+    this->attr.api.compute_type = static_cast<af::ComputeType>(11);
+    graph.AddNode(*this);
   }
-  inline Data(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscDataIrAttrDef>(*this)), ir_attr(dynamic_cast<AscDataIrAttrDef&>(*(attr.ir_attr))),
-    y(this, 0) {
+  inline Data(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscDataIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscDataIrAttrDef &>(*(attr.ir_attr))),
+        y(this, 0) {
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(11);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(11);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 0U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -53,36 +69,42 @@ struct Data : public Operator {
 
     // 输出外部不指定的时候，生成推导的代码
     if (expect_output_dtypes.empty()) {
-      GELOGW("Output ir_index [0] has multi result {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16}, cannot infer.");
+      GELOGW(
+          "Output ir_index [0] has multi result {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, "
+          "DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16}, cannot infer.");
       return FAILED;
     }
     // 输出外部指定，生成校验的代码
-    static std::set<ge::DataType> support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+    static std::set<ge::DataType> support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8,   DT_INT32,
+                                                             DT_UINT8, DT_INT16,   DT_UINT16, DT_UINT32,
+                                                             DT_INT64, DT_UINT64,  DT_BF16};
     GE_WARN_ASSERT(support_dtypes_of_sym_T.find(expect_output_dtypes[0]) != support_dtypes_of_sym_T.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 0U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
 
     // 校验同sym的输入的dtype是否一致
 
-    GELOGW("Output ir_index [0] has multi result {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16}, cannot infer.");
+    GELOGW(
+        "Output ir_index [0] has multi result {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, "
+        "DT_UINT32, DT_INT64, DT_UINT64, DT_BF16}, cannot infer.");
     return FAILED;
   };
 
-  inline Data& operator=(const Data&) = delete;
+  inline Data &operator=(const Data &) = delete;
   inline Data(Data &&) = delete;
-  inline Data(const Data &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscDataIrAttrDef&>(*(attr.ir_attr))),
-    y(this, 0) {
+  inline Data(const Data &other)
+      : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscDataIrAttrDef &>(*(attr.ir_attr))), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:57
 namespace af {
@@ -91,9 +113,9 @@ struct VectorFunc : public Operator {
   using af::Operator::DynamicOutputRegister;
   static constexpr const char *Type = "VectorFunc";
   af::AscNodeAttr &attr;
-  struct AscVectorFuncIrAttrDef: public af::AscIrAttrDefBase {
+  struct AscVectorFuncIrAttrDef : public af::AscIrAttrDefBase {
     ~AscVectorFuncIrAttrDef() override = default;
-    graphStatus GetSub_graph_name(std::string&  sub_graph_name) const {
+    graphStatus GetSub_graph_name(std::string &sub_graph_name) const {
       auto attr_value = attr_store_.GetAnyValue("sub_graph_name");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(sub_graph_name);
@@ -107,16 +129,19 @@ struct VectorFunc : public Operator {
   AscVectorFuncIrAttrDef &ir_attr;
   af::AscOpDynamicInput<0> x;
   std::vector<af::AscOpOutput> y;
-  inline VectorFunc(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscVectorFuncIrAttrDef>(*this)), ir_attr(dynamic_cast<AscVectorFuncIrAttrDef&>(*(attr.ir_attr))),
-    x(this) {
+  inline VectorFunc(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscVectorFuncIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscVectorFuncIrAttrDef &>(*(attr.ir_attr))),
+        x(this) {
     this->DynamicInputRegister("x", 0U, true);
     this->DynamicOutputRegister("y", 0U, true);
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -124,11 +149,20 @@ struct VectorFunc : public Operator {
     // 校验同sym的输入的dtype是否在注册范围内并且一致
     std::set<ge::DataType> support_dtypes_of_sym_T;
     if (npu_arch == "2201") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_DOUBLE, DT_BOOL, DT_STRING, DT_COMPLEX64, DT_COMPLEX128, DT_QINT8, DT_QINT16, DT_QINT32, DT_QUINT8, DT_QUINT16, DT_RESOURCE, DT_BF16, DT_COMPLEX32};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16,   DT_INT8,       DT_INT32,  DT_UINT8,    DT_INT16,
+                                 DT_UINT16, DT_UINT32,    DT_INT64,      DT_UINT64, DT_DOUBLE,   DT_BOOL,
+                                 DT_STRING, DT_COMPLEX64, DT_COMPLEX128, DT_QINT8,  DT_QINT16,   DT_QINT32,
+                                 DT_QUINT8, DT_QUINT16,   DT_RESOURCE,   DT_BF16,   DT_COMPLEX32};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_DOUBLE, DT_BOOL, DT_STRING, DT_COMPLEX64, DT_COMPLEX128, DT_QINT8, DT_QINT16, DT_QINT32, DT_QUINT8, DT_QUINT16, DT_RESOURCE, DT_BF16, DT_COMPLEX32};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16,   DT_INT8,       DT_INT32,  DT_UINT8,    DT_INT16,
+                                 DT_UINT16, DT_UINT32,    DT_INT64,      DT_UINT64, DT_DOUBLE,   DT_BOOL,
+                                 DT_STRING, DT_COMPLEX64, DT_COMPLEX128, DT_QINT8,  DT_QINT16,   DT_QINT32,
+                                 DT_QUINT8, DT_QUINT16,   DT_RESOURCE,   DT_BF16,   DT_COMPLEX32};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_DOUBLE, DT_BOOL, DT_STRING, DT_COMPLEX64, DT_COMPLEX128, DT_QINT8, DT_QINT16, DT_QINT32, DT_QUINT8, DT_QUINT16, DT_RESOURCE, DT_BF16, DT_COMPLEX32};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16,   DT_INT8,       DT_INT32,  DT_UINT8,    DT_INT16,
+                                 DT_UINT16, DT_UINT32,    DT_INT64,      DT_UINT64, DT_DOUBLE,   DT_BOOL,
+                                 DT_STRING, DT_COMPLEX64, DT_COMPLEX128, DT_QINT8,  DT_QINT16,   DT_QINT32,
+                                 DT_QUINT8, DT_QUINT16,   DT_RESOURCE,   DT_BF16,   DT_COMPLEX32};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -144,9 +178,9 @@ struct VectorFunc : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -157,11 +191,14 @@ struct VectorFunc : public Operator {
     return SUCCESS;
   };
 
-  inline VectorFunc& operator=(const VectorFunc&) = delete;
+  inline VectorFunc &operator=(const VectorFunc &) = delete;
   inline VectorFunc(VectorFunc &&) = delete;
-  inline VectorFunc(const VectorFunc &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscVectorFuncIrAttrDef&>(*(attr.ir_attr))),
-    x(this) {
-  InstanceOutputy(other.y.size());
+  inline VectorFunc(const VectorFunc &other)
+      : af::Operator(other),
+        attr(other.attr),
+        ir_attr(dynamic_cast<AscVectorFuncIrAttrDef &>(*(attr.ir_attr))),
+        x(this) {
+    InstanceOutputy(other.y.size());
   }
   void InstanceOutputy(uint32_t num) {
     this->DynamicOutputRegister("y", num);
@@ -170,8 +207,8 @@ struct VectorFunc : public Operator {
     }
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:64
 namespace af {
@@ -179,9 +216,9 @@ namespace ascir_op {
 struct Scalar : public Operator {
   static constexpr const char *Type = "Scalar";
   af::AscNodeAttr &attr;
-  struct AscScalarIrAttrDef: public af::AscIrAttrDefBase {
+  struct AscScalarIrAttrDef : public af::AscIrAttrDefBase {
     ~AscScalarIrAttrDef() override = default;
-    graphStatus GetValue(std::string&  value) const {
+    graphStatus GetValue(std::string &value) const {
       auto attr_value = attr_store_.GetAnyValue("value");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(value);
@@ -191,7 +228,7 @@ struct Scalar : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(value);
     }
-    graphStatus GetIndex(int64_t&  index) const {
+    graphStatus GetIndex(int64_t &index) const {
       auto attr_value = attr_store_.GetAnyValue("index");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(index);
@@ -204,23 +241,29 @@ struct Scalar : public Operator {
   };
   AscScalarIrAttrDef &ir_attr;
   af::AscOpOutput y;
-  inline Scalar(const char *name, af::AscGraph &graph) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscScalarIrAttrDef>(*this)), ir_attr(dynamic_cast<AscScalarIrAttrDef&>(*(attr.ir_attr))),
-    y(this, 0) {
+  inline Scalar(const char *name, af::AscGraph &graph)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscScalarIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscScalarIrAttrDef &>(*(attr.ir_attr))),
+        y(this, 0) {
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(11);
-    graph.AddNode(*this) ;
+    this->attr.api.compute_type = static_cast<af::ComputeType>(11);
+    graph.AddNode(*this);
   }
-  inline Scalar(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscScalarIrAttrDef>(*this)), ir_attr(dynamic_cast<AscScalarIrAttrDef&>(*(attr.ir_attr))),
-    y(this, 0) {
+  inline Scalar(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscScalarIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscScalarIrAttrDef &>(*(attr.ir_attr))),
+        y(this, 0) {
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(11);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(11);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 0U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -229,36 +272,45 @@ struct Scalar : public Operator {
 
     // 输出外部不指定的时候，生成推导的代码
     if (expect_output_dtypes.empty()) {
-      GELOGW("Output ir_index [0] has multi result {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16}, cannot infer.");
+      GELOGW(
+          "Output ir_index [0] has multi result {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, "
+          "DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16}, cannot infer.");
       return FAILED;
     }
     // 输出外部指定，生成校验的代码
-    static std::set<ge::DataType> support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+    static std::set<ge::DataType> support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8,   DT_INT32,
+                                                             DT_UINT8, DT_INT16,   DT_UINT16, DT_UINT32,
+                                                             DT_INT64, DT_UINT64,  DT_BF16};
     GE_WARN_ASSERT(support_dtypes_of_sym_T.find(expect_output_dtypes[0]) != support_dtypes_of_sym_T.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 0U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
 
     // 校验同sym的输入的dtype是否一致
 
-    GELOGW("Output ir_index [0] has multi result {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16}, cannot infer.");
+    GELOGW(
+        "Output ir_index [0] has multi result {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, "
+        "DT_UINT32, DT_INT64, DT_UINT64, DT_BF16}, cannot infer.");
     return FAILED;
   };
 
-  inline Scalar& operator=(const Scalar&) = delete;
+  inline Scalar &operator=(const Scalar &) = delete;
   inline Scalar(Scalar &&) = delete;
-  inline Scalar(const Scalar &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscScalarIrAttrDef&>(*(attr.ir_attr))),
-    y(this, 0) {
+  inline Scalar(const Scalar &other)
+      : af::Operator(other),
+        attr(other.attr),
+        ir_attr(dynamic_cast<AscScalarIrAttrDef &>(*(attr.ir_attr))),
+        y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:76
 namespace af {
@@ -266,9 +318,9 @@ namespace ascir_op {
 struct ScalarData : public Operator {
   static constexpr const char *Type = "ScalarData";
   af::AscNodeAttr &attr;
-  struct AscScalarDataIrAttrDef: public af::AscIrAttrDefBase {
+  struct AscScalarDataIrAttrDef : public af::AscIrAttrDefBase {
     ~AscScalarDataIrAttrDef() override = default;
-    graphStatus GetIndex(int64_t&  index) const {
+    graphStatus GetIndex(int64_t &index) const {
       auto attr_value = attr_store_.GetAnyValue("index");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(index);
@@ -281,23 +333,29 @@ struct ScalarData : public Operator {
   };
   AscScalarDataIrAttrDef &ir_attr;
   af::AscOpOutput y;
-  inline ScalarData(const char *name, af::AscGraph &graph) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscScalarDataIrAttrDef>(*this)), ir_attr(dynamic_cast<AscScalarDataIrAttrDef&>(*(attr.ir_attr))),
-    y(this, 0) {
+  inline ScalarData(const char *name, af::AscGraph &graph)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscScalarDataIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscScalarDataIrAttrDef &>(*(attr.ir_attr))),
+        y(this, 0) {
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(11);
-    graph.AddNode(*this) ;
+    this->attr.api.compute_type = static_cast<af::ComputeType>(11);
+    graph.AddNode(*this);
   }
-  inline ScalarData(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscScalarDataIrAttrDef>(*this)), ir_attr(dynamic_cast<AscScalarDataIrAttrDef&>(*(attr.ir_attr))),
-    y(this, 0) {
+  inline ScalarData(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscScalarDataIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscScalarDataIrAttrDef &>(*(attr.ir_attr))),
+        y(this, 0) {
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(11);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(11);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 0U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -306,36 +364,45 @@ struct ScalarData : public Operator {
 
     // 输出外部不指定的时候，生成推导的代码
     if (expect_output_dtypes.empty()) {
-      GELOGW("Output ir_index [0] has multi result {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16}, cannot infer.");
+      GELOGW(
+          "Output ir_index [0] has multi result {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, "
+          "DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16}, cannot infer.");
       return FAILED;
     }
     // 输出外部指定，生成校验的代码
-    static std::set<ge::DataType> support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+    static std::set<ge::DataType> support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8,   DT_INT32,
+                                                             DT_UINT8, DT_INT16,   DT_UINT16, DT_UINT32,
+                                                             DT_INT64, DT_UINT64,  DT_BF16};
     GE_WARN_ASSERT(support_dtypes_of_sym_T.find(expect_output_dtypes[0]) != support_dtypes_of_sym_T.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 0U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
 
     // 校验同sym的输入的dtype是否一致
 
-    GELOGW("Output ir_index [0] has multi result {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16}, cannot infer.");
+    GELOGW(
+        "Output ir_index [0] has multi result {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, "
+        "DT_UINT32, DT_INT64, DT_UINT64, DT_BF16}, cannot infer.");
     return FAILED;
   };
 
-  inline ScalarData& operator=(const ScalarData&) = delete;
+  inline ScalarData &operator=(const ScalarData &) = delete;
   inline ScalarData(ScalarData &&) = delete;
-  inline ScalarData(const ScalarData &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscScalarDataIrAttrDef&>(*(attr.ir_attr))),
-    y(this, 0) {
+  inline ScalarData(const ScalarData &other)
+      : af::Operator(other),
+        attr(other.attr),
+        ir_attr(dynamic_cast<AscScalarDataIrAttrDef &>(*(attr.ir_attr))),
+        y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:87
 namespace af {
@@ -343,9 +410,9 @@ namespace ascir_op {
 struct IndexExpr : public Operator {
   static constexpr const char *Type = "IndexExpr";
   af::AscNodeAttr &attr;
-  struct AscIndexExprIrAttrDef: public af::AscIrAttrDefBase {
+  struct AscIndexExprIrAttrDef : public af::AscIrAttrDefBase {
     ~AscIndexExprIrAttrDef() override = default;
-    graphStatus GetExpr(int64_t&  expr) const {
+    graphStatus GetExpr(int64_t &expr) const {
       auto attr_value = attr_store_.GetAnyValue("expr");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(expr);
@@ -358,23 +425,29 @@ struct IndexExpr : public Operator {
   };
   AscIndexExprIrAttrDef &ir_attr;
   af::AscOpOutput y;
-  inline IndexExpr(const char *name, af::AscGraph &graph) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscIndexExprIrAttrDef>(*this)), ir_attr(dynamic_cast<AscIndexExprIrAttrDef&>(*(attr.ir_attr))),
-    y(this, 0) {
+  inline IndexExpr(const char *name, af::AscGraph &graph)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscIndexExprIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscIndexExprIrAttrDef &>(*(attr.ir_attr))),
+        y(this, 0) {
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(11);
-    graph.AddNode(*this) ;
+    this->attr.api.compute_type = static_cast<af::ComputeType>(11);
+    graph.AddNode(*this);
   }
-  inline IndexExpr(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscIndexExprIrAttrDef>(*this)), ir_attr(dynamic_cast<AscIndexExprIrAttrDef&>(*(attr.ir_attr))),
-    y(this, 0) {
+  inline IndexExpr(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscIndexExprIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscIndexExprIrAttrDef &>(*(attr.ir_attr))),
+        y(this, 0) {
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(11);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(11);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 0U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -383,36 +456,44 @@ struct IndexExpr : public Operator {
 
     // 输出外部不指定的时候，生成推导的代码
     if (expect_output_dtypes.empty()) {
-      GELOGW("Output ir_index [0] has multi result {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64}, cannot infer.");
+      GELOGW(
+          "Output ir_index [0] has multi result {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, "
+          "DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64}, cannot infer.");
       return FAILED;
     }
     // 输出外部指定，生成校验的代码
-    static std::set<ge::DataType> support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64};
+    static std::set<ge::DataType> support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8,   DT_INT32, DT_UINT8,
+                                                             DT_INT16, DT_UINT16,  DT_UINT32, DT_INT64, DT_UINT64};
     GE_WARN_ASSERT(support_dtypes_of_sym_T.find(expect_output_dtypes[0]) != support_dtypes_of_sym_T.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 0U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
 
     // 校验同sym的输入的dtype是否一致
 
-    GELOGW("Output ir_index [0] has multi result {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64}, cannot infer.");
+    GELOGW(
+        "Output ir_index [0] has multi result {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, "
+        "DT_UINT32, DT_INT64, DT_UINT64}, cannot infer.");
     return FAILED;
   };
 
-  inline IndexExpr& operator=(const IndexExpr&) = delete;
+  inline IndexExpr &operator=(const IndexExpr &) = delete;
   inline IndexExpr(IndexExpr &&) = delete;
-  inline IndexExpr(const IndexExpr &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscIndexExprIrAttrDef&>(*(attr.ir_attr))),
-    y(this, 0) {
+  inline IndexExpr(const IndexExpr &other)
+      : af::Operator(other),
+        attr(other.attr),
+        ir_attr(dynamic_cast<AscIndexExprIrAttrDef &>(*(attr.ir_attr))),
+        y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:98
 namespace af {
@@ -420,9 +501,9 @@ namespace ascir_op {
 struct Output : public Operator {
   static constexpr const char *Type = "Output";
   af::AscNodeAttr &attr;
-  struct AscOutputIrAttrDef: public af::AscIrAttrDefBase {
+  struct AscOutputIrAttrDef : public af::AscIrAttrDefBase {
     ~AscOutputIrAttrDef() override = default;
-    graphStatus GetIndex(int64_t&  index) const {
+    graphStatus GetIndex(int64_t &index) const {
       auto attr_value = attr_store_.GetAnyValue("index");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(index);
@@ -436,18 +517,21 @@ struct Output : public Operator {
   AscOutputIrAttrDef &ir_attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Output(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscOutputIrAttrDef>(*this)), ir_attr(dynamic_cast<AscOutputIrAttrDef&>(*(attr.ir_attr))),
-    x(this),
-    y(this, 0) {
+  inline Output(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscOutputIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscOutputIrAttrDef &>(*(attr.ir_attr))),
+        x(this),
+        y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(11);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(11);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -455,11 +539,14 @@ struct Output : public Operator {
     // 校验同sym的输入的dtype是否在注册范围内并且一致
     std::set<ge::DataType> support_dtypes_of_sym_T;
     if (npu_arch == "2201") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -475,9 +562,9 @@ struct Output : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -488,16 +575,19 @@ struct Output : public Operator {
     return SUCCESS;
   };
 
-  inline Output& operator=(const Output&) = delete;
+  inline Output &operator=(const Output &) = delete;
   inline Output(Output &&) = delete;
-  inline Output(const Output &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscOutputIrAttrDef&>(*(attr.ir_attr))),
-    x(this),
-    y(this, 0) {
+  inline Output(const Output &other)
+      : af::Operator(other),
+        attr(other.attr),
+        ir_attr(dynamic_cast<AscOutputIrAttrDef &>(*(attr.ir_attr))),
+        x(this),
+        y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:108
 namespace af {
@@ -507,18 +597,17 @@ struct Workspace : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Workspace(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Workspace(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(11);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(11);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -526,11 +615,14 @@ struct Workspace : public Operator {
     // 校验同sym的输入的dtype是否在注册范围内并且一致
     std::set<ge::DataType> support_dtypes_of_sym_T;
     if (npu_arch == "2201") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -546,9 +638,9 @@ struct Workspace : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -559,16 +651,14 @@ struct Workspace : public Operator {
     return SUCCESS;
   };
 
-  inline Workspace& operator=(const Workspace&) = delete;
+  inline Workspace &operator=(const Workspace &) = delete;
   inline Workspace(Workspace &&) = delete;
-  inline Workspace(const Workspace &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Workspace(const Workspace &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:117
 namespace af {
@@ -576,9 +666,9 @@ namespace ascir_op {
 struct Load : public Operator {
   static constexpr const char *Type = "Load";
   af::AscNodeAttr &attr;
-  struct AscLoadIrAttrDef: public af::AscIrAttrDefBase {
+  struct AscLoadIrAttrDef : public af::AscIrAttrDefBase {
     ~AscLoadIrAttrDef() override = default;
-    graphStatus GetOffset(Expression&  offset) const {
+    graphStatus GetOffset(Expression &offset) const {
       auto attr_value = attr_store_.GetAnyValue("offset");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(offset);
@@ -592,18 +682,21 @@ struct Load : public Operator {
   AscLoadIrAttrDef &ir_attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Load(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscLoadIrAttrDef>(*this)), ir_attr(dynamic_cast<AscLoadIrAttrDef&>(*(attr.ir_attr))),
-    x(this),
-    y(this, 0) {
+  inline Load(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscLoadIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscLoadIrAttrDef &>(*(attr.ir_attr))),
+        x(this),
+        y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(0);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(0);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -611,11 +704,14 @@ struct Load : public Operator {
     // 校验同sym的输入的dtype是否在注册范围内并且一致
     std::set<ge::DataType> support_dtypes_of_sym_T;
     if (npu_arch == "2201") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8,   DT_INT32, DT_UINT8,
+                                 DT_INT16, DT_UINT16,  DT_UINT32, DT_INT64, DT_BF16};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -631,9 +727,9 @@ struct Load : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -644,16 +740,19 @@ struct Load : public Operator {
     return SUCCESS;
   };
 
-  inline Load& operator=(const Load&) = delete;
+  inline Load &operator=(const Load &) = delete;
   inline Load(Load &&) = delete;
-  inline Load(const Load &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscLoadIrAttrDef&>(*(attr.ir_attr))),
-    x(this),
-    y(this, 0) {
+  inline Load(const Load &other)
+      : af::Operator(other),
+        attr(other.attr),
+        ir_attr(dynamic_cast<AscLoadIrAttrDef &>(*(attr.ir_attr))),
+        x(this),
+        y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:127
 namespace af {
@@ -661,9 +760,9 @@ namespace ascir_op {
 struct Store : public Operator {
   static constexpr const char *Type = "Store";
   af::AscNodeAttr &attr;
-  struct AscStoreIrAttrDef: public af::AscIrAttrDefBase {
+  struct AscStoreIrAttrDef : public af::AscIrAttrDefBase {
     ~AscStoreIrAttrDef() override = default;
-    graphStatus GetOffset(Expression&  offset) const {
+    graphStatus GetOffset(Expression &offset) const {
       auto attr_value = attr_store_.GetAnyValue("offset");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(offset);
@@ -677,18 +776,21 @@ struct Store : public Operator {
   AscStoreIrAttrDef &ir_attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Store(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscStoreIrAttrDef>(*this)), ir_attr(dynamic_cast<AscStoreIrAttrDef&>(*(attr.ir_attr))),
-    x(this),
-    y(this, 0) {
+  inline Store(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscStoreIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscStoreIrAttrDef &>(*(attr.ir_attr))),
+        x(this),
+        y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(1);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(1);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -696,11 +798,14 @@ struct Store : public Operator {
     // 校验同sym的输入的dtype是否在注册范围内并且一致
     std::set<ge::DataType> support_dtypes_of_sym_T;
     if (npu_arch == "2201") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8,   DT_INT32, DT_UINT8,
+                                 DT_INT16, DT_UINT16,  DT_UINT32, DT_INT64, DT_BF16};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -716,9 +821,9 @@ struct Store : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -729,16 +834,19 @@ struct Store : public Operator {
     return SUCCESS;
   };
 
-  inline Store& operator=(const Store&) = delete;
+  inline Store &operator=(const Store &) = delete;
   inline Store(Store &&) = delete;
-  inline Store(const Store &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscStoreIrAttrDef&>(*(attr.ir_attr))),
-    x(this),
-    y(this, 0) {
+  inline Store(const Store &other)
+      : af::Operator(other),
+        attr(other.attr),
+        ir_attr(dynamic_cast<AscStoreIrAttrDef &>(*(attr.ir_attr))),
+        x(this),
+        y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:138
 namespace af {
@@ -748,18 +856,17 @@ struct Broadcast : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Broadcast(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Broadcast(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(4);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(4);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -767,11 +874,14 @@ struct Broadcast : public Operator {
     // 校验同sym的输入的dtype是否在注册范围内并且一致
     std::set<ge::DataType> support_dtypes_of_sym_T;
     if (npu_arch == "2201") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_UINT64};
+      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8,   DT_INT32, DT_UINT8,
+                                 DT_INT16, DT_UINT16,  DT_UINT32, DT_UINT64};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64};
+      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8,   DT_INT32, DT_UINT8,
+                                 DT_INT16, DT_UINT16,  DT_UINT32, DT_INT64, DT_UINT64};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64};
+      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8,   DT_INT32, DT_UINT8,
+                                 DT_INT16, DT_UINT16,  DT_UINT32, DT_INT64, DT_UINT64};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -787,9 +897,9 @@ struct Broadcast : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -800,16 +910,14 @@ struct Broadcast : public Operator {
     return SUCCESS;
   };
 
-  inline Broadcast& operator=(const Broadcast&) = delete;
+  inline Broadcast &operator=(const Broadcast &) = delete;
   inline Broadcast(Broadcast &&) = delete;
-  inline Broadcast(const Broadcast &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Broadcast(const Broadcast &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:147
 namespace af {
@@ -819,18 +927,17 @@ struct RemovePad : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline RemovePad(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline RemovePad(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -858,9 +965,9 @@ struct RemovePad : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -871,16 +978,14 @@ struct RemovePad : public Operator {
     return SUCCESS;
   };
 
-  inline RemovePad& operator=(const RemovePad&) = delete;
+  inline RemovePad &operator=(const RemovePad &) = delete;
   inline RemovePad(RemovePad &&) = delete;
-  inline RemovePad(const RemovePad &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline RemovePad(const RemovePad &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:156
 namespace af {
@@ -890,18 +995,16 @@ struct Pad : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Pad(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Pad(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -929,9 +1032,9 @@ struct Pad : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -942,16 +1045,14 @@ struct Pad : public Operator {
     return SUCCESS;
   };
 
-  inline Pad& operator=(const Pad&) = delete;
+  inline Pad &operator=(const Pad &) = delete;
   inline Pad(Pad &&) = delete;
-  inline Pad(const Pad &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Pad(const Pad &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:165
 namespace af {
@@ -961,18 +1062,16 @@ struct Nop : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Nop(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Nop(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -980,11 +1079,14 @@ struct Nop : public Operator {
     // 校验同sym的输入的dtype是否在注册范围内并且一致
     std::set<ge::DataType> support_dtypes_of_sym_T;
     if (npu_arch == "2201") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_UINT64};
+      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8,   DT_INT32, DT_UINT8,
+                                 DT_INT16, DT_UINT16,  DT_UINT32, DT_UINT64};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_UINT64};
+      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8,   DT_INT32, DT_UINT8,
+                                 DT_INT16, DT_UINT16,  DT_UINT32, DT_UINT64};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_UINT64};
+      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8,   DT_INT32, DT_UINT8,
+                                 DT_INT16, DT_UINT16,  DT_UINT32, DT_UINT64};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -1000,9 +1102,9 @@ struct Nop : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -1013,16 +1115,14 @@ struct Nop : public Operator {
     return SUCCESS;
   };
 
-  inline Nop& operator=(const Nop&) = delete;
+  inline Nop &operator=(const Nop &) = delete;
   inline Nop(Nop &&) = delete;
-  inline Nop(const Nop &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Nop(const Nop &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:189
 namespace af {
@@ -1032,66 +1132,58 @@ struct Cast : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Cast(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Cast(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
 
     std::map<ge::DataType, std::set<ge::DataType>> results;
     if (npu_arch == "2201") {
-       results = {
-        {DT_FLOAT, {DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT16, DT_INT64, DT_BF16}},
-        {DT_FLOAT16, {DT_FLOAT, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_INT64, DT_INT4}},
-        {DT_INT8, {DT_FLOAT16, DT_UINT8}},
-        {DT_INT32, {DT_FLOAT, DT_FLOAT16, DT_INT16, DT_UINT32, DT_INT64}},
-        {DT_UINT8, {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_INT16, DT_INT4}},
-        {DT_INT16, {DT_FLOAT, DT_FLOAT16, DT_UINT16}},
-        {DT_UINT16, {DT_INT16}},
-        {DT_UINT32, {DT_INT32}},
-        {DT_INT64, {DT_INT32}},
-        {DT_UINT64, {DT_INT64}},
-        {DT_BF16, {DT_FLOAT, DT_INT32}},
-        {DT_INT4, {DT_FLOAT16}}
-      };
+      results = {{DT_FLOAT, {DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT16, DT_INT64, DT_BF16}},
+                 {DT_FLOAT16, {DT_FLOAT, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_INT64, DT_INT4}},
+                 {DT_INT8, {DT_FLOAT16, DT_UINT8}},
+                 {DT_INT32, {DT_FLOAT, DT_FLOAT16, DT_INT16, DT_UINT32, DT_INT64}},
+                 {DT_UINT8, {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_INT16, DT_INT4}},
+                 {DT_INT16, {DT_FLOAT, DT_FLOAT16, DT_UINT16}},
+                 {DT_UINT16, {DT_INT16}},
+                 {DT_UINT32, {DT_INT32}},
+                 {DT_INT64, {DT_INT32}},
+                 {DT_UINT64, {DT_INT64}},
+                 {DT_BF16, {DT_FLOAT, DT_INT32}},
+                 {DT_INT4, {DT_FLOAT16}}};
     } else if (npu_arch == "3510") {
-       results = {
-        {DT_FLOAT, {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_INT16, DT_INT64, DT_BOOL, DT_BF16}},
-        {DT_FLOAT16, {DT_FLOAT, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_INT64}},
-        {DT_INT8, {DT_FLOAT, DT_FLOAT16, DT_UINT8, DT_INT16}},
-        {DT_INT32, {DT_FLOAT, DT_FLOAT16, DT_INT16, DT_UINT32, DT_INT64}},
-        {DT_UINT8, {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_INT16, DT_INT64}},
-        {DT_INT16, {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_UINT8, DT_UINT16}},
-        {DT_UINT16, {DT_INT16}},
-        {DT_UINT32, {DT_INT32}},
-        {DT_INT64, {DT_FLOAT, DT_FLOAT16, DT_INT32, DT_UINT8, DT_UINT64}},
-        {DT_UINT64, {DT_INT64}},
-        {DT_BF16, {DT_FLOAT, DT_INT32}}
-      };
+      results = {{DT_FLOAT, {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_INT16, DT_INT64, DT_BOOL, DT_BF16}},
+                 {DT_FLOAT16, {DT_FLOAT, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_INT64}},
+                 {DT_INT8, {DT_FLOAT, DT_FLOAT16, DT_UINT8, DT_INT16}},
+                 {DT_INT32, {DT_FLOAT, DT_FLOAT16, DT_INT16, DT_UINT32, DT_INT64}},
+                 {DT_UINT8, {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_INT16, DT_INT64}},
+                 {DT_INT16, {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_UINT8, DT_UINT16}},
+                 {DT_UINT16, {DT_INT16}},
+                 {DT_UINT32, {DT_INT32}},
+                 {DT_INT64, {DT_FLOAT, DT_FLOAT16, DT_INT32, DT_UINT8, DT_UINT64}},
+                 {DT_UINT64, {DT_INT64}},
+                 {DT_BF16, {DT_FLOAT, DT_INT32}}};
     } else if (npu_arch == "5102") {
-       results = {
-        {DT_FLOAT, {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_INT16, DT_INT64, DT_BOOL, DT_BF16}},
-        {DT_FLOAT16, {DT_FLOAT, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_INT64}},
-        {DT_INT8, {DT_FLOAT, DT_FLOAT16, DT_UINT8, DT_INT16}},
-        {DT_INT32, {DT_FLOAT, DT_FLOAT16, DT_INT16, DT_UINT32, DT_INT64}},
-        {DT_UINT8, {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_INT16, DT_INT64}},
-        {DT_INT16, {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_UINT8, DT_UINT16}},
-        {DT_UINT16, {DT_INT16}},
-        {DT_UINT32, {DT_INT32}},
-        {DT_INT64, {DT_FLOAT, DT_FLOAT16, DT_INT32, DT_UINT8, DT_UINT64}},
-        {DT_UINT64, {DT_INT64}},
-        {DT_BF16, {DT_FLOAT, DT_INT32}}
-      };
+      results = {{DT_FLOAT, {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_INT16, DT_INT64, DT_BOOL, DT_BF16}},
+                 {DT_FLOAT16, {DT_FLOAT, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_INT64}},
+                 {DT_INT8, {DT_FLOAT, DT_FLOAT16, DT_UINT8, DT_INT16}},
+                 {DT_INT32, {DT_FLOAT, DT_FLOAT16, DT_INT16, DT_UINT32, DT_INT64}},
+                 {DT_UINT8, {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_INT16, DT_INT64}},
+                 {DT_INT16, {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_UINT8, DT_UINT16}},
+                 {DT_UINT16, {DT_INT16}},
+                 {DT_UINT32, {DT_INT32}},
+                 {DT_INT64, {DT_FLOAT, DT_FLOAT16, DT_INT32, DT_UINT8, DT_UINT64}},
+                 {DT_UINT64, {DT_INT64}},
+                 {DT_BF16, {DT_FLOAT, DT_INT32}}};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -1110,9 +1202,9 @@ struct Cast : public Operator {
 
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 输入输出存在关联, 无法进行推导
     (void)input_dtypes;
     (void)expect_output_dtypes;
@@ -1120,16 +1212,14 @@ struct Cast : public Operator {
     return af::FAILED;
   };
 
-  inline Cast& operator=(const Cast&) = delete;
+  inline Cast &operator=(const Cast &) = delete;
   inline Cast(Cast &&) = delete;
-  inline Cast(const Cast &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Cast(const Cast &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:197
 namespace af {
@@ -1139,18 +1229,16 @@ struct Abs : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Abs(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Abs(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -1178,9 +1266,9 @@ struct Abs : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -1191,16 +1279,14 @@ struct Abs : public Operator {
     return SUCCESS;
   };
 
-  inline Abs& operator=(const Abs&) = delete;
+  inline Abs &operator=(const Abs &) = delete;
   inline Abs(Abs &&) = delete;
-  inline Abs(const Abs &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Abs(const Abs &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:205
 namespace af {
@@ -1210,18 +1296,16 @@ struct Exp : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Exp(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Exp(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -1249,9 +1333,9 @@ struct Exp : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -1262,16 +1346,14 @@ struct Exp : public Operator {
     return SUCCESS;
   };
 
-  inline Exp& operator=(const Exp&) = delete;
+  inline Exp &operator=(const Exp &) = delete;
   inline Exp(Exp &&) = delete;
-  inline Exp(const Exp &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Exp(const Exp &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:213
 namespace af {
@@ -1281,18 +1363,16 @@ struct Ln : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Ln(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Ln(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -1320,9 +1400,9 @@ struct Ln : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -1333,16 +1413,14 @@ struct Ln : public Operator {
     return SUCCESS;
   };
 
-  inline Ln& operator=(const Ln&) = delete;
+  inline Ln &operator=(const Ln &) = delete;
   inline Ln(Ln &&) = delete;
-  inline Ln(const Ln &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Ln(const Ln &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:221
 namespace af {
@@ -1352,18 +1430,17 @@ struct ArgMax : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline ArgMax(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline ArgMax(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(5);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(5);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -1388,9 +1465,9 @@ struct ArgMax : public Operator {
     GE_WARN_ASSERT(support_dtypes_of_sym_U.find(expect_output_dtypes[0]) != support_dtypes_of_sym_U.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -1401,16 +1478,14 @@ struct ArgMax : public Operator {
     return SUCCESS;
   };
 
-  inline ArgMax& operator=(const ArgMax&) = delete;
+  inline ArgMax &operator=(const ArgMax &) = delete;
   inline ArgMax(ArgMax &&) = delete;
-  inline ArgMax(const ArgMax &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline ArgMax(const ArgMax &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:230
 namespace af {
@@ -1421,21 +1496,19 @@ struct ArgMaxMultiRPhase1 : public Operator {
   af::AscOpInput<0> x;
   af::AscOpOutput value;
   af::AscOpOutput index;
-  inline ArgMaxMultiRPhase1(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    value(this, 0),
-    index(this, 1) {
+  inline ArgMaxMultiRPhase1(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), value(this, 0), index(this, 1) {
     this->InputRegister("x");
     this->OutputRegister("value");
     this->OutputRegister("index");
     value.TryInitTensorAttr();
     index.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(5);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(5);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 2U);
@@ -1462,9 +1535,9 @@ struct ArgMaxMultiRPhase1 : public Operator {
     GE_WARN_ASSERT(support_dtypes_of_sym_U.find(expect_output_dtypes[1]) != support_dtypes_of_sym_U.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -1476,18 +1549,16 @@ struct ArgMaxMultiRPhase1 : public Operator {
     return SUCCESS;
   };
 
-  inline ArgMaxMultiRPhase1& operator=(const ArgMaxMultiRPhase1&) = delete;
+  inline ArgMaxMultiRPhase1 &operator=(const ArgMaxMultiRPhase1 &) = delete;
   inline ArgMaxMultiRPhase1(ArgMaxMultiRPhase1 &&) = delete;
-  inline ArgMaxMultiRPhase1(const ArgMaxMultiRPhase1 &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    value(this, 0),
-    index(this, 1) {
+  inline ArgMaxMultiRPhase1(const ArgMaxMultiRPhase1 &other)
+      : af::Operator(other), attr(other.attr), x(this), value(this, 0), index(this, 1) {
     value.TryInitTensorAttr();
     index.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:240
 namespace af {
@@ -1498,20 +1569,18 @@ struct ArgMaxMultiRPhase2 : public Operator {
   af::AscOpInput<0> value;
   af::AscOpInput<1> index;
   af::AscOpOutput y;
-  inline ArgMaxMultiRPhase2(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    value(this),
-    index(this),
-    y(this, 0) {
+  inline ArgMaxMultiRPhase2(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), value(this), index(this), y(this, 0) {
     this->InputRegister("value");
     this->InputRegister("index");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(5);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(5);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -1543,9 +1612,9 @@ struct ArgMaxMultiRPhase2 : public Operator {
     GE_WARN_ASSERT(input_dtypes[1] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -1556,17 +1625,15 @@ struct ArgMaxMultiRPhase2 : public Operator {
     return SUCCESS;
   };
 
-  inline ArgMaxMultiRPhase2& operator=(const ArgMaxMultiRPhase2&) = delete;
+  inline ArgMaxMultiRPhase2 &operator=(const ArgMaxMultiRPhase2 &) = delete;
   inline ArgMaxMultiRPhase2(ArgMaxMultiRPhase2 &&) = delete;
-  inline ArgMaxMultiRPhase2(const ArgMaxMultiRPhase2 &other) : af::Operator(other), attr(other.attr),
-    value(this),
-    index(this),
-    y(this, 0) {
+  inline ArgMaxMultiRPhase2(const ArgMaxMultiRPhase2 &other)
+      : af::Operator(other), attr(other.attr), value(this), index(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:249
 namespace af {
@@ -1576,18 +1643,16 @@ struct Sqrt : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Sqrt(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Sqrt(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -1615,9 +1680,9 @@ struct Sqrt : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -1628,16 +1693,14 @@ struct Sqrt : public Operator {
     return SUCCESS;
   };
 
-  inline Sqrt& operator=(const Sqrt&) = delete;
+  inline Sqrt &operator=(const Sqrt &) = delete;
   inline Sqrt(Sqrt &&) = delete;
-  inline Sqrt(const Sqrt &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Sqrt(const Sqrt &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:257
 namespace af {
@@ -1647,18 +1710,17 @@ struct Rsqrt : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Rsqrt(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Rsqrt(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -1686,9 +1748,9 @@ struct Rsqrt : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -1699,16 +1761,14 @@ struct Rsqrt : public Operator {
     return SUCCESS;
   };
 
-  inline Rsqrt& operator=(const Rsqrt&) = delete;
+  inline Rsqrt &operator=(const Rsqrt &) = delete;
   inline Rsqrt(Rsqrt &&) = delete;
-  inline Rsqrt(const Rsqrt &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Rsqrt(const Rsqrt &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:265
 namespace af {
@@ -1718,18 +1778,17 @@ struct Reciprocal : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Reciprocal(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Reciprocal(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -1757,9 +1816,9 @@ struct Reciprocal : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -1770,16 +1829,14 @@ struct Reciprocal : public Operator {
     return SUCCESS;
   };
 
-  inline Reciprocal& operator=(const Reciprocal&) = delete;
+  inline Reciprocal &operator=(const Reciprocal &) = delete;
   inline Reciprocal(Reciprocal &&) = delete;
-  inline Reciprocal(const Reciprocal &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Reciprocal(const Reciprocal &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:273
 namespace af {
@@ -1789,18 +1846,16 @@ struct Erf : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Erf(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Erf(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -1828,9 +1883,9 @@ struct Erf : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -1841,16 +1896,14 @@ struct Erf : public Operator {
     return SUCCESS;
   };
 
-  inline Erf& operator=(const Erf&) = delete;
+  inline Erf &operator=(const Erf &) = delete;
   inline Erf(Erf &&) = delete;
-  inline Erf(const Erf &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Erf(const Erf &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:282
 namespace af {
@@ -1860,18 +1913,16 @@ struct Sign : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Sign(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Sign(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -1899,9 +1950,9 @@ struct Sign : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -1912,16 +1963,14 @@ struct Sign : public Operator {
     return SUCCESS;
   };
 
-  inline Sign& operator=(const Sign&) = delete;
+  inline Sign &operator=(const Sign &) = delete;
   inline Sign(Sign &&) = delete;
-  inline Sign(const Sign &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Sign(const Sign &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:290
 namespace af {
@@ -1931,18 +1980,16 @@ struct Tanh : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Tanh(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Tanh(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -1970,9 +2017,9 @@ struct Tanh : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -1983,16 +2030,14 @@ struct Tanh : public Operator {
     return SUCCESS;
   };
 
-  inline Tanh& operator=(const Tanh&) = delete;
+  inline Tanh &operator=(const Tanh &) = delete;
   inline Tanh(Tanh &&) = delete;
-  inline Tanh(const Tanh &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Tanh(const Tanh &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:298
 namespace af {
@@ -2002,18 +2047,17 @@ struct Isnan : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Isnan(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Isnan(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -2042,9 +2086,9 @@ struct Isnan : public Operator {
     GE_WARN_ASSERT(support_dtypes_of_sym_T2.find(expect_output_dtypes[0]) != support_dtypes_of_sym_T2.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -2055,16 +2099,14 @@ struct Isnan : public Operator {
     return SUCCESS;
   };
 
-  inline Isnan& operator=(const Isnan&) = delete;
+  inline Isnan &operator=(const Isnan &) = delete;
   inline Isnan(Isnan &&) = delete;
-  inline Isnan(const Isnan &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Isnan(const Isnan &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:306
 namespace af {
@@ -2074,18 +2116,17 @@ struct IsFinite : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline IsFinite(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline IsFinite(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -2114,9 +2155,9 @@ struct IsFinite : public Operator {
     GE_WARN_ASSERT(support_dtypes_of_sym_T2.find(expect_output_dtypes[0]) != support_dtypes_of_sym_T2.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -2127,16 +2168,14 @@ struct IsFinite : public Operator {
     return SUCCESS;
   };
 
-  inline IsFinite& operator=(const IsFinite&) = delete;
+  inline IsFinite &operator=(const IsFinite &) = delete;
   inline IsFinite(IsFinite &&) = delete;
-  inline IsFinite(const IsFinite &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline IsFinite(const IsFinite &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:314
 namespace af {
@@ -2146,18 +2185,17 @@ struct IsInf : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline IsInf(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline IsInf(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -2186,9 +2224,9 @@ struct IsInf : public Operator {
     GE_WARN_ASSERT(support_dtypes_of_sym_T2.find(expect_output_dtypes[0]) != support_dtypes_of_sym_T2.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -2199,16 +2237,14 @@ struct IsInf : public Operator {
     return SUCCESS;
   };
 
-  inline IsInf& operator=(const IsInf&) = delete;
+  inline IsInf &operator=(const IsInf &) = delete;
   inline IsInf(IsInf &&) = delete;
-  inline IsInf(const IsInf &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline IsInf(const IsInf &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:322
 namespace af {
@@ -2218,18 +2254,16 @@ struct Relu : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Relu(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Relu(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -2257,9 +2291,9 @@ struct Relu : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -2270,16 +2304,14 @@ struct Relu : public Operator {
     return SUCCESS;
   };
 
-  inline Relu& operator=(const Relu&) = delete;
+  inline Relu &operator=(const Relu &) = delete;
   inline Relu(Relu &&) = delete;
-  inline Relu(const Relu &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Relu(const Relu &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:330
 namespace af {
@@ -2289,18 +2321,16 @@ struct Neg : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Neg(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Neg(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -2328,9 +2358,9 @@ struct Neg : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -2341,16 +2371,14 @@ struct Neg : public Operator {
     return SUCCESS;
   };
 
-  inline Neg& operator=(const Neg&) = delete;
+  inline Neg &operator=(const Neg &) = delete;
   inline Neg(Neg &&) = delete;
-  inline Neg(const Neg &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Neg(const Neg &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:342
 namespace af {
@@ -2360,59 +2388,36 @@ struct LogicalNot : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline LogicalNot(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline LogicalNot(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
 
     std::map<ge::DataType, std::set<ge::DataType>> results;
     if (npu_arch == "2201") {
-       results = {
-        {DT_FLOAT, {DT_FLOAT}},
-        {DT_FLOAT16, {DT_FLOAT16}},
-        {DT_INT32, {DT_INT32}},
-        {DT_UINT8, {DT_UINT8}},
-        {DT_INT16, {DT_INT16}}
-      };
+      results = {{DT_FLOAT, {DT_FLOAT}},
+                 {DT_FLOAT16, {DT_FLOAT16}},
+                 {DT_INT32, {DT_INT32}},
+                 {DT_UINT8, {DT_UINT8}},
+                 {DT_INT16, {DT_INT16}}};
     } else if (npu_arch == "3510") {
-       results = {
-        {DT_FLOAT, {DT_UINT8}},
-        {DT_FLOAT16, {DT_UINT8}},
-        {DT_INT8, {DT_UINT8}},
-        {DT_INT32, {DT_UINT8}},
-        {DT_UINT8, {DT_UINT8}},
-        {DT_INT16, {DT_UINT8}},
-        {DT_UINT16, {DT_UINT8}},
-        {DT_UINT32, {DT_UINT8}},
-        {DT_INT64, {DT_UINT8}},
-        {DT_UINT64, {DT_UINT8}},
-        {DT_BF16, {DT_UINT8}}
-      };
+      results = {{DT_FLOAT, {DT_UINT8}}, {DT_FLOAT16, {DT_UINT8}}, {DT_INT8, {DT_UINT8}},   {DT_INT32, {DT_UINT8}},
+                 {DT_UINT8, {DT_UINT8}}, {DT_INT16, {DT_UINT8}},   {DT_UINT16, {DT_UINT8}}, {DT_UINT32, {DT_UINT8}},
+                 {DT_INT64, {DT_UINT8}}, {DT_UINT64, {DT_UINT8}},  {DT_BF16, {DT_UINT8}}};
     } else if (npu_arch == "5102") {
-       results = {
-        {DT_FLOAT, {DT_UINT8}},
-        {DT_FLOAT16, {DT_UINT8}},
-        {DT_INT8, {DT_UINT8}},
-        {DT_INT32, {DT_UINT8}},
-        {DT_UINT8, {DT_UINT8}},
-        {DT_INT16, {DT_UINT8}},
-        {DT_UINT16, {DT_UINT8}},
-        {DT_UINT32, {DT_UINT8}},
-        {DT_INT64, {DT_UINT8}},
-        {DT_UINT64, {DT_UINT8}},
-        {DT_BF16, {DT_UINT8}}
-      };
+      results = {{DT_FLOAT, {DT_UINT8}}, {DT_FLOAT16, {DT_UINT8}}, {DT_INT8, {DT_UINT8}},   {DT_INT32, {DT_UINT8}},
+                 {DT_UINT8, {DT_UINT8}}, {DT_INT16, {DT_UINT8}},   {DT_UINT16, {DT_UINT8}}, {DT_UINT32, {DT_UINT8}},
+                 {DT_INT64, {DT_UINT8}}, {DT_UINT64, {DT_UINT8}},  {DT_BF16, {DT_UINT8}}};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -2431,9 +2436,9 @@ struct LogicalNot : public Operator {
 
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 输入输出存在关联, 无法进行推导
     (void)input_dtypes;
     (void)expect_output_dtypes;
@@ -2441,16 +2446,14 @@ struct LogicalNot : public Operator {
     return af::FAILED;
   };
 
-  inline LogicalNot& operator=(const LogicalNot&) = delete;
+  inline LogicalNot &operator=(const LogicalNot &) = delete;
   inline LogicalNot(LogicalNot &&) = delete;
-  inline LogicalNot(const LogicalNot &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline LogicalNot(const LogicalNot &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:350
 namespace af {
@@ -2460,18 +2463,16 @@ struct Max : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Max(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Max(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(5);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(5);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -2499,9 +2500,9 @@ struct Max : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -2512,16 +2513,14 @@ struct Max : public Operator {
     return SUCCESS;
   };
 
-  inline Max& operator=(const Max&) = delete;
+  inline Max &operator=(const Max &) = delete;
   inline Max(Max &&) = delete;
-  inline Max(const Max &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Max(const Max &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:358
 namespace af {
@@ -2531,18 +2530,16 @@ struct Sum : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Sum(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Sum(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(5);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(5);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -2570,9 +2567,9 @@ struct Sum : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -2583,16 +2580,14 @@ struct Sum : public Operator {
     return SUCCESS;
   };
 
-  inline Sum& operator=(const Sum&) = delete;
+  inline Sum &operator=(const Sum &) = delete;
   inline Sum(Sum &&) = delete;
-  inline Sum(const Sum &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Sum(const Sum &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:366
 namespace af {
@@ -2602,18 +2597,16 @@ struct Min : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Min(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Min(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(5);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(5);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -2641,9 +2634,9 @@ struct Min : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -2654,16 +2647,14 @@ struct Min : public Operator {
     return SUCCESS;
   };
 
-  inline Min& operator=(const Min&) = delete;
+  inline Min &operator=(const Min &) = delete;
   inline Min(Min &&) = delete;
-  inline Min(const Min &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Min(const Min &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:374
 namespace af {
@@ -2673,18 +2664,16 @@ struct Mean : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Mean(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Mean(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(5);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(5);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -2712,9 +2701,9 @@ struct Mean : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -2725,16 +2714,14 @@ struct Mean : public Operator {
     return SUCCESS;
   };
 
-  inline Mean& operator=(const Mean&) = delete;
+  inline Mean &operator=(const Mean &) = delete;
   inline Mean(Mean &&) = delete;
-  inline Mean(const Mean &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Mean(const Mean &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:382
 namespace af {
@@ -2744,18 +2731,16 @@ struct Prod : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Prod(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Prod(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(5);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(5);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -2783,9 +2768,9 @@ struct Prod : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -2796,16 +2781,14 @@ struct Prod : public Operator {
     return SUCCESS;
   };
 
-  inline Prod& operator=(const Prod&) = delete;
+  inline Prod &operator=(const Prod &) = delete;
   inline Prod(Prod &&) = delete;
-  inline Prod(const Prod &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Prod(const Prod &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:390
 namespace af {
@@ -2815,18 +2798,17 @@ struct Sigmoid : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Sigmoid(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Sigmoid(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -2854,9 +2836,9 @@ struct Sigmoid : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -2867,16 +2849,14 @@ struct Sigmoid : public Operator {
     return SUCCESS;
   };
 
-  inline Sigmoid& operator=(const Sigmoid&) = delete;
+  inline Sigmoid &operator=(const Sigmoid &) = delete;
   inline Sigmoid(Sigmoid &&) = delete;
-  inline Sigmoid(const Sigmoid &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Sigmoid(const Sigmoid &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:398
 namespace af {
@@ -2886,18 +2866,16 @@ struct Any : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Any(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Any(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(5);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(5);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -2925,9 +2903,9 @@ struct Any : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -2938,16 +2916,14 @@ struct Any : public Operator {
     return SUCCESS;
   };
 
-  inline Any& operator=(const Any&) = delete;
+  inline Any &operator=(const Any &) = delete;
   inline Any(Any &&) = delete;
-  inline Any(const Any &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Any(const Any &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:406
 namespace af {
@@ -2957,18 +2933,16 @@ struct All : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline All(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline All(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(5);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(5);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -2996,9 +2970,9 @@ struct All : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -3009,16 +2983,14 @@ struct All : public Operator {
     return SUCCESS;
   };
 
-  inline All& operator=(const All&) = delete;
+  inline All &operator=(const All &) = delete;
   inline All(All &&) = delete;
-  inline All(const All &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline All(const All &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:414
 namespace af {
@@ -3029,20 +3001,18 @@ struct Add : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline Add(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Add(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -3053,9 +3023,11 @@ struct Add : public Operator {
     if (npu_arch == "2201") {
       support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT16};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -3071,9 +3043,9 @@ struct Add : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -3085,17 +3057,14 @@ struct Add : public Operator {
     return SUCCESS;
   };
 
-  inline Add& operator=(const Add&) = delete;
+  inline Add &operator=(const Add &) = delete;
   inline Add(Add &&) = delete;
-  inline Add(const Add &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Add(const Add &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:423
 namespace af {
@@ -3106,20 +3075,18 @@ struct Sub : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline Sub(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Sub(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -3130,9 +3097,11 @@ struct Sub : public Operator {
     if (npu_arch == "2201") {
       support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT16};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -3148,9 +3117,9 @@ struct Sub : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -3162,17 +3131,14 @@ struct Sub : public Operator {
     return SUCCESS;
   };
 
-  inline Sub& operator=(const Sub&) = delete;
+  inline Sub &operator=(const Sub &) = delete;
   inline Sub(Sub &&) = delete;
-  inline Sub(const Sub &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Sub(const Sub &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:432
 namespace af {
@@ -3183,20 +3149,18 @@ struct Div : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline Div(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Div(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -3225,9 +3189,9 @@ struct Div : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -3239,17 +3203,14 @@ struct Div : public Operator {
     return SUCCESS;
   };
 
-  inline Div& operator=(const Div&) = delete;
+  inline Div &operator=(const Div &) = delete;
   inline Div(Div &&) = delete;
-  inline Div(const Div &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Div(const Div &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:441
 namespace af {
@@ -3260,20 +3221,18 @@ struct Mul : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline Mul(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Mul(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -3284,9 +3243,11 @@ struct Mul : public Operator {
     if (npu_arch == "2201") {
       support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT16};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8,
+                                 DT_INT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8,
+                                 DT_INT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -3302,9 +3263,9 @@ struct Mul : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -3316,17 +3277,14 @@ struct Mul : public Operator {
     return SUCCESS;
   };
 
-  inline Mul& operator=(const Mul&) = delete;
+  inline Mul &operator=(const Mul &) = delete;
   inline Mul(Mul &&) = delete;
-  inline Mul(const Mul &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Mul(const Mul &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:450
 namespace af {
@@ -3337,20 +3295,18 @@ struct Minimum : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline Minimum(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Minimum(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -3361,9 +3317,11 @@ struct Minimum : public Operator {
     if (npu_arch == "2201") {
       support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT16};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -3379,9 +3337,9 @@ struct Minimum : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -3393,17 +3351,14 @@ struct Minimum : public Operator {
     return SUCCESS;
   };
 
-  inline Minimum& operator=(const Minimum&) = delete;
+  inline Minimum &operator=(const Minimum &) = delete;
   inline Minimum(Minimum &&) = delete;
-  inline Minimum(const Minimum &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Minimum(const Minimum &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:459
 namespace af {
@@ -3414,20 +3369,18 @@ struct Maximum : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline Maximum(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Maximum(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -3438,9 +3391,11 @@ struct Maximum : public Operator {
     if (npu_arch == "2201") {
       support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT16};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -3456,9 +3411,9 @@ struct Maximum : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -3470,17 +3425,14 @@ struct Maximum : public Operator {
     return SUCCESS;
   };
 
-  inline Maximum& operator=(const Maximum&) = delete;
+  inline Maximum &operator=(const Maximum &) = delete;
   inline Maximum(Maximum &&) = delete;
-  inline Maximum(const Maximum &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Maximum(const Maximum &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:473
 namespace af {
@@ -3491,20 +3443,18 @@ struct TrueDiv : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline TrueDiv(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline TrueDiv(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -3512,23 +3462,11 @@ struct TrueDiv : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == input_dtypes[1]);
     std::map<ge::DataType, std::set<ge::DataType>> results;
     if (npu_arch == "2201") {
-       results = {
-        {DT_FLOAT, {DT_FLOAT}},
-        {DT_FLOAT16, {DT_FLOAT16}},
-        {DT_INT32, {DT_FLOAT}}
-      };
+      results = {{DT_FLOAT, {DT_FLOAT}}, {DT_FLOAT16, {DT_FLOAT16}}, {DT_INT32, {DT_FLOAT}}};
     } else if (npu_arch == "3510") {
-       results = {
-        {DT_FLOAT, {DT_FLOAT}},
-        {DT_FLOAT16, {DT_FLOAT16}},
-        {DT_BF16, {DT_BF16}}
-      };
+      results = {{DT_FLOAT, {DT_FLOAT}}, {DT_FLOAT16, {DT_FLOAT16}}, {DT_BF16, {DT_BF16}}};
     } else if (npu_arch == "5102") {
-       results = {
-        {DT_FLOAT, {DT_FLOAT}},
-        {DT_FLOAT16, {DT_FLOAT16}},
-        {DT_BF16, {DT_BF16}}
-      };
+      results = {{DT_FLOAT, {DT_FLOAT}}, {DT_FLOAT16, {DT_FLOAT16}}, {DT_BF16, {DT_BF16}}};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -3547,9 +3485,9 @@ struct TrueDiv : public Operator {
 
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 输入输出存在关联, 无法进行推导
     (void)input_dtypes;
     (void)expect_output_dtypes;
@@ -3557,17 +3495,14 @@ struct TrueDiv : public Operator {
     return af::FAILED;
   };
 
-  inline TrueDiv& operator=(const TrueDiv&) = delete;
+  inline TrueDiv &operator=(const TrueDiv &) = delete;
   inline TrueDiv(TrueDiv &&) = delete;
-  inline TrueDiv(const TrueDiv &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline TrueDiv(const TrueDiv &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:482
 namespace af {
@@ -3578,20 +3513,18 @@ struct Remainder : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline Remainder(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Remainder(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -3620,9 +3553,9 @@ struct Remainder : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -3634,17 +3567,14 @@ struct Remainder : public Operator {
     return SUCCESS;
   };
 
-  inline Remainder& operator=(const Remainder&) = delete;
+  inline Remainder &operator=(const Remainder &) = delete;
   inline Remainder(Remainder &&) = delete;
-  inline Remainder(const Remainder &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Remainder(const Remainder &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:491
 namespace af {
@@ -3655,20 +3585,18 @@ struct LogicalOr : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline LogicalOr(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline LogicalOr(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -3679,9 +3607,11 @@ struct LogicalOr : public Operator {
     if (npu_arch == "2201") {
       support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT32, DT_UINT8, DT_INT16};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T1 = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                  DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T1 = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                  DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -3698,9 +3628,9 @@ struct LogicalOr : public Operator {
     GE_WARN_ASSERT(support_dtypes_of_sym_T2.find(expect_output_dtypes[0]) != support_dtypes_of_sym_T2.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -3712,17 +3642,14 @@ struct LogicalOr : public Operator {
     return SUCCESS;
   };
 
-  inline LogicalOr& operator=(const LogicalOr&) = delete;
+  inline LogicalOr &operator=(const LogicalOr &) = delete;
   inline LogicalOr(LogicalOr &&) = delete;
-  inline LogicalOr(const LogicalOr &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline LogicalOr(const LogicalOr &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:502
 namespace af {
@@ -3733,20 +3660,18 @@ struct LogicalAnd : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline LogicalAnd(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline LogicalAnd(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -3757,9 +3682,11 @@ struct LogicalAnd : public Operator {
     if (npu_arch == "2201") {
       support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT32, DT_UINT8, DT_INT16};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T1 = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                  DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T1 = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                  DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -3776,9 +3703,9 @@ struct LogicalAnd : public Operator {
     GE_WARN_ASSERT(support_dtypes_of_sym_T2.find(expect_output_dtypes[0]) != support_dtypes_of_sym_T2.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -3790,17 +3717,14 @@ struct LogicalAnd : public Operator {
     return SUCCESS;
   };
 
-  inline LogicalAnd& operator=(const LogicalAnd&) = delete;
+  inline LogicalAnd &operator=(const LogicalAnd &) = delete;
   inline LogicalAnd(LogicalAnd &&) = delete;
-  inline LogicalAnd(const LogicalAnd &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline LogicalAnd(const LogicalAnd &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:512
 namespace af {
@@ -3811,20 +3735,18 @@ struct Pow : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline Pow(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Pow(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -3835,9 +3757,11 @@ struct Pow : public Operator {
     if (npu_arch == "2201") {
       support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT32};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8,   DT_INT32, DT_UINT8,
+                                 DT_INT16, DT_UINT16,  DT_UINT32, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8,   DT_INT32, DT_UINT8,
+                                 DT_INT16, DT_UINT16,  DT_UINT32, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -3853,9 +3777,9 @@ struct Pow : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -3867,17 +3791,14 @@ struct Pow : public Operator {
     return SUCCESS;
   };
 
-  inline Pow& operator=(const Pow&) = delete;
+  inline Pow &operator=(const Pow &) = delete;
   inline Pow(Pow &&) = delete;
-  inline Pow(const Pow &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Pow(const Pow &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:521
 namespace af {
@@ -3889,22 +3810,19 @@ struct ClipByValue : public Operator {
   af::AscOpInput<1> x2;
   af::AscOpInput<2> x3;
   af::AscOpOutput y;
-  inline ClipByValue(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    x3(this),
-    y(this, 0) {
+  inline ClipByValue(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), x3(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->InputRegister("x3");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 3U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -3916,9 +3834,11 @@ struct ClipByValue : public Operator {
     if (npu_arch == "2201") {
       support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -3934,9 +3854,9 @@ struct ClipByValue : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 3U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -3949,18 +3869,15 @@ struct ClipByValue : public Operator {
     return SUCCESS;
   };
 
-  inline ClipByValue& operator=(const ClipByValue&) = delete;
+  inline ClipByValue &operator=(const ClipByValue &) = delete;
   inline ClipByValue(ClipByValue &&) = delete;
-  inline ClipByValue(const ClipByValue &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    x3(this),
-    y(this, 0) {
+  inline ClipByValue(const ClipByValue &other)
+      : af::Operator(other), attr(other.attr), x1(this), x2(this), x3(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:532
 namespace af {
@@ -3971,20 +3888,18 @@ struct Ge : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline Ge(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Ge(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -3995,9 +3910,11 @@ struct Ge : public Operator {
     if (npu_arch == "2201") {
       support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT64};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T1 = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                  DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T1 = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                  DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -4014,9 +3931,9 @@ struct Ge : public Operator {
     GE_WARN_ASSERT(support_dtypes_of_sym_T2.find(expect_output_dtypes[0]) != support_dtypes_of_sym_T2.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -4028,17 +3945,14 @@ struct Ge : public Operator {
     return SUCCESS;
   };
 
-  inline Ge& operator=(const Ge&) = delete;
+  inline Ge &operator=(const Ge &) = delete;
   inline Ge(Ge &&) = delete;
-  inline Ge(const Ge &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Ge(const Ge &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:542
 namespace af {
@@ -4049,20 +3963,18 @@ struct Eq : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline Eq(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Eq(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -4073,9 +3985,11 @@ struct Eq : public Operator {
     if (npu_arch == "2201") {
       support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT64};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T1 = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                  DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T1 = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                  DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -4092,9 +4006,9 @@ struct Eq : public Operator {
     GE_WARN_ASSERT(support_dtypes_of_sym_T2.find(expect_output_dtypes[0]) != support_dtypes_of_sym_T2.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -4106,17 +4020,14 @@ struct Eq : public Operator {
     return SUCCESS;
   };
 
-  inline Eq& operator=(const Eq&) = delete;
+  inline Eq &operator=(const Eq &) = delete;
   inline Eq(Eq &&) = delete;
-  inline Eq(const Eq &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Eq(const Eq &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:552
 namespace af {
@@ -4127,20 +4038,18 @@ struct Ne : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline Ne(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Ne(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -4151,9 +4060,11 @@ struct Ne : public Operator {
     if (npu_arch == "2201") {
       support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT64};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T1 = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                  DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T1 = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                  DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -4170,9 +4081,9 @@ struct Ne : public Operator {
     GE_WARN_ASSERT(support_dtypes_of_sym_T2.find(expect_output_dtypes[0]) != support_dtypes_of_sym_T2.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -4184,17 +4095,14 @@ struct Ne : public Operator {
     return SUCCESS;
   };
 
-  inline Ne& operator=(const Ne&) = delete;
+  inline Ne &operator=(const Ne &) = delete;
   inline Ne(Ne &&) = delete;
-  inline Ne(const Ne &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Ne(const Ne &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:562
 namespace af {
@@ -4205,20 +4113,18 @@ struct Gt : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline Gt(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Gt(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -4229,9 +4135,11 @@ struct Gt : public Operator {
     if (npu_arch == "2201") {
       support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT64};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T1 = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                  DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T1 = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                  DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -4248,9 +4156,9 @@ struct Gt : public Operator {
     GE_WARN_ASSERT(support_dtypes_of_sym_T2.find(expect_output_dtypes[0]) != support_dtypes_of_sym_T2.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -4262,17 +4170,14 @@ struct Gt : public Operator {
     return SUCCESS;
   };
 
-  inline Gt& operator=(const Gt&) = delete;
+  inline Gt &operator=(const Gt &) = delete;
   inline Gt(Gt &&) = delete;
-  inline Gt(const Gt &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Gt(const Gt &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:572
 namespace af {
@@ -4283,20 +4188,18 @@ struct Le : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline Le(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Le(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -4307,9 +4210,11 @@ struct Le : public Operator {
     if (npu_arch == "2201") {
       support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT64};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T1 = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                  DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T1 = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                  DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -4326,9 +4231,9 @@ struct Le : public Operator {
     GE_WARN_ASSERT(support_dtypes_of_sym_T2.find(expect_output_dtypes[0]) != support_dtypes_of_sym_T2.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -4340,17 +4245,14 @@ struct Le : public Operator {
     return SUCCESS;
   };
 
-  inline Le& operator=(const Le&) = delete;
+  inline Le &operator=(const Le &) = delete;
   inline Le(Le &&) = delete;
-  inline Le(const Le &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Le(const Le &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:582
 namespace af {
@@ -4361,20 +4263,18 @@ struct Lt : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline Lt(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Lt(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -4385,9 +4285,11 @@ struct Lt : public Operator {
     if (npu_arch == "2201") {
       support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT32};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T1 = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                  DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T1 = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                  DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -4404,9 +4306,9 @@ struct Lt : public Operator {
     GE_WARN_ASSERT(support_dtypes_of_sym_T2.find(expect_output_dtypes[0]) != support_dtypes_of_sym_T2.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -4418,17 +4320,14 @@ struct Lt : public Operator {
     return SUCCESS;
   };
 
-  inline Lt& operator=(const Lt&) = delete;
+  inline Lt &operator=(const Lt &) = delete;
   inline Lt(Lt &&) = delete;
-  inline Lt(const Lt &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Lt(const Lt &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:592
 namespace af {
@@ -4438,18 +4337,17 @@ struct Concat : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpDynamicInput<0> x;
   af::AscOpOutput y;
-  inline Concat(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Concat(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->DynamicInputRegister("x", 0U, true);
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(7);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(7);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -4457,11 +4355,14 @@ struct Concat : public Operator {
     // 校验同sym的输入的dtype是否在注册范围内并且一致
     std::set<ge::DataType> support_dtypes_of_sym_T;
     if (npu_arch == "2201") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8,   DT_INT32,  DT_UINT8,
+                                 DT_INT16, DT_UINT16,  DT_UINT32, DT_UINT64, DT_BF16};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -4477,9 +4378,9 @@ struct Concat : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -4490,16 +4391,14 @@ struct Concat : public Operator {
     return SUCCESS;
   };
 
-  inline Concat& operator=(const Concat&) = delete;
+  inline Concat &operator=(const Concat &) = delete;
   inline Concat(Concat &&) = delete;
-  inline Concat(const Concat &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Concat(const Concat &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:601
 namespace af {
@@ -4511,22 +4410,19 @@ struct Select : public Operator {
   af::AscOpInput<1> x2;
   af::AscOpInput<2> x3;
   af::AscOpOutput y;
-  inline Select(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    x3(this),
-    y(this, 0) {
+  inline Select(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), x3(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->InputRegister("x3");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 3U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -4567,9 +4463,9 @@ struct Select : public Operator {
     GE_WARN_ASSERT(input_dtypes[1] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 3U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -4581,18 +4477,14 @@ struct Select : public Operator {
     return SUCCESS;
   };
 
-  inline Select& operator=(const Select&) = delete;
+  inline Select &operator=(const Select &) = delete;
   inline Select(Select &&) = delete;
-  inline Select(const Select &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    x3(this),
-    y(this, 0) {
+  inline Select(const Select &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), x3(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:612
 namespace af {
@@ -4604,22 +4496,19 @@ struct Where : public Operator {
   af::AscOpInput<1> x2;
   af::AscOpInput<2> x3;
   af::AscOpOutput y;
-  inline Where(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    x3(this),
-    y(this, 0) {
+  inline Where(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), x3(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->InputRegister("x3");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 3U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -4642,9 +4531,11 @@ struct Where : public Operator {
     if (npu_arch == "2201") {
       support_dtypes_of_sym_T2 = {DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT16, DT_INT64};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T2 = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T2 = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                  DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T2 = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T2 = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                  DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -4660,9 +4551,9 @@ struct Where : public Operator {
     GE_WARN_ASSERT(input_dtypes[1] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 3U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -4674,18 +4565,14 @@ struct Where : public Operator {
     return SUCCESS;
   };
 
-  inline Where& operator=(const Where&) = delete;
+  inline Where &operator=(const Where &) = delete;
   inline Where(Where &&) = delete;
-  inline Where(const Where &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    x3(this),
-    y(this, 0) {
+  inline Where(const Where &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), x3(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:623
 namespace af {
@@ -4697,22 +4584,19 @@ struct MaskedFill : public Operator {
   af::AscOpInput<1> mask;
   af::AscOpInput<2> value;
   af::AscOpOutput y;
-  inline MaskedFill(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    mask(this),
-    value(this),
-    y(this, 0) {
+  inline MaskedFill(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), mask(this), value(this), y(this, 0) {
     this->InputRegister("x");
     this->InputRegister("mask");
     this->InputRegister("value");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 3U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -4753,9 +4637,9 @@ struct MaskedFill : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 3U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -4767,18 +4651,15 @@ struct MaskedFill : public Operator {
     return SUCCESS;
   };
 
-  inline MaskedFill& operator=(const MaskedFill&) = delete;
+  inline MaskedFill &operator=(const MaskedFill &) = delete;
   inline MaskedFill(MaskedFill &&) = delete;
-  inline MaskedFill(const MaskedFill &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    mask(this),
-    value(this),
-    y(this, 0) {
+  inline MaskedFill(const MaskedFill &other)
+      : af::Operator(other), attr(other.attr), x(this), mask(this), value(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:635
 namespace af {
@@ -4788,18 +4669,17 @@ struct Ub2ub : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Ub2ub(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Ub2ub(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(11);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(11);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -4807,11 +4687,14 @@ struct Ub2ub : public Operator {
     // 校验同sym的输入的dtype是否在注册范围内并且一致
     std::set<ge::DataType> support_dtypes_of_sym_T;
     if (npu_arch == "2201") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_UINT64};
+      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8,   DT_INT32, DT_UINT8,
+                                 DT_INT16, DT_UINT16,  DT_UINT32, DT_UINT64};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64};
+      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8,   DT_INT32, DT_UINT8,
+                                 DT_INT16, DT_UINT16,  DT_UINT32, DT_INT64, DT_UINT64};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64};
+      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8,   DT_INT32, DT_UINT8,
+                                 DT_INT16, DT_UINT16,  DT_UINT32, DT_INT64, DT_UINT64};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -4827,9 +4710,9 @@ struct Ub2ub : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -4840,16 +4723,14 @@ struct Ub2ub : public Operator {
     return SUCCESS;
   };
 
-  inline Ub2ub& operator=(const Ub2ub&) = delete;
+  inline Ub2ub &operator=(const Ub2ub &) = delete;
   inline Ub2ub(Ub2ub &&) = delete;
-  inline Ub2ub(const Ub2ub &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Ub2ub(const Ub2ub &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:641
 namespace af {
@@ -4857,9 +4738,9 @@ namespace ascir_op {
 struct LeakyRelu : public Operator {
   static constexpr const char *Type = "LeakyRelu";
   af::AscNodeAttr &attr;
-  struct AscLeakyReluIrAttrDef: public af::AscIrAttrDefBase {
+  struct AscLeakyReluIrAttrDef : public af::AscIrAttrDefBase {
     ~AscLeakyReluIrAttrDef() override = default;
-    graphStatus GetNegative_slope(float&  negative_slope) const {
+    graphStatus GetNegative_slope(float &negative_slope) const {
       auto attr_value = attr_store_.GetAnyValue("negative_slope");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(negative_slope);
@@ -4873,18 +4754,21 @@ struct LeakyRelu : public Operator {
   AscLeakyReluIrAttrDef &ir_attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline LeakyRelu(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscLeakyReluIrAttrDef>(*this)), ir_attr(dynamic_cast<AscLeakyReluIrAttrDef&>(*(attr.ir_attr))),
-    x(this),
-    y(this, 0) {
+  inline LeakyRelu(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscLeakyReluIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscLeakyReluIrAttrDef &>(*(attr.ir_attr))),
+        x(this),
+        y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -4912,9 +4796,9 @@ struct LeakyRelu : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -4925,16 +4809,19 @@ struct LeakyRelu : public Operator {
     return SUCCESS;
   };
 
-  inline LeakyRelu& operator=(const LeakyRelu&) = delete;
+  inline LeakyRelu &operator=(const LeakyRelu &) = delete;
   inline LeakyRelu(LeakyRelu &&) = delete;
-  inline LeakyRelu(const LeakyRelu &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscLeakyReluIrAttrDef&>(*(attr.ir_attr))),
-    x(this),
-    y(this, 0) {
+  inline LeakyRelu(const LeakyRelu &other)
+      : af::Operator(other),
+        attr(other.attr),
+        ir_attr(dynamic_cast<AscLeakyReluIrAttrDef &>(*(attr.ir_attr))),
+        x(this),
+        y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:651
 namespace af {
@@ -4945,20 +4832,18 @@ struct BitwiseAnd : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline BitwiseAnd(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline BitwiseAnd(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -4987,9 +4872,9 @@ struct BitwiseAnd : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -5001,17 +4886,14 @@ struct BitwiseAnd : public Operator {
     return SUCCESS;
   };
 
-  inline BitwiseAnd& operator=(const BitwiseAnd&) = delete;
+  inline BitwiseAnd &operator=(const BitwiseAnd &) = delete;
   inline BitwiseAnd(BitwiseAnd &&) = delete;
-  inline BitwiseAnd(const BitwiseAnd &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline BitwiseAnd(const BitwiseAnd &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:660
 namespace af {
@@ -5019,9 +4901,9 @@ namespace ascir_op {
 struct Gather : public Operator {
   static constexpr const char *Type = "Gather";
   af::AscNodeAttr &attr;
-  struct AscGatherIrAttrDef: public af::AscIrAttrDefBase {
+  struct AscGatherIrAttrDef : public af::AscIrAttrDefBase {
     ~AscGatherIrAttrDef() override = default;
-    graphStatus GetAxis(int64_t&  axis) const {
+    graphStatus GetAxis(int64_t &axis) const {
       auto attr_value = attr_store_.GetAnyValue("axis");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(axis);
@@ -5031,7 +4913,7 @@ struct Gather : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(axis);
     }
-    graphStatus GetNegative_index_support(bool&  negative_index_support) const {
+    graphStatus GetNegative_index_support(bool &negative_index_support) const {
       auto attr_value = attr_store_.GetAnyValue("negative_index_support");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(negative_index_support);
@@ -5046,20 +4928,23 @@ struct Gather : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline Gather(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscGatherIrAttrDef>(*this)), ir_attr(dynamic_cast<AscGatherIrAttrDef&>(*(attr.ir_attr))),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Gather(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscGatherIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscGatherIrAttrDef &>(*(attr.ir_attr))),
+        x1(this),
+        x2(this),
+        y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(8);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(8);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -5099,9 +4984,9 @@ struct Gather : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -5112,17 +4997,20 @@ struct Gather : public Operator {
     return SUCCESS;
   };
 
-  inline Gather& operator=(const Gather&) = delete;
+  inline Gather &operator=(const Gather &) = delete;
   inline Gather(Gather &&) = delete;
-  inline Gather(const Gather &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscGatherIrAttrDef&>(*(attr.ir_attr))),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Gather(const Gather &other)
+      : af::Operator(other),
+        attr(other.attr),
+        ir_attr(dynamic_cast<AscGatherIrAttrDef &>(*(attr.ir_attr))),
+        x1(this),
+        x2(this),
+        y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:673
 namespace af {
@@ -5132,18 +5020,17 @@ struct Transpose : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Transpose(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Transpose(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(6);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(6);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -5171,9 +5058,9 @@ struct Transpose : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -5184,16 +5071,14 @@ struct Transpose : public Operator {
     return SUCCESS;
   };
 
-  inline Transpose& operator=(const Transpose&) = delete;
+  inline Transpose &operator=(const Transpose &) = delete;
   inline Transpose(Transpose &&) = delete;
-  inline Transpose(const Transpose &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Transpose(const Transpose &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:682
 namespace af {
@@ -5207,13 +5092,15 @@ struct FlashSoftmax : public Operator {
   af::AscOpOutput y1;
   af::AscOpOutput y2;
   af::AscOpOutput y3;
-  inline FlashSoftmax(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    x3(this),
-    y1(this, 0),
-    y2(this, 1),
-    y3(this, 2) {
+  inline FlashSoftmax(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create(*this)),
+        x1(this),
+        x2(this),
+        x3(this),
+        y1(this, 0),
+        y2(this, 1),
+        y3(this, 2) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->InputRegister("x3");
@@ -5223,12 +5110,12 @@ struct FlashSoftmax : public Operator {
     y1.TryInitTensorAttr();
     y2.TryInitTensorAttr();
     y3.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 3U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 3U);
@@ -5242,9 +5129,9 @@ struct FlashSoftmax : public Operator {
     // 输出外部指定，生成校验的代码
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 3U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -5254,22 +5141,17 @@ struct FlashSoftmax : public Operator {
     return SUCCESS;
   };
 
-  inline FlashSoftmax& operator=(const FlashSoftmax&) = delete;
+  inline FlashSoftmax &operator=(const FlashSoftmax &) = delete;
   inline FlashSoftmax(FlashSoftmax &&) = delete;
-  inline FlashSoftmax(const FlashSoftmax &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    x3(this),
-    y1(this, 0),
-    y2(this, 1),
-    y3(this, 2) {
+  inline FlashSoftmax(const FlashSoftmax &other)
+      : af::Operator(other), attr(other.attr), x1(this), x2(this), x3(this), y1(this, 0), y2(this, 1), y3(this, 2) {
     y1.TryInitTensorAttr();
     y2.TryInitTensorAttr();
     y3.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:691
 namespace af {
@@ -5280,20 +5162,18 @@ struct FloorDiv : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline FloorDiv(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline FloorDiv(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -5304,9 +5184,11 @@ struct FloorDiv : public Operator {
     if (npu_arch == "2201") {
       support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16};
     } else if (npu_arch == "3510") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64};
+      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8,   DT_INT32, DT_UINT8,
+                                 DT_INT16, DT_UINT16,  DT_UINT32, DT_INT64, DT_UINT64};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64};
+      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8,   DT_INT32, DT_UINT8,
+                                 DT_INT16, DT_UINT16,  DT_UINT32, DT_INT64, DT_UINT64};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -5322,9 +5204,9 @@ struct FloorDiv : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -5336,17 +5218,14 @@ struct FloorDiv : public Operator {
     return SUCCESS;
   };
 
-  inline FloorDiv& operator=(const FloorDiv&) = delete;
+  inline FloorDiv &operator=(const FloorDiv &) = delete;
   inline FloorDiv(FloorDiv &&) = delete;
-  inline FloorDiv(const FloorDiv &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline FloorDiv(const FloorDiv &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:700
 namespace af {
@@ -5356,18 +5235,16 @@ struct Gelu : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Gelu(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Gelu(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -5395,9 +5272,9 @@ struct Gelu : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -5408,16 +5285,14 @@ struct Gelu : public Operator {
     return SUCCESS;
   };
 
-  inline Gelu& operator=(const Gelu&) = delete;
+  inline Gelu &operator=(const Gelu &) = delete;
   inline Gelu(Gelu &&) = delete;
-  inline Gelu(const Gelu &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Gelu(const Gelu &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:708
 namespace af {
@@ -5425,9 +5300,9 @@ namespace ascir_op {
 struct Axpy : public Operator {
   static constexpr const char *Type = "Axpy";
   af::AscNodeAttr &attr;
-  struct AscAxpyIrAttrDef: public af::AscIrAttrDefBase {
+  struct AscAxpyIrAttrDef : public af::AscIrAttrDefBase {
     ~AscAxpyIrAttrDef() override = default;
-    graphStatus GetAlpha(float&  alpha) const {
+    graphStatus GetAlpha(float &alpha) const {
       auto attr_value = attr_store_.GetAnyValue("alpha");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(alpha);
@@ -5442,20 +5317,23 @@ struct Axpy : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline Axpy(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscAxpyIrAttrDef>(*this)), ir_attr(dynamic_cast<AscAxpyIrAttrDef&>(*(attr.ir_attr))),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Axpy(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscAxpyIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscAxpyIrAttrDef &>(*(attr.ir_attr))),
+        x1(this),
+        x2(this),
+        y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -5484,9 +5362,9 @@ struct Axpy : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -5498,17 +5376,20 @@ struct Axpy : public Operator {
     return SUCCESS;
   };
 
-  inline Axpy& operator=(const Axpy&) = delete;
+  inline Axpy &operator=(const Axpy &) = delete;
   inline Axpy(Axpy &&) = delete;
-  inline Axpy(const Axpy &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscAxpyIrAttrDef&>(*(attr.ir_attr))),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Axpy(const Axpy &other)
+      : af::Operator(other),
+        attr(other.attr),
+        ir_attr(dynamic_cast<AscAxpyIrAttrDef &>(*(attr.ir_attr))),
+        x1(this),
+        x2(this),
+        y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:717
 namespace af {
@@ -5516,9 +5397,9 @@ namespace ascir_op {
 struct MatMul : public Operator {
   static constexpr const char *Type = "MatMul";
   af::AscNodeAttr &attr;
-  struct AscMatMulIrAttrDef: public af::AscIrAttrDefBase {
+  struct AscMatMulIrAttrDef : public af::AscIrAttrDefBase {
     ~AscMatMulIrAttrDef() override = default;
-    graphStatus GetOffset_x(int64_t&  offset_x) const {
+    graphStatus GetOffset_x(int64_t &offset_x) const {
       auto attr_value = attr_store_.GetAnyValue("offset_x");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(offset_x);
@@ -5528,7 +5409,7 @@ struct MatMul : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(offset_x);
     }
-    graphStatus GetTranspose_x1(int64_t&  transpose_x1) const {
+    graphStatus GetTranspose_x1(int64_t &transpose_x1) const {
       auto attr_value = attr_store_.GetAnyValue("transpose_x1");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(transpose_x1);
@@ -5538,7 +5419,7 @@ struct MatMul : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(transpose_x1);
     }
-    graphStatus GetTranspose_x2(int64_t&  transpose_x2) const {
+    graphStatus GetTranspose_x2(int64_t &transpose_x2) const {
       auto attr_value = attr_store_.GetAnyValue("transpose_x2");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(transpose_x2);
@@ -5548,7 +5429,7 @@ struct MatMul : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(transpose_x2);
     }
-    graphStatus GetHas_relu(int64_t&  has_relu) const {
+    graphStatus GetHas_relu(int64_t &has_relu) const {
       auto attr_value = attr_store_.GetAnyValue("has_relu");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(has_relu);
@@ -5558,7 +5439,7 @@ struct MatMul : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(has_relu);
     }
-    graphStatus GetEnable_hf32(int64_t&  enable_hf32) const {
+    graphStatus GetEnable_hf32(int64_t &enable_hf32) const {
       auto attr_value = attr_store_.GetAnyValue("enable_hf32");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(enable_hf32);
@@ -5573,20 +5454,23 @@ struct MatMul : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline MatMul(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscMatMulIrAttrDef>(*this)), ir_attr(dynamic_cast<AscMatMulIrAttrDef&>(*(attr.ir_attr))),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline MatMul(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscMatMulIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscMatMulIrAttrDef &>(*(attr.ir_attr))),
+        x1(this),
+        x2(this),
+        y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(9);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(9);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -5616,9 +5500,9 @@ struct MatMul : public Operator {
     GE_WARN_ASSERT(support_dtypes_of_sym_T2.find(expect_output_dtypes[0]) != support_dtypes_of_sym_T2.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -5630,17 +5514,20 @@ struct MatMul : public Operator {
     return FAILED;
   };
 
-  inline MatMul& operator=(const MatMul&) = delete;
+  inline MatMul &operator=(const MatMul &) = delete;
   inline MatMul(MatMul &&) = delete;
-  inline MatMul(const MatMul &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscMatMulIrAttrDef&>(*(attr.ir_attr))),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline MatMul(const MatMul &other)
+      : af::Operator(other),
+        attr(other.attr),
+        ir_attr(dynamic_cast<AscMatMulIrAttrDef &>(*(attr.ir_attr))),
+        x1(this),
+        x2(this),
+        y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:732
 namespace af {
@@ -5648,9 +5535,9 @@ namespace ascir_op {
 struct MatMulBias : public Operator {
   static constexpr const char *Type = "MatMulBias";
   af::AscNodeAttr &attr;
-  struct AscMatMulBiasIrAttrDef: public af::AscIrAttrDefBase {
+  struct AscMatMulBiasIrAttrDef : public af::AscIrAttrDefBase {
     ~AscMatMulBiasIrAttrDef() override = default;
-    graphStatus GetOffset_x(int64_t&  offset_x) const {
+    graphStatus GetOffset_x(int64_t &offset_x) const {
       auto attr_value = attr_store_.GetAnyValue("offset_x");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(offset_x);
@@ -5660,7 +5547,7 @@ struct MatMulBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(offset_x);
     }
-    graphStatus GetTranspose_x1(int64_t&  transpose_x1) const {
+    graphStatus GetTranspose_x1(int64_t &transpose_x1) const {
       auto attr_value = attr_store_.GetAnyValue("transpose_x1");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(transpose_x1);
@@ -5670,7 +5557,7 @@ struct MatMulBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(transpose_x1);
     }
-    graphStatus GetTranspose_x2(int64_t&  transpose_x2) const {
+    graphStatus GetTranspose_x2(int64_t &transpose_x2) const {
       auto attr_value = attr_store_.GetAnyValue("transpose_x2");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(transpose_x2);
@@ -5680,7 +5567,7 @@ struct MatMulBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(transpose_x2);
     }
-    graphStatus GetHas_relu(int64_t&  has_relu) const {
+    graphStatus GetHas_relu(int64_t &has_relu) const {
       auto attr_value = attr_store_.GetAnyValue("has_relu");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(has_relu);
@@ -5690,7 +5577,7 @@ struct MatMulBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(has_relu);
     }
-    graphStatus GetEnable_hf32(int64_t&  enable_hf32) const {
+    graphStatus GetEnable_hf32(int64_t &enable_hf32) const {
       auto attr_value = attr_store_.GetAnyValue("enable_hf32");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(enable_hf32);
@@ -5706,22 +5593,25 @@ struct MatMulBias : public Operator {
   af::AscOpInput<1> x2;
   af::AscOpInput<2> bias;
   af::AscOpOutput y;
-  inline MatMulBias(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscMatMulBiasIrAttrDef>(*this)), ir_attr(dynamic_cast<AscMatMulBiasIrAttrDef&>(*(attr.ir_attr))),
-    x1(this),
-    x2(this),
-    bias(this),
-    y(this, 0) {
+  inline MatMulBias(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscMatMulBiasIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscMatMulBiasIrAttrDef &>(*(attr.ir_attr))),
+        x1(this),
+        x2(this),
+        bias(this),
+        y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->InputRegister("bias");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(9);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(9);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 3U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -5762,9 +5652,9 @@ struct MatMulBias : public Operator {
     GE_WARN_ASSERT(input_dtypes[2] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 3U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -5776,18 +5666,21 @@ struct MatMulBias : public Operator {
     return SUCCESS;
   };
 
-  inline MatMulBias& operator=(const MatMulBias&) = delete;
+  inline MatMulBias &operator=(const MatMulBias &) = delete;
   inline MatMulBias(MatMulBias &&) = delete;
-  inline MatMulBias(const MatMulBias &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscMatMulBiasIrAttrDef&>(*(attr.ir_attr))),
-    x1(this),
-    x2(this),
-    bias(this),
-    y(this, 0) {
+  inline MatMulBias(const MatMulBias &other)
+      : af::Operator(other),
+        attr(other.attr),
+        ir_attr(dynamic_cast<AscMatMulBiasIrAttrDef &>(*(attr.ir_attr))),
+        x1(this),
+        x2(this),
+        bias(this),
+        y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:748
 namespace af {
@@ -5795,9 +5688,9 @@ namespace ascir_op {
 struct MatMulOffset : public Operator {
   static constexpr const char *Type = "MatMulOffset";
   af::AscNodeAttr &attr;
-  struct AscMatMulOffsetIrAttrDef: public af::AscIrAttrDefBase {
+  struct AscMatMulOffsetIrAttrDef : public af::AscIrAttrDefBase {
     ~AscMatMulOffsetIrAttrDef() override = default;
-    graphStatus GetOffset_x(int64_t&  offset_x) const {
+    graphStatus GetOffset_x(int64_t &offset_x) const {
       auto attr_value = attr_store_.GetAnyValue("offset_x");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(offset_x);
@@ -5807,7 +5700,7 @@ struct MatMulOffset : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(offset_x);
     }
-    graphStatus GetTranspose_x1(int64_t&  transpose_x1) const {
+    graphStatus GetTranspose_x1(int64_t &transpose_x1) const {
       auto attr_value = attr_store_.GetAnyValue("transpose_x1");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(transpose_x1);
@@ -5817,7 +5710,7 @@ struct MatMulOffset : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(transpose_x1);
     }
-    graphStatus GetTranspose_x2(int64_t&  transpose_x2) const {
+    graphStatus GetTranspose_x2(int64_t &transpose_x2) const {
       auto attr_value = attr_store_.GetAnyValue("transpose_x2");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(transpose_x2);
@@ -5827,7 +5720,7 @@ struct MatMulOffset : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(transpose_x2);
     }
-    graphStatus GetHas_relu(int64_t&  has_relu) const {
+    graphStatus GetHas_relu(int64_t &has_relu) const {
       auto attr_value = attr_store_.GetAnyValue("has_relu");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(has_relu);
@@ -5837,7 +5730,7 @@ struct MatMulOffset : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(has_relu);
     }
-    graphStatus GetEnable_hf32(int64_t&  enable_hf32) const {
+    graphStatus GetEnable_hf32(int64_t &enable_hf32) const {
       auto attr_value = attr_store_.GetAnyValue("enable_hf32");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(enable_hf32);
@@ -5853,22 +5746,25 @@ struct MatMulOffset : public Operator {
   af::AscOpInput<1> x2;
   af::AscOpInput<2> offset_w;
   af::AscOpOutput y;
-  inline MatMulOffset(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscMatMulOffsetIrAttrDef>(*this)), ir_attr(dynamic_cast<AscMatMulOffsetIrAttrDef&>(*(attr.ir_attr))),
-    x1(this),
-    x2(this),
-    offset_w(this),
-    y(this, 0) {
+  inline MatMulOffset(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscMatMulOffsetIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscMatMulOffsetIrAttrDef &>(*(attr.ir_attr))),
+        x1(this),
+        x2(this),
+        offset_w(this),
+        y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->InputRegister("offset_w");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(9);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(9);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 3U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -5910,9 +5806,9 @@ struct MatMulOffset : public Operator {
     GE_WARN_ASSERT(support_dtypes_of_sym_T2.find(expect_output_dtypes[0]) != support_dtypes_of_sym_T2.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 3U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -5924,18 +5820,21 @@ struct MatMulOffset : public Operator {
     return FAILED;
   };
 
-  inline MatMulOffset& operator=(const MatMulOffset&) = delete;
+  inline MatMulOffset &operator=(const MatMulOffset &) = delete;
   inline MatMulOffset(MatMulOffset &&) = delete;
-  inline MatMulOffset(const MatMulOffset &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscMatMulOffsetIrAttrDef&>(*(attr.ir_attr))),
-    x1(this),
-    x2(this),
-    offset_w(this),
-    y(this, 0) {
+  inline MatMulOffset(const MatMulOffset &other)
+      : af::Operator(other),
+        attr(other.attr),
+        ir_attr(dynamic_cast<AscMatMulOffsetIrAttrDef &>(*(attr.ir_attr))),
+        x1(this),
+        x2(this),
+        offset_w(this),
+        y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:765
 namespace af {
@@ -5943,9 +5842,9 @@ namespace ascir_op {
 struct MatMulOffsetBias : public Operator {
   static constexpr const char *Type = "MatMulOffsetBias";
   af::AscNodeAttr &attr;
-  struct AscMatMulOffsetBiasIrAttrDef: public af::AscIrAttrDefBase {
+  struct AscMatMulOffsetBiasIrAttrDef : public af::AscIrAttrDefBase {
     ~AscMatMulOffsetBiasIrAttrDef() override = default;
-    graphStatus GetOffset_x(int64_t&  offset_x) const {
+    graphStatus GetOffset_x(int64_t &offset_x) const {
       auto attr_value = attr_store_.GetAnyValue("offset_x");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(offset_x);
@@ -5955,7 +5854,7 @@ struct MatMulOffsetBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(offset_x);
     }
-    graphStatus GetTranspose_x1(int64_t&  transpose_x1) const {
+    graphStatus GetTranspose_x1(int64_t &transpose_x1) const {
       auto attr_value = attr_store_.GetAnyValue("transpose_x1");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(transpose_x1);
@@ -5965,7 +5864,7 @@ struct MatMulOffsetBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(transpose_x1);
     }
-    graphStatus GetTranspose_x2(int64_t&  transpose_x2) const {
+    graphStatus GetTranspose_x2(int64_t &transpose_x2) const {
       auto attr_value = attr_store_.GetAnyValue("transpose_x2");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(transpose_x2);
@@ -5975,7 +5874,7 @@ struct MatMulOffsetBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(transpose_x2);
     }
-    graphStatus GetHas_relu(int64_t&  has_relu) const {
+    graphStatus GetHas_relu(int64_t &has_relu) const {
       auto attr_value = attr_store_.GetAnyValue("has_relu");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(has_relu);
@@ -5985,7 +5884,7 @@ struct MatMulOffsetBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(has_relu);
     }
-    graphStatus GetEnable_hf32(int64_t&  enable_hf32) const {
+    graphStatus GetEnable_hf32(int64_t &enable_hf32) const {
       auto attr_value = attr_store_.GetAnyValue("enable_hf32");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(enable_hf32);
@@ -6002,24 +5901,27 @@ struct MatMulOffsetBias : public Operator {
   af::AscOpInput<2> bias;
   af::AscOpInput<3> offset_w;
   af::AscOpOutput y;
-  inline MatMulOffsetBias(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscMatMulOffsetBiasIrAttrDef>(*this)), ir_attr(dynamic_cast<AscMatMulOffsetBiasIrAttrDef&>(*(attr.ir_attr))),
-    x1(this),
-    x2(this),
-    bias(this),
-    offset_w(this),
-    y(this, 0) {
+  inline MatMulOffsetBias(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscMatMulOffsetBiasIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscMatMulOffsetBiasIrAttrDef &>(*(attr.ir_attr))),
+        x1(this),
+        x2(this),
+        bias(this),
+        offset_w(this),
+        y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->InputRegister("bias");
     this->InputRegister("offset_w");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(9);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(9);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 4U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -6072,9 +5974,9 @@ struct MatMulOffsetBias : public Operator {
     GE_WARN_ASSERT(input_dtypes[2] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 4U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -6086,19 +5988,22 @@ struct MatMulOffsetBias : public Operator {
     return SUCCESS;
   };
 
-  inline MatMulOffsetBias& operator=(const MatMulOffsetBias&) = delete;
+  inline MatMulOffsetBias &operator=(const MatMulOffsetBias &) = delete;
   inline MatMulOffsetBias(MatMulOffsetBias &&) = delete;
-  inline MatMulOffsetBias(const MatMulOffsetBias &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscMatMulOffsetBiasIrAttrDef&>(*(attr.ir_attr))),
-    x1(this),
-    x2(this),
-    bias(this),
-    offset_w(this),
-    y(this, 0) {
+  inline MatMulOffsetBias(const MatMulOffsetBias &other)
+      : af::Operator(other),
+        attr(other.attr),
+        ir_attr(dynamic_cast<AscMatMulOffsetBiasIrAttrDef &>(*(attr.ir_attr))),
+        x1(this),
+        x2(this),
+        bias(this),
+        offset_w(this),
+        y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:783
 namespace af {
@@ -6106,9 +6011,9 @@ namespace ascir_op {
 struct BatchMatMul : public Operator {
   static constexpr const char *Type = "BatchMatMul";
   af::AscNodeAttr &attr;
-  struct AscBatchMatMulIrAttrDef: public af::AscIrAttrDefBase {
+  struct AscBatchMatMulIrAttrDef : public af::AscIrAttrDefBase {
     ~AscBatchMatMulIrAttrDef() override = default;
-    graphStatus GetOffset_x(int64_t&  offset_x) const {
+    graphStatus GetOffset_x(int64_t &offset_x) const {
       auto attr_value = attr_store_.GetAnyValue("offset_x");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(offset_x);
@@ -6118,7 +6023,7 @@ struct BatchMatMul : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(offset_x);
     }
-    graphStatus GetHas_relu(int64_t&  has_relu) const {
+    graphStatus GetHas_relu(int64_t &has_relu) const {
       auto attr_value = attr_store_.GetAnyValue("has_relu");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(has_relu);
@@ -6128,7 +6033,7 @@ struct BatchMatMul : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(has_relu);
     }
-    graphStatus GetEnable_hf32(int64_t&  enable_hf32) const {
+    graphStatus GetEnable_hf32(int64_t &enable_hf32) const {
       auto attr_value = attr_store_.GetAnyValue("enable_hf32");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(enable_hf32);
@@ -6138,7 +6043,7 @@ struct BatchMatMul : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(enable_hf32);
     }
-    graphStatus GetAdj_x1(int64_t&  adj_x1) const {
+    graphStatus GetAdj_x1(int64_t &adj_x1) const {
       auto attr_value = attr_store_.GetAnyValue("adj_x1");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(adj_x1);
@@ -6148,7 +6053,7 @@ struct BatchMatMul : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(adj_x1);
     }
-    graphStatus GetAdj_x2(int64_t&  adj_x2) const {
+    graphStatus GetAdj_x2(int64_t &adj_x2) const {
       auto attr_value = attr_store_.GetAnyValue("adj_x2");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(adj_x2);
@@ -6163,20 +6068,23 @@ struct BatchMatMul : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline BatchMatMul(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscBatchMatMulIrAttrDef>(*this)), ir_attr(dynamic_cast<AscBatchMatMulIrAttrDef&>(*(attr.ir_attr))),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline BatchMatMul(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscBatchMatMulIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscBatchMatMulIrAttrDef &>(*(attr.ir_attr))),
+        x1(this),
+        x2(this),
+        y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(9);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(9);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -6206,9 +6114,9 @@ struct BatchMatMul : public Operator {
     GE_WARN_ASSERT(support_dtypes_of_sym_T2.find(expect_output_dtypes[0]) != support_dtypes_of_sym_T2.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -6220,17 +6128,20 @@ struct BatchMatMul : public Operator {
     return FAILED;
   };
 
-  inline BatchMatMul& operator=(const BatchMatMul&) = delete;
+  inline BatchMatMul &operator=(const BatchMatMul &) = delete;
   inline BatchMatMul(BatchMatMul &&) = delete;
-  inline BatchMatMul(const BatchMatMul &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscBatchMatMulIrAttrDef&>(*(attr.ir_attr))),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline BatchMatMul(const BatchMatMul &other)
+      : af::Operator(other),
+        attr(other.attr),
+        ir_attr(dynamic_cast<AscBatchMatMulIrAttrDef &>(*(attr.ir_attr))),
+        x1(this),
+        x2(this),
+        y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:798
 namespace af {
@@ -6238,9 +6149,9 @@ namespace ascir_op {
 struct BatchMatMulBias : public Operator {
   static constexpr const char *Type = "BatchMatMulBias";
   af::AscNodeAttr &attr;
-  struct AscBatchMatMulBiasIrAttrDef: public af::AscIrAttrDefBase {
+  struct AscBatchMatMulBiasIrAttrDef : public af::AscIrAttrDefBase {
     ~AscBatchMatMulBiasIrAttrDef() override = default;
-    graphStatus GetOffset_x(int64_t&  offset_x) const {
+    graphStatus GetOffset_x(int64_t &offset_x) const {
       auto attr_value = attr_store_.GetAnyValue("offset_x");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(offset_x);
@@ -6250,7 +6161,7 @@ struct BatchMatMulBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(offset_x);
     }
-    graphStatus GetHas_relu(int64_t&  has_relu) const {
+    graphStatus GetHas_relu(int64_t &has_relu) const {
       auto attr_value = attr_store_.GetAnyValue("has_relu");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(has_relu);
@@ -6260,7 +6171,7 @@ struct BatchMatMulBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(has_relu);
     }
-    graphStatus GetEnable_hf32(int64_t&  enable_hf32) const {
+    graphStatus GetEnable_hf32(int64_t &enable_hf32) const {
       auto attr_value = attr_store_.GetAnyValue("enable_hf32");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(enable_hf32);
@@ -6270,7 +6181,7 @@ struct BatchMatMulBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(enable_hf32);
     }
-    graphStatus GetAdj_x1(int64_t&  adj_x1) const {
+    graphStatus GetAdj_x1(int64_t &adj_x1) const {
       auto attr_value = attr_store_.GetAnyValue("adj_x1");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(adj_x1);
@@ -6280,7 +6191,7 @@ struct BatchMatMulBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(adj_x1);
     }
-    graphStatus GetAdj_x2(int64_t&  adj_x2) const {
+    graphStatus GetAdj_x2(int64_t &adj_x2) const {
       auto attr_value = attr_store_.GetAnyValue("adj_x2");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(adj_x2);
@@ -6296,22 +6207,25 @@ struct BatchMatMulBias : public Operator {
   af::AscOpInput<1> x2;
   af::AscOpInput<2> bias;
   af::AscOpOutput y;
-  inline BatchMatMulBias(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscBatchMatMulBiasIrAttrDef>(*this)), ir_attr(dynamic_cast<AscBatchMatMulBiasIrAttrDef&>(*(attr.ir_attr))),
-    x1(this),
-    x2(this),
-    bias(this),
-    y(this, 0) {
+  inline BatchMatMulBias(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscBatchMatMulBiasIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscBatchMatMulBiasIrAttrDef &>(*(attr.ir_attr))),
+        x1(this),
+        x2(this),
+        bias(this),
+        y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->InputRegister("bias");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(9);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(9);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 3U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -6352,9 +6266,9 @@ struct BatchMatMulBias : public Operator {
     GE_WARN_ASSERT(input_dtypes[2] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 3U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -6366,18 +6280,21 @@ struct BatchMatMulBias : public Operator {
     return SUCCESS;
   };
 
-  inline BatchMatMulBias& operator=(const BatchMatMulBias&) = delete;
+  inline BatchMatMulBias &operator=(const BatchMatMulBias &) = delete;
   inline BatchMatMulBias(BatchMatMulBias &&) = delete;
-  inline BatchMatMulBias(const BatchMatMulBias &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscBatchMatMulBiasIrAttrDef&>(*(attr.ir_attr))),
-    x1(this),
-    x2(this),
-    bias(this),
-    y(this, 0) {
+  inline BatchMatMulBias(const BatchMatMulBias &other)
+      : af::Operator(other),
+        attr(other.attr),
+        ir_attr(dynamic_cast<AscBatchMatMulBiasIrAttrDef &>(*(attr.ir_attr))),
+        x1(this),
+        x2(this),
+        bias(this),
+        y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:814
 namespace af {
@@ -6385,9 +6302,9 @@ namespace ascir_op {
 struct BatchMatMulOffset : public Operator {
   static constexpr const char *Type = "BatchMatMulOffset";
   af::AscNodeAttr &attr;
-  struct AscBatchMatMulOffsetIrAttrDef: public af::AscIrAttrDefBase {
+  struct AscBatchMatMulOffsetIrAttrDef : public af::AscIrAttrDefBase {
     ~AscBatchMatMulOffsetIrAttrDef() override = default;
-    graphStatus GetOffset_x(int64_t&  offset_x) const {
+    graphStatus GetOffset_x(int64_t &offset_x) const {
       auto attr_value = attr_store_.GetAnyValue("offset_x");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(offset_x);
@@ -6397,7 +6314,7 @@ struct BatchMatMulOffset : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(offset_x);
     }
-    graphStatus GetHas_relu(int64_t&  has_relu) const {
+    graphStatus GetHas_relu(int64_t &has_relu) const {
       auto attr_value = attr_store_.GetAnyValue("has_relu");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(has_relu);
@@ -6407,7 +6324,7 @@ struct BatchMatMulOffset : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(has_relu);
     }
-    graphStatus GetEnable_hf32(int64_t&  enable_hf32) const {
+    graphStatus GetEnable_hf32(int64_t &enable_hf32) const {
       auto attr_value = attr_store_.GetAnyValue("enable_hf32");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(enable_hf32);
@@ -6417,7 +6334,7 @@ struct BatchMatMulOffset : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(enable_hf32);
     }
-    graphStatus GetAdj_x1(int64_t&  adj_x1) const {
+    graphStatus GetAdj_x1(int64_t &adj_x1) const {
       auto attr_value = attr_store_.GetAnyValue("adj_x1");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(adj_x1);
@@ -6427,7 +6344,7 @@ struct BatchMatMulOffset : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(adj_x1);
     }
-    graphStatus GetAdj_x2(int64_t&  adj_x2) const {
+    graphStatus GetAdj_x2(int64_t &adj_x2) const {
       auto attr_value = attr_store_.GetAnyValue("adj_x2");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(adj_x2);
@@ -6443,22 +6360,25 @@ struct BatchMatMulOffset : public Operator {
   af::AscOpInput<1> x2;
   af::AscOpInput<2> offset_w;
   af::AscOpOutput y;
-  inline BatchMatMulOffset(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscBatchMatMulOffsetIrAttrDef>(*this)), ir_attr(dynamic_cast<AscBatchMatMulOffsetIrAttrDef&>(*(attr.ir_attr))),
-    x1(this),
-    x2(this),
-    offset_w(this),
-    y(this, 0) {
+  inline BatchMatMulOffset(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscBatchMatMulOffsetIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscBatchMatMulOffsetIrAttrDef &>(*(attr.ir_attr))),
+        x1(this),
+        x2(this),
+        offset_w(this),
+        y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->InputRegister("offset_w");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(9);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(9);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 3U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -6500,9 +6420,9 @@ struct BatchMatMulOffset : public Operator {
     GE_WARN_ASSERT(support_dtypes_of_sym_T2.find(expect_output_dtypes[0]) != support_dtypes_of_sym_T2.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 3U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -6514,18 +6434,21 @@ struct BatchMatMulOffset : public Operator {
     return FAILED;
   };
 
-  inline BatchMatMulOffset& operator=(const BatchMatMulOffset&) = delete;
+  inline BatchMatMulOffset &operator=(const BatchMatMulOffset &) = delete;
   inline BatchMatMulOffset(BatchMatMulOffset &&) = delete;
-  inline BatchMatMulOffset(const BatchMatMulOffset &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscBatchMatMulOffsetIrAttrDef&>(*(attr.ir_attr))),
-    x1(this),
-    x2(this),
-    offset_w(this),
-    y(this, 0) {
+  inline BatchMatMulOffset(const BatchMatMulOffset &other)
+      : af::Operator(other),
+        attr(other.attr),
+        ir_attr(dynamic_cast<AscBatchMatMulOffsetIrAttrDef &>(*(attr.ir_attr))),
+        x1(this),
+        x2(this),
+        offset_w(this),
+        y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:831
 namespace af {
@@ -6533,9 +6456,9 @@ namespace ascir_op {
 struct BatchMatMulOffsetBias : public Operator {
   static constexpr const char *Type = "BatchMatMulOffsetBias";
   af::AscNodeAttr &attr;
-  struct AscBatchMatMulOffsetBiasIrAttrDef: public af::AscIrAttrDefBase {
+  struct AscBatchMatMulOffsetBiasIrAttrDef : public af::AscIrAttrDefBase {
     ~AscBatchMatMulOffsetBiasIrAttrDef() override = default;
-    graphStatus GetOffset_x(int64_t&  offset_x) const {
+    graphStatus GetOffset_x(int64_t &offset_x) const {
       auto attr_value = attr_store_.GetAnyValue("offset_x");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(offset_x);
@@ -6545,7 +6468,7 @@ struct BatchMatMulOffsetBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(offset_x);
     }
-    graphStatus GetHas_relu(int64_t&  has_relu) const {
+    graphStatus GetHas_relu(int64_t &has_relu) const {
       auto attr_value = attr_store_.GetAnyValue("has_relu");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(has_relu);
@@ -6555,7 +6478,7 @@ struct BatchMatMulOffsetBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(has_relu);
     }
-    graphStatus GetEnable_hf32(int64_t&  enable_hf32) const {
+    graphStatus GetEnable_hf32(int64_t &enable_hf32) const {
       auto attr_value = attr_store_.GetAnyValue("enable_hf32");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(enable_hf32);
@@ -6565,7 +6488,7 @@ struct BatchMatMulOffsetBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(enable_hf32);
     }
-    graphStatus GetAdj_x1(int64_t&  adj_x1) const {
+    graphStatus GetAdj_x1(int64_t &adj_x1) const {
       auto attr_value = attr_store_.GetAnyValue("adj_x1");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(adj_x1);
@@ -6575,7 +6498,7 @@ struct BatchMatMulOffsetBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(adj_x1);
     }
-    graphStatus GetAdj_x2(int64_t&  adj_x2) const {
+    graphStatus GetAdj_x2(int64_t &adj_x2) const {
       auto attr_value = attr_store_.GetAnyValue("adj_x2");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(adj_x2);
@@ -6592,24 +6515,27 @@ struct BatchMatMulOffsetBias : public Operator {
   af::AscOpInput<2> bias;
   af::AscOpInput<3> offset_w;
   af::AscOpOutput y;
-  inline BatchMatMulOffsetBias(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscBatchMatMulOffsetBiasIrAttrDef>(*this)), ir_attr(dynamic_cast<AscBatchMatMulOffsetBiasIrAttrDef&>(*(attr.ir_attr))),
-    x1(this),
-    x2(this),
-    bias(this),
-    offset_w(this),
-    y(this, 0) {
+  inline BatchMatMulOffsetBias(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscBatchMatMulOffsetBiasIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscBatchMatMulOffsetBiasIrAttrDef &>(*(attr.ir_attr))),
+        x1(this),
+        x2(this),
+        bias(this),
+        offset_w(this),
+        y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->InputRegister("bias");
     this->InputRegister("offset_w");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(9);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(9);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 4U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -6662,9 +6588,9 @@ struct BatchMatMulOffsetBias : public Operator {
     GE_WARN_ASSERT(input_dtypes[2] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 4U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -6676,19 +6602,22 @@ struct BatchMatMulOffsetBias : public Operator {
     return SUCCESS;
   };
 
-  inline BatchMatMulOffsetBias& operator=(const BatchMatMulOffsetBias&) = delete;
+  inline BatchMatMulOffsetBias &operator=(const BatchMatMulOffsetBias &) = delete;
   inline BatchMatMulOffsetBias(BatchMatMulOffsetBias &&) = delete;
-  inline BatchMatMulOffsetBias(const BatchMatMulOffsetBias &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscBatchMatMulOffsetBiasIrAttrDef&>(*(attr.ir_attr))),
-    x1(this),
-    x2(this),
-    bias(this),
-    offset_w(this),
-    y(this, 0) {
+  inline BatchMatMulOffsetBias(const BatchMatMulOffsetBias &other)
+      : af::Operator(other),
+        attr(other.attr),
+        ir_attr(dynamic_cast<AscBatchMatMulOffsetBiasIrAttrDef &>(*(attr.ir_attr))),
+        x1(this),
+        x2(this),
+        bias(this),
+        offset_w(this),
+        y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:849
 namespace af {
@@ -6696,9 +6625,9 @@ namespace ascir_op {
 struct Conv2D : public Operator {
   static constexpr const char *Type = "Conv2D";
   af::AscNodeAttr &attr;
-  struct AscConv2DIrAttrDef: public af::AscIrAttrDefBase {
+  struct AscConv2DIrAttrDef : public af::AscIrAttrDefBase {
     ~AscConv2DIrAttrDef() override = default;
-    graphStatus GetStrides(std::vector<int64_t>&  strides) const {
+    graphStatus GetStrides(std::vector<int64_t> &strides) const {
       auto attr_value = attr_store_.GetAnyValue("strides");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(strides);
@@ -6708,7 +6637,7 @@ struct Conv2D : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(strides);
     }
-    graphStatus GetPads(std::vector<int64_t>&  pads) const {
+    graphStatus GetPads(std::vector<int64_t> &pads) const {
       auto attr_value = attr_store_.GetAnyValue("pads");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(pads);
@@ -6718,7 +6647,7 @@ struct Conv2D : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(pads);
     }
-    graphStatus GetDilations(std::vector<int64_t>&  dilations) const {
+    graphStatus GetDilations(std::vector<int64_t> &dilations) const {
       auto attr_value = attr_store_.GetAnyValue("dilations");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(dilations);
@@ -6728,7 +6657,7 @@ struct Conv2D : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(dilations);
     }
-    graphStatus GetGroups(int64_t&  groups) const {
+    graphStatus GetGroups(int64_t &groups) const {
       auto attr_value = attr_store_.GetAnyValue("groups");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(groups);
@@ -6738,7 +6667,7 @@ struct Conv2D : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(groups);
     }
-    graphStatus GetHas_relu(int64_t&  has_relu) const {
+    graphStatus GetHas_relu(int64_t &has_relu) const {
       auto attr_value = attr_store_.GetAnyValue("has_relu");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(has_relu);
@@ -6748,7 +6677,7 @@ struct Conv2D : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(has_relu);
     }
-    graphStatus GetPad_mode(std::string&  pad_mode) const {
+    graphStatus GetPad_mode(std::string &pad_mode) const {
       auto attr_value = attr_store_.GetAnyValue("pad_mode");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(pad_mode);
@@ -6758,7 +6687,7 @@ struct Conv2D : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(pad_mode);
     }
-    graphStatus GetData_format(std::string&  data_format) const {
+    graphStatus GetData_format(std::string &data_format) const {
       auto attr_value = attr_store_.GetAnyValue("data_format");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(data_format);
@@ -6768,7 +6697,7 @@ struct Conv2D : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(data_format);
     }
-    graphStatus GetOffset_x(int64_t&  offset_x) const {
+    graphStatus GetOffset_x(int64_t &offset_x) const {
       auto attr_value = attr_store_.GetAnyValue("offset_x");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(offset_x);
@@ -6778,7 +6707,7 @@ struct Conv2D : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(offset_x);
     }
-    graphStatus GetEnable_hf32(bool&  enable_hf32) const {
+    graphStatus GetEnable_hf32(bool &enable_hf32) const {
       auto attr_value = attr_store_.GetAnyValue("enable_hf32");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(enable_hf32);
@@ -6793,20 +6722,23 @@ struct Conv2D : public Operator {
   af::AscOpInput<0> x;
   af::AscOpInput<1> filter;
   af::AscOpOutput y;
-  inline Conv2D(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscConv2DIrAttrDef>(*this)), ir_attr(dynamic_cast<AscConv2DIrAttrDef&>(*(attr.ir_attr))),
-    x(this),
-    filter(this),
-    y(this, 0) {
+  inline Conv2D(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscConv2DIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscConv2DIrAttrDef &>(*(attr.ir_attr))),
+        x(this),
+        filter(this),
+        y(this, 0) {
     this->InputRegister("x");
     this->InputRegister("filter");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(9);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(9);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -6836,9 +6768,9 @@ struct Conv2D : public Operator {
     GE_WARN_ASSERT(support_dtypes_of_sym_T2.find(expect_output_dtypes[0]) != support_dtypes_of_sym_T2.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -6850,17 +6782,20 @@ struct Conv2D : public Operator {
     return FAILED;
   };
 
-  inline Conv2D& operator=(const Conv2D&) = delete;
+  inline Conv2D &operator=(const Conv2D &) = delete;
   inline Conv2D(Conv2D &&) = delete;
-  inline Conv2D(const Conv2D &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscConv2DIrAttrDef&>(*(attr.ir_attr))),
-    x(this),
-    filter(this),
-    y(this, 0) {
+  inline Conv2D(const Conv2D &other)
+      : af::Operator(other),
+        attr(other.attr),
+        ir_attr(dynamic_cast<AscConv2DIrAttrDef &>(*(attr.ir_attr))),
+        x(this),
+        filter(this),
+        y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:868
 namespace af {
@@ -6868,9 +6803,9 @@ namespace ascir_op {
 struct Conv2DBias : public Operator {
   static constexpr const char *Type = "Conv2DBias";
   af::AscNodeAttr &attr;
-  struct AscConv2DBiasIrAttrDef: public af::AscIrAttrDefBase {
+  struct AscConv2DBiasIrAttrDef : public af::AscIrAttrDefBase {
     ~AscConv2DBiasIrAttrDef() override = default;
-    graphStatus GetStrides(std::vector<int64_t>&  strides) const {
+    graphStatus GetStrides(std::vector<int64_t> &strides) const {
       auto attr_value = attr_store_.GetAnyValue("strides");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(strides);
@@ -6880,7 +6815,7 @@ struct Conv2DBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(strides);
     }
-    graphStatus GetPads(std::vector<int64_t>&  pads) const {
+    graphStatus GetPads(std::vector<int64_t> &pads) const {
       auto attr_value = attr_store_.GetAnyValue("pads");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(pads);
@@ -6890,7 +6825,7 @@ struct Conv2DBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(pads);
     }
-    graphStatus GetDilations(std::vector<int64_t>&  dilations) const {
+    graphStatus GetDilations(std::vector<int64_t> &dilations) const {
       auto attr_value = attr_store_.GetAnyValue("dilations");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(dilations);
@@ -6900,7 +6835,7 @@ struct Conv2DBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(dilations);
     }
-    graphStatus GetGroups(int64_t&  groups) const {
+    graphStatus GetGroups(int64_t &groups) const {
       auto attr_value = attr_store_.GetAnyValue("groups");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(groups);
@@ -6910,7 +6845,7 @@ struct Conv2DBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(groups);
     }
-    graphStatus GetHas_relu(int64_t&  has_relu) const {
+    graphStatus GetHas_relu(int64_t &has_relu) const {
       auto attr_value = attr_store_.GetAnyValue("has_relu");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(has_relu);
@@ -6920,7 +6855,7 @@ struct Conv2DBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(has_relu);
     }
-    graphStatus GetPad_mode(std::string&  pad_mode) const {
+    graphStatus GetPad_mode(std::string &pad_mode) const {
       auto attr_value = attr_store_.GetAnyValue("pad_mode");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(pad_mode);
@@ -6930,7 +6865,7 @@ struct Conv2DBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(pad_mode);
     }
-    graphStatus GetData_format(std::string&  data_format) const {
+    graphStatus GetData_format(std::string &data_format) const {
       auto attr_value = attr_store_.GetAnyValue("data_format");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(data_format);
@@ -6940,7 +6875,7 @@ struct Conv2DBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(data_format);
     }
-    graphStatus GetOffset_x(int64_t&  offset_x) const {
+    graphStatus GetOffset_x(int64_t &offset_x) const {
       auto attr_value = attr_store_.GetAnyValue("offset_x");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(offset_x);
@@ -6950,7 +6885,7 @@ struct Conv2DBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(offset_x);
     }
-    graphStatus GetEnable_hf32(bool&  enable_hf32) const {
+    graphStatus GetEnable_hf32(bool &enable_hf32) const {
       auto attr_value = attr_store_.GetAnyValue("enable_hf32");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(enable_hf32);
@@ -6966,22 +6901,25 @@ struct Conv2DBias : public Operator {
   af::AscOpInput<1> filter;
   af::AscOpInput<2> bias;
   af::AscOpOutput y;
-  inline Conv2DBias(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscConv2DBiasIrAttrDef>(*this)), ir_attr(dynamic_cast<AscConv2DBiasIrAttrDef&>(*(attr.ir_attr))),
-    x(this),
-    filter(this),
-    bias(this),
-    y(this, 0) {
+  inline Conv2DBias(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscConv2DBiasIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscConv2DBiasIrAttrDef &>(*(attr.ir_attr))),
+        x(this),
+        filter(this),
+        bias(this),
+        y(this, 0) {
     this->InputRegister("x");
     this->InputRegister("filter");
     this->InputRegister("bias");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(9);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(9);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 3U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -7022,9 +6960,9 @@ struct Conv2DBias : public Operator {
     GE_WARN_ASSERT(input_dtypes[2] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 3U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -7036,18 +6974,21 @@ struct Conv2DBias : public Operator {
     return SUCCESS;
   };
 
-  inline Conv2DBias& operator=(const Conv2DBias&) = delete;
+  inline Conv2DBias &operator=(const Conv2DBias &) = delete;
   inline Conv2DBias(Conv2DBias &&) = delete;
-  inline Conv2DBias(const Conv2DBias &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscConv2DBiasIrAttrDef&>(*(attr.ir_attr))),
-    x(this),
-    filter(this),
-    bias(this),
-    y(this, 0) {
+  inline Conv2DBias(const Conv2DBias &other)
+      : af::Operator(other),
+        attr(other.attr),
+        ir_attr(dynamic_cast<AscConv2DBiasIrAttrDef &>(*(attr.ir_attr))),
+        x(this),
+        filter(this),
+        bias(this),
+        y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:888
 namespace af {
@@ -7055,9 +6996,9 @@ namespace ascir_op {
 struct Conv2DOffset : public Operator {
   static constexpr const char *Type = "Conv2DOffset";
   af::AscNodeAttr &attr;
-  struct AscConv2DOffsetIrAttrDef: public af::AscIrAttrDefBase {
+  struct AscConv2DOffsetIrAttrDef : public af::AscIrAttrDefBase {
     ~AscConv2DOffsetIrAttrDef() override = default;
-    graphStatus GetStrides(std::vector<int64_t>&  strides) const {
+    graphStatus GetStrides(std::vector<int64_t> &strides) const {
       auto attr_value = attr_store_.GetAnyValue("strides");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(strides);
@@ -7067,7 +7008,7 @@ struct Conv2DOffset : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(strides);
     }
-    graphStatus GetPads(std::vector<int64_t>&  pads) const {
+    graphStatus GetPads(std::vector<int64_t> &pads) const {
       auto attr_value = attr_store_.GetAnyValue("pads");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(pads);
@@ -7077,7 +7018,7 @@ struct Conv2DOffset : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(pads);
     }
-    graphStatus GetDilations(std::vector<int64_t>&  dilations) const {
+    graphStatus GetDilations(std::vector<int64_t> &dilations) const {
       auto attr_value = attr_store_.GetAnyValue("dilations");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(dilations);
@@ -7087,7 +7028,7 @@ struct Conv2DOffset : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(dilations);
     }
-    graphStatus GetGroups(int64_t&  groups) const {
+    graphStatus GetGroups(int64_t &groups) const {
       auto attr_value = attr_store_.GetAnyValue("groups");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(groups);
@@ -7097,7 +7038,7 @@ struct Conv2DOffset : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(groups);
     }
-    graphStatus GetHas_relu(int64_t&  has_relu) const {
+    graphStatus GetHas_relu(int64_t &has_relu) const {
       auto attr_value = attr_store_.GetAnyValue("has_relu");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(has_relu);
@@ -7107,7 +7048,7 @@ struct Conv2DOffset : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(has_relu);
     }
-    graphStatus GetPad_mode(std::string&  pad_mode) const {
+    graphStatus GetPad_mode(std::string &pad_mode) const {
       auto attr_value = attr_store_.GetAnyValue("pad_mode");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(pad_mode);
@@ -7117,7 +7058,7 @@ struct Conv2DOffset : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(pad_mode);
     }
-    graphStatus GetData_format(std::string&  data_format) const {
+    graphStatus GetData_format(std::string &data_format) const {
       auto attr_value = attr_store_.GetAnyValue("data_format");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(data_format);
@@ -7127,7 +7068,7 @@ struct Conv2DOffset : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(data_format);
     }
-    graphStatus GetOffset_x(int64_t&  offset_x) const {
+    graphStatus GetOffset_x(int64_t &offset_x) const {
       auto attr_value = attr_store_.GetAnyValue("offset_x");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(offset_x);
@@ -7137,7 +7078,7 @@ struct Conv2DOffset : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(offset_x);
     }
-    graphStatus GetEnable_hf32(bool&  enable_hf32) const {
+    graphStatus GetEnable_hf32(bool &enable_hf32) const {
       auto attr_value = attr_store_.GetAnyValue("enable_hf32");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(enable_hf32);
@@ -7153,22 +7094,25 @@ struct Conv2DOffset : public Operator {
   af::AscOpInput<1> filter;
   af::AscOpInput<2> offset_w;
   af::AscOpOutput y;
-  inline Conv2DOffset(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscConv2DOffsetIrAttrDef>(*this)), ir_attr(dynamic_cast<AscConv2DOffsetIrAttrDef&>(*(attr.ir_attr))),
-    x(this),
-    filter(this),
-    offset_w(this),
-    y(this, 0) {
+  inline Conv2DOffset(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscConv2DOffsetIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscConv2DOffsetIrAttrDef &>(*(attr.ir_attr))),
+        x(this),
+        filter(this),
+        offset_w(this),
+        y(this, 0) {
     this->InputRegister("x");
     this->InputRegister("filter");
     this->InputRegister("offset_w");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(9);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(9);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 3U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -7210,9 +7154,9 @@ struct Conv2DOffset : public Operator {
     GE_WARN_ASSERT(support_dtypes_of_sym_T2.find(expect_output_dtypes[0]) != support_dtypes_of_sym_T2.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 3U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -7224,18 +7168,21 @@ struct Conv2DOffset : public Operator {
     return FAILED;
   };
 
-  inline Conv2DOffset& operator=(const Conv2DOffset&) = delete;
+  inline Conv2DOffset &operator=(const Conv2DOffset &) = delete;
   inline Conv2DOffset(Conv2DOffset &&) = delete;
-  inline Conv2DOffset(const Conv2DOffset &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscConv2DOffsetIrAttrDef&>(*(attr.ir_attr))),
-    x(this),
-    filter(this),
-    offset_w(this),
-    y(this, 0) {
+  inline Conv2DOffset(const Conv2DOffset &other)
+      : af::Operator(other),
+        attr(other.attr),
+        ir_attr(dynamic_cast<AscConv2DOffsetIrAttrDef &>(*(attr.ir_attr))),
+        x(this),
+        filter(this),
+        offset_w(this),
+        y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:909
 namespace af {
@@ -7243,9 +7190,9 @@ namespace ascir_op {
 struct Conv2DOffsetBias : public Operator {
   static constexpr const char *Type = "Conv2DOffsetBias";
   af::AscNodeAttr &attr;
-  struct AscConv2DOffsetBiasIrAttrDef: public af::AscIrAttrDefBase {
+  struct AscConv2DOffsetBiasIrAttrDef : public af::AscIrAttrDefBase {
     ~AscConv2DOffsetBiasIrAttrDef() override = default;
-    graphStatus GetStrides(std::vector<int64_t>&  strides) const {
+    graphStatus GetStrides(std::vector<int64_t> &strides) const {
       auto attr_value = attr_store_.GetAnyValue("strides");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(strides);
@@ -7255,7 +7202,7 @@ struct Conv2DOffsetBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(strides);
     }
-    graphStatus GetPads(std::vector<int64_t>&  pads) const {
+    graphStatus GetPads(std::vector<int64_t> &pads) const {
       auto attr_value = attr_store_.GetAnyValue("pads");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(pads);
@@ -7265,7 +7212,7 @@ struct Conv2DOffsetBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(pads);
     }
-    graphStatus GetDilations(std::vector<int64_t>&  dilations) const {
+    graphStatus GetDilations(std::vector<int64_t> &dilations) const {
       auto attr_value = attr_store_.GetAnyValue("dilations");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(dilations);
@@ -7275,7 +7222,7 @@ struct Conv2DOffsetBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(dilations);
     }
-    graphStatus GetGroups(int64_t&  groups) const {
+    graphStatus GetGroups(int64_t &groups) const {
       auto attr_value = attr_store_.GetAnyValue("groups");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(groups);
@@ -7285,7 +7232,7 @@ struct Conv2DOffsetBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(groups);
     }
-    graphStatus GetHas_relu(int64_t&  has_relu) const {
+    graphStatus GetHas_relu(int64_t &has_relu) const {
       auto attr_value = attr_store_.GetAnyValue("has_relu");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(has_relu);
@@ -7295,7 +7242,7 @@ struct Conv2DOffsetBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(has_relu);
     }
-    graphStatus GetPad_mode(std::string&  pad_mode) const {
+    graphStatus GetPad_mode(std::string &pad_mode) const {
       auto attr_value = attr_store_.GetAnyValue("pad_mode");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(pad_mode);
@@ -7305,7 +7252,7 @@ struct Conv2DOffsetBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(pad_mode);
     }
-    graphStatus GetData_format(std::string&  data_format) const {
+    graphStatus GetData_format(std::string &data_format) const {
       auto attr_value = attr_store_.GetAnyValue("data_format");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(data_format);
@@ -7315,7 +7262,7 @@ struct Conv2DOffsetBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(data_format);
     }
-    graphStatus GetOffset_x(int64_t&  offset_x) const {
+    graphStatus GetOffset_x(int64_t &offset_x) const {
       auto attr_value = attr_store_.GetAnyValue("offset_x");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(offset_x);
@@ -7325,7 +7272,7 @@ struct Conv2DOffsetBias : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(offset_x);
     }
-    graphStatus GetEnable_hf32(bool&  enable_hf32) const {
+    graphStatus GetEnable_hf32(bool &enable_hf32) const {
       auto attr_value = attr_store_.GetAnyValue("enable_hf32");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(enable_hf32);
@@ -7342,24 +7289,27 @@ struct Conv2DOffsetBias : public Operator {
   af::AscOpInput<2> bias;
   af::AscOpInput<3> offset_w;
   af::AscOpOutput y;
-  inline Conv2DOffsetBias(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscConv2DOffsetBiasIrAttrDef>(*this)), ir_attr(dynamic_cast<AscConv2DOffsetBiasIrAttrDef&>(*(attr.ir_attr))),
-    x(this),
-    filter(this),
-    bias(this),
-    offset_w(this),
-    y(this, 0) {
+  inline Conv2DOffsetBias(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscConv2DOffsetBiasIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscConv2DOffsetBiasIrAttrDef &>(*(attr.ir_attr))),
+        x(this),
+        filter(this),
+        bias(this),
+        offset_w(this),
+        y(this, 0) {
     this->InputRegister("x");
     this->InputRegister("filter");
     this->InputRegister("bias");
     this->InputRegister("offset_w");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(9);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(9);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 4U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -7412,9 +7362,9 @@ struct Conv2DOffsetBias : public Operator {
     GE_WARN_ASSERT(input_dtypes[2] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 4U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -7426,19 +7376,22 @@ struct Conv2DOffsetBias : public Operator {
     return SUCCESS;
   };
 
-  inline Conv2DOffsetBias& operator=(const Conv2DOffsetBias&) = delete;
+  inline Conv2DOffsetBias &operator=(const Conv2DOffsetBias &) = delete;
   inline Conv2DOffsetBias(Conv2DOffsetBias &&) = delete;
-  inline Conv2DOffsetBias(const Conv2DOffsetBias &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscConv2DOffsetBiasIrAttrDef&>(*(attr.ir_attr))),
-    x(this),
-    filter(this),
-    bias(this),
-    offset_w(this),
-    y(this, 0) {
+  inline Conv2DOffsetBias(const Conv2DOffsetBias &other)
+      : af::Operator(other),
+        attr(other.attr),
+        ir_attr(dynamic_cast<AscConv2DOffsetBiasIrAttrDef &>(*(attr.ir_attr))),
+        x(this),
+        filter(this),
+        bias(this),
+        offset_w(this),
+        y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v1.cpp:931
 namespace af {
@@ -7447,9 +7400,9 @@ struct Split : public Operator {
   using af::Operator::DynamicOutputRegister;
   static constexpr const char *Type = "Split";
   af::AscNodeAttr &attr;
-  struct AscSplitIrAttrDef: public af::AscIrAttrDefBase {
+  struct AscSplitIrAttrDef : public af::AscIrAttrDefBase {
     ~AscSplitIrAttrDef() override = default;
-    graphStatus GetIndex(int64_t&  index) const {
+    graphStatus GetIndex(int64_t &index) const {
       auto attr_value = attr_store_.GetAnyValue("index");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(index);
@@ -7459,7 +7412,7 @@ struct Split : public Operator {
       GE_ASSERT_NOTNULL(attr_value);
       return attr_value->SetValue(index);
     }
-    graphStatus GetGid(int64_t&  gid) const {
+    graphStatus GetGid(int64_t &gid) const {
       auto attr_value = attr_store_.GetAnyValue("gid");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(gid);
@@ -7473,16 +7426,19 @@ struct Split : public Operator {
   AscSplitIrAttrDef &ir_attr;
   af::AscOpInput<0> x;
   std::vector<af::AscOpOutput> y;
-  inline Split(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscSplitIrAttrDef>(*this)), ir_attr(dynamic_cast<AscSplitIrAttrDef&>(*(attr.ir_attr))),
-    x(this) {
+  inline Split(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscSplitIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscSplitIrAttrDef &>(*(attr.ir_attr))),
+        x(this) {
     this->InputRegister("x");
     this->DynamicOutputRegister("y", 0U, true);
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(11);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(11);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -7490,9 +7446,13 @@ struct Split : public Operator {
     // 校验同sym的输入的dtype是否在注册范围内并且一致
     std::set<ge::DataType> support_dtypes_of_sym_T;
     if (npu_arch == "3510") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_DOUBLE, DT_BOOL, DT_COMPLEX64, DT_COMPLEX128, DT_QINT8, DT_QINT16, DT_QINT32, DT_QUINT8, DT_QUINT16, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,   DT_INT32,  DT_UINT8,   DT_INT16,     DT_UINT16,
+                                 DT_UINT32, DT_INT64,   DT_UINT64, DT_DOUBLE, DT_BOOL,    DT_COMPLEX64, DT_COMPLEX128,
+                                 DT_QINT8,  DT_QINT16,  DT_QINT32, DT_QUINT8, DT_QUINT16, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_DOUBLE, DT_BOOL, DT_COMPLEX64, DT_COMPLEX128, DT_QINT8, DT_QINT16, DT_QINT32, DT_QUINT8, DT_QUINT16, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,   DT_INT32,  DT_UINT8,   DT_INT16,     DT_UINT16,
+                                 DT_UINT32, DT_INT64,   DT_UINT64, DT_DOUBLE, DT_BOOL,    DT_COMPLEX64, DT_COMPLEX128,
+                                 DT_QINT8,  DT_QINT16,  DT_QINT32, DT_QUINT8, DT_QUINT16, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -7508,9 +7468,9 @@ struct Split : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -7521,11 +7481,11 @@ struct Split : public Operator {
     return SUCCESS;
   };
 
-  inline Split& operator=(const Split&) = delete;
+  inline Split &operator=(const Split &) = delete;
   inline Split(Split &&) = delete;
-  inline Split(const Split &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscSplitIrAttrDef&>(*(attr.ir_attr))),
-    x(this) {
-  InstanceOutputy(other.y.size());
+  inline Split(const Split &other)
+      : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscSplitIrAttrDef &>(*(attr.ir_attr))), x(this) {
+    InstanceOutputy(other.y.size());
   }
   void InstanceOutputy(uint32_t num) {
     this->DynamicOutputRegister("y", num);
@@ -7534,8 +7494,8 @@ struct Split : public Operator {
     }
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:55
 namespace af {
@@ -7545,18 +7505,17 @@ struct Square : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Square(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Square(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -7564,9 +7523,11 @@ struct Square : public Operator {
     // 校验同sym的输入的dtype是否在注册范围内并且一致
     std::set<ge::DataType> support_dtypes_of_sym_T;
     if (npu_arch == "3510") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT32, DT_UINT8,  DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT32, DT_UINT8,  DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -7582,9 +7543,9 @@ struct Square : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -7595,16 +7556,14 @@ struct Square : public Operator {
     return SUCCESS;
   };
 
-  inline Square& operator=(const Square&) = delete;
+  inline Square &operator=(const Square &) = delete;
   inline Square(Square &&) = delete;
-  inline Square(const Square &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Square(const Square &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:68
 namespace af {
@@ -7614,35 +7573,30 @@ struct RoundToInt : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline RoundToInt(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline RoundToInt(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
 
     std::map<ge::DataType, std::set<ge::DataType>> results;
     if (npu_arch == "3510") {
-       results = {
-        {DT_FLOAT, {DT_INT32, DT_INT16, DT_INT64}},
-        {DT_FLOAT16, {DT_INT8, DT_INT32, DT_UINT8, DT_INT16}},
-        {DT_BF16, {DT_INT32}}
-      };
+      results = {{DT_FLOAT, {DT_INT32, DT_INT16, DT_INT64}},
+                 {DT_FLOAT16, {DT_INT8, DT_INT32, DT_UINT8, DT_INT16}},
+                 {DT_BF16, {DT_INT32}}};
     } else if (npu_arch == "5102") {
-       results = {
-        {DT_FLOAT, {DT_INT32, DT_INT16, DT_INT64}},
-        {DT_FLOAT16, {DT_INT8, DT_INT32, DT_UINT8, DT_INT16}},
-        {DT_BF16, {DT_INT32}}
-      };
+      results = {{DT_FLOAT, {DT_INT32, DT_INT16, DT_INT64}},
+                 {DT_FLOAT16, {DT_INT8, DT_INT32, DT_UINT8, DT_INT16}},
+                 {DT_BF16, {DT_INT32}}};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -7661,9 +7615,9 @@ struct RoundToInt : public Operator {
 
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 输入输出存在关联, 无法进行推导
     (void)input_dtypes;
     (void)expect_output_dtypes;
@@ -7671,16 +7625,14 @@ struct RoundToInt : public Operator {
     return af::FAILED;
   };
 
-  inline RoundToInt& operator=(const RoundToInt&) = delete;
+  inline RoundToInt &operator=(const RoundToInt &) = delete;
   inline RoundToInt(RoundToInt &&) = delete;
-  inline RoundToInt(const RoundToInt &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline RoundToInt(const RoundToInt &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:80
 namespace af {
@@ -7690,35 +7642,30 @@ struct TruncToInt : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline TruncToInt(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline TruncToInt(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
 
     std::map<ge::DataType, std::set<ge::DataType>> results;
     if (npu_arch == "3510") {
-       results = {
-        {DT_FLOAT, {DT_INT32, DT_INT16, DT_INT64}},
-        {DT_FLOAT16, {DT_INT8, DT_INT32, DT_UINT8, DT_INT16}},
-        {DT_BF16, {DT_INT32}}
-      };
+      results = {{DT_FLOAT, {DT_INT32, DT_INT16, DT_INT64}},
+                 {DT_FLOAT16, {DT_INT8, DT_INT32, DT_UINT8, DT_INT16}},
+                 {DT_BF16, {DT_INT32}}};
     } else if (npu_arch == "5102") {
-       results = {
-        {DT_FLOAT, {DT_INT32, DT_INT16, DT_INT64}},
-        {DT_FLOAT16, {DT_INT8, DT_INT32, DT_UINT8, DT_INT16}},
-        {DT_BF16, {DT_INT32}}
-      };
+      results = {{DT_FLOAT, {DT_INT32, DT_INT16, DT_INT64}},
+                 {DT_FLOAT16, {DT_INT8, DT_INT32, DT_UINT8, DT_INT16}},
+                 {DT_BF16, {DT_INT32}}};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -7737,9 +7684,9 @@ struct TruncToInt : public Operator {
 
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 输入输出存在关联, 无法进行推导
     (void)input_dtypes;
     (void)expect_output_dtypes;
@@ -7747,16 +7694,14 @@ struct TruncToInt : public Operator {
     return af::FAILED;
   };
 
-  inline TruncToInt& operator=(const TruncToInt&) = delete;
+  inline TruncToInt &operator=(const TruncToInt &) = delete;
   inline TruncToInt(TruncToInt &&) = delete;
-  inline TruncToInt(const TruncToInt &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline TruncToInt(const TruncToInt &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:88
 namespace af {
@@ -7767,20 +7712,18 @@ struct Xor : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline Xor(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Xor(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -7807,9 +7750,9 @@ struct Xor : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -7821,17 +7764,14 @@ struct Xor : public Operator {
     return SUCCESS;
   };
 
-  inline Xor& operator=(const Xor&) = delete;
+  inline Xor &operator=(const Xor &) = delete;
   inline Xor(Xor &&) = delete;
-  inline Xor(const Xor &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Xor(const Xor &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:97
 namespace af {
@@ -7841,18 +7781,17 @@ struct Trunc : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Trunc(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Trunc(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -7878,9 +7817,9 @@ struct Trunc : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -7891,16 +7830,14 @@ struct Trunc : public Operator {
     return SUCCESS;
   };
 
-  inline Trunc& operator=(const Trunc&) = delete;
+  inline Trunc &operator=(const Trunc &) = delete;
   inline Trunc(Trunc &&) = delete;
-  inline Trunc(const Trunc &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Trunc(const Trunc &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:105
 namespace af {
@@ -7910,18 +7847,16 @@ struct Tan : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Tan(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Tan(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -7947,9 +7882,9 @@ struct Tan : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -7960,16 +7895,14 @@ struct Tan : public Operator {
     return SUCCESS;
   };
 
-  inline Tan& operator=(const Tan&) = delete;
+  inline Tan &operator=(const Tan &) = delete;
   inline Tan(Tan &&) = delete;
-  inline Tan(const Tan &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Tan(const Tan &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:113
 namespace af {
@@ -7980,20 +7913,18 @@ struct TruncDiv : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline TruncDiv(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline TruncDiv(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -8020,9 +7951,9 @@ struct TruncDiv : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -8034,17 +7965,14 @@ struct TruncDiv : public Operator {
     return SUCCESS;
   };
 
-  inline TruncDiv& operator=(const TruncDiv&) = delete;
+  inline TruncDiv &operator=(const TruncDiv &) = delete;
   inline TruncDiv(TruncDiv &&) = delete;
-  inline TruncDiv(const TruncDiv &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline TruncDiv(const TruncDiv &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:122
 namespace af {
@@ -8054,18 +7982,16 @@ struct Sinh : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Sinh(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Sinh(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -8091,9 +8017,9 @@ struct Sinh : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -8104,16 +8030,14 @@ struct Sinh : public Operator {
     return SUCCESS;
   };
 
-  inline Sinh& operator=(const Sinh&) = delete;
+  inline Sinh &operator=(const Sinh &) = delete;
   inline Sinh(Sinh &&) = delete;
-  inline Sinh(const Sinh &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Sinh(const Sinh &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:139
 namespace af {
@@ -8123,18 +8047,17 @@ struct ModifiedBesselI0 : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline ModifiedBesselI0(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline ModifiedBesselI0(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -8160,9 +8083,9 @@ struct ModifiedBesselI0 : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -8173,16 +8096,14 @@ struct ModifiedBesselI0 : public Operator {
     return SUCCESS;
   };
 
-  inline ModifiedBesselI0& operator=(const ModifiedBesselI0&) = delete;
+  inline ModifiedBesselI0 &operator=(const ModifiedBesselI0 &) = delete;
   inline ModifiedBesselI0(ModifiedBesselI0 &&) = delete;
-  inline ModifiedBesselI0(const ModifiedBesselI0 &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline ModifiedBesselI0(const ModifiedBesselI0 &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:147
 namespace af {
@@ -8192,18 +8113,17 @@ struct ModifiedBesselI1 : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline ModifiedBesselI1(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline ModifiedBesselI1(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -8229,9 +8149,9 @@ struct ModifiedBesselI1 : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -8242,16 +8162,14 @@ struct ModifiedBesselI1 : public Operator {
     return SUCCESS;
   };
 
-  inline ModifiedBesselI1& operator=(const ModifiedBesselI1&) = delete;
+  inline ModifiedBesselI1 &operator=(const ModifiedBesselI1 &) = delete;
   inline ModifiedBesselI1(ModifiedBesselI1 &&) = delete;
-  inline ModifiedBesselI1(const ModifiedBesselI1 &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline ModifiedBesselI1(const ModifiedBesselI1 &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:155
 namespace af {
@@ -8261,18 +8179,17 @@ struct ModifiedBesselK0 : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline ModifiedBesselK0(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline ModifiedBesselK0(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -8298,9 +8215,9 @@ struct ModifiedBesselK0 : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -8311,16 +8228,14 @@ struct ModifiedBesselK0 : public Operator {
     return SUCCESS;
   };
 
-  inline ModifiedBesselK0& operator=(const ModifiedBesselK0&) = delete;
+  inline ModifiedBesselK0 &operator=(const ModifiedBesselK0 &) = delete;
   inline ModifiedBesselK0(ModifiedBesselK0 &&) = delete;
-  inline ModifiedBesselK0(const ModifiedBesselK0 &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline ModifiedBesselK0(const ModifiedBesselK0 &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:163
 namespace af {
@@ -8330,18 +8245,17 @@ struct ModifiedBesselK1 : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline ModifiedBesselK1(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline ModifiedBesselK1(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -8367,9 +8281,9 @@ struct ModifiedBesselK1 : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -8380,16 +8294,14 @@ struct ModifiedBesselK1 : public Operator {
     return SUCCESS;
   };
 
-  inline ModifiedBesselK1& operator=(const ModifiedBesselK1&) = delete;
+  inline ModifiedBesselK1 &operator=(const ModifiedBesselK1 &) = delete;
   inline ModifiedBesselK1(ModifiedBesselK1 &&) = delete;
-  inline ModifiedBesselK1(const ModifiedBesselK1 &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline ModifiedBesselK1(const ModifiedBesselK1 &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:171
 namespace af {
@@ -8400,20 +8312,18 @@ struct LaguerrePolynomialL : public Operator {
   af::AscOpInput<0> x;
   af::AscOpInput<1> n;
   af::AscOpOutput y;
-  inline LaguerrePolynomialL(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    n(this),
-    y(this, 0) {
+  inline LaguerrePolynomialL(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), n(this), y(this, 0) {
     this->InputRegister("x");
     this->InputRegister("n");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -8449,9 +8359,9 @@ struct LaguerrePolynomialL : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -8462,17 +8372,15 @@ struct LaguerrePolynomialL : public Operator {
     return SUCCESS;
   };
 
-  inline LaguerrePolynomialL& operator=(const LaguerrePolynomialL&) = delete;
+  inline LaguerrePolynomialL &operator=(const LaguerrePolynomialL &) = delete;
   inline LaguerrePolynomialL(LaguerrePolynomialL &&) = delete;
-  inline LaguerrePolynomialL(const LaguerrePolynomialL &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    n(this),
-    y(this, 0) {
+  inline LaguerrePolynomialL(const LaguerrePolynomialL &other)
+      : af::Operator(other), attr(other.attr), x(this), n(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:182
 namespace af {
@@ -8483,20 +8391,18 @@ struct LegendrePolynomialP : public Operator {
   af::AscOpInput<0> x;
   af::AscOpInput<1> n;
   af::AscOpOutput y;
-  inline LegendrePolynomialP(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    n(this),
-    y(this, 0) {
+  inline LegendrePolynomialP(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), n(this), y(this, 0) {
     this->InputRegister("x");
     this->InputRegister("n");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -8532,9 +8438,9 @@ struct LegendrePolynomialP : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -8545,17 +8451,15 @@ struct LegendrePolynomialP : public Operator {
     return SUCCESS;
   };
 
-  inline LegendrePolynomialP& operator=(const LegendrePolynomialP&) = delete;
+  inline LegendrePolynomialP &operator=(const LegendrePolynomialP &) = delete;
   inline LegendrePolynomialP(LegendrePolynomialP &&) = delete;
-  inline LegendrePolynomialP(const LegendrePolynomialP &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    n(this),
-    y(this, 0) {
+  inline LegendrePolynomialP(const LegendrePolynomialP &other)
+      : af::Operator(other), attr(other.attr), x(this), n(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:193
 namespace af {
@@ -8565,18 +8469,17 @@ struct AiryAi : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline AiryAi(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline AiryAi(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -8602,9 +8505,9 @@ struct AiryAi : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -8615,16 +8518,14 @@ struct AiryAi : public Operator {
     return SUCCESS;
   };
 
-  inline AiryAi& operator=(const AiryAi&) = delete;
+  inline AiryAi &operator=(const AiryAi &) = delete;
   inline AiryAi(AiryAi &&) = delete;
-  inline AiryAi(const AiryAi &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline AiryAi(const AiryAi &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:201
 namespace af {
@@ -8634,18 +8535,17 @@ struct Erfinv : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Erfinv(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Erfinv(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -8671,9 +8571,9 @@ struct Erfinv : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -8684,16 +8584,14 @@ struct Erfinv : public Operator {
     return SUCCESS;
   };
 
-  inline Erfinv& operator=(const Erfinv&) = delete;
+  inline Erfinv &operator=(const Erfinv &) = delete;
   inline Erfinv(Erfinv &&) = delete;
-  inline Erfinv(const Erfinv &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Erfinv(const Erfinv &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:256
 namespace af {
@@ -8701,9 +8599,9 @@ namespace ascir_op {
 struct Nddma : public Operator {
   static constexpr const char *Type = "Nddma";
   af::AscNodeAttr &attr;
-  struct AscNddmaIrAttrDef: public af::AscIrAttrDefBase {
+  struct AscNddmaIrAttrDef : public af::AscIrAttrDefBase {
     ~AscNddmaIrAttrDef() override = default;
-    graphStatus GetOffset(Expression&  offset) const {
+    graphStatus GetOffset(Expression &offset) const {
       auto attr_value = attr_store_.GetAnyValue("offset");
       GE_WARN_ASSERT(attr_value != nullptr);
       return attr_value->GetValue(offset);
@@ -8717,18 +8615,21 @@ struct Nddma : public Operator {
   AscNddmaIrAttrDef &ir_attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Nddma(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create<AscNddmaIrAttrDef>(*this)), ir_attr(dynamic_cast<AscNddmaIrAttrDef&>(*(attr.ir_attr))),
-    x(this),
-    y(this, 0) {
+  inline Nddma(const char *name)
+      : af::Operator(name, Type),
+        attr(*af::AscNodeAttr::Create<AscNddmaIrAttrDef>(*this)),
+        ir_attr(dynamic_cast<AscNddmaIrAttrDef &>(*(attr.ir_attr))),
+        x(this),
+        y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(0);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(0);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -8736,9 +8637,11 @@ struct Nddma : public Operator {
     // 校验同sym的输入的dtype是否在注册范围内并且一致
     std::set<ge::DataType> support_dtypes_of_sym_T;
     if (npu_arch == "3510") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                 DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -8754,9 +8657,9 @@ struct Nddma : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -8767,16 +8670,19 @@ struct Nddma : public Operator {
     return SUCCESS;
   };
 
-  inline Nddma& operator=(const Nddma&) = delete;
+  inline Nddma &operator=(const Nddma &) = delete;
   inline Nddma(Nddma &&) = delete;
-  inline Nddma(const Nddma &other) : af::Operator(other), attr(other.attr), ir_attr(dynamic_cast<AscNddmaIrAttrDef&>(*(attr.ir_attr))),
-    x(this),
-    y(this, 0) {
+  inline Nddma(const Nddma &other)
+      : af::Operator(other),
+        attr(other.attr),
+        ir_attr(dynamic_cast<AscNddmaIrAttrDef &>(*(attr.ir_attr))),
+        x(this),
+        y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:287
 namespace af {
@@ -8786,18 +8692,17 @@ struct Round : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Round(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Round(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -8823,9 +8728,9 @@ struct Round : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -8836,16 +8741,14 @@ struct Round : public Operator {
     return SUCCESS;
   };
 
-  inline Round& operator=(const Round&) = delete;
+  inline Round &operator=(const Round &) = delete;
   inline Round(Round &&) = delete;
-  inline Round(const Round &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Round(const Round &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:330
 namespace af {
@@ -8855,18 +8758,16 @@ struct Exp2 : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Exp2(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Exp2(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -8892,9 +8793,9 @@ struct Exp2 : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -8905,16 +8806,14 @@ struct Exp2 : public Operator {
     return SUCCESS;
   };
 
-  inline Exp2& operator=(const Exp2&) = delete;
+  inline Exp2 &operator=(const Exp2 &) = delete;
   inline Exp2(Exp2 &&) = delete;
-  inline Exp2(const Exp2 &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Exp2(const Exp2 &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:338
 namespace af {
@@ -8924,18 +8823,17 @@ struct Floor : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Floor(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Floor(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -8961,9 +8859,9 @@ struct Floor : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -8974,16 +8872,14 @@ struct Floor : public Operator {
     return SUCCESS;
   };
 
-  inline Floor& operator=(const Floor&) = delete;
+  inline Floor &operator=(const Floor &) = delete;
   inline Floor(Floor &&) = delete;
-  inline Floor(const Floor &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Floor(const Floor &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:346
 namespace af {
@@ -8995,22 +8891,19 @@ struct Fma : public Operator {
   af::AscOpInput<1> x2;
   af::AscOpInput<2> x3;
   af::AscOpOutput y;
-  inline Fma(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    x3(this),
-    y(this, 0) {
+  inline Fma(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), x3(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->InputRegister("x3");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 3U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -9038,9 +8931,9 @@ struct Fma : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 3U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -9053,18 +8946,14 @@ struct Fma : public Operator {
     return SUCCESS;
   };
 
-  inline Fma& operator=(const Fma&) = delete;
+  inline Fma &operator=(const Fma &) = delete;
   inline Fma(Fma &&) = delete;
-  inline Fma(const Fma &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    x3(this),
-    y(this, 0) {
+  inline Fma(const Fma &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), x3(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:360
 namespace af {
@@ -9074,18 +8963,16 @@ struct Expm : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Expm(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Expm(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -9111,9 +8998,9 @@ struct Expm : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -9124,16 +9011,14 @@ struct Expm : public Operator {
     return SUCCESS;
   };
 
-  inline Expm& operator=(const Expm&) = delete;
+  inline Expm &operator=(const Expm &) = delete;
   inline Expm(Expm &&) = delete;
-  inline Expm(const Expm &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Expm(const Expm &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:368
 namespace af {
@@ -9143,18 +9028,16 @@ struct Log2 : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Log2(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Log2(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -9180,9 +9063,9 @@ struct Log2 : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -9193,16 +9076,14 @@ struct Log2 : public Operator {
     return SUCCESS;
   };
 
-  inline Log2& operator=(const Log2&) = delete;
+  inline Log2 &operator=(const Log2 &) = delete;
   inline Log2(Log2 &&) = delete;
-  inline Log2(const Log2 &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Log2(const Log2 &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:380
 namespace af {
@@ -9213,47 +9094,31 @@ struct LShift : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline LShift(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline LShift(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
 
     std::map<std::vector<ge::DataType>, std::set<ge::DataType>> results;
     if (npu_arch == "3510") {
-       results = {
-        {{DT_INT8, DT_INT8}, {}},
-        {{DT_INT32, DT_INT32}, {}},
-        {{DT_UINT8, DT_INT8}, {}},
-        {{DT_INT16, DT_INT16}, {}},
-        {{DT_UINT16, DT_INT16}, {}},
-        {{DT_UINT32, DT_INT32}, {}},
-        {{DT_INT64, DT_INT64}, {}},
-        {{DT_UINT64, DT_INT64}, {}}
-      };
+      results = {{{DT_INT8, DT_INT8}, {}},   {{DT_INT32, DT_INT32}, {}},  {{DT_UINT8, DT_INT8}, {}},
+                 {{DT_INT16, DT_INT16}, {}}, {{DT_UINT16, DT_INT16}, {}}, {{DT_UINT32, DT_INT32}, {}},
+                 {{DT_INT64, DT_INT64}, {}}, {{DT_UINT64, DT_INT64}, {}}};
     } else if (npu_arch == "5102") {
-       results = {
-        {{DT_INT8, DT_INT8}, {}},
-        {{DT_INT32, DT_INT32}, {}},
-        {{DT_UINT8, DT_INT8}, {}},
-        {{DT_INT16, DT_INT16}, {}},
-        {{DT_UINT16, DT_INT16}, {}},
-        {{DT_UINT32, DT_INT32}, {}},
-        {{DT_INT64, DT_INT64}, {}},
-        {{DT_UINT64, DT_INT64}, {}}
-      };
+      results = {{{DT_INT8, DT_INT8}, {}},   {{DT_INT32, DT_INT32}, {}},  {{DT_UINT8, DT_INT8}, {}},
+                 {{DT_INT16, DT_INT16}, {}}, {{DT_UINT16, DT_INT16}, {}}, {{DT_UINT32, DT_INT32}, {}},
+                 {{DT_INT64, DT_INT64}, {}}, {{DT_UINT64, DT_INT64}, {}}};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -9271,9 +9136,9 @@ struct LShift : public Operator {
 
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 输入输出存在关联, 无法进行推导
     (void)input_dtypes;
     (void)expect_output_dtypes;
@@ -9281,17 +9146,14 @@ struct LShift : public Operator {
     return af::FAILED;
   };
 
-  inline LShift& operator=(const LShift&) = delete;
+  inline LShift &operator=(const LShift &) = delete;
   inline LShift(LShift &&) = delete;
-  inline LShift(const LShift &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline LShift(const LShift &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:389
 namespace af {
@@ -9302,20 +9164,18 @@ struct Mod : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline Mod(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Mod(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -9342,9 +9202,9 @@ struct Mod : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -9356,17 +9216,14 @@ struct Mod : public Operator {
     return SUCCESS;
   };
 
-  inline Mod& operator=(const Mod&) = delete;
+  inline Mod &operator=(const Mod &) = delete;
   inline Mod(Mod &&) = delete;
-  inline Mod(const Mod &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Mod(const Mod &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:649
 namespace af {
@@ -9376,18 +9233,17 @@ struct BitwiseNot : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline BitwiseNot(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline BitwiseNot(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -9413,9 +9269,9 @@ struct BitwiseNot : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -9426,16 +9282,14 @@ struct BitwiseNot : public Operator {
     return SUCCESS;
   };
 
-  inline BitwiseNot& operator=(const BitwiseNot&) = delete;
+  inline BitwiseNot &operator=(const BitwiseNot &) = delete;
   inline BitwiseNot(BitwiseNot &&) = delete;
-  inline BitwiseNot(const BitwiseNot &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline BitwiseNot(const BitwiseNot &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:658
 namespace af {
@@ -9446,20 +9300,18 @@ struct BitwiseOr : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline BitwiseOr(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline BitwiseOr(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -9486,9 +9338,9 @@ struct BitwiseOr : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -9500,17 +9352,14 @@ struct BitwiseOr : public Operator {
     return SUCCESS;
   };
 
-  inline BitwiseOr& operator=(const BitwiseOr&) = delete;
+  inline BitwiseOr &operator=(const BitwiseOr &) = delete;
   inline BitwiseOr(BitwiseOr &&) = delete;
-  inline BitwiseOr(const BitwiseOr &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline BitwiseOr(const BitwiseOr &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:668
 namespace af {
@@ -9521,20 +9370,18 @@ struct BitwiseXor : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline BitwiseXor(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline BitwiseXor(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -9561,9 +9408,9 @@ struct BitwiseXor : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -9575,17 +9422,14 @@ struct BitwiseXor : public Operator {
     return SUCCESS;
   };
 
-  inline BitwiseXor& operator=(const BitwiseXor&) = delete;
+  inline BitwiseXor &operator=(const BitwiseXor &) = delete;
   inline BitwiseXor(BitwiseXor &&) = delete;
-  inline BitwiseXor(const BitwiseXor &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline BitwiseXor(const BitwiseXor &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:678
 namespace af {
@@ -9595,18 +9439,16 @@ struct Ceil : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Ceil(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Ceil(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -9632,9 +9474,9 @@ struct Ceil : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -9645,16 +9487,14 @@ struct Ceil : public Operator {
     return SUCCESS;
   };
 
-  inline Ceil& operator=(const Ceil&) = delete;
+  inline Ceil &operator=(const Ceil &) = delete;
   inline Ceil(Ceil &&) = delete;
-  inline Ceil(const Ceil &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Ceil(const Ceil &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:686
 namespace af {
@@ -9664,18 +9504,16 @@ struct Cos : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Cos(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Cos(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -9701,9 +9539,9 @@ struct Cos : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -9714,16 +9552,14 @@ struct Cos : public Operator {
     return SUCCESS;
   };
 
-  inline Cos& operator=(const Cos&) = delete;
+  inline Cos &operator=(const Cos &) = delete;
   inline Cos(Cos &&) = delete;
-  inline Cos(const Cos &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Cos(const Cos &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:694
 namespace af {
@@ -9733,18 +9569,16 @@ struct Acos : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Acos(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Acos(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -9770,9 +9604,9 @@ struct Acos : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -9783,16 +9617,14 @@ struct Acos : public Operator {
     return SUCCESS;
   };
 
-  inline Acos& operator=(const Acos&) = delete;
+  inline Acos &operator=(const Acos &) = delete;
   inline Acos(Acos &&) = delete;
-  inline Acos(const Acos &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Acos(const Acos &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:702
 namespace af {
@@ -9802,18 +9634,16 @@ struct Cosh : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Cosh(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Cosh(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -9839,9 +9669,9 @@ struct Cosh : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -9852,16 +9682,14 @@ struct Cosh : public Operator {
     return SUCCESS;
   };
 
-  inline Cosh& operator=(const Cosh&) = delete;
+  inline Cosh &operator=(const Cosh &) = delete;
   inline Cosh(Cosh &&) = delete;
-  inline Cosh(const Cosh &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Cosh(const Cosh &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:710
 namespace af {
@@ -9871,18 +9699,17 @@ struct Digamma : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Digamma(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Digamma(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -9908,9 +9735,9 @@ struct Digamma : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -9921,16 +9748,14 @@ struct Digamma : public Operator {
     return SUCCESS;
   };
 
-  inline Digamma& operator=(const Digamma&) = delete;
+  inline Digamma &operator=(const Digamma &) = delete;
   inline Digamma(Digamma &&) = delete;
-  inline Digamma(const Digamma &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Digamma(const Digamma &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:718
 namespace af {
@@ -9940,18 +9765,16 @@ struct Erfc : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Erfc(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Erfc(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -9977,9 +9800,9 @@ struct Erfc : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -9990,16 +9813,14 @@ struct Erfc : public Operator {
     return SUCCESS;
   };
 
-  inline Erfc& operator=(const Erfc&) = delete;
+  inline Erfc &operator=(const Erfc &) = delete;
   inline Erfc(Erfc &&) = delete;
-  inline Erfc(const Erfc &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Erfc(const Erfc &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:726
 namespace af {
@@ -10009,18 +9830,17 @@ struct Erfcx : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Erfcx(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Erfcx(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -10046,9 +9866,9 @@ struct Erfcx : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -10059,16 +9879,14 @@ struct Erfcx : public Operator {
     return SUCCESS;
   };
 
-  inline Erfcx& operator=(const Erfcx&) = delete;
+  inline Erfcx &operator=(const Erfcx &) = delete;
   inline Erfcx(Erfcx &&) = delete;
-  inline Erfcx(const Erfcx &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Erfcx(const Erfcx &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:734
 namespace af {
@@ -10079,20 +9897,18 @@ struct Atan2 : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline Atan2(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Atan2(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -10119,9 +9935,9 @@ struct Atan2 : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -10133,17 +9949,14 @@ struct Atan2 : public Operator {
     return SUCCESS;
   };
 
-  inline Atan2& operator=(const Atan2&) = delete;
+  inline Atan2 &operator=(const Atan2 &) = delete;
   inline Atan2(Atan2 &&) = delete;
-  inline Atan2(const Atan2 &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Atan2(const Atan2 &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:743
 namespace af {
@@ -10154,20 +9967,18 @@ struct CopySign : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline CopySign(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline CopySign(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -10194,9 +10005,9 @@ struct CopySign : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -10208,17 +10019,14 @@ struct CopySign : public Operator {
     return SUCCESS;
   };
 
-  inline CopySign& operator=(const CopySign&) = delete;
+  inline CopySign &operator=(const CopySign &) = delete;
   inline CopySign(CopySign &&) = delete;
-  inline CopySign(const CopySign &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline CopySign(const CopySign &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:752
 namespace af {
@@ -10228,18 +10036,17 @@ struct Ceil2Int : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Ceil2Int(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Ceil2Int(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -10266,9 +10073,9 @@ struct Ceil2Int : public Operator {
     GE_WARN_ASSERT(support_dtypes_of_sym_T2.find(expect_output_dtypes[0]) != support_dtypes_of_sym_T2.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -10279,16 +10086,14 @@ struct Ceil2Int : public Operator {
     return SUCCESS;
   };
 
-  inline Ceil2Int& operator=(const Ceil2Int&) = delete;
+  inline Ceil2Int &operator=(const Ceil2Int &) = delete;
   inline Ceil2Int(Ceil2Int &&) = delete;
-  inline Ceil2Int(const Ceil2Int &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Ceil2Int(const Ceil2Int &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:781
 namespace af {
@@ -10298,18 +10103,17 @@ struct FloorToInt : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline FloorToInt(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline FloorToInt(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -10336,9 +10140,9 @@ struct FloorToInt : public Operator {
     GE_WARN_ASSERT(support_dtypes_of_sym_T2.find(expect_output_dtypes[0]) != support_dtypes_of_sym_T2.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -10349,16 +10153,14 @@ struct FloorToInt : public Operator {
     return SUCCESS;
   };
 
-  inline FloorToInt& operator=(const FloorToInt&) = delete;
+  inline FloorToInt &operator=(const FloorToInt &) = delete;
   inline FloorToInt(FloorToInt &&) = delete;
-  inline FloorToInt(const FloorToInt &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline FloorToInt(const FloorToInt &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:789
 namespace af {
@@ -10369,20 +10171,18 @@ struct Fmod : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline Fmod(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Fmod(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -10409,9 +10209,9 @@ struct Fmod : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -10423,17 +10223,14 @@ struct Fmod : public Operator {
     return SUCCESS;
   };
 
-  inline Fmod& operator=(const Fmod&) = delete;
+  inline Fmod &operator=(const Fmod &) = delete;
   inline Fmod(Fmod &&) = delete;
-  inline Fmod(const Fmod &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Fmod(const Fmod &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:798
 namespace af {
@@ -10444,20 +10241,18 @@ struct Hypot : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline Hypot(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Hypot(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -10484,9 +10279,9 @@ struct Hypot : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -10498,17 +10293,14 @@ struct Hypot : public Operator {
     return SUCCESS;
   };
 
-  inline Hypot& operator=(const Hypot&) = delete;
+  inline Hypot &operator=(const Hypot &) = delete;
   inline Hypot(Hypot &&) = delete;
-  inline Hypot(const Hypot &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline Hypot(const Hypot &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:807
 namespace af {
@@ -10518,18 +10310,17 @@ struct Lgamma : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Lgamma(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Lgamma(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -10555,9 +10346,9 @@ struct Lgamma : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -10568,16 +10359,14 @@ struct Lgamma : public Operator {
     return SUCCESS;
   };
 
-  inline Lgamma& operator=(const Lgamma&) = delete;
+  inline Lgamma &operator=(const Lgamma &) = delete;
   inline Lgamma(Lgamma &&) = delete;
-  inline Lgamma(const Lgamma &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Lgamma(const Lgamma &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:815
 namespace af {
@@ -10587,18 +10376,17 @@ struct Log10 : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Log10(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Log10(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -10624,9 +10412,9 @@ struct Log10 : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -10637,16 +10425,14 @@ struct Log10 : public Operator {
     return SUCCESS;
   };
 
-  inline Log10& operator=(const Log10&) = delete;
+  inline Log10 &operator=(const Log10 &) = delete;
   inline Log10(Log10 &&) = delete;
-  inline Log10(const Log10 &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Log10(const Log10 &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:823
 namespace af {
@@ -10657,20 +10443,18 @@ struct LogicalXor : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline LogicalXor(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline LogicalXor(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -10679,9 +10463,11 @@ struct LogicalXor : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == input_dtypes[1]);
     std::set<ge::DataType> support_dtypes_of_sym_T1;
     if (npu_arch == "3510") {
-      support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T1 = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                  DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else if (npu_arch == "5102") {
-      support_dtypes_of_sym_T1 = {DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_UINT8, DT_INT16, DT_UINT16, DT_UINT32, DT_INT64, DT_UINT64, DT_BF16};
+      support_dtypes_of_sym_T1 = {DT_FLOAT,  DT_FLOAT16, DT_INT8,  DT_INT32,  DT_UINT8, DT_INT16,
+                                  DT_UINT16, DT_UINT32,  DT_INT64, DT_UINT64, DT_BF16};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -10698,9 +10484,9 @@ struct LogicalXor : public Operator {
     GE_WARN_ASSERT(support_dtypes_of_sym_T2.find(expect_output_dtypes[0]) != support_dtypes_of_sym_T2.end());
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -10712,17 +10498,14 @@ struct LogicalXor : public Operator {
     return SUCCESS;
   };
 
-  inline LogicalXor& operator=(const LogicalXor&) = delete;
+  inline LogicalXor &operator=(const LogicalXor &) = delete;
   inline LogicalXor(LogicalXor &&) = delete;
-  inline LogicalXor(const LogicalXor &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline LogicalXor(const LogicalXor &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:834
 namespace af {
@@ -10732,18 +10515,17 @@ struct Log1p : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Log1p(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Log1p(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -10769,9 +10551,9 @@ struct Log1p : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -10782,16 +10564,14 @@ struct Log1p : public Operator {
     return SUCCESS;
   };
 
-  inline Log1p& operator=(const Log1p&) = delete;
+  inline Log1p &operator=(const Log1p &) = delete;
   inline Log1p(Log1p &&) = delete;
-  inline Log1p(const Log1p &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Log1p(const Log1p &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:982
 namespace af {
@@ -10801,18 +10581,16 @@ struct Sin : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Sin(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Sin(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -10838,9 +10616,9 @@ struct Sin : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -10851,16 +10629,14 @@ struct Sin : public Operator {
     return SUCCESS;
   };
 
-  inline Sin& operator=(const Sin&) = delete;
+  inline Sin &operator=(const Sin &) = delete;
   inline Sin(Sin &&) = delete;
-  inline Sin(const Sin &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Sin(const Sin &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:990
 namespace af {
@@ -10870,18 +10646,17 @@ struct Acosh : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Acosh(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Acosh(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -10907,9 +10682,9 @@ struct Acosh : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -10920,16 +10695,14 @@ struct Acosh : public Operator {
     return SUCCESS;
   };
 
-  inline Acosh& operator=(const Acosh&) = delete;
+  inline Acosh &operator=(const Acosh &) = delete;
   inline Acosh(Acosh &&) = delete;
-  inline Acosh(const Acosh &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Acosh(const Acosh &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:998
 namespace af {
@@ -10939,18 +10712,16 @@ struct Asin : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Asin(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Asin(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -10976,9 +10747,9 @@ struct Asin : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -10989,16 +10760,14 @@ struct Asin : public Operator {
     return SUCCESS;
   };
 
-  inline Asin& operator=(const Asin&) = delete;
+  inline Asin &operator=(const Asin &) = delete;
   inline Asin(Asin &&) = delete;
-  inline Asin(const Asin &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Asin(const Asin &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:1006
 namespace af {
@@ -11008,18 +10777,17 @@ struct Asinh : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Asinh(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Asinh(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -11045,9 +10813,9 @@ struct Asinh : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -11058,16 +10826,14 @@ struct Asinh : public Operator {
     return SUCCESS;
   };
 
-  inline Asinh& operator=(const Asinh&) = delete;
+  inline Asinh &operator=(const Asinh &) = delete;
   inline Asinh(Asinh &&) = delete;
-  inline Asinh(const Asinh &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Asinh(const Asinh &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:1014
 namespace af {
@@ -11077,18 +10843,16 @@ struct Atan : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Atan(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Atan(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -11114,9 +10878,9 @@ struct Atan : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -11127,16 +10891,14 @@ struct Atan : public Operator {
     return SUCCESS;
   };
 
-  inline Atan& operator=(const Atan&) = delete;
+  inline Atan &operator=(const Atan &) = delete;
   inline Atan(Atan &&) = delete;
-  inline Atan(const Atan &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Atan(const Atan &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:1022
 namespace af {
@@ -11146,18 +10908,17 @@ struct Atanh : public Operator {
   af::AscNodeAttr &attr;
   af::AscOpInput<0> x;
   af::AscOpOutput y;
-  inline Atanh(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x(this),
-    y(this, 0) {
+  inline Atanh(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x(this), y(this, 0) {
     this->InputRegister("x");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
@@ -11183,9 +10944,9 @@ struct Atanh : public Operator {
     GE_WARN_ASSERT(input_dtypes[0] == expect_output_dtypes[0]);
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 1U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty());
@@ -11196,16 +10957,14 @@ struct Atanh : public Operator {
     return SUCCESS;
   };
 
-  inline Atanh& operator=(const Atanh&) = delete;
+  inline Atanh &operator=(const Atanh &) = delete;
   inline Atanh(Atanh &&) = delete;
-  inline Atanh(const Atanh &other) : af::Operator(other), attr(other.attr),
-    x(this),
-    y(this, 0) {
+  inline Atanh(const Atanh &other) : af::Operator(other), attr(other.attr), x(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 // Defined at ascir_builtin_ops_v2.cpp:1034
 namespace af {
@@ -11216,47 +10975,31 @@ struct RShift : public Operator {
   af::AscOpInput<0> x1;
   af::AscOpInput<1> x2;
   af::AscOpOutput y;
-  inline RShift(const char *name) : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline RShift(const char *name)
+      : af::Operator(name, Type), attr(*af::AscNodeAttr::Create(*this)), x1(this), x2(this), y(this, 0) {
     this->InputRegister("x1");
     this->InputRegister("x2");
     this->OutputRegister("y");
     y.TryInitTensorAttr();
-    this->attr.api.compute_type =  static_cast<af::ComputeType>(3);
+    this->attr.api.compute_type = static_cast<af::ComputeType>(3);
   }
 
-  inline static Status InferDataType(const std::vector<DataType>& input_dtypes,
-                                     std::vector<DataType>& expect_output_dtypes,
-                                     [[maybe_unused]]const std::string& npu_arch) {
+  inline static Status InferDataType(const std::vector<DataType> &input_dtypes,
+                                     std::vector<DataType> &expect_output_dtypes,
+                                     [[maybe_unused]] const std::string &npu_arch) {
     // 校验入参容器的元素个数是否合法
     GE_ASSERT_EQ(input_dtypes.size(), 2U);
     GE_ASSERT_TRUE(expect_output_dtypes.empty() || expect_output_dtypes.size() == 1U);
 
     std::map<std::vector<ge::DataType>, std::set<ge::DataType>> results;
     if (npu_arch == "3510") {
-       results = {
-        {{DT_INT8, DT_INT8}, {}},
-        {{DT_INT32, DT_INT32}, {}},
-        {{DT_UINT8, DT_INT8}, {}},
-        {{DT_INT16, DT_INT16}, {}},
-        {{DT_UINT16, DT_INT16}, {}},
-        {{DT_UINT32, DT_INT32}, {}},
-        {{DT_INT64, DT_INT64}, {}},
-        {{DT_UINT64, DT_INT64}, {}}
-      };
+      results = {{{DT_INT8, DT_INT8}, {}},   {{DT_INT32, DT_INT32}, {}},  {{DT_UINT8, DT_INT8}, {}},
+                 {{DT_INT16, DT_INT16}, {}}, {{DT_UINT16, DT_INT16}, {}}, {{DT_UINT32, DT_INT32}, {}},
+                 {{DT_INT64, DT_INT64}, {}}, {{DT_UINT64, DT_INT64}, {}}};
     } else if (npu_arch == "5102") {
-       results = {
-        {{DT_INT8, DT_INT8}, {}},
-        {{DT_INT32, DT_INT32}, {}},
-        {{DT_UINT8, DT_INT8}, {}},
-        {{DT_INT16, DT_INT16}, {}},
-        {{DT_UINT16, DT_INT16}, {}},
-        {{DT_UINT32, DT_INT32}, {}},
-        {{DT_INT64, DT_INT64}, {}},
-        {{DT_UINT64, DT_INT64}, {}}
-      };
+      results = {{{DT_INT8, DT_INT8}, {}},   {{DT_INT32, DT_INT32}, {}},  {{DT_UINT8, DT_INT8}, {}},
+                 {{DT_INT16, DT_INT16}, {}}, {{DT_UINT16, DT_INT16}, {}}, {{DT_UINT32, DT_INT32}, {}},
+                 {{DT_INT64, DT_INT64}, {}}, {{DT_UINT64, DT_INT64}, {}}};
     } else {
       GELOGE(ge::FAILED, "Unknown npu arch: %s", npu_arch.c_str());
       return af::FAILED;
@@ -11274,9 +11017,9 @@ struct RShift : public Operator {
 
     return SUCCESS;
   };
-  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType>& input_dtypes,
-                                                std::vector<DataType>& expect_output_dtypes,
-                                                [[maybe_unused]]const std::string& npu_arch = "") {
+  inline static Status InferDataTypeWithNoCheck(const std::vector<DataType> &input_dtypes,
+                                                std::vector<DataType> &expect_output_dtypes,
+                                                [[maybe_unused]] const std::string &npu_arch = "") {
     // 输入输出存在关联, 无法进行推导
     (void)input_dtypes;
     (void)expect_output_dtypes;
@@ -11284,22 +11027,19 @@ struct RShift : public Operator {
     return af::FAILED;
   };
 
-  inline RShift& operator=(const RShift&) = delete;
+  inline RShift &operator=(const RShift &) = delete;
   inline RShift(RShift &&) = delete;
-  inline RShift(const RShift &other) : af::Operator(other), attr(other.attr),
-    x1(this),
-    x2(this),
-    y(this, 0) {
+  inline RShift(const RShift &other) : af::Operator(other), attr(other.attr), x1(this), x2(this), y(this, 0) {
     y.TryInitTensorAttr();
   }
 };
-}
-}
+}  // namespace ascir_op
+}  // namespace af
 
 namespace af {
 namespace ascir {
 namespace cg {
-inline af::AscOpOutput Data(const char* name, af::AscGraph &graph, const int64_t &index) {
+inline af::AscOpOutput Data(const char *name, af::AscGraph &graph, const int64_t &index) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Data>(name, graph);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11316,7 +11056,9 @@ inline af::AscOpOutput Data(const char* name, af::AscGraph &graph, const int64_t
 
   return op.y;
 }
-inline af::AscOpOutput  Data(const char *name, af::AscGraph &graph, ge::DataType dt, const std::vector<af::AxisId> &axis_ids, const std::vector<af::Expression> &repeats, const std::vector<af::Expression> &strides, const int64_t &index) {
+inline af::AscOpOutput Data(const char *name, af::AscGraph &graph, ge::DataType dt,
+                            const std::vector<af::AxisId> &axis_ids, const std::vector<af::Expression> &repeats,
+                            const std::vector<af::Expression> &strides, const int64_t &index) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Data>(name, graph);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11338,7 +11080,8 @@ inline af::AscOpOutput  Data(const char *name, af::AscGraph &graph, ge::DataType
 
   return op.y;
 }
-inline af::AscOpOutput ContiguousData(const char *name, af::AscGraph &graph, ge::DataType dt, const std::vector<af::Axis> &axes, const int64_t &index) {
+inline af::AscOpOutput ContiguousData(const char *name, af::AscGraph &graph, ge::DataType dt,
+                                      const std::vector<af::Axis> &axes, const int64_t &index) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Data>(name, graph);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11358,7 +11101,7 @@ inline af::AscOpOutput ContiguousData(const char *name, af::AscGraph &graph, ge:
 
   return op.y;
 }
-inline af::AscOpOutput Data(const char* name, af::AscGraph &graph) {
+inline af::AscOpOutput Data(const char *name, af::AscGraph &graph) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Data>(name, graph);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11373,7 +11116,9 @@ inline af::AscOpOutput Data(const char* name, af::AscGraph &graph) {
 
   return op.y;
 }
-inline af::AscOpOutput  Data(const char *name, af::AscGraph &graph, ge::DataType dt, const std::vector<af::AxisId> &axis_ids, const std::vector<af::Expression> &repeats, const std::vector<af::Expression> &strides) {
+inline af::AscOpOutput Data(const char *name, af::AscGraph &graph, ge::DataType dt,
+                            const std::vector<af::AxisId> &axis_ids, const std::vector<af::Expression> &repeats,
+                            const std::vector<af::Expression> &strides) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Data>(name, graph);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11393,7 +11138,8 @@ inline af::AscOpOutput  Data(const char *name, af::AscGraph &graph, ge::DataType
 
   return op.y;
 }
-inline af::AscOpOutput ContiguousData(const char *name, af::AscGraph &graph, ge::DataType dt, const std::vector<af::Axis> &axes) {
+inline af::AscOpOutput ContiguousData(const char *name, af::AscGraph &graph, ge::DataType dt,
+                                      const std::vector<af::Axis> &axes) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Data>(name, graph);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11411,7 +11157,7 @@ inline af::AscOpOutput ContiguousData(const char *name, af::AscGraph &graph, ge:
 
   return op.y;
 }
-inline af::AscOpOutput Scalar(const char* name, af::AscGraph &graph, const std::string &value, const int64_t &index) {
+inline af::AscOpOutput Scalar(const char *name, af::AscGraph &graph, const std::string &value, const int64_t &index) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Scalar>(name, graph);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11429,7 +11175,10 @@ inline af::AscOpOutput Scalar(const char* name, af::AscGraph &graph, const std::
 
   return op.y;
 }
-inline af::AscOpOutput  Scalar(const char *name, af::AscGraph &graph, ge::DataType dt, const std::vector<af::AxisId> &axis_ids, const std::vector<af::Expression> &repeats, const std::vector<af::Expression> &strides, const std::string &value, const int64_t &index) {
+inline af::AscOpOutput Scalar(const char *name, af::AscGraph &graph, ge::DataType dt,
+                              const std::vector<af::AxisId> &axis_ids, const std::vector<af::Expression> &repeats,
+                              const std::vector<af::Expression> &strides, const std::string &value,
+                              const int64_t &index) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Scalar>(name, graph);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11452,7 +11201,9 @@ inline af::AscOpOutput  Scalar(const char *name, af::AscGraph &graph, ge::DataTy
 
   return op.y;
 }
-inline af::AscOpOutput ContiguousScalar(const char *name, af::AscGraph &graph, ge::DataType dt, const std::vector<af::Axis> &axes, const std::string &value, const int64_t &index) {
+inline af::AscOpOutput ContiguousScalar(const char *name, af::AscGraph &graph, ge::DataType dt,
+                                        const std::vector<af::Axis> &axes, const std::string &value,
+                                        const int64_t &index) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Scalar>(name, graph);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11473,7 +11224,7 @@ inline af::AscOpOutput ContiguousScalar(const char *name, af::AscGraph &graph, g
 
   return op.y;
 }
-inline af::AscOpOutput Scalar(const char* name, af::AscGraph &graph) {
+inline af::AscOpOutput Scalar(const char *name, af::AscGraph &graph) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Scalar>(name, graph);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11488,7 +11239,9 @@ inline af::AscOpOutput Scalar(const char* name, af::AscGraph &graph) {
 
   return op.y;
 }
-inline af::AscOpOutput  Scalar(const char *name, af::AscGraph &graph, ge::DataType dt, const std::vector<af::AxisId> &axis_ids, const std::vector<af::Expression> &repeats, const std::vector<af::Expression> &strides) {
+inline af::AscOpOutput Scalar(const char *name, af::AscGraph &graph, ge::DataType dt,
+                              const std::vector<af::AxisId> &axis_ids, const std::vector<af::Expression> &repeats,
+                              const std::vector<af::Expression> &strides) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Scalar>(name, graph);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11508,7 +11261,8 @@ inline af::AscOpOutput  Scalar(const char *name, af::AscGraph &graph, ge::DataTy
 
   return op.y;
 }
-inline af::AscOpOutput ContiguousScalar(const char *name, af::AscGraph &graph, ge::DataType dt, const std::vector<af::Axis> &axes) {
+inline af::AscOpOutput ContiguousScalar(const char *name, af::AscGraph &graph, ge::DataType dt,
+                                        const std::vector<af::Axis> &axes) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Scalar>(name, graph);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11526,7 +11280,7 @@ inline af::AscOpOutput ContiguousScalar(const char *name, af::AscGraph &graph, g
 
   return op.y;
 }
-inline af::AscOpOutput ScalarData(const char* name, af::AscGraph &graph, const int64_t &index) {
+inline af::AscOpOutput ScalarData(const char *name, af::AscGraph &graph, const int64_t &index) {
   const auto &op_ptr = std::make_shared<af::ascir_op::ScalarData>(name, graph);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11543,7 +11297,9 @@ inline af::AscOpOutput ScalarData(const char* name, af::AscGraph &graph, const i
 
   return op.y;
 }
-inline af::AscOpOutput  ScalarData(const char *name, af::AscGraph &graph, ge::DataType dt, const std::vector<af::AxisId> &axis_ids, const std::vector<af::Expression> &repeats, const std::vector<af::Expression> &strides, const int64_t &index) {
+inline af::AscOpOutput ScalarData(const char *name, af::AscGraph &graph, ge::DataType dt,
+                                  const std::vector<af::AxisId> &axis_ids, const std::vector<af::Expression> &repeats,
+                                  const std::vector<af::Expression> &strides, const int64_t &index) {
   const auto &op_ptr = std::make_shared<af::ascir_op::ScalarData>(name, graph);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11565,7 +11321,8 @@ inline af::AscOpOutput  ScalarData(const char *name, af::AscGraph &graph, ge::Da
 
   return op.y;
 }
-inline af::AscOpOutput ContiguousScalarData(const char *name, af::AscGraph &graph, ge::DataType dt, const std::vector<af::Axis> &axes, const int64_t &index) {
+inline af::AscOpOutput ContiguousScalarData(const char *name, af::AscGraph &graph, ge::DataType dt,
+                                            const std::vector<af::Axis> &axes, const int64_t &index) {
   const auto &op_ptr = std::make_shared<af::ascir_op::ScalarData>(name, graph);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11585,7 +11342,7 @@ inline af::AscOpOutput ContiguousScalarData(const char *name, af::AscGraph &grap
 
   return op.y;
 }
-inline af::AscOpOutput ScalarData(const char* name, af::AscGraph &graph) {
+inline af::AscOpOutput ScalarData(const char *name, af::AscGraph &graph) {
   const auto &op_ptr = std::make_shared<af::ascir_op::ScalarData>(name, graph);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11600,7 +11357,9 @@ inline af::AscOpOutput ScalarData(const char* name, af::AscGraph &graph) {
 
   return op.y;
 }
-inline af::AscOpOutput  ScalarData(const char *name, af::AscGraph &graph, ge::DataType dt, const std::vector<af::AxisId> &axis_ids, const std::vector<af::Expression> &repeats, const std::vector<af::Expression> &strides) {
+inline af::AscOpOutput ScalarData(const char *name, af::AscGraph &graph, ge::DataType dt,
+                                  const std::vector<af::AxisId> &axis_ids, const std::vector<af::Expression> &repeats,
+                                  const std::vector<af::Expression> &strides) {
   const auto &op_ptr = std::make_shared<af::ascir_op::ScalarData>(name, graph);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11620,7 +11379,8 @@ inline af::AscOpOutput  ScalarData(const char *name, af::AscGraph &graph, ge::Da
 
   return op.y;
 }
-inline af::AscOpOutput ContiguousScalarData(const char *name, af::AscGraph &graph, ge::DataType dt, const std::vector<af::Axis> &axes) {
+inline af::AscOpOutput ContiguousScalarData(const char *name, af::AscGraph &graph, ge::DataType dt,
+                                            const std::vector<af::Axis> &axes) {
   const auto &op_ptr = std::make_shared<af::ascir_op::ScalarData>(name, graph);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11638,7 +11398,7 @@ inline af::AscOpOutput ContiguousScalarData(const char *name, af::AscGraph &grap
 
   return op.y;
 }
-inline af::AscOpOutput IndexExpr(const char* name, af::AscGraph &graph, const int64_t &expr) {
+inline af::AscOpOutput IndexExpr(const char *name, af::AscGraph &graph, const int64_t &expr) {
   const auto &op_ptr = std::make_shared<af::ascir_op::IndexExpr>(name, graph);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11655,7 +11415,9 @@ inline af::AscOpOutput IndexExpr(const char* name, af::AscGraph &graph, const in
 
   return op.y;
 }
-inline af::AscOpOutput  IndexExpr(const char *name, af::AscGraph &graph, ge::DataType dt, const std::vector<af::AxisId> &axis_ids, const std::vector<af::Expression> &repeats, const std::vector<af::Expression> &strides, const int64_t &expr) {
+inline af::AscOpOutput IndexExpr(const char *name, af::AscGraph &graph, ge::DataType dt,
+                                 const std::vector<af::AxisId> &axis_ids, const std::vector<af::Expression> &repeats,
+                                 const std::vector<af::Expression> &strides, const int64_t &expr) {
   const auto &op_ptr = std::make_shared<af::ascir_op::IndexExpr>(name, graph);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11677,7 +11439,8 @@ inline af::AscOpOutput  IndexExpr(const char *name, af::AscGraph &graph, ge::Dat
 
   return op.y;
 }
-inline af::AscOpOutput ContiguousIndexExpr(const char *name, af::AscGraph &graph, ge::DataType dt, const std::vector<af::Axis> &axes, const int64_t &expr) {
+inline af::AscOpOutput ContiguousIndexExpr(const char *name, af::AscGraph &graph, ge::DataType dt,
+                                           const std::vector<af::Axis> &axes, const int64_t &expr) {
   const auto &op_ptr = std::make_shared<af::ascir_op::IndexExpr>(name, graph);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11697,7 +11460,7 @@ inline af::AscOpOutput ContiguousIndexExpr(const char *name, af::AscGraph &graph
 
   return op.y;
 }
-inline af::AscOpOutput IndexExpr(const char* name, af::AscGraph &graph) {
+inline af::AscOpOutput IndexExpr(const char *name, af::AscGraph &graph) {
   const auto &op_ptr = std::make_shared<af::ascir_op::IndexExpr>(name, graph);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11712,7 +11475,9 @@ inline af::AscOpOutput IndexExpr(const char* name, af::AscGraph &graph) {
 
   return op.y;
 }
-inline af::AscOpOutput  IndexExpr(const char *name, af::AscGraph &graph, ge::DataType dt, const std::vector<af::AxisId> &axis_ids, const std::vector<af::Expression> &repeats, const std::vector<af::Expression> &strides) {
+inline af::AscOpOutput IndexExpr(const char *name, af::AscGraph &graph, ge::DataType dt,
+                                 const std::vector<af::AxisId> &axis_ids, const std::vector<af::Expression> &repeats,
+                                 const std::vector<af::Expression> &strides) {
   const auto &op_ptr = std::make_shared<af::ascir_op::IndexExpr>(name, graph);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11732,7 +11497,8 @@ inline af::AscOpOutput  IndexExpr(const char *name, af::AscGraph &graph, ge::Dat
 
   return op.y;
 }
-inline af::AscOpOutput ContiguousIndexExpr(const char *name, af::AscGraph &graph, ge::DataType dt, const std::vector<af::Axis> &axes) {
+inline af::AscOpOutput ContiguousIndexExpr(const char *name, af::AscGraph &graph, ge::DataType dt,
+                                           const std::vector<af::Axis> &axes) {
   const auto &op_ptr = std::make_shared<af::ascir_op::IndexExpr>(name, graph);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11750,7 +11516,7 @@ inline af::AscOpOutput ContiguousIndexExpr(const char *name, af::AscGraph &graph
 
   return op.y;
 }
-inline af::AscOpOutput Output(const char* name, const af::AscOpOutput &x_in, const int64_t &index) {
+inline af::AscOpOutput Output(const char *name, const af::AscOpOutput &x_in, const int64_t &index) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Output>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11769,7 +11535,7 @@ inline af::AscOpOutput Output(const char* name, const af::AscOpOutput &x_in, con
 
   return op.y;
 }
-inline af::AscOpOutput Output(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Output(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Output>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11786,7 +11552,7 @@ inline af::AscOpOutput Output(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Workspace(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Workspace(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Workspace>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11803,7 +11569,7 @@ inline af::AscOpOutput Workspace(const char* name, const af::AscOpOutput &x_in) 
 
   return op.y;
 }
-inline af::AscOpOutput Load(const char* name, const af::AscOpOutput &x_in, const Expression &offset) {
+inline af::AscOpOutput Load(const char *name, const af::AscOpOutput &x_in, const Expression &offset) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Load>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11822,7 +11588,7 @@ inline af::AscOpOutput Load(const char* name, const af::AscOpOutput &x_in, const
 
   return op.y;
 }
-inline af::AscOpOutput Load(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Load(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Load>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11839,7 +11605,7 @@ inline af::AscOpOutput Load(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Store(const char* name, const af::AscOpOutput &x_in, const Expression &offset) {
+inline af::AscOpOutput Store(const char *name, const af::AscOpOutput &x_in, const Expression &offset) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Store>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11858,7 +11624,8 @@ inline af::AscOpOutput Store(const char* name, const af::AscOpOutput &x_in, cons
 
   return op.y;
 }
-inline void Store(const char *name, const af::AscOpOutput &ub_in, af::AscOpOutput &gm_output, const Expression &offset) {
+inline void Store(const char *name, const af::AscOpOutput &ub_in, af::AscOpOutput &gm_output,
+                  const Expression &offset) {
   auto store_out = Store(name, ub_in, offset);
   auto &gm_producer = const_cast<af::Operator &>(gm_output.GetOwnerOp());
   auto &store_op = const_cast<af::Operator &>(store_out.GetOwnerOp());
@@ -11867,7 +11634,7 @@ inline void Store(const char *name, const af::AscOpOutput &ub_in, af::AscOpOutpu
   auto *gm_producer_attr = CodeGenUtils::GetOwnerOpAscAttr(gm_producer);
   gm_producer_attr->sched.exec_order = CodeGenUtils::GenNextExecId(store_op);
 }
-inline af::AscOpOutput Store(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Store(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Store>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11893,7 +11660,7 @@ inline void Store(const char *name, const af::AscOpOutput &ub_in, af::AscOpOutpu
   auto *gm_producer_attr = CodeGenUtils::GetOwnerOpAscAttr(gm_producer);
   gm_producer_attr->sched.exec_order = CodeGenUtils::GenNextExecId(store_op);
 }
-inline af::AscOpOutput Broadcast(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Broadcast(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Broadcast>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11910,7 +11677,7 @@ inline af::AscOpOutput Broadcast(const char* name, const af::AscOpOutput &x_in) 
 
   return op.y;
 }
-inline af::AscOpOutput RemovePad(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput RemovePad(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::RemovePad>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11927,7 +11694,7 @@ inline af::AscOpOutput RemovePad(const char* name, const af::AscOpOutput &x_in) 
 
   return op.y;
 }
-inline af::AscOpOutput Pad(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Pad(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Pad>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11944,7 +11711,7 @@ inline af::AscOpOutput Pad(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Nop(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Nop(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Nop>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11961,7 +11728,7 @@ inline af::AscOpOutput Nop(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Cast(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Cast(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Cast>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11978,7 +11745,7 @@ inline af::AscOpOutput Cast(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Abs(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Abs(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Abs>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -11995,7 +11762,7 @@ inline af::AscOpOutput Abs(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Exp(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Exp(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Exp>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12012,7 +11779,7 @@ inline af::AscOpOutput Exp(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Ln(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Ln(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Ln>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12029,7 +11796,7 @@ inline af::AscOpOutput Ln(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput ArgMax(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput ArgMax(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::ArgMax>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12046,7 +11813,7 @@ inline af::AscOpOutput ArgMax(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline std::tuple<af::AscOpOutput, af::AscOpOutput> ArgMaxMultiRPhase1(const char* name, const af::AscOpOutput &x_in) {
+inline std::tuple<af::AscOpOutput, af::AscOpOutput> ArgMaxMultiRPhase1(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::ArgMaxMultiRPhase1>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12064,9 +11831,10 @@ inline std::tuple<af::AscOpOutput, af::AscOpOutput> ArgMaxMultiRPhase1(const cha
   *op.value.vectorized_axis = AxisUtils::GetDefaultVectorizedAxis(*op.value.axis, op.attr.sched.loop_axis);
   *op.index.vectorized_axis = AxisUtils::GetDefaultVectorizedAxis(*op.index.axis, op.attr.sched.loop_axis);
 
-  return std::make_tuple(op.value ,op.index);
+  return std::make_tuple(op.value, op.index);
 }
-inline af::AscOpOutput ArgMaxMultiRPhase2(const char* name, const af::AscOpOutput &value_in, const af::AscOpOutput &index_in) {
+inline af::AscOpOutput ArgMaxMultiRPhase2(const char *name, const af::AscOpOutput &value_in,
+                                          const af::AscOpOutput &index_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::ArgMaxMultiRPhase2>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12084,7 +11852,7 @@ inline af::AscOpOutput ArgMaxMultiRPhase2(const char* name, const af::AscOpOutpu
 
   return op.y;
 }
-inline af::AscOpOutput Sqrt(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Sqrt(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Sqrt>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12101,7 +11869,7 @@ inline af::AscOpOutput Sqrt(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Rsqrt(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Rsqrt(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Rsqrt>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12118,7 +11886,7 @@ inline af::AscOpOutput Rsqrt(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Reciprocal(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Reciprocal(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Reciprocal>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12135,7 +11903,7 @@ inline af::AscOpOutput Reciprocal(const char* name, const af::AscOpOutput &x_in)
 
   return op.y;
 }
-inline af::AscOpOutput Erf(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Erf(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Erf>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12152,7 +11920,7 @@ inline af::AscOpOutput Erf(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Sign(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Sign(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Sign>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12169,7 +11937,7 @@ inline af::AscOpOutput Sign(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Tanh(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Tanh(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Tanh>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12186,7 +11954,7 @@ inline af::AscOpOutput Tanh(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Isnan(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Isnan(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Isnan>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12203,7 +11971,7 @@ inline af::AscOpOutput Isnan(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput IsFinite(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput IsFinite(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::IsFinite>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12220,7 +11988,7 @@ inline af::AscOpOutput IsFinite(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput IsInf(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput IsInf(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::IsInf>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12237,7 +12005,7 @@ inline af::AscOpOutput IsInf(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Relu(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Relu(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Relu>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12254,7 +12022,7 @@ inline af::AscOpOutput Relu(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Neg(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Neg(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Neg>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12271,7 +12039,7 @@ inline af::AscOpOutput Neg(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput LogicalNot(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput LogicalNot(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::LogicalNot>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12288,7 +12056,7 @@ inline af::AscOpOutput LogicalNot(const char* name, const af::AscOpOutput &x_in)
 
   return op.y;
 }
-inline af::AscOpOutput Max(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Max(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Max>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12305,7 +12073,7 @@ inline af::AscOpOutput Max(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Sum(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Sum(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Sum>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12322,7 +12090,7 @@ inline af::AscOpOutput Sum(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Min(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Min(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Min>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12339,7 +12107,7 @@ inline af::AscOpOutput Min(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Mean(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Mean(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Mean>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12356,7 +12124,7 @@ inline af::AscOpOutput Mean(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Prod(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Prod(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Prod>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12373,7 +12141,7 @@ inline af::AscOpOutput Prod(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Sigmoid(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Sigmoid(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Sigmoid>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12390,7 +12158,7 @@ inline af::AscOpOutput Sigmoid(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Any(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Any(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Any>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12407,7 +12175,7 @@ inline af::AscOpOutput Any(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput All(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput All(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::All>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12424,7 +12192,7 @@ inline af::AscOpOutput All(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Add(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput Add(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Add>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12442,7 +12210,7 @@ inline af::AscOpOutput Add(const char* name, const af::AscOpOutput &x1_in, const
 
   return op.y;
 }
-inline af::AscOpOutput Sub(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput Sub(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Sub>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12460,7 +12228,7 @@ inline af::AscOpOutput Sub(const char* name, const af::AscOpOutput &x1_in, const
 
   return op.y;
 }
-inline af::AscOpOutput Div(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput Div(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Div>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12478,7 +12246,7 @@ inline af::AscOpOutput Div(const char* name, const af::AscOpOutput &x1_in, const
 
   return op.y;
 }
-inline af::AscOpOutput Mul(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput Mul(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Mul>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12496,7 +12264,7 @@ inline af::AscOpOutput Mul(const char* name, const af::AscOpOutput &x1_in, const
 
   return op.y;
 }
-inline af::AscOpOutput Minimum(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput Minimum(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Minimum>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12514,7 +12282,7 @@ inline af::AscOpOutput Minimum(const char* name, const af::AscOpOutput &x1_in, c
 
   return op.y;
 }
-inline af::AscOpOutput Maximum(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput Maximum(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Maximum>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12532,7 +12300,7 @@ inline af::AscOpOutput Maximum(const char* name, const af::AscOpOutput &x1_in, c
 
   return op.y;
 }
-inline af::AscOpOutput TrueDiv(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput TrueDiv(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::TrueDiv>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12550,7 +12318,7 @@ inline af::AscOpOutput TrueDiv(const char* name, const af::AscOpOutput &x1_in, c
 
   return op.y;
 }
-inline af::AscOpOutput Remainder(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput Remainder(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Remainder>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12568,7 +12336,7 @@ inline af::AscOpOutput Remainder(const char* name, const af::AscOpOutput &x1_in,
 
   return op.y;
 }
-inline af::AscOpOutput LogicalOr(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput LogicalOr(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::LogicalOr>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12586,7 +12354,7 @@ inline af::AscOpOutput LogicalOr(const char* name, const af::AscOpOutput &x1_in,
 
   return op.y;
 }
-inline af::AscOpOutput LogicalAnd(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput LogicalAnd(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::LogicalAnd>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12604,7 +12372,7 @@ inline af::AscOpOutput LogicalAnd(const char* name, const af::AscOpOutput &x1_in
 
   return op.y;
 }
-inline af::AscOpOutput Pow(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput Pow(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Pow>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12622,7 +12390,8 @@ inline af::AscOpOutput Pow(const char* name, const af::AscOpOutput &x1_in, const
 
   return op.y;
 }
-inline af::AscOpOutput ClipByValue(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in, const af::AscOpOutput &x3_in) {
+inline af::AscOpOutput ClipByValue(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in,
+                                   const af::AscOpOutput &x3_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::ClipByValue>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12641,7 +12410,7 @@ inline af::AscOpOutput ClipByValue(const char* name, const af::AscOpOutput &x1_i
 
   return op.y;
 }
-inline af::AscOpOutput Ge(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput Ge(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Ge>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12659,7 +12428,7 @@ inline af::AscOpOutput Ge(const char* name, const af::AscOpOutput &x1_in, const 
 
   return op.y;
 }
-inline af::AscOpOutput Eq(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput Eq(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Eq>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12677,7 +12446,7 @@ inline af::AscOpOutput Eq(const char* name, const af::AscOpOutput &x1_in, const 
 
   return op.y;
 }
-inline af::AscOpOutput Ne(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput Ne(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Ne>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12695,7 +12464,7 @@ inline af::AscOpOutput Ne(const char* name, const af::AscOpOutput &x1_in, const 
 
   return op.y;
 }
-inline af::AscOpOutput Gt(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput Gt(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Gt>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12713,7 +12482,7 @@ inline af::AscOpOutput Gt(const char* name, const af::AscOpOutput &x1_in, const 
 
   return op.y;
 }
-inline af::AscOpOutput Le(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput Le(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Le>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12731,7 +12500,7 @@ inline af::AscOpOutput Le(const char* name, const af::AscOpOutput &x1_in, const 
 
   return op.y;
 }
-inline af::AscOpOutput Lt(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput Lt(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Lt>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12749,12 +12518,11 @@ inline af::AscOpOutput Lt(const char* name, const af::AscOpOutput &x1_in, const 
 
   return op.y;
 }
-inline af::AscOpOutput Concat(const char* name) {
+inline af::AscOpOutput Concat(const char *name) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Concat>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
   desc->SetExtAttr(RELATED_OP, op_ptr);
-
 
   op.attr.sched.exec_order = CodeGenUtils::GenNextExecId(op);
   SET_SCHED_AXIS_IF_IN_CONTEXT(op);
@@ -12765,7 +12533,8 @@ inline af::AscOpOutput Concat(const char* name) {
 
   return op.y;
 }
-inline af::AscOpOutput Select(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in, const af::AscOpOutput &x3_in) {
+inline af::AscOpOutput Select(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in,
+                              const af::AscOpOutput &x3_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Select>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12784,7 +12553,8 @@ inline af::AscOpOutput Select(const char* name, const af::AscOpOutput &x1_in, co
 
   return op.y;
 }
-inline af::AscOpOutput Where(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in, const af::AscOpOutput &x3_in) {
+inline af::AscOpOutput Where(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in,
+                             const af::AscOpOutput &x3_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Where>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12803,7 +12573,8 @@ inline af::AscOpOutput Where(const char* name, const af::AscOpOutput &x1_in, con
 
   return op.y;
 }
-inline af::AscOpOutput MaskedFill(const char* name, const af::AscOpOutput &x_in, const af::AscOpOutput &mask_in, const af::AscOpOutput &value_in) {
+inline af::AscOpOutput MaskedFill(const char *name, const af::AscOpOutput &x_in, const af::AscOpOutput &mask_in,
+                                  const af::AscOpOutput &value_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::MaskedFill>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12822,7 +12593,7 @@ inline af::AscOpOutput MaskedFill(const char* name, const af::AscOpOutput &x_in,
 
   return op.y;
 }
-inline af::AscOpOutput Ub2ub(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Ub2ub(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Ub2ub>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12839,7 +12610,7 @@ inline af::AscOpOutput Ub2ub(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput LeakyRelu(const char* name, const af::AscOpOutput &x_in, const float &negative_slope) {
+inline af::AscOpOutput LeakyRelu(const char *name, const af::AscOpOutput &x_in, const float &negative_slope) {
   const auto &op_ptr = std::make_shared<af::ascir_op::LeakyRelu>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12858,7 +12629,7 @@ inline af::AscOpOutput LeakyRelu(const char* name, const af::AscOpOutput &x_in, 
 
   return op.y;
 }
-inline af::AscOpOutput LeakyRelu(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput LeakyRelu(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::LeakyRelu>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12875,7 +12646,7 @@ inline af::AscOpOutput LeakyRelu(const char* name, const af::AscOpOutput &x_in) 
 
   return op.y;
 }
-inline af::AscOpOutput BitwiseAnd(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput BitwiseAnd(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::BitwiseAnd>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12893,7 +12664,8 @@ inline af::AscOpOutput BitwiseAnd(const char* name, const af::AscOpOutput &x1_in
 
   return op.y;
 }
-inline af::AscOpOutput Gather(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in, const int64_t &axis, const bool &negative_index_support) {
+inline af::AscOpOutput Gather(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in,
+                              const int64_t &axis, const bool &negative_index_support) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Gather>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12914,7 +12686,7 @@ inline af::AscOpOutput Gather(const char* name, const af::AscOpOutput &x1_in, co
 
   return op.y;
 }
-inline af::AscOpOutput Gather(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput Gather(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Gather>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12932,7 +12704,7 @@ inline af::AscOpOutput Gather(const char* name, const af::AscOpOutput &x1_in, co
 
   return op.y;
 }
-inline af::AscOpOutput Transpose(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Transpose(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Transpose>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12949,7 +12721,10 @@ inline af::AscOpOutput Transpose(const char* name, const af::AscOpOutput &x_in) 
 
   return op.y;
 }
-inline std::tuple<af::AscOpOutput, af::AscOpOutput, af::AscOpOutput> FlashSoftmax(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in, const af::AscOpOutput &x3_in) {
+inline std::tuple<af::AscOpOutput, af::AscOpOutput, af::AscOpOutput> FlashSoftmax(const char *name,
+                                                                                  const af::AscOpOutput &x1_in,
+                                                                                  const af::AscOpOutput &x2_in,
+                                                                                  const af::AscOpOutput &x3_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::FlashSoftmax>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12976,9 +12751,9 @@ inline std::tuple<af::AscOpOutput, af::AscOpOutput, af::AscOpOutput> FlashSoftma
   *op.y2.vectorized_axis = AxisUtils::GetDefaultVectorizedAxis(*op.y2.axis, op.attr.sched.loop_axis);
   *op.y3.vectorized_axis = AxisUtils::GetDefaultVectorizedAxis(*op.y3.axis, op.attr.sched.loop_axis);
 
-  return std::make_tuple(op.y1 ,op.y2 ,op.y3);
+  return std::make_tuple(op.y1, op.y2, op.y3);
 }
-inline af::AscOpOutput FloorDiv(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput FloorDiv(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::FloorDiv>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -12996,7 +12771,7 @@ inline af::AscOpOutput FloorDiv(const char* name, const af::AscOpOutput &x1_in, 
 
   return op.y;
 }
-inline af::AscOpOutput Gelu(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Gelu(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Gelu>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13013,7 +12788,8 @@ inline af::AscOpOutput Gelu(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Axpy(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in, const float &alpha) {
+inline af::AscOpOutput Axpy(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in,
+                            const float &alpha) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Axpy>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13033,7 +12809,7 @@ inline af::AscOpOutput Axpy(const char* name, const af::AscOpOutput &x1_in, cons
 
   return op.y;
 }
-inline af::AscOpOutput Axpy(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput Axpy(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Axpy>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13051,7 +12827,9 @@ inline af::AscOpOutput Axpy(const char* name, const af::AscOpOutput &x1_in, cons
 
   return op.y;
 }
-inline af::AscOpOutput MatMul(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in, const int64_t &offset_x, const int64_t &transpose_x1, const int64_t &transpose_x2, const int64_t &has_relu, const int64_t &enable_hf32) {
+inline af::AscOpOutput MatMul(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in,
+                              const int64_t &offset_x, const int64_t &transpose_x1, const int64_t &transpose_x2,
+                              const int64_t &has_relu, const int64_t &enable_hf32) {
   const auto &op_ptr = std::make_shared<af::ascir_op::MatMul>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13075,7 +12853,7 @@ inline af::AscOpOutput MatMul(const char* name, const af::AscOpOutput &x1_in, co
 
   return op.y;
 }
-inline af::AscOpOutput MatMul(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput MatMul(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::MatMul>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13093,7 +12871,9 @@ inline af::AscOpOutput MatMul(const char* name, const af::AscOpOutput &x1_in, co
 
   return op.y;
 }
-inline af::AscOpOutput MatMulBias(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in, const af::AscOpOutput &bias_in, const int64_t &offset_x, const int64_t &transpose_x1, const int64_t &transpose_x2, const int64_t &has_relu, const int64_t &enable_hf32) {
+inline af::AscOpOutput MatMulBias(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in,
+                                  const af::AscOpOutput &bias_in, const int64_t &offset_x, const int64_t &transpose_x1,
+                                  const int64_t &transpose_x2, const int64_t &has_relu, const int64_t &enable_hf32) {
   const auto &op_ptr = std::make_shared<af::ascir_op::MatMulBias>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13118,7 +12898,8 @@ inline af::AscOpOutput MatMulBias(const char* name, const af::AscOpOutput &x1_in
 
   return op.y;
 }
-inline af::AscOpOutput MatMulBias(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in, const af::AscOpOutput &bias_in) {
+inline af::AscOpOutput MatMulBias(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in,
+                                  const af::AscOpOutput &bias_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::MatMulBias>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13137,7 +12918,10 @@ inline af::AscOpOutput MatMulBias(const char* name, const af::AscOpOutput &x1_in
 
   return op.y;
 }
-inline af::AscOpOutput MatMulOffset(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in, const af::AscOpOutput &offset_w_in, const int64_t &offset_x, const int64_t &transpose_x1, const int64_t &transpose_x2, const int64_t &has_relu, const int64_t &enable_hf32) {
+inline af::AscOpOutput MatMulOffset(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in,
+                                    const af::AscOpOutput &offset_w_in, const int64_t &offset_x,
+                                    const int64_t &transpose_x1, const int64_t &transpose_x2, const int64_t &has_relu,
+                                    const int64_t &enable_hf32) {
   const auto &op_ptr = std::make_shared<af::ascir_op::MatMulOffset>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13162,7 +12946,8 @@ inline af::AscOpOutput MatMulOffset(const char* name, const af::AscOpOutput &x1_
 
   return op.y;
 }
-inline af::AscOpOutput MatMulOffset(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in, const af::AscOpOutput &offset_w_in) {
+inline af::AscOpOutput MatMulOffset(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in,
+                                    const af::AscOpOutput &offset_w_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::MatMulOffset>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13181,7 +12966,11 @@ inline af::AscOpOutput MatMulOffset(const char* name, const af::AscOpOutput &x1_
 
   return op.y;
 }
-inline af::AscOpOutput MatMulOffsetBias(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in, const af::AscOpOutput &bias_in, const af::AscOpOutput &offset_w_in, const int64_t &offset_x, const int64_t &transpose_x1, const int64_t &transpose_x2, const int64_t &has_relu, const int64_t &enable_hf32) {
+inline af::AscOpOutput MatMulOffsetBias(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in,
+                                        const af::AscOpOutput &bias_in, const af::AscOpOutput &offset_w_in,
+                                        const int64_t &offset_x, const int64_t &transpose_x1,
+                                        const int64_t &transpose_x2, const int64_t &has_relu,
+                                        const int64_t &enable_hf32) {
   const auto &op_ptr = std::make_shared<af::ascir_op::MatMulOffsetBias>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13207,7 +12996,8 @@ inline af::AscOpOutput MatMulOffsetBias(const char* name, const af::AscOpOutput 
 
   return op.y;
 }
-inline af::AscOpOutput MatMulOffsetBias(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in, const af::AscOpOutput &bias_in, const af::AscOpOutput &offset_w_in) {
+inline af::AscOpOutput MatMulOffsetBias(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in,
+                                        const af::AscOpOutput &bias_in, const af::AscOpOutput &offset_w_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::MatMulOffsetBias>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13227,7 +13017,9 @@ inline af::AscOpOutput MatMulOffsetBias(const char* name, const af::AscOpOutput 
 
   return op.y;
 }
-inline af::AscOpOutput BatchMatMul(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in, const int64_t &offset_x, const int64_t &has_relu, const int64_t &enable_hf32, const int64_t &adj_x1, const int64_t &adj_x2) {
+inline af::AscOpOutput BatchMatMul(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in,
+                                   const int64_t &offset_x, const int64_t &has_relu, const int64_t &enable_hf32,
+                                   const int64_t &adj_x1, const int64_t &adj_x2) {
   const auto &op_ptr = std::make_shared<af::ascir_op::BatchMatMul>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13251,7 +13043,7 @@ inline af::AscOpOutput BatchMatMul(const char* name, const af::AscOpOutput &x1_i
 
   return op.y;
 }
-inline af::AscOpOutput BatchMatMul(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput BatchMatMul(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::BatchMatMul>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13269,7 +13061,9 @@ inline af::AscOpOutput BatchMatMul(const char* name, const af::AscOpOutput &x1_i
 
   return op.y;
 }
-inline af::AscOpOutput BatchMatMulBias(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in, const af::AscOpOutput &bias_in, const int64_t &offset_x, const int64_t &has_relu, const int64_t &enable_hf32, const int64_t &adj_x1, const int64_t &adj_x2) {
+inline af::AscOpOutput BatchMatMulBias(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in,
+                                       const af::AscOpOutput &bias_in, const int64_t &offset_x, const int64_t &has_relu,
+                                       const int64_t &enable_hf32, const int64_t &adj_x1, const int64_t &adj_x2) {
   const auto &op_ptr = std::make_shared<af::ascir_op::BatchMatMulBias>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13294,7 +13088,8 @@ inline af::AscOpOutput BatchMatMulBias(const char* name, const af::AscOpOutput &
 
   return op.y;
 }
-inline af::AscOpOutput BatchMatMulBias(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in, const af::AscOpOutput &bias_in) {
+inline af::AscOpOutput BatchMatMulBias(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in,
+                                       const af::AscOpOutput &bias_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::BatchMatMulBias>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13313,7 +13108,10 @@ inline af::AscOpOutput BatchMatMulBias(const char* name, const af::AscOpOutput &
 
   return op.y;
 }
-inline af::AscOpOutput BatchMatMulOffset(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in, const af::AscOpOutput &offset_w_in, const int64_t &offset_x, const int64_t &has_relu, const int64_t &enable_hf32, const int64_t &adj_x1, const int64_t &adj_x2) {
+inline af::AscOpOutput BatchMatMulOffset(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in,
+                                         const af::AscOpOutput &offset_w_in, const int64_t &offset_x,
+                                         const int64_t &has_relu, const int64_t &enable_hf32, const int64_t &adj_x1,
+                                         const int64_t &adj_x2) {
   const auto &op_ptr = std::make_shared<af::ascir_op::BatchMatMulOffset>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13338,7 +13136,8 @@ inline af::AscOpOutput BatchMatMulOffset(const char* name, const af::AscOpOutput
 
   return op.y;
 }
-inline af::AscOpOutput BatchMatMulOffset(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in, const af::AscOpOutput &offset_w_in) {
+inline af::AscOpOutput BatchMatMulOffset(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in,
+                                         const af::AscOpOutput &offset_w_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::BatchMatMulOffset>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13357,7 +13156,11 @@ inline af::AscOpOutput BatchMatMulOffset(const char* name, const af::AscOpOutput
 
   return op.y;
 }
-inline af::AscOpOutput BatchMatMulOffsetBias(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in, const af::AscOpOutput &bias_in, const af::AscOpOutput &offset_w_in, const int64_t &offset_x, const int64_t &has_relu, const int64_t &enable_hf32, const int64_t &adj_x1, const int64_t &adj_x2) {
+inline af::AscOpOutput BatchMatMulOffsetBias(const char *name, const af::AscOpOutput &x1_in,
+                                             const af::AscOpOutput &x2_in, const af::AscOpOutput &bias_in,
+                                             const af::AscOpOutput &offset_w_in, const int64_t &offset_x,
+                                             const int64_t &has_relu, const int64_t &enable_hf32, const int64_t &adj_x1,
+                                             const int64_t &adj_x2) {
   const auto &op_ptr = std::make_shared<af::ascir_op::BatchMatMulOffsetBias>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13383,7 +13186,9 @@ inline af::AscOpOutput BatchMatMulOffsetBias(const char* name, const af::AscOpOu
 
   return op.y;
 }
-inline af::AscOpOutput BatchMatMulOffsetBias(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in, const af::AscOpOutput &bias_in, const af::AscOpOutput &offset_w_in) {
+inline af::AscOpOutput BatchMatMulOffsetBias(const char *name, const af::AscOpOutput &x1_in,
+                                             const af::AscOpOutput &x2_in, const af::AscOpOutput &bias_in,
+                                             const af::AscOpOutput &offset_w_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::BatchMatMulOffsetBias>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13403,7 +13208,11 @@ inline af::AscOpOutput BatchMatMulOffsetBias(const char* name, const af::AscOpOu
 
   return op.y;
 }
-inline af::AscOpOutput Conv2D(const char* name, const af::AscOpOutput &x_in, const af::AscOpOutput &filter_in, const std::vector<int64_t> &strides, const std::vector<int64_t> &pads, const std::vector<int64_t> &dilations, const int64_t &groups, const int64_t &has_relu, const std::string &pad_mode, const std::string &data_format, const int64_t &offset_x, const bool &enable_hf32) {
+inline af::AscOpOutput Conv2D(const char *name, const af::AscOpOutput &x_in, const af::AscOpOutput &filter_in,
+                              const std::vector<int64_t> &strides, const std::vector<int64_t> &pads,
+                              const std::vector<int64_t> &dilations, const int64_t &groups, const int64_t &has_relu,
+                              const std::string &pad_mode, const std::string &data_format, const int64_t &offset_x,
+                              const bool &enable_hf32) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Conv2D>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13431,7 +13240,7 @@ inline af::AscOpOutput Conv2D(const char* name, const af::AscOpOutput &x_in, con
 
   return op.y;
 }
-inline af::AscOpOutput Conv2D(const char* name, const af::AscOpOutput &x_in, const af::AscOpOutput &filter_in) {
+inline af::AscOpOutput Conv2D(const char *name, const af::AscOpOutput &x_in, const af::AscOpOutput &filter_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Conv2D>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13449,7 +13258,11 @@ inline af::AscOpOutput Conv2D(const char* name, const af::AscOpOutput &x_in, con
 
   return op.y;
 }
-inline af::AscOpOutput Conv2DBias(const char* name, const af::AscOpOutput &x_in, const af::AscOpOutput &filter_in, const af::AscOpOutput &bias_in, const std::vector<int64_t> &strides, const std::vector<int64_t> &pads, const std::vector<int64_t> &dilations, const int64_t &groups, const int64_t &has_relu, const std::string &pad_mode, const std::string &data_format, const int64_t &offset_x, const bool &enable_hf32) {
+inline af::AscOpOutput Conv2DBias(const char *name, const af::AscOpOutput &x_in, const af::AscOpOutput &filter_in,
+                                  const af::AscOpOutput &bias_in, const std::vector<int64_t> &strides,
+                                  const std::vector<int64_t> &pads, const std::vector<int64_t> &dilations,
+                                  const int64_t &groups, const int64_t &has_relu, const std::string &pad_mode,
+                                  const std::string &data_format, const int64_t &offset_x, const bool &enable_hf32) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Conv2DBias>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13478,7 +13291,8 @@ inline af::AscOpOutput Conv2DBias(const char* name, const af::AscOpOutput &x_in,
 
   return op.y;
 }
-inline af::AscOpOutput Conv2DBias(const char* name, const af::AscOpOutput &x_in, const af::AscOpOutput &filter_in, const af::AscOpOutput &bias_in) {
+inline af::AscOpOutput Conv2DBias(const char *name, const af::AscOpOutput &x_in, const af::AscOpOutput &filter_in,
+                                  const af::AscOpOutput &bias_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Conv2DBias>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13497,7 +13311,11 @@ inline af::AscOpOutput Conv2DBias(const char* name, const af::AscOpOutput &x_in,
 
   return op.y;
 }
-inline af::AscOpOutput Conv2DOffset(const char* name, const af::AscOpOutput &x_in, const af::AscOpOutput &filter_in, const af::AscOpOutput &offset_w_in, const std::vector<int64_t> &strides, const std::vector<int64_t> &pads, const std::vector<int64_t> &dilations, const int64_t &groups, const int64_t &has_relu, const std::string &pad_mode, const std::string &data_format, const int64_t &offset_x, const bool &enable_hf32) {
+inline af::AscOpOutput Conv2DOffset(const char *name, const af::AscOpOutput &x_in, const af::AscOpOutput &filter_in,
+                                    const af::AscOpOutput &offset_w_in, const std::vector<int64_t> &strides,
+                                    const std::vector<int64_t> &pads, const std::vector<int64_t> &dilations,
+                                    const int64_t &groups, const int64_t &has_relu, const std::string &pad_mode,
+                                    const std::string &data_format, const int64_t &offset_x, const bool &enable_hf32) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Conv2DOffset>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13526,7 +13344,8 @@ inline af::AscOpOutput Conv2DOffset(const char* name, const af::AscOpOutput &x_i
 
   return op.y;
 }
-inline af::AscOpOutput Conv2DOffset(const char* name, const af::AscOpOutput &x_in, const af::AscOpOutput &filter_in, const af::AscOpOutput &offset_w_in) {
+inline af::AscOpOutput Conv2DOffset(const char *name, const af::AscOpOutput &x_in, const af::AscOpOutput &filter_in,
+                                    const af::AscOpOutput &offset_w_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Conv2DOffset>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13545,7 +13364,13 @@ inline af::AscOpOutput Conv2DOffset(const char* name, const af::AscOpOutput &x_i
 
   return op.y;
 }
-inline af::AscOpOutput Conv2DOffsetBias(const char* name, const af::AscOpOutput &x_in, const af::AscOpOutput &filter_in, const af::AscOpOutput &bias_in, const af::AscOpOutput &offset_w_in, const std::vector<int64_t> &strides, const std::vector<int64_t> &pads, const std::vector<int64_t> &dilations, const int64_t &groups, const int64_t &has_relu, const std::string &pad_mode, const std::string &data_format, const int64_t &offset_x, const bool &enable_hf32) {
+inline af::AscOpOutput Conv2DOffsetBias(const char *name, const af::AscOpOutput &x_in, const af::AscOpOutput &filter_in,
+                                        const af::AscOpOutput &bias_in, const af::AscOpOutput &offset_w_in,
+                                        const std::vector<int64_t> &strides, const std::vector<int64_t> &pads,
+                                        const std::vector<int64_t> &dilations, const int64_t &groups,
+                                        const int64_t &has_relu, const std::string &pad_mode,
+                                        const std::string &data_format, const int64_t &offset_x,
+                                        const bool &enable_hf32) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Conv2DOffsetBias>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13575,7 +13400,8 @@ inline af::AscOpOutput Conv2DOffsetBias(const char* name, const af::AscOpOutput 
 
   return op.y;
 }
-inline af::AscOpOutput Conv2DOffsetBias(const char* name, const af::AscOpOutput &x_in, const af::AscOpOutput &filter_in, const af::AscOpOutput &bias_in, const af::AscOpOutput &offset_w_in) {
+inline af::AscOpOutput Conv2DOffsetBias(const char *name, const af::AscOpOutput &x_in, const af::AscOpOutput &filter_in,
+                                        const af::AscOpOutput &bias_in, const af::AscOpOutput &offset_w_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Conv2DOffsetBias>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13595,7 +13421,7 @@ inline af::AscOpOutput Conv2DOffsetBias(const char* name, const af::AscOpOutput 
 
   return op.y;
 }
-inline af::AscOpOutput Square(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Square(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Square>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13612,7 +13438,7 @@ inline af::AscOpOutput Square(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput RoundToInt(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput RoundToInt(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::RoundToInt>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13629,7 +13455,7 @@ inline af::AscOpOutput RoundToInt(const char* name, const af::AscOpOutput &x_in)
 
   return op.y;
 }
-inline af::AscOpOutput TruncToInt(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput TruncToInt(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::TruncToInt>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13646,7 +13472,7 @@ inline af::AscOpOutput TruncToInt(const char* name, const af::AscOpOutput &x_in)
 
   return op.y;
 }
-inline af::AscOpOutput Xor(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput Xor(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Xor>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13664,7 +13490,7 @@ inline af::AscOpOutput Xor(const char* name, const af::AscOpOutput &x1_in, const
 
   return op.y;
 }
-inline af::AscOpOutput Trunc(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Trunc(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Trunc>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13681,7 +13507,7 @@ inline af::AscOpOutput Trunc(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Tan(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Tan(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Tan>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13698,7 +13524,7 @@ inline af::AscOpOutput Tan(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput TruncDiv(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput TruncDiv(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::TruncDiv>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13716,7 +13542,7 @@ inline af::AscOpOutput TruncDiv(const char* name, const af::AscOpOutput &x1_in, 
 
   return op.y;
 }
-inline af::AscOpOutput Sinh(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Sinh(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Sinh>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13733,7 +13559,7 @@ inline af::AscOpOutput Sinh(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput ModifiedBesselI0(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput ModifiedBesselI0(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::ModifiedBesselI0>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13750,7 +13576,7 @@ inline af::AscOpOutput ModifiedBesselI0(const char* name, const af::AscOpOutput 
 
   return op.y;
 }
-inline af::AscOpOutput ModifiedBesselI1(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput ModifiedBesselI1(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::ModifiedBesselI1>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13767,7 +13593,7 @@ inline af::AscOpOutput ModifiedBesselI1(const char* name, const af::AscOpOutput 
 
   return op.y;
 }
-inline af::AscOpOutput ModifiedBesselK0(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput ModifiedBesselK0(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::ModifiedBesselK0>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13784,7 +13610,7 @@ inline af::AscOpOutput ModifiedBesselK0(const char* name, const af::AscOpOutput 
 
   return op.y;
 }
-inline af::AscOpOutput ModifiedBesselK1(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput ModifiedBesselK1(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::ModifiedBesselK1>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13801,7 +13627,7 @@ inline af::AscOpOutput ModifiedBesselK1(const char* name, const af::AscOpOutput 
 
   return op.y;
 }
-inline af::AscOpOutput LaguerrePolynomialL(const char* name, const af::AscOpOutput &x_in, const af::AscOpOutput &n_in) {
+inline af::AscOpOutput LaguerrePolynomialL(const char *name, const af::AscOpOutput &x_in, const af::AscOpOutput &n_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::LaguerrePolynomialL>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13819,7 +13645,7 @@ inline af::AscOpOutput LaguerrePolynomialL(const char* name, const af::AscOpOutp
 
   return op.y;
 }
-inline af::AscOpOutput LegendrePolynomialP(const char* name, const af::AscOpOutput &x_in, const af::AscOpOutput &n_in) {
+inline af::AscOpOutput LegendrePolynomialP(const char *name, const af::AscOpOutput &x_in, const af::AscOpOutput &n_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::LegendrePolynomialP>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13837,7 +13663,7 @@ inline af::AscOpOutput LegendrePolynomialP(const char* name, const af::AscOpOutp
 
   return op.y;
 }
-inline af::AscOpOutput AiryAi(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput AiryAi(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::AiryAi>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13854,7 +13680,7 @@ inline af::AscOpOutput AiryAi(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Erfinv(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Erfinv(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Erfinv>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13871,7 +13697,7 @@ inline af::AscOpOutput Erfinv(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Nddma(const char* name, const af::AscOpOutput &x_in, const Expression &offset) {
+inline af::AscOpOutput Nddma(const char *name, const af::AscOpOutput &x_in, const Expression &offset) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Nddma>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13890,7 +13716,7 @@ inline af::AscOpOutput Nddma(const char* name, const af::AscOpOutput &x_in, cons
 
   return op.y;
 }
-inline af::AscOpOutput Nddma(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Nddma(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Nddma>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13907,7 +13733,7 @@ inline af::AscOpOutput Nddma(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Round(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Round(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Round>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13924,7 +13750,7 @@ inline af::AscOpOutput Round(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Exp2(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Exp2(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Exp2>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13941,7 +13767,7 @@ inline af::AscOpOutput Exp2(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Floor(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Floor(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Floor>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13958,7 +13784,8 @@ inline af::AscOpOutput Floor(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Fma(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in, const af::AscOpOutput &x3_in) {
+inline af::AscOpOutput Fma(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in,
+                           const af::AscOpOutput &x3_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Fma>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13977,7 +13804,7 @@ inline af::AscOpOutput Fma(const char* name, const af::AscOpOutput &x1_in, const
 
   return op.y;
 }
-inline af::AscOpOutput Expm(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Expm(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Expm>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -13994,7 +13821,7 @@ inline af::AscOpOutput Expm(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Log2(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Log2(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Log2>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14011,7 +13838,7 @@ inline af::AscOpOutput Log2(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput LShift(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput LShift(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::LShift>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14029,7 +13856,7 @@ inline af::AscOpOutput LShift(const char* name, const af::AscOpOutput &x1_in, co
 
   return op.y;
 }
-inline af::AscOpOutput Mod(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput Mod(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Mod>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14047,7 +13874,7 @@ inline af::AscOpOutput Mod(const char* name, const af::AscOpOutput &x1_in, const
 
   return op.y;
 }
-inline af::AscOpOutput BitwiseNot(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput BitwiseNot(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::BitwiseNot>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14064,7 +13891,7 @@ inline af::AscOpOutput BitwiseNot(const char* name, const af::AscOpOutput &x_in)
 
   return op.y;
 }
-inline af::AscOpOutput BitwiseOr(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput BitwiseOr(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::BitwiseOr>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14082,7 +13909,7 @@ inline af::AscOpOutput BitwiseOr(const char* name, const af::AscOpOutput &x1_in,
 
   return op.y;
 }
-inline af::AscOpOutput BitwiseXor(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput BitwiseXor(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::BitwiseXor>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14100,7 +13927,7 @@ inline af::AscOpOutput BitwiseXor(const char* name, const af::AscOpOutput &x1_in
 
   return op.y;
 }
-inline af::AscOpOutput Ceil(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Ceil(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Ceil>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14117,7 +13944,7 @@ inline af::AscOpOutput Ceil(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Cos(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Cos(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Cos>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14134,7 +13961,7 @@ inline af::AscOpOutput Cos(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Acos(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Acos(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Acos>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14151,7 +13978,7 @@ inline af::AscOpOutput Acos(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Cosh(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Cosh(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Cosh>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14168,7 +13995,7 @@ inline af::AscOpOutput Cosh(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Digamma(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Digamma(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Digamma>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14185,7 +14012,7 @@ inline af::AscOpOutput Digamma(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Erfc(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Erfc(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Erfc>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14202,7 +14029,7 @@ inline af::AscOpOutput Erfc(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Erfcx(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Erfcx(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Erfcx>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14219,7 +14046,7 @@ inline af::AscOpOutput Erfcx(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Atan2(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput Atan2(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Atan2>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14237,7 +14064,7 @@ inline af::AscOpOutput Atan2(const char* name, const af::AscOpOutput &x1_in, con
 
   return op.y;
 }
-inline af::AscOpOutput CopySign(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput CopySign(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::CopySign>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14255,7 +14082,7 @@ inline af::AscOpOutput CopySign(const char* name, const af::AscOpOutput &x1_in, 
 
   return op.y;
 }
-inline af::AscOpOutput Ceil2Int(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Ceil2Int(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Ceil2Int>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14272,7 +14099,7 @@ inline af::AscOpOutput Ceil2Int(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput FloorToInt(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput FloorToInt(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::FloorToInt>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14289,7 +14116,7 @@ inline af::AscOpOutput FloorToInt(const char* name, const af::AscOpOutput &x_in)
 
   return op.y;
 }
-inline af::AscOpOutput Fmod(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput Fmod(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Fmod>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14307,7 +14134,7 @@ inline af::AscOpOutput Fmod(const char* name, const af::AscOpOutput &x1_in, cons
 
   return op.y;
 }
-inline af::AscOpOutput Hypot(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput Hypot(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Hypot>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14325,7 +14152,7 @@ inline af::AscOpOutput Hypot(const char* name, const af::AscOpOutput &x1_in, con
 
   return op.y;
 }
-inline af::AscOpOutput Lgamma(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Lgamma(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Lgamma>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14342,7 +14169,7 @@ inline af::AscOpOutput Lgamma(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Log10(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Log10(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Log10>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14359,7 +14186,7 @@ inline af::AscOpOutput Log10(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput LogicalXor(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput LogicalXor(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::LogicalXor>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14377,7 +14204,7 @@ inline af::AscOpOutput LogicalXor(const char* name, const af::AscOpOutput &x1_in
 
   return op.y;
 }
-inline af::AscOpOutput Log1p(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Log1p(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Log1p>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14394,7 +14221,7 @@ inline af::AscOpOutput Log1p(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Sin(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Sin(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Sin>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14411,7 +14238,7 @@ inline af::AscOpOutput Sin(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Acosh(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Acosh(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Acosh>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14428,7 +14255,7 @@ inline af::AscOpOutput Acosh(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Asin(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Asin(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Asin>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14445,7 +14272,7 @@ inline af::AscOpOutput Asin(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Asinh(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Asinh(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Asinh>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14462,7 +14289,7 @@ inline af::AscOpOutput Asinh(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Atan(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Atan(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Atan>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14479,7 +14306,7 @@ inline af::AscOpOutput Atan(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput Atanh(const char* name, const af::AscOpOutput &x_in) {
+inline af::AscOpOutput Atanh(const char *name, const af::AscOpOutput &x_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::Atanh>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14496,7 +14323,7 @@ inline af::AscOpOutput Atanh(const char* name, const af::AscOpOutput &x_in) {
 
   return op.y;
 }
-inline af::AscOpOutput RShift(const char* name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
+inline af::AscOpOutput RShift(const char *name, const af::AscOpOutput &x1_in, const af::AscOpOutput &x2_in) {
   const auto &op_ptr = std::make_shared<af::ascir_op::RShift>(name);
   auto &op = *op_ptr;
   const auto &desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -14514,150 +14341,148 @@ inline af::AscOpOutput RShift(const char* name, const af::AscOpOutput &x1_in, co
 
   return op.y;
 }
-}
+}  // namespace cg
 inline af::Status CommonInferDtype(const std::string &type, const std::vector<DataType> &input_dtypes,
-                                   std::vector<DataType> &expect_output_dtypes,
-                                   const std::string &npu_arch) {
-  using func = af::Status (*)(const std::vector<DataType> &input_dtypes, 
-                              std::vector<DataType> &expect_output_dtypes,
+                                   std::vector<DataType> &expect_output_dtypes, const std::string &npu_arch) {
+  using func = af::Status (*)(const std::vector<DataType> &input_dtypes, std::vector<DataType> &expect_output_dtypes,
                               const std::string &npu_arch);
   static const std::unordered_map<std::string, func> func_table = {
-    {"Data", ::af::ascir_op::Data::InferDataType},
-    {"VectorFunc", ::af::ascir_op::VectorFunc::InferDataType},
-    {"Scalar", ::af::ascir_op::Scalar::InferDataType},
-    {"ScalarData", ::af::ascir_op::ScalarData::InferDataType},
-    {"IndexExpr", ::af::ascir_op::IndexExpr::InferDataType},
-    {"Output", ::af::ascir_op::Output::InferDataType},
-    {"Workspace", ::af::ascir_op::Workspace::InferDataType},
-    {"Load", ::af::ascir_op::Load::InferDataType},
-    {"Store", ::af::ascir_op::Store::InferDataType},
-    {"Broadcast", ::af::ascir_op::Broadcast::InferDataType},
-    {"RemovePad", ::af::ascir_op::RemovePad::InferDataType},
-    {"Pad", ::af::ascir_op::Pad::InferDataType},
-    {"Nop", ::af::ascir_op::Nop::InferDataType},
-    {"Cast", ::af::ascir_op::Cast::InferDataType},
-    {"Abs", ::af::ascir_op::Abs::InferDataType},
-    {"Exp", ::af::ascir_op::Exp::InferDataType},
-    {"Ln", ::af::ascir_op::Ln::InferDataType},
-    {"ArgMax", ::af::ascir_op::ArgMax::InferDataType},
-    {"ArgMaxMultiRPhase1", ::af::ascir_op::ArgMaxMultiRPhase1::InferDataType},
-    {"ArgMaxMultiRPhase2", ::af::ascir_op::ArgMaxMultiRPhase2::InferDataType},
-    {"Sqrt", ::af::ascir_op::Sqrt::InferDataType},
-    {"Rsqrt", ::af::ascir_op::Rsqrt::InferDataType},
-    {"Reciprocal", ::af::ascir_op::Reciprocal::InferDataType},
-    {"Erf", ::af::ascir_op::Erf::InferDataType},
-    {"Sign", ::af::ascir_op::Sign::InferDataType},
-    {"Tanh", ::af::ascir_op::Tanh::InferDataType},
-    {"Isnan", ::af::ascir_op::Isnan::InferDataType},
-    {"IsFinite", ::af::ascir_op::IsFinite::InferDataType},
-    {"IsInf", ::af::ascir_op::IsInf::InferDataType},
-    {"Relu", ::af::ascir_op::Relu::InferDataType},
-    {"Neg", ::af::ascir_op::Neg::InferDataType},
-    {"LogicalNot", ::af::ascir_op::LogicalNot::InferDataType},
-    {"Max", ::af::ascir_op::Max::InferDataType},
-    {"Sum", ::af::ascir_op::Sum::InferDataType},
-    {"Min", ::af::ascir_op::Min::InferDataType},
-    {"Mean", ::af::ascir_op::Mean::InferDataType},
-    {"Prod", ::af::ascir_op::Prod::InferDataType},
-    {"Sigmoid", ::af::ascir_op::Sigmoid::InferDataType},
-    {"Any", ::af::ascir_op::Any::InferDataType},
-    {"All", ::af::ascir_op::All::InferDataType},
-    {"Add", ::af::ascir_op::Add::InferDataType},
-    {"Sub", ::af::ascir_op::Sub::InferDataType},
-    {"Div", ::af::ascir_op::Div::InferDataType},
-    {"Mul", ::af::ascir_op::Mul::InferDataType},
-    {"Minimum", ::af::ascir_op::Minimum::InferDataType},
-    {"Maximum", ::af::ascir_op::Maximum::InferDataType},
-    {"TrueDiv", ::af::ascir_op::TrueDiv::InferDataType},
-    {"Remainder", ::af::ascir_op::Remainder::InferDataType},
-    {"LogicalOr", ::af::ascir_op::LogicalOr::InferDataType},
-    {"LogicalAnd", ::af::ascir_op::LogicalAnd::InferDataType},
-    {"Pow", ::af::ascir_op::Pow::InferDataType},
-    {"ClipByValue", ::af::ascir_op::ClipByValue::InferDataType},
-    {"Ge", ::af::ascir_op::Ge::InferDataType},
-    {"Eq", ::af::ascir_op::Eq::InferDataType},
-    {"Ne", ::af::ascir_op::Ne::InferDataType},
-    {"Gt", ::af::ascir_op::Gt::InferDataType},
-    {"Le", ::af::ascir_op::Le::InferDataType},
-    {"Lt", ::af::ascir_op::Lt::InferDataType},
-    {"Concat", ::af::ascir_op::Concat::InferDataType},
-    {"Select", ::af::ascir_op::Select::InferDataType},
-    {"Where", ::af::ascir_op::Where::InferDataType},
-    {"MaskedFill", ::af::ascir_op::MaskedFill::InferDataType},
-    {"Ub2ub", ::af::ascir_op::Ub2ub::InferDataType},
-    {"LeakyRelu", ::af::ascir_op::LeakyRelu::InferDataType},
-    {"BitwiseAnd", ::af::ascir_op::BitwiseAnd::InferDataType},
-    {"Gather", ::af::ascir_op::Gather::InferDataType},
-    {"Transpose", ::af::ascir_op::Transpose::InferDataType},
-    {"FlashSoftmax", ::af::ascir_op::FlashSoftmax::InferDataType},
-    {"FloorDiv", ::af::ascir_op::FloorDiv::InferDataType},
-    {"Gelu", ::af::ascir_op::Gelu::InferDataType},
-    {"Axpy", ::af::ascir_op::Axpy::InferDataType},
-    {"MatMul", ::af::ascir_op::MatMul::InferDataType},
-    {"MatMulBias", ::af::ascir_op::MatMulBias::InferDataType},
-    {"MatMulOffset", ::af::ascir_op::MatMulOffset::InferDataType},
-    {"MatMulOffsetBias", ::af::ascir_op::MatMulOffsetBias::InferDataType},
-    {"BatchMatMul", ::af::ascir_op::BatchMatMul::InferDataType},
-    {"BatchMatMulBias", ::af::ascir_op::BatchMatMulBias::InferDataType},
-    {"BatchMatMulOffset", ::af::ascir_op::BatchMatMulOffset::InferDataType},
-    {"BatchMatMulOffsetBias", ::af::ascir_op::BatchMatMulOffsetBias::InferDataType},
-    {"Conv2D", ::af::ascir_op::Conv2D::InferDataType},
-    {"Conv2DBias", ::af::ascir_op::Conv2DBias::InferDataType},
-    {"Conv2DOffset", ::af::ascir_op::Conv2DOffset::InferDataType},
-    {"Conv2DOffsetBias", ::af::ascir_op::Conv2DOffsetBias::InferDataType},
-    {"Split", ::af::ascir_op::Split::InferDataType},
-    {"Square", ::af::ascir_op::Square::InferDataType},
-    {"RoundToInt", ::af::ascir_op::RoundToInt::InferDataType},
-    {"TruncToInt", ::af::ascir_op::TruncToInt::InferDataType},
-    {"Xor", ::af::ascir_op::Xor::InferDataType},
-    {"Trunc", ::af::ascir_op::Trunc::InferDataType},
-    {"Tan", ::af::ascir_op::Tan::InferDataType},
-    {"TruncDiv", ::af::ascir_op::TruncDiv::InferDataType},
-    {"Sinh", ::af::ascir_op::Sinh::InferDataType},
-    {"ModifiedBesselI0", ::af::ascir_op::ModifiedBesselI0::InferDataType},
-    {"ModifiedBesselI1", ::af::ascir_op::ModifiedBesselI1::InferDataType},
-    {"ModifiedBesselK0", ::af::ascir_op::ModifiedBesselK0::InferDataType},
-    {"ModifiedBesselK1", ::af::ascir_op::ModifiedBesselK1::InferDataType},
-    {"LaguerrePolynomialL", ::af::ascir_op::LaguerrePolynomialL::InferDataType},
-    {"LegendrePolynomialP", ::af::ascir_op::LegendrePolynomialP::InferDataType},
-    {"AiryAi", ::af::ascir_op::AiryAi::InferDataType},
-    {"Erfinv", ::af::ascir_op::Erfinv::InferDataType},
-    {"Nddma", ::af::ascir_op::Nddma::InferDataType},
-    {"Round", ::af::ascir_op::Round::InferDataType},
-    {"Exp2", ::af::ascir_op::Exp2::InferDataType},
-    {"Floor", ::af::ascir_op::Floor::InferDataType},
-    {"Fma", ::af::ascir_op::Fma::InferDataType},
-    {"Expm", ::af::ascir_op::Expm::InferDataType},
-    {"Log2", ::af::ascir_op::Log2::InferDataType},
-    {"LShift", ::af::ascir_op::LShift::InferDataType},
-    {"Mod", ::af::ascir_op::Mod::InferDataType},
-    {"BitwiseNot", ::af::ascir_op::BitwiseNot::InferDataType},
-    {"BitwiseOr", ::af::ascir_op::BitwiseOr::InferDataType},
-    {"BitwiseXor", ::af::ascir_op::BitwiseXor::InferDataType},
-    {"Ceil", ::af::ascir_op::Ceil::InferDataType},
-    {"Cos", ::af::ascir_op::Cos::InferDataType},
-    {"Acos", ::af::ascir_op::Acos::InferDataType},
-    {"Cosh", ::af::ascir_op::Cosh::InferDataType},
-    {"Digamma", ::af::ascir_op::Digamma::InferDataType},
-    {"Erfc", ::af::ascir_op::Erfc::InferDataType},
-    {"Erfcx", ::af::ascir_op::Erfcx::InferDataType},
-    {"Atan2", ::af::ascir_op::Atan2::InferDataType},
-    {"CopySign", ::af::ascir_op::CopySign::InferDataType},
-    {"Ceil2Int", ::af::ascir_op::Ceil2Int::InferDataType},
-    {"FloorToInt", ::af::ascir_op::FloorToInt::InferDataType},
-    {"Fmod", ::af::ascir_op::Fmod::InferDataType},
-    {"Hypot", ::af::ascir_op::Hypot::InferDataType},
-    {"Lgamma", ::af::ascir_op::Lgamma::InferDataType},
-    {"Log10", ::af::ascir_op::Log10::InferDataType},
-    {"LogicalXor", ::af::ascir_op::LogicalXor::InferDataType},
-    {"Log1p", ::af::ascir_op::Log1p::InferDataType},
-    {"Sin", ::af::ascir_op::Sin::InferDataType},
-    {"Acosh", ::af::ascir_op::Acosh::InferDataType},
-    {"Asin", ::af::ascir_op::Asin::InferDataType},
-    {"Asinh", ::af::ascir_op::Asinh::InferDataType},
-    {"Atan", ::af::ascir_op::Atan::InferDataType},
-    {"Atanh", ::af::ascir_op::Atanh::InferDataType},
-    {"RShift", ::af::ascir_op::RShift::InferDataType},
+      {"Data", ::af::ascir_op::Data::InferDataType},
+      {"VectorFunc", ::af::ascir_op::VectorFunc::InferDataType},
+      {"Scalar", ::af::ascir_op::Scalar::InferDataType},
+      {"ScalarData", ::af::ascir_op::ScalarData::InferDataType},
+      {"IndexExpr", ::af::ascir_op::IndexExpr::InferDataType},
+      {"Output", ::af::ascir_op::Output::InferDataType},
+      {"Workspace", ::af::ascir_op::Workspace::InferDataType},
+      {"Load", ::af::ascir_op::Load::InferDataType},
+      {"Store", ::af::ascir_op::Store::InferDataType},
+      {"Broadcast", ::af::ascir_op::Broadcast::InferDataType},
+      {"RemovePad", ::af::ascir_op::RemovePad::InferDataType},
+      {"Pad", ::af::ascir_op::Pad::InferDataType},
+      {"Nop", ::af::ascir_op::Nop::InferDataType},
+      {"Cast", ::af::ascir_op::Cast::InferDataType},
+      {"Abs", ::af::ascir_op::Abs::InferDataType},
+      {"Exp", ::af::ascir_op::Exp::InferDataType},
+      {"Ln", ::af::ascir_op::Ln::InferDataType},
+      {"ArgMax", ::af::ascir_op::ArgMax::InferDataType},
+      {"ArgMaxMultiRPhase1", ::af::ascir_op::ArgMaxMultiRPhase1::InferDataType},
+      {"ArgMaxMultiRPhase2", ::af::ascir_op::ArgMaxMultiRPhase2::InferDataType},
+      {"Sqrt", ::af::ascir_op::Sqrt::InferDataType},
+      {"Rsqrt", ::af::ascir_op::Rsqrt::InferDataType},
+      {"Reciprocal", ::af::ascir_op::Reciprocal::InferDataType},
+      {"Erf", ::af::ascir_op::Erf::InferDataType},
+      {"Sign", ::af::ascir_op::Sign::InferDataType},
+      {"Tanh", ::af::ascir_op::Tanh::InferDataType},
+      {"Isnan", ::af::ascir_op::Isnan::InferDataType},
+      {"IsFinite", ::af::ascir_op::IsFinite::InferDataType},
+      {"IsInf", ::af::ascir_op::IsInf::InferDataType},
+      {"Relu", ::af::ascir_op::Relu::InferDataType},
+      {"Neg", ::af::ascir_op::Neg::InferDataType},
+      {"LogicalNot", ::af::ascir_op::LogicalNot::InferDataType},
+      {"Max", ::af::ascir_op::Max::InferDataType},
+      {"Sum", ::af::ascir_op::Sum::InferDataType},
+      {"Min", ::af::ascir_op::Min::InferDataType},
+      {"Mean", ::af::ascir_op::Mean::InferDataType},
+      {"Prod", ::af::ascir_op::Prod::InferDataType},
+      {"Sigmoid", ::af::ascir_op::Sigmoid::InferDataType},
+      {"Any", ::af::ascir_op::Any::InferDataType},
+      {"All", ::af::ascir_op::All::InferDataType},
+      {"Add", ::af::ascir_op::Add::InferDataType},
+      {"Sub", ::af::ascir_op::Sub::InferDataType},
+      {"Div", ::af::ascir_op::Div::InferDataType},
+      {"Mul", ::af::ascir_op::Mul::InferDataType},
+      {"Minimum", ::af::ascir_op::Minimum::InferDataType},
+      {"Maximum", ::af::ascir_op::Maximum::InferDataType},
+      {"TrueDiv", ::af::ascir_op::TrueDiv::InferDataType},
+      {"Remainder", ::af::ascir_op::Remainder::InferDataType},
+      {"LogicalOr", ::af::ascir_op::LogicalOr::InferDataType},
+      {"LogicalAnd", ::af::ascir_op::LogicalAnd::InferDataType},
+      {"Pow", ::af::ascir_op::Pow::InferDataType},
+      {"ClipByValue", ::af::ascir_op::ClipByValue::InferDataType},
+      {"Ge", ::af::ascir_op::Ge::InferDataType},
+      {"Eq", ::af::ascir_op::Eq::InferDataType},
+      {"Ne", ::af::ascir_op::Ne::InferDataType},
+      {"Gt", ::af::ascir_op::Gt::InferDataType},
+      {"Le", ::af::ascir_op::Le::InferDataType},
+      {"Lt", ::af::ascir_op::Lt::InferDataType},
+      {"Concat", ::af::ascir_op::Concat::InferDataType},
+      {"Select", ::af::ascir_op::Select::InferDataType},
+      {"Where", ::af::ascir_op::Where::InferDataType},
+      {"MaskedFill", ::af::ascir_op::MaskedFill::InferDataType},
+      {"Ub2ub", ::af::ascir_op::Ub2ub::InferDataType},
+      {"LeakyRelu", ::af::ascir_op::LeakyRelu::InferDataType},
+      {"BitwiseAnd", ::af::ascir_op::BitwiseAnd::InferDataType},
+      {"Gather", ::af::ascir_op::Gather::InferDataType},
+      {"Transpose", ::af::ascir_op::Transpose::InferDataType},
+      {"FlashSoftmax", ::af::ascir_op::FlashSoftmax::InferDataType},
+      {"FloorDiv", ::af::ascir_op::FloorDiv::InferDataType},
+      {"Gelu", ::af::ascir_op::Gelu::InferDataType},
+      {"Axpy", ::af::ascir_op::Axpy::InferDataType},
+      {"MatMul", ::af::ascir_op::MatMul::InferDataType},
+      {"MatMulBias", ::af::ascir_op::MatMulBias::InferDataType},
+      {"MatMulOffset", ::af::ascir_op::MatMulOffset::InferDataType},
+      {"MatMulOffsetBias", ::af::ascir_op::MatMulOffsetBias::InferDataType},
+      {"BatchMatMul", ::af::ascir_op::BatchMatMul::InferDataType},
+      {"BatchMatMulBias", ::af::ascir_op::BatchMatMulBias::InferDataType},
+      {"BatchMatMulOffset", ::af::ascir_op::BatchMatMulOffset::InferDataType},
+      {"BatchMatMulOffsetBias", ::af::ascir_op::BatchMatMulOffsetBias::InferDataType},
+      {"Conv2D", ::af::ascir_op::Conv2D::InferDataType},
+      {"Conv2DBias", ::af::ascir_op::Conv2DBias::InferDataType},
+      {"Conv2DOffset", ::af::ascir_op::Conv2DOffset::InferDataType},
+      {"Conv2DOffsetBias", ::af::ascir_op::Conv2DOffsetBias::InferDataType},
+      {"Split", ::af::ascir_op::Split::InferDataType},
+      {"Square", ::af::ascir_op::Square::InferDataType},
+      {"RoundToInt", ::af::ascir_op::RoundToInt::InferDataType},
+      {"TruncToInt", ::af::ascir_op::TruncToInt::InferDataType},
+      {"Xor", ::af::ascir_op::Xor::InferDataType},
+      {"Trunc", ::af::ascir_op::Trunc::InferDataType},
+      {"Tan", ::af::ascir_op::Tan::InferDataType},
+      {"TruncDiv", ::af::ascir_op::TruncDiv::InferDataType},
+      {"Sinh", ::af::ascir_op::Sinh::InferDataType},
+      {"ModifiedBesselI0", ::af::ascir_op::ModifiedBesselI0::InferDataType},
+      {"ModifiedBesselI1", ::af::ascir_op::ModifiedBesselI1::InferDataType},
+      {"ModifiedBesselK0", ::af::ascir_op::ModifiedBesselK0::InferDataType},
+      {"ModifiedBesselK1", ::af::ascir_op::ModifiedBesselK1::InferDataType},
+      {"LaguerrePolynomialL", ::af::ascir_op::LaguerrePolynomialL::InferDataType},
+      {"LegendrePolynomialP", ::af::ascir_op::LegendrePolynomialP::InferDataType},
+      {"AiryAi", ::af::ascir_op::AiryAi::InferDataType},
+      {"Erfinv", ::af::ascir_op::Erfinv::InferDataType},
+      {"Nddma", ::af::ascir_op::Nddma::InferDataType},
+      {"Round", ::af::ascir_op::Round::InferDataType},
+      {"Exp2", ::af::ascir_op::Exp2::InferDataType},
+      {"Floor", ::af::ascir_op::Floor::InferDataType},
+      {"Fma", ::af::ascir_op::Fma::InferDataType},
+      {"Expm", ::af::ascir_op::Expm::InferDataType},
+      {"Log2", ::af::ascir_op::Log2::InferDataType},
+      {"LShift", ::af::ascir_op::LShift::InferDataType},
+      {"Mod", ::af::ascir_op::Mod::InferDataType},
+      {"BitwiseNot", ::af::ascir_op::BitwiseNot::InferDataType},
+      {"BitwiseOr", ::af::ascir_op::BitwiseOr::InferDataType},
+      {"BitwiseXor", ::af::ascir_op::BitwiseXor::InferDataType},
+      {"Ceil", ::af::ascir_op::Ceil::InferDataType},
+      {"Cos", ::af::ascir_op::Cos::InferDataType},
+      {"Acos", ::af::ascir_op::Acos::InferDataType},
+      {"Cosh", ::af::ascir_op::Cosh::InferDataType},
+      {"Digamma", ::af::ascir_op::Digamma::InferDataType},
+      {"Erfc", ::af::ascir_op::Erfc::InferDataType},
+      {"Erfcx", ::af::ascir_op::Erfcx::InferDataType},
+      {"Atan2", ::af::ascir_op::Atan2::InferDataType},
+      {"CopySign", ::af::ascir_op::CopySign::InferDataType},
+      {"Ceil2Int", ::af::ascir_op::Ceil2Int::InferDataType},
+      {"FloorToInt", ::af::ascir_op::FloorToInt::InferDataType},
+      {"Fmod", ::af::ascir_op::Fmod::InferDataType},
+      {"Hypot", ::af::ascir_op::Hypot::InferDataType},
+      {"Lgamma", ::af::ascir_op::Lgamma::InferDataType},
+      {"Log10", ::af::ascir_op::Log10::InferDataType},
+      {"LogicalXor", ::af::ascir_op::LogicalXor::InferDataType},
+      {"Log1p", ::af::ascir_op::Log1p::InferDataType},
+      {"Sin", ::af::ascir_op::Sin::InferDataType},
+      {"Acosh", ::af::ascir_op::Acosh::InferDataType},
+      {"Asin", ::af::ascir_op::Asin::InferDataType},
+      {"Asinh", ::af::ascir_op::Asinh::InferDataType},
+      {"Atan", ::af::ascir_op::Atan::InferDataType},
+      {"Atanh", ::af::ascir_op::Atanh::InferDataType},
+      {"RShift", ::af::ascir_op::RShift::InferDataType},
   };
   const auto &iter = func_table.find(type);
   if (iter != func_table.end()) {
@@ -14667,148 +14492,147 @@ inline af::Status CommonInferDtype(const std::string &type, const std::vector<Da
   return af::FAILED;
 }
 inline af::Status CommonInferDtypeWithNoCheck(const std::string &type, const std::vector<DataType> &input_dtypes,
-                                   std::vector<DataType> &expect_output_dtypes,
-                                   const std::string &npu_arch) {
-  using func = af::Status (*)(const std::vector<DataType> &input_dtypes, 
-                              std::vector<DataType> &expect_output_dtypes,
+                                              std::vector<DataType> &expect_output_dtypes,
+                                              const std::string &npu_arch) {
+  using func = af::Status (*)(const std::vector<DataType> &input_dtypes, std::vector<DataType> &expect_output_dtypes,
                               const std::string &npu_arch);
   static const std::unordered_map<std::string, func> func_table = {
-    {"Data", ::af::ascir_op::Data::InferDataTypeWithNoCheck},
-    {"VectorFunc", ::af::ascir_op::VectorFunc::InferDataTypeWithNoCheck},
-    {"Scalar", ::af::ascir_op::Scalar::InferDataTypeWithNoCheck},
-    {"ScalarData", ::af::ascir_op::ScalarData::InferDataTypeWithNoCheck},
-    {"IndexExpr", ::af::ascir_op::IndexExpr::InferDataTypeWithNoCheck},
-    {"Output", ::af::ascir_op::Output::InferDataTypeWithNoCheck},
-    {"Workspace", ::af::ascir_op::Workspace::InferDataTypeWithNoCheck},
-    {"Load", ::af::ascir_op::Load::InferDataTypeWithNoCheck},
-    {"Store", ::af::ascir_op::Store::InferDataTypeWithNoCheck},
-    {"Broadcast", ::af::ascir_op::Broadcast::InferDataTypeWithNoCheck},
-    {"RemovePad", ::af::ascir_op::RemovePad::InferDataTypeWithNoCheck},
-    {"Pad", ::af::ascir_op::Pad::InferDataTypeWithNoCheck},
-    {"Nop", ::af::ascir_op::Nop::InferDataTypeWithNoCheck},
-    {"Cast", ::af::ascir_op::Cast::InferDataTypeWithNoCheck},
-    {"Abs", ::af::ascir_op::Abs::InferDataTypeWithNoCheck},
-    {"Exp", ::af::ascir_op::Exp::InferDataTypeWithNoCheck},
-    {"Ln", ::af::ascir_op::Ln::InferDataTypeWithNoCheck},
-    {"ArgMax", ::af::ascir_op::ArgMax::InferDataTypeWithNoCheck},
-    {"ArgMaxMultiRPhase1", ::af::ascir_op::ArgMaxMultiRPhase1::InferDataTypeWithNoCheck},
-    {"ArgMaxMultiRPhase2", ::af::ascir_op::ArgMaxMultiRPhase2::InferDataTypeWithNoCheck},
-    {"Sqrt", ::af::ascir_op::Sqrt::InferDataTypeWithNoCheck},
-    {"Rsqrt", ::af::ascir_op::Rsqrt::InferDataTypeWithNoCheck},
-    {"Reciprocal", ::af::ascir_op::Reciprocal::InferDataTypeWithNoCheck},
-    {"Erf", ::af::ascir_op::Erf::InferDataTypeWithNoCheck},
-    {"Sign", ::af::ascir_op::Sign::InferDataTypeWithNoCheck},
-    {"Tanh", ::af::ascir_op::Tanh::InferDataTypeWithNoCheck},
-    {"Isnan", ::af::ascir_op::Isnan::InferDataTypeWithNoCheck},
-    {"IsFinite", ::af::ascir_op::IsFinite::InferDataTypeWithNoCheck},
-    {"IsInf", ::af::ascir_op::IsInf::InferDataTypeWithNoCheck},
-    {"Relu", ::af::ascir_op::Relu::InferDataTypeWithNoCheck},
-    {"Neg", ::af::ascir_op::Neg::InferDataTypeWithNoCheck},
-    {"LogicalNot", ::af::ascir_op::LogicalNot::InferDataTypeWithNoCheck},
-    {"Max", ::af::ascir_op::Max::InferDataTypeWithNoCheck},
-    {"Sum", ::af::ascir_op::Sum::InferDataTypeWithNoCheck},
-    {"Min", ::af::ascir_op::Min::InferDataTypeWithNoCheck},
-    {"Mean", ::af::ascir_op::Mean::InferDataTypeWithNoCheck},
-    {"Prod", ::af::ascir_op::Prod::InferDataTypeWithNoCheck},
-    {"Sigmoid", ::af::ascir_op::Sigmoid::InferDataTypeWithNoCheck},
-    {"Any", ::af::ascir_op::Any::InferDataTypeWithNoCheck},
-    {"All", ::af::ascir_op::All::InferDataTypeWithNoCheck},
-    {"Add", ::af::ascir_op::Add::InferDataTypeWithNoCheck},
-    {"Sub", ::af::ascir_op::Sub::InferDataTypeWithNoCheck},
-    {"Div", ::af::ascir_op::Div::InferDataTypeWithNoCheck},
-    {"Mul", ::af::ascir_op::Mul::InferDataTypeWithNoCheck},
-    {"Minimum", ::af::ascir_op::Minimum::InferDataTypeWithNoCheck},
-    {"Maximum", ::af::ascir_op::Maximum::InferDataTypeWithNoCheck},
-    {"TrueDiv", ::af::ascir_op::TrueDiv::InferDataTypeWithNoCheck},
-    {"Remainder", ::af::ascir_op::Remainder::InferDataTypeWithNoCheck},
-    {"LogicalOr", ::af::ascir_op::LogicalOr::InferDataTypeWithNoCheck},
-    {"LogicalAnd", ::af::ascir_op::LogicalAnd::InferDataTypeWithNoCheck},
-    {"Pow", ::af::ascir_op::Pow::InferDataTypeWithNoCheck},
-    {"ClipByValue", ::af::ascir_op::ClipByValue::InferDataTypeWithNoCheck},
-    {"Ge", ::af::ascir_op::Ge::InferDataTypeWithNoCheck},
-    {"Eq", ::af::ascir_op::Eq::InferDataTypeWithNoCheck},
-    {"Ne", ::af::ascir_op::Ne::InferDataTypeWithNoCheck},
-    {"Gt", ::af::ascir_op::Gt::InferDataTypeWithNoCheck},
-    {"Le", ::af::ascir_op::Le::InferDataTypeWithNoCheck},
-    {"Lt", ::af::ascir_op::Lt::InferDataTypeWithNoCheck},
-    {"Concat", ::af::ascir_op::Concat::InferDataTypeWithNoCheck},
-    {"Select", ::af::ascir_op::Select::InferDataTypeWithNoCheck},
-    {"Where", ::af::ascir_op::Where::InferDataTypeWithNoCheck},
-    {"MaskedFill", ::af::ascir_op::MaskedFill::InferDataTypeWithNoCheck},
-    {"Ub2ub", ::af::ascir_op::Ub2ub::InferDataTypeWithNoCheck},
-    {"LeakyRelu", ::af::ascir_op::LeakyRelu::InferDataTypeWithNoCheck},
-    {"BitwiseAnd", ::af::ascir_op::BitwiseAnd::InferDataTypeWithNoCheck},
-    {"Gather", ::af::ascir_op::Gather::InferDataTypeWithNoCheck},
-    {"Transpose", ::af::ascir_op::Transpose::InferDataTypeWithNoCheck},
-    {"FlashSoftmax", ::af::ascir_op::FlashSoftmax::InferDataTypeWithNoCheck},
-    {"FloorDiv", ::af::ascir_op::FloorDiv::InferDataTypeWithNoCheck},
-    {"Gelu", ::af::ascir_op::Gelu::InferDataTypeWithNoCheck},
-    {"Axpy", ::af::ascir_op::Axpy::InferDataTypeWithNoCheck},
-    {"MatMul", ::af::ascir_op::MatMul::InferDataTypeWithNoCheck},
-    {"MatMulBias", ::af::ascir_op::MatMulBias::InferDataTypeWithNoCheck},
-    {"MatMulOffset", ::af::ascir_op::MatMulOffset::InferDataTypeWithNoCheck},
-    {"MatMulOffsetBias", ::af::ascir_op::MatMulOffsetBias::InferDataTypeWithNoCheck},
-    {"BatchMatMul", ::af::ascir_op::BatchMatMul::InferDataTypeWithNoCheck},
-    {"BatchMatMulBias", ::af::ascir_op::BatchMatMulBias::InferDataTypeWithNoCheck},
-    {"BatchMatMulOffset", ::af::ascir_op::BatchMatMulOffset::InferDataTypeWithNoCheck},
-    {"BatchMatMulOffsetBias", ::af::ascir_op::BatchMatMulOffsetBias::InferDataTypeWithNoCheck},
-    {"Conv2D", ::af::ascir_op::Conv2D::InferDataTypeWithNoCheck},
-    {"Conv2DBias", ::af::ascir_op::Conv2DBias::InferDataTypeWithNoCheck},
-    {"Conv2DOffset", ::af::ascir_op::Conv2DOffset::InferDataTypeWithNoCheck},
-    {"Conv2DOffsetBias", ::af::ascir_op::Conv2DOffsetBias::InferDataTypeWithNoCheck},
-    {"Split", ::af::ascir_op::Split::InferDataTypeWithNoCheck},
-    {"Square", ::af::ascir_op::Square::InferDataTypeWithNoCheck},
-    {"RoundToInt", ::af::ascir_op::RoundToInt::InferDataTypeWithNoCheck},
-    {"TruncToInt", ::af::ascir_op::TruncToInt::InferDataTypeWithNoCheck},
-    {"Xor", ::af::ascir_op::Xor::InferDataTypeWithNoCheck},
-    {"Trunc", ::af::ascir_op::Trunc::InferDataTypeWithNoCheck},
-    {"Tan", ::af::ascir_op::Tan::InferDataTypeWithNoCheck},
-    {"TruncDiv", ::af::ascir_op::TruncDiv::InferDataTypeWithNoCheck},
-    {"Sinh", ::af::ascir_op::Sinh::InferDataTypeWithNoCheck},
-    {"ModifiedBesselI0", ::af::ascir_op::ModifiedBesselI0::InferDataTypeWithNoCheck},
-    {"ModifiedBesselI1", ::af::ascir_op::ModifiedBesselI1::InferDataTypeWithNoCheck},
-    {"ModifiedBesselK0", ::af::ascir_op::ModifiedBesselK0::InferDataTypeWithNoCheck},
-    {"ModifiedBesselK1", ::af::ascir_op::ModifiedBesselK1::InferDataTypeWithNoCheck},
-    {"LaguerrePolynomialL", ::af::ascir_op::LaguerrePolynomialL::InferDataTypeWithNoCheck},
-    {"LegendrePolynomialP", ::af::ascir_op::LegendrePolynomialP::InferDataTypeWithNoCheck},
-    {"AiryAi", ::af::ascir_op::AiryAi::InferDataTypeWithNoCheck},
-    {"Erfinv", ::af::ascir_op::Erfinv::InferDataTypeWithNoCheck},
-    {"Nddma", ::af::ascir_op::Nddma::InferDataTypeWithNoCheck},
-    {"Round", ::af::ascir_op::Round::InferDataTypeWithNoCheck},
-    {"Exp2", ::af::ascir_op::Exp2::InferDataTypeWithNoCheck},
-    {"Floor", ::af::ascir_op::Floor::InferDataTypeWithNoCheck},
-    {"Fma", ::af::ascir_op::Fma::InferDataTypeWithNoCheck},
-    {"Expm", ::af::ascir_op::Expm::InferDataTypeWithNoCheck},
-    {"Log2", ::af::ascir_op::Log2::InferDataTypeWithNoCheck},
-    {"LShift", ::af::ascir_op::LShift::InferDataTypeWithNoCheck},
-    {"Mod", ::af::ascir_op::Mod::InferDataTypeWithNoCheck},
-    {"BitwiseNot", ::af::ascir_op::BitwiseNot::InferDataTypeWithNoCheck},
-    {"BitwiseOr", ::af::ascir_op::BitwiseOr::InferDataTypeWithNoCheck},
-    {"BitwiseXor", ::af::ascir_op::BitwiseXor::InferDataTypeWithNoCheck},
-    {"Ceil", ::af::ascir_op::Ceil::InferDataTypeWithNoCheck},
-    {"Cos", ::af::ascir_op::Cos::InferDataTypeWithNoCheck},
-    {"Acos", ::af::ascir_op::Acos::InferDataTypeWithNoCheck},
-    {"Cosh", ::af::ascir_op::Cosh::InferDataTypeWithNoCheck},
-    {"Digamma", ::af::ascir_op::Digamma::InferDataTypeWithNoCheck},
-    {"Erfc", ::af::ascir_op::Erfc::InferDataTypeWithNoCheck},
-    {"Erfcx", ::af::ascir_op::Erfcx::InferDataTypeWithNoCheck},
-    {"Atan2", ::af::ascir_op::Atan2::InferDataTypeWithNoCheck},
-    {"CopySign", ::af::ascir_op::CopySign::InferDataTypeWithNoCheck},
-    {"Ceil2Int", ::af::ascir_op::Ceil2Int::InferDataTypeWithNoCheck},
-    {"FloorToInt", ::af::ascir_op::FloorToInt::InferDataTypeWithNoCheck},
-    {"Fmod", ::af::ascir_op::Fmod::InferDataTypeWithNoCheck},
-    {"Hypot", ::af::ascir_op::Hypot::InferDataTypeWithNoCheck},
-    {"Lgamma", ::af::ascir_op::Lgamma::InferDataTypeWithNoCheck},
-    {"Log10", ::af::ascir_op::Log10::InferDataTypeWithNoCheck},
-    {"LogicalXor", ::af::ascir_op::LogicalXor::InferDataTypeWithNoCheck},
-    {"Log1p", ::af::ascir_op::Log1p::InferDataTypeWithNoCheck},
-    {"Sin", ::af::ascir_op::Sin::InferDataTypeWithNoCheck},
-    {"Acosh", ::af::ascir_op::Acosh::InferDataTypeWithNoCheck},
-    {"Asin", ::af::ascir_op::Asin::InferDataTypeWithNoCheck},
-    {"Asinh", ::af::ascir_op::Asinh::InferDataTypeWithNoCheck},
-    {"Atan", ::af::ascir_op::Atan::InferDataTypeWithNoCheck},
-    {"Atanh", ::af::ascir_op::Atanh::InferDataTypeWithNoCheck},
-    {"RShift", ::af::ascir_op::RShift::InferDataTypeWithNoCheck},
+      {"Data", ::af::ascir_op::Data::InferDataTypeWithNoCheck},
+      {"VectorFunc", ::af::ascir_op::VectorFunc::InferDataTypeWithNoCheck},
+      {"Scalar", ::af::ascir_op::Scalar::InferDataTypeWithNoCheck},
+      {"ScalarData", ::af::ascir_op::ScalarData::InferDataTypeWithNoCheck},
+      {"IndexExpr", ::af::ascir_op::IndexExpr::InferDataTypeWithNoCheck},
+      {"Output", ::af::ascir_op::Output::InferDataTypeWithNoCheck},
+      {"Workspace", ::af::ascir_op::Workspace::InferDataTypeWithNoCheck},
+      {"Load", ::af::ascir_op::Load::InferDataTypeWithNoCheck},
+      {"Store", ::af::ascir_op::Store::InferDataTypeWithNoCheck},
+      {"Broadcast", ::af::ascir_op::Broadcast::InferDataTypeWithNoCheck},
+      {"RemovePad", ::af::ascir_op::RemovePad::InferDataTypeWithNoCheck},
+      {"Pad", ::af::ascir_op::Pad::InferDataTypeWithNoCheck},
+      {"Nop", ::af::ascir_op::Nop::InferDataTypeWithNoCheck},
+      {"Cast", ::af::ascir_op::Cast::InferDataTypeWithNoCheck},
+      {"Abs", ::af::ascir_op::Abs::InferDataTypeWithNoCheck},
+      {"Exp", ::af::ascir_op::Exp::InferDataTypeWithNoCheck},
+      {"Ln", ::af::ascir_op::Ln::InferDataTypeWithNoCheck},
+      {"ArgMax", ::af::ascir_op::ArgMax::InferDataTypeWithNoCheck},
+      {"ArgMaxMultiRPhase1", ::af::ascir_op::ArgMaxMultiRPhase1::InferDataTypeWithNoCheck},
+      {"ArgMaxMultiRPhase2", ::af::ascir_op::ArgMaxMultiRPhase2::InferDataTypeWithNoCheck},
+      {"Sqrt", ::af::ascir_op::Sqrt::InferDataTypeWithNoCheck},
+      {"Rsqrt", ::af::ascir_op::Rsqrt::InferDataTypeWithNoCheck},
+      {"Reciprocal", ::af::ascir_op::Reciprocal::InferDataTypeWithNoCheck},
+      {"Erf", ::af::ascir_op::Erf::InferDataTypeWithNoCheck},
+      {"Sign", ::af::ascir_op::Sign::InferDataTypeWithNoCheck},
+      {"Tanh", ::af::ascir_op::Tanh::InferDataTypeWithNoCheck},
+      {"Isnan", ::af::ascir_op::Isnan::InferDataTypeWithNoCheck},
+      {"IsFinite", ::af::ascir_op::IsFinite::InferDataTypeWithNoCheck},
+      {"IsInf", ::af::ascir_op::IsInf::InferDataTypeWithNoCheck},
+      {"Relu", ::af::ascir_op::Relu::InferDataTypeWithNoCheck},
+      {"Neg", ::af::ascir_op::Neg::InferDataTypeWithNoCheck},
+      {"LogicalNot", ::af::ascir_op::LogicalNot::InferDataTypeWithNoCheck},
+      {"Max", ::af::ascir_op::Max::InferDataTypeWithNoCheck},
+      {"Sum", ::af::ascir_op::Sum::InferDataTypeWithNoCheck},
+      {"Min", ::af::ascir_op::Min::InferDataTypeWithNoCheck},
+      {"Mean", ::af::ascir_op::Mean::InferDataTypeWithNoCheck},
+      {"Prod", ::af::ascir_op::Prod::InferDataTypeWithNoCheck},
+      {"Sigmoid", ::af::ascir_op::Sigmoid::InferDataTypeWithNoCheck},
+      {"Any", ::af::ascir_op::Any::InferDataTypeWithNoCheck},
+      {"All", ::af::ascir_op::All::InferDataTypeWithNoCheck},
+      {"Add", ::af::ascir_op::Add::InferDataTypeWithNoCheck},
+      {"Sub", ::af::ascir_op::Sub::InferDataTypeWithNoCheck},
+      {"Div", ::af::ascir_op::Div::InferDataTypeWithNoCheck},
+      {"Mul", ::af::ascir_op::Mul::InferDataTypeWithNoCheck},
+      {"Minimum", ::af::ascir_op::Minimum::InferDataTypeWithNoCheck},
+      {"Maximum", ::af::ascir_op::Maximum::InferDataTypeWithNoCheck},
+      {"TrueDiv", ::af::ascir_op::TrueDiv::InferDataTypeWithNoCheck},
+      {"Remainder", ::af::ascir_op::Remainder::InferDataTypeWithNoCheck},
+      {"LogicalOr", ::af::ascir_op::LogicalOr::InferDataTypeWithNoCheck},
+      {"LogicalAnd", ::af::ascir_op::LogicalAnd::InferDataTypeWithNoCheck},
+      {"Pow", ::af::ascir_op::Pow::InferDataTypeWithNoCheck},
+      {"ClipByValue", ::af::ascir_op::ClipByValue::InferDataTypeWithNoCheck},
+      {"Ge", ::af::ascir_op::Ge::InferDataTypeWithNoCheck},
+      {"Eq", ::af::ascir_op::Eq::InferDataTypeWithNoCheck},
+      {"Ne", ::af::ascir_op::Ne::InferDataTypeWithNoCheck},
+      {"Gt", ::af::ascir_op::Gt::InferDataTypeWithNoCheck},
+      {"Le", ::af::ascir_op::Le::InferDataTypeWithNoCheck},
+      {"Lt", ::af::ascir_op::Lt::InferDataTypeWithNoCheck},
+      {"Concat", ::af::ascir_op::Concat::InferDataTypeWithNoCheck},
+      {"Select", ::af::ascir_op::Select::InferDataTypeWithNoCheck},
+      {"Where", ::af::ascir_op::Where::InferDataTypeWithNoCheck},
+      {"MaskedFill", ::af::ascir_op::MaskedFill::InferDataTypeWithNoCheck},
+      {"Ub2ub", ::af::ascir_op::Ub2ub::InferDataTypeWithNoCheck},
+      {"LeakyRelu", ::af::ascir_op::LeakyRelu::InferDataTypeWithNoCheck},
+      {"BitwiseAnd", ::af::ascir_op::BitwiseAnd::InferDataTypeWithNoCheck},
+      {"Gather", ::af::ascir_op::Gather::InferDataTypeWithNoCheck},
+      {"Transpose", ::af::ascir_op::Transpose::InferDataTypeWithNoCheck},
+      {"FlashSoftmax", ::af::ascir_op::FlashSoftmax::InferDataTypeWithNoCheck},
+      {"FloorDiv", ::af::ascir_op::FloorDiv::InferDataTypeWithNoCheck},
+      {"Gelu", ::af::ascir_op::Gelu::InferDataTypeWithNoCheck},
+      {"Axpy", ::af::ascir_op::Axpy::InferDataTypeWithNoCheck},
+      {"MatMul", ::af::ascir_op::MatMul::InferDataTypeWithNoCheck},
+      {"MatMulBias", ::af::ascir_op::MatMulBias::InferDataTypeWithNoCheck},
+      {"MatMulOffset", ::af::ascir_op::MatMulOffset::InferDataTypeWithNoCheck},
+      {"MatMulOffsetBias", ::af::ascir_op::MatMulOffsetBias::InferDataTypeWithNoCheck},
+      {"BatchMatMul", ::af::ascir_op::BatchMatMul::InferDataTypeWithNoCheck},
+      {"BatchMatMulBias", ::af::ascir_op::BatchMatMulBias::InferDataTypeWithNoCheck},
+      {"BatchMatMulOffset", ::af::ascir_op::BatchMatMulOffset::InferDataTypeWithNoCheck},
+      {"BatchMatMulOffsetBias", ::af::ascir_op::BatchMatMulOffsetBias::InferDataTypeWithNoCheck},
+      {"Conv2D", ::af::ascir_op::Conv2D::InferDataTypeWithNoCheck},
+      {"Conv2DBias", ::af::ascir_op::Conv2DBias::InferDataTypeWithNoCheck},
+      {"Conv2DOffset", ::af::ascir_op::Conv2DOffset::InferDataTypeWithNoCheck},
+      {"Conv2DOffsetBias", ::af::ascir_op::Conv2DOffsetBias::InferDataTypeWithNoCheck},
+      {"Split", ::af::ascir_op::Split::InferDataTypeWithNoCheck},
+      {"Square", ::af::ascir_op::Square::InferDataTypeWithNoCheck},
+      {"RoundToInt", ::af::ascir_op::RoundToInt::InferDataTypeWithNoCheck},
+      {"TruncToInt", ::af::ascir_op::TruncToInt::InferDataTypeWithNoCheck},
+      {"Xor", ::af::ascir_op::Xor::InferDataTypeWithNoCheck},
+      {"Trunc", ::af::ascir_op::Trunc::InferDataTypeWithNoCheck},
+      {"Tan", ::af::ascir_op::Tan::InferDataTypeWithNoCheck},
+      {"TruncDiv", ::af::ascir_op::TruncDiv::InferDataTypeWithNoCheck},
+      {"Sinh", ::af::ascir_op::Sinh::InferDataTypeWithNoCheck},
+      {"ModifiedBesselI0", ::af::ascir_op::ModifiedBesselI0::InferDataTypeWithNoCheck},
+      {"ModifiedBesselI1", ::af::ascir_op::ModifiedBesselI1::InferDataTypeWithNoCheck},
+      {"ModifiedBesselK0", ::af::ascir_op::ModifiedBesselK0::InferDataTypeWithNoCheck},
+      {"ModifiedBesselK1", ::af::ascir_op::ModifiedBesselK1::InferDataTypeWithNoCheck},
+      {"LaguerrePolynomialL", ::af::ascir_op::LaguerrePolynomialL::InferDataTypeWithNoCheck},
+      {"LegendrePolynomialP", ::af::ascir_op::LegendrePolynomialP::InferDataTypeWithNoCheck},
+      {"AiryAi", ::af::ascir_op::AiryAi::InferDataTypeWithNoCheck},
+      {"Erfinv", ::af::ascir_op::Erfinv::InferDataTypeWithNoCheck},
+      {"Nddma", ::af::ascir_op::Nddma::InferDataTypeWithNoCheck},
+      {"Round", ::af::ascir_op::Round::InferDataTypeWithNoCheck},
+      {"Exp2", ::af::ascir_op::Exp2::InferDataTypeWithNoCheck},
+      {"Floor", ::af::ascir_op::Floor::InferDataTypeWithNoCheck},
+      {"Fma", ::af::ascir_op::Fma::InferDataTypeWithNoCheck},
+      {"Expm", ::af::ascir_op::Expm::InferDataTypeWithNoCheck},
+      {"Log2", ::af::ascir_op::Log2::InferDataTypeWithNoCheck},
+      {"LShift", ::af::ascir_op::LShift::InferDataTypeWithNoCheck},
+      {"Mod", ::af::ascir_op::Mod::InferDataTypeWithNoCheck},
+      {"BitwiseNot", ::af::ascir_op::BitwiseNot::InferDataTypeWithNoCheck},
+      {"BitwiseOr", ::af::ascir_op::BitwiseOr::InferDataTypeWithNoCheck},
+      {"BitwiseXor", ::af::ascir_op::BitwiseXor::InferDataTypeWithNoCheck},
+      {"Ceil", ::af::ascir_op::Ceil::InferDataTypeWithNoCheck},
+      {"Cos", ::af::ascir_op::Cos::InferDataTypeWithNoCheck},
+      {"Acos", ::af::ascir_op::Acos::InferDataTypeWithNoCheck},
+      {"Cosh", ::af::ascir_op::Cosh::InferDataTypeWithNoCheck},
+      {"Digamma", ::af::ascir_op::Digamma::InferDataTypeWithNoCheck},
+      {"Erfc", ::af::ascir_op::Erfc::InferDataTypeWithNoCheck},
+      {"Erfcx", ::af::ascir_op::Erfcx::InferDataTypeWithNoCheck},
+      {"Atan2", ::af::ascir_op::Atan2::InferDataTypeWithNoCheck},
+      {"CopySign", ::af::ascir_op::CopySign::InferDataTypeWithNoCheck},
+      {"Ceil2Int", ::af::ascir_op::Ceil2Int::InferDataTypeWithNoCheck},
+      {"FloorToInt", ::af::ascir_op::FloorToInt::InferDataTypeWithNoCheck},
+      {"Fmod", ::af::ascir_op::Fmod::InferDataTypeWithNoCheck},
+      {"Hypot", ::af::ascir_op::Hypot::InferDataTypeWithNoCheck},
+      {"Lgamma", ::af::ascir_op::Lgamma::InferDataTypeWithNoCheck},
+      {"Log10", ::af::ascir_op::Log10::InferDataTypeWithNoCheck},
+      {"LogicalXor", ::af::ascir_op::LogicalXor::InferDataTypeWithNoCheck},
+      {"Log1p", ::af::ascir_op::Log1p::InferDataTypeWithNoCheck},
+      {"Sin", ::af::ascir_op::Sin::InferDataTypeWithNoCheck},
+      {"Acosh", ::af::ascir_op::Acosh::InferDataTypeWithNoCheck},
+      {"Asin", ::af::ascir_op::Asin::InferDataTypeWithNoCheck},
+      {"Asinh", ::af::ascir_op::Asinh::InferDataTypeWithNoCheck},
+      {"Atan", ::af::ascir_op::Atan::InferDataTypeWithNoCheck},
+      {"Atanh", ::af::ascir_op::Atanh::InferDataTypeWithNoCheck},
+      {"RShift", ::af::ascir_op::RShift::InferDataTypeWithNoCheck},
   };
   const auto &iter = func_table.find(type);
   if (iter != func_table.end()) {
@@ -14817,7 +14641,7 @@ inline af::Status CommonInferDtypeWithNoCheck(const std::string &type, const std
   GELOGW("Node type %s is not supported to infer for now!", type.c_str());
   return af::FAILED;
 }
-}
-}
+}  // namespace ascir
+}  // namespace af
 
 #endif  // ASCIR_OPS_ASCIR_OPS_H_

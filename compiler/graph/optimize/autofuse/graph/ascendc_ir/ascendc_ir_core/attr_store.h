@@ -29,7 +29,7 @@ using AttrId = uint64_t;
 using AttrSubId = uint32_t;
 using AttrNameFilter = std::function<bool(const std::string &attr_name)>;
 using ge::TypeId;
-using AttrGroupsMap = std::unordered_map<TypeId, std::unique_ptr<AttrGroupsBase>>;
+using AttrGroupsMap = std::unordered_map<TypeId, std::unique_ptr<AttrGroupsBase> >;
 
 enum class AttrType : uint32_t {
   kAttrPredefinedInIr = 0U,  // IR预定义的属性
