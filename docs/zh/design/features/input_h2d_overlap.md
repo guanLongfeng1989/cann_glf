@@ -72,7 +72,7 @@ GE 静态 Shape 执行器采用 Task Sink 模式，加载阶段预下发模型 t
 - `ModelTaskDef` 不新增 typed 字段；plan 使用 `_ge_input_h2d_overlap_plan` `NamedAttrs` attr 承载，内部 `copy_group` 表示运行时调度批次。
 - 为控制主流程文件复杂度，编译期公共常量已集中到 `compiler/graph/build/input_h2d_overlap_constants.h`；编译期 plan 分析、准入、wait 登记和最终 attr 写入逻辑已收敛到 `compiler/graph/build/input_h2d_overlap_plan.cc` 与 `compiler/graph/build/input_h2d_overlap_planner.cc`；`DavinciModel` 侧 plan 初始化、planned input buffer 获取和 planned H2D 下发逻辑已收敛到 `runtime/v1/graph/load/model_manager/davinci_model_input_h2d_overlap_plan.cc`。
 - `DavinciModel::Init` 已通过 `InputH2DOverlapRuntimePlan::Init` 解析并校验 `_ge_input_h2d_overlap_plan`、copy stream、event wait task、copy-only 输入目标 slice，以及 refreshable 输入运行期 allocation 解析结果的一致性。
-- `NnExecute` 已在原有输入准备路径中跳过 planned 输入，先完成未 planned 输入的 legacy 拷贝，再通过 `InputH2DOverlapRuntimePlan::Launch` 提交 planned H2D worker 请求并触发模型执行；V1 `RunGraphWithStreamAsync(ge::Tensor)` 设置 `ge.exec.hostInputIndexes` 时，planned 输入只复用该 option 识别 host placement，不再进入 legacy host-input staging 链路；`RunGraphAsync` 的后台队列执行路径不走 `NnExecute`，已在 `DavinciModel::Run` 中接入同一 runtime plan 调度：legacy 输入准备路径跳过 planned 输入，先处理未 planned 输入，再提交 planned H2D worker 请求并触发模型执行，随后同步模型 stream 后触发 callback。
+- `NnExecute` 已在原有输入准备路径中跳过 planned 输入，先完成未 planned 输入的 legacy 拷贝，再通过 `InputH2DOverlapRuntimePlan::Launch` 提交 planned H2D worker 请求并触发模型执行；V1 `RunGraphWithStreamAsync(ge::Tensor)` 设置 `ge.exec.hostInputIndexes` 时，planned 输入只复用该 option 识别 host placement，不再进入 legacy host-input staging 链路；`RunGraphAsync` 的后台队列执行路径不走 `NnExecute`，已在 `DavinciModel::Run` 中接入同一 runtime plan 调度：legacy 输入准备路径跳过 planned 输入，先处理未 planned 输入，再提交 planned H2D worker 请求并触发模型执行，随后同步模型 stream 后触发 callback。若原路径已启用 merge-H2D，planned 输入不再参与 merge host buffer 的 H2H 准备；当同一 merge block 内同时存在 planned 和未 planned 输入时，legacy 路径只对未 planned 输入覆盖的连续 merge 子区间执行 H2D，planned slice 留给 worker 在模型执行期拷贝。
 - `ge.compile.inputH2DOverlap` 已作为公共 option 和内部校验项接入，支持 `""/0/1/配置文件路径`；缺省、空值和 `0` 保持关闭，`1` 表示按默认策略尝试生成 plan，非 `0/1` 非空值按 JSON 配置文件路径解析。当前为前端接入前的临时验证需求，编译期同时支持 `INPUTH2D_OVERLAP` 环境变量覆盖该 option，取值语义相同。
 - `ModelBuilder::BuildModelForGetTask` 已在 `CompileSingleOp` 之后、`InsertSyncNodesByLogicStream` 之前接入 feature gate。option 开启时会构建 pending plan，并把 wait request 登记到 `StreamAllocator`。
 - 动态 shape 和 unknown shape 不支持本特性。`GraphBuilder::Build` 在动态根图入口显式返回 `UNSUPPORTED`；动态根图拆出的 known 子图若进入 known-shape build，`InputH2DOverlapPlanner` 会沿父图链路识别动态标记并返回 `UNSUPPORTED`，避免生成运行时才失败的 feature OM。
@@ -404,7 +404,7 @@ V1 `Session::RunGraphWithStreamAsync(ge::Tensor)` 的 `hostInputIndexes` 是既�
 
 加载阶段也按同一规则处理：DavinciModel 会在 `InitIoNodes` 前预读 plan 中的 planned input index，使 `GenInputMemAllocations` 不为这些输入累计 `host_input_size_`、不分配 legacy host-input staging slice，也不在 `InitCopyHostInputInfos` 中把 active base 改向 staging device segment。因此，profiling 或日志中的 `GenKernelLaunchArgs ... host input size` 只应统计未纳入 plan 的 `hostInputIndexes` 输入；如果所有 hostInputIndexes 都被纳入 plan，该值应为 0。
 
-未纳入 plan 的 host 输入仍按原有输入准备路径处理：`NnExecute` copy-only 路径在模型执行前处理未 planned host 输入，`RunGraphAsync` legacy `CopyInputData` 路径按 placement 使用同步 `aclrtMemcpy`，merge-H2D 路径先 H2H 合并再同步 H2D。
+未纳入 plan 的 host 输入仍按原有输入准备路径处理：`NnExecute` copy-only 路径在模型执行前处理未 planned host 输入，`RunGraphAsync` legacy `CopyInputData` 路径按 placement 使用同步 `aclrtMemcpy`，merge-H2D 路径先 H2H 合并再同步 H2D。开启本特性后不整体禁用 merge-H2D；planned 输入跳过 legacy H2H/批拷贝准备。如果 merge block 中没有 planned 输入，仍保持原整块 merge-H2D；如果 merge block 中混有 planned 输入，则按未 planned 输入的 merge offset 合并连续子区间后分段 H2D，planned slice 不在模型执行前拷贝。
 
 `rtModelExecute` 不插入到 copy stream 队列中间。当前 host 侧先让未纳入 plan 的输入走完原有输入准备流程，再把所有 planned H2D 和 record event 入队到 copy stream，最后调用一次 `rtModelExecute` 触发模型 stream。设备侧执行时，copy stream 和模型 compute stream 独立调度：compute stream 执行到某批次对应的 `EventWait` 前会阻塞；该批次 record event 完成后 wait 放行；copy stream 则继续执行后续批次 H2D。因此，收益来自“后续批次 H2D 与已放行 compute 的并行”，不是来自多个 H2D 之间并行。这个入队顺序只有在 planned H2D API 是轻量入队时才符合性能目标；如果使用 staging copy kind，API 内部快照成本会发生在 `rtModelExecute` 之前，不能被 compute 覆盖。
 
@@ -849,7 +849,7 @@ runtime execute:
 ### 测试设计
 
 - Analyzer UT：单输入、多输入、多 consumer、多 stream、无 task 节点、device task 节点、unsupported 节点、event 数量超限、copy stream 入队数量超限、收益准入不满足时不生成 plan。
-- Runtime UT：plan 解析、`copy_stream_id` 校验、统一 stream/event 创建、planned input 跳过原有路径 H2D、H2D/record 入队失败后不触发模型执行、event reset、多次顺序执行。
+- Runtime UT：plan 解析、`copy_stream_id` 校验、统一 stream/event 创建、planned input 跳过原有路径 H2D、merge-H2D mixed block 中 planned slice 跳过 legacy H2D 且未 planned slice 保留 merge-H2D、H2D/record 入队失败后不触发模型执行、event reset、多次顺序执行。
 - ST：同步执行、异步执行、同一模型多次顺序执行、小输入批次合并、大输入、多 stream first consumer。
 - 性能测试：构造多输入分阶段消费模型，比较开启/关闭 option 的端到端耗时和 msprof timeline；同时构造首批次占比过高、小输入过碎、全部输入首个 task 消费等负向场景，验证不会生成 feature OM 或不会被纳入收益用例。
 

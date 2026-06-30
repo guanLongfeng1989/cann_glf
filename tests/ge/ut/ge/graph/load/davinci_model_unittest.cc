@@ -7967,7 +7967,7 @@ TEST_F(UtestDavinciModel, CopyInputData_SkipInputH2DOverlapPlannedInput) {
   ge::AclRuntimeStub::Reset();
 }
 
-TEST_F(UtestDavinciModel, CopyInputDataWithMergeH2D_InputH2DOverlapUsesPerInputCopyPath) {
+TEST_F(UtestDavinciModel, CopyInputDataWithMergeH2D_InputH2DOverlapSkipsPlannedMergeSlice) {
   InputH2DOverlapExecuteCallLog call_log;
   auto acl_runtime = std::make_shared<InputH2DOverlapAclRuntimeStub>(call_log);
   ge::AclRuntimeStub::SetInstance(acl_runtime);
@@ -8005,8 +8005,13 @@ TEST_F(UtestDavinciModel, CopyInputDataWithMergeH2D_InputH2DOverlapUsesPerInputC
   ASSERT_EQ(call_log.memcpy_calls.size(), 1U);
   const auto &memcpy_call = call_log.memcpy_calls.front();
   EXPECT_EQ(memcpy_call.dst, device_memory.data() + kOverlapInputSize);
-  EXPECT_EQ(memcpy_call.src, host_input1.data());
+  EXPECT_EQ(memcpy_call.src, merge_buffer.data() + kOverlapInputSize);
+  EXPECT_EQ(memcpy_call.dst_size, kOverlapInputSize);
+  EXPECT_EQ(memcpy_call.src_size, kOverlapInputSize);
   EXPECT_EQ(memcpy_call.kind, ACL_MEMCPY_HOST_TO_DEVICE);
+  EXPECT_NE(memcmp(merge_buffer.data(), host_input0.data(), kOverlapInputSize), 0);
+  EXPECT_NE(memcmp(device_memory.data(), host_input0.data(), kOverlapInputSize), 0);
+  EXPECT_EQ(memcmp(device_memory.data() + kOverlapInputSize, host_input1.data(), kOverlapInputSize), 0);
 
   model.input_merge_copy_mem_base_.reset();
   model.stream_list_.clear();
