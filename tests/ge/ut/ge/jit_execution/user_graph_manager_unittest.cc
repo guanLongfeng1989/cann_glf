@@ -26,7 +26,7 @@
 #include "common/memory/tensor_trans_utils.h"
 #include "graph/execute/model_executor.h"
 #include "graph_metadef/depends/checker/tensor_check_utils.h"
-#include "common/platform_context.h"
+#include "common/autofuse_platform_api.h"
 using namespace testing;
 
 namespace ge {
@@ -54,7 +54,7 @@ class UserGraphsManagerlUT : public testing::Test {
     gert::SpaceRegistryFaker::CreateDefaultSpaceRegistry();
     std::map<std::string, std::string> options = {{ge::SOC_VERSION, "Ascend310"}};
     GetThreadLocalContext().SetGlobalOption(options);
-    ge::PlatformContext::GetInstance().SetPlatform("fake");
+    ge::SetAutofusePlatform("fake");
     const auto env_ptr = getenv("LD_PRELOAD");
     if (env_ptr != nullptr) {
       env = env_ptr;
@@ -67,7 +67,7 @@ class UserGraphsManagerlUT : public testing::Test {
     gert_stub_.Clear();
     RuntimeStub::Reset();
     AclRuntimeStub::Reset();
-    ge::PlatformContext::GetInstance().Reset();
+    ge::ResetAutofusePlatform();
     if (!env.empty()) {
       setenv("LD_PRELOAD", env.c_str(), 1);
     }
