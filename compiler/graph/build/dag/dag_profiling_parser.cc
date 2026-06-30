@@ -10,6 +10,7 @@
 
 #include "graph/build/dag/dag_profiling_parser.h"
 #include "graph/build/dag/dag_log.h"
+#include "graph/utils/file_utils.h"
 #include <fstream>
 #include <sstream>
 
@@ -89,7 +90,13 @@ graphStatus ProfilingParser::Parse(const std::string &csv_path,
                                    std::unordered_map<std::string, ProfilingData> &profiles) {
   profiles.clear();
 
-  std::ifstream file(csv_path);
+  std::string real_path = ge::RealPath(csv_path.c_str());
+  if (real_path.empty()) {
+    MINIDAG_LOG_WARN("Failed to get real path for profiling file: %s", csv_path.c_str());
+    return graphStatus::FAILED;
+  }
+
+  std::ifstream file(real_path);
   if (!file.is_open()) {
     MINIDAG_LOG_WARN("Failed to open profiling file: %s", csv_path.c_str());
     return graphStatus::FAILED;
