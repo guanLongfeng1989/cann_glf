@@ -30,7 +30,6 @@ target_include_directories(ascir_ops_headers INTERFACE
 
 add_library(aihacb_autofusion_stub SHARED
         ${ASC_SRC_FILES}
-        $<TARGET_OBJECTS:metadef_graph_protos_obj_af>
         )
 add_dependencies(aihacb_autofusion_stub metadef_graph_protos_obj_af)
 
