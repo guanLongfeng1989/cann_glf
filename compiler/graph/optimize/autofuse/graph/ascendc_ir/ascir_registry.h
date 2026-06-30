@@ -20,24 +20,18 @@
 #include <algorithm>
 #include "ascendc_ir/ascendc_ir_check.h"
 #include "graph/types.h"
-#include "ascendc_ir/op_desc.h"
-#ifdef AUTOFUSE_USE_GE_METADEF
+#include "graph/op_desc.h"
 #include "graph/ir/ir_data_type_symbol_store.h"
-#else
-#include "ascendc_ir/ir/ir_data_type_symbol_store.h"
-#endif
 #include "graph/ascendc_ir/ascendc_ir_core/ascendc_ir_def.h"
 #include "graph/ascendc_ir/ascendc_ir_core/ascendc_ir.h"
 
 namespace af {
 namespace ascir {
-#ifdef AUTOFUSE_USE_GE_METADEF
 using OrderedTensorTypeList = ge::OrderedTensorTypeList;
 using TensorType = ge::TensorType;
 using IrInputType = ge::IrInputType;
 using IrOutputType = ge::IrOutputType;
 using IRDataTypeSymbolStore = ge::IRDataTypeSymbolStore;
-#endif
 using ApplyOutputView = std::function<std::string(const std::string &var)>;
 struct ViewPolicy {
  public:
