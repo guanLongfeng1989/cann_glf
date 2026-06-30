@@ -126,7 +126,7 @@ void MarkHostTensorOnDataNodes(const std::vector<gert::Tensor> &inputs, const Ex
       continue;
     }
     if (inputs[data_index].GetPlacement() == gert::TensorPlacement::kOnHost) {
-      (void)AttrUtils::SetBool(node->GetOpDesc(), ATTR_NAME_HOST_TENSOR, true);
+      (void)AttrUtils::SetBool(node->GetOpDesc(), ATTR_NAME_HOST_TENSOR_AS_MODEL_INPUT, true);
     }
   }
 }
