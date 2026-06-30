@@ -5667,18 +5667,18 @@ void DavinciModel::Run() {
     // Model run indeedly start after received data.
     GE_IF_BOOL_EXEC(is_prof_enabled, SetProfileTime(ModelProcStage::MODEL_PRE_PROC_START));
     GELOGI("Model thread Run begin, model id:%u, data index:%u.", model_id_, 0U);
+    ret = HandleInputData(current_data);
+    if (ret != SUCCESS) {
+      GELOGE(FAILED, "[Call][HandleInputData] handle input data failed, model_id:%u.", model_id_);
+      OnComputeDoneWithResultCallback(args, 0U, INTERNAL_ERROR, outputs);
+      continue;
+    }
     ret = input_h2d_overlap_plan_->Launch(model_id_, stream_list_, event_list_, logical_mem_allocations_,
                                           allocation_ids_to_active_base_addr_, inputs, is_dynamic_,
                                           is_dynamic_aipp_, logLevel_);
     if (ret != SUCCESS) {
       GELOGE(ret, "[Launch][InputH2DOverlap] failed, model_id:%u.", model_id_);
       OnComputeDoneWithResultCallback(args, 0U, ret, outputs);
-      continue;
-    }
-    ret = HandleInputData(current_data);
-    if (ret != SUCCESS) {
-      GELOGE(FAILED, "[Call][HandleInputData] handle input data failed, model_id:%u.", model_id_);
-      OnComputeDoneWithResultCallback(args, 0U, INTERNAL_ERROR, outputs);
       continue;
     }
     GE_IF_BOOL_EXEC(is_prof_enabled, SetProfileTime(ModelProcStage::MODEL_PRE_PROC_END));
@@ -7801,18 +7801,17 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode,
     GELOGE(ret, "[Prepare][ModelData] failed. model id: %u", model_id_);
     return ret;
   }
+  ret = CopyLegacyInputData(input_data, input_tensor);
+  if (ret != SUCCESS) {
+    GELOGE(ret, "[Copy][ModelData] failed. model id: %u", model_id_);
+    return ret;
+  }
   ret = input_h2d_overlap_plan_->Launch(model_id_, stream_list_, event_list_, logical_mem_allocations_,
                                         allocation_ids_to_active_base_addr_, input_tensor, is_dynamic_,
                                         is_dynamic_aipp_, logLevel_);
-  if (ret != SUCCESS) {
-    GELOGE(ret, "[Launch][InputH2DOverlap] failed. model id: %u", model_id_);
-    return ret;
-  }
-
-  ret = CopyLegacyInputData(input_data, input_tensor);
   GetStageTimestampEnd(kCopyMdlData);
   if (ret != SUCCESS) {
-    GELOGE(ret, "[Copy][ModelData] failed. model id: %u", model_id_);
+    GELOGE(ret, "[Launch][InputH2DOverlap] failed. model id: %u", model_id_);
     return ret;
   }
 
@@ -7926,24 +7925,23 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode, 
     }
     return ret;
   }
-  ret = input_h2d_overlap_plan_->Launch(model_id_, stream_list_, event_list_, logical_mem_allocations_,
-                                        allocation_ids_to_active_base_addr_, input_data, input_tensor,
-                                        !copy_host_input_indexes_.empty(), is_dynamic_, is_dynamic_aipp_, logLevel_);
+  ret = CopyLegacyInputData(mutable_input_data, input_tensor);
   if (ret != SUCCESS) {
-    GELOGE(ret, "[Launch][InputH2DOverlap] failed. model id: %u", model_id_);
+    GELOGE(ret, "[Copy][ModelData] failed. model id: %u", model_id_);
     if (dynamic_shape_data) {
       mutable_input_data.blobs.pop_back();
     }
     return ret;
   }
-
-  ret = CopyLegacyInputData(mutable_input_data, input_tensor);
+  ret = input_h2d_overlap_plan_->Launch(model_id_, stream_list_, event_list_, logical_mem_allocations_,
+                                        allocation_ids_to_active_base_addr_, input_data, input_tensor,
+                                        !copy_host_input_indexes_.empty(), is_dynamic_, is_dynamic_aipp_, logLevel_);
   if (dynamic_shape_data) {
     mutable_input_data.blobs.pop_back();
   }
   GetStageTimestampEnd(kCopyMdlData);
   if (ret != SUCCESS) {
-    GELOGE(ret, "[Copy][ModelData] failed. model id: %u", model_id_);
+    GELOGE(ret, "[Launch][InputH2DOverlap] failed. model id: %u", model_id_);
     return ret;
   }
 

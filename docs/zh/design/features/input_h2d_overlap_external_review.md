@@ -62,7 +62,7 @@ GE 静态 Shape v1 执行器采用 Task Sink 模式。模型加载时 task 已�
 | --- | --- |
 | 编译期 | 分析输入 first consumer，按消费时机划分 copy group，插入模型内 `EventWait`，写入 `_ge_input_h2d_overlap_plan`。 |
 | 加载期 | `DavinciModel` 解析 plan，校验 copy stream、event、wait task 和输入目标内存，并创建常驻 H2D worker。 |
-| 执行期 | 未 planned 输入走原路径；主线程提交 planned H2D 请求后触发模型执行；worker 按 group 完成同步 H2D，并在 copy stream 上 record event。 |
+| 执行期 | 主线程先按原路径处理未 planned 输入，再提交 planned H2D 请求并触发模型执行；worker 按 group 完成同步 H2D，并在 copy stream 上 record event。 |
 
 ## 设计约束
 
@@ -440,9 +440,9 @@ raw options 示例：
 
 | 接口 | 内部路径 | planned H2D 行为 | host 输入生命周期 |
 | --- | --- | --- | --- |
-| `RunGraph` | `NnExecute(async_mode=false)` | 主执行线程提交 worker 请求后触发模型执行；worker 完成 H2D 后 record event | 保持到 `RunGraph` 返回 |
-| `RunGraphWithStreamAsync` | `NnExecute(async_mode=true)` | 主执行线程提交 worker 请求后触发模型执行；copy stream 仅用于 record event，不复用用户传入 stream 做 H2D | 保持到用户对传入执行 stream 调用 `aclrtSynchronizeStream` 成功返回 |
-| `RunGraphAsync` | 后台 `DavinciModel::Run` | 后台执行线程提交 worker 请求并触发模型执行；callback 前模型执行完成 | 保持到 callback |
+| `RunGraph` | `NnExecute(async_mode=false)` | 主执行线程先处理未 planned 输入，再提交 worker 请求并触发模型执行；worker 完成 H2D 后 record event | 保持到 `RunGraph` 返回 |
+| `RunGraphWithStreamAsync` | `NnExecute(async_mode=true)` | 主执行线程先处理未 planned 输入，再提交 worker 请求并触发模型执行；copy stream 仅用于 record event，不复用用户传入 stream 做 H2D | 保持到用户对传入执行 stream 调用 `aclrtSynchronizeStream` 成功返回 |
+| `RunGraphAsync` | 后台 `DavinciModel::Run` | 后台执行线程先处理未 planned 输入，再提交 worker 请求并触发模型执行；callback 前模型执行完成 | 保持到 callback |
 
 ACL 同步/异步模型执行入口最终也会进入 `NnExecute`，按同步或异步完成边界处理。worker 按 group 完成同步 H2D 后 record event，模型内 `EventWait` 保证消费前等待 H2D 完成；host 输入生命周期仍按上表的用户可见完成边界要求。
 
