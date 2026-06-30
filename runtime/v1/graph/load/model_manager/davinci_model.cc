@@ -10,6 +10,9 @@
 
 #include "graph/load/model_manager/davinci_model.h"
 
+#include <algorithm>
+#include <cstdlib>
+#include <cstring>
 #include <numeric>
 #include <regex>
 #include <sstream>
@@ -100,6 +103,7 @@ const std::string kPlatformSoPathSuffix = "/lib64/device/lib64/libkernel_load_pl
 constexpr const char_t *kUndefinedOptype = "Undefined";
 constexpr const char_t *kStaticModelAddrFixed = "ge.exec.static_model_addr_fixed";
 constexpr const char_t *kAscendHomePath = "ASCEND_HOME_PATH";
+constexpr const char *kInputH2DOverlapErrorSummaryEnv = "INPUTH2D_OVERLAP_ERROR_SUMMARY";
 
 constexpr const char *K_INPUT = "Input";
 constexpr const char *K_OUTPUT = "Output";
@@ -130,6 +134,15 @@ const uint64_t kStopOnFailure = 1U;
 
 const std::string kPlatformInfoPurpose("platform info memory, used for tiling sink");
 const std::string kPlatformInfoMemoryKey("platform_info_memory");
+
+bool IsInputH2DOverlapErrorSummaryEnabled() {
+  const char *const env = std::getenv(kInputH2DOverlapErrorSummaryEnv);
+  if (env == nullptr) {
+    return false;
+  }
+  return (std::strcmp(env, "1") == 0) || (std::strcmp(env, "true") == 0) || (std::strcmp(env, "TRUE") == 0) ||
+      (std::strcmp(env, "on") == 0) || (std::strcmp(env, "ON") == 0);
+}
 
 const char *GetModelProfStageStr(ModelProfStage stage_name) {
   if (stage_name > kMdlProfStageNameEnd) {
@@ -4623,17 +4636,33 @@ Status DavinciModel::CopyInputData(const InputData &input_data) {
 }
 
 Status DavinciModel::CopyInputDataWithMergeH2D(const InputData &input_data) {
-  if (input_h2d_overlap_plan_->Enabled()) {
-    GELOGD("[InputH2DOverlap] use per-input legacy copy path instead of merge H2D path, model_id:%u.", model_id_);
-    return CopyInputData(input_data);
-  }
-
   const std::vector<DataBuffer> &blobs = input_data.blobs;
   std::vector<size_t> non_merge_copy_indexs;
+  std::vector<std::pair<uint64_t, uint64_t>> merge_copy_ranges;
   void *input_merge_copy_device_addr = nullptr;
+  bool has_legacy_merge_input = false;
+  bool has_planned_merge_input = false;
+  size_t planned_merge_input_count = 0U;
+  uint64_t planned_merge_skip_bytes = 0U;
+  uint64_t legacy_merge_copy_bytes = 0U;
+  size_t legacy_merge_range_count = 0U;
 
   for (const auto &data_info : input_data_info_) {
     const size_t data_idx = data_info.first;
+    // find device addr for merge copy
+    input_merge_copy_device_addr =
+        (data_idx == fisrt_input_index_of_merge_copy_) ? data_info.second.GetBasicAddr() : input_merge_copy_device_addr;
+    if (input_h2d_overlap_plan_->IsPlannedInput(static_cast<uint32_t>(data_idx))) {
+      const bool is_merge_input = input_index_to_merge_copy_offset_.find(data_idx) != input_index_to_merge_copy_offset_.end();
+      has_planned_merge_input = is_merge_input || has_planned_merge_input;
+      if (is_merge_input) {
+        ++planned_merge_input_count;
+        planned_merge_skip_bytes += static_cast<uint64_t>(data_info.second.GetDataSize());
+      }
+      GELOGD("[InputH2DOverlap] skip legacy merge copy path for planned input:%zu, model_id:%u.",
+             data_idx, model_id_);
+      continue;
+    }
     if (data_idx >= blobs.size()) {
       const std::string reason = "The required input " + std::to_string(data_idx) +
                                  " is not provided by user, while the total input data num is " +
@@ -4644,9 +4673,6 @@ Status DavinciModel::CopyInputDataWithMergeH2D(const InputData &input_data) {
              blobs.size(), input_data_info_.size(), data_idx, data_info.second.GetOpName().c_str());
       return FAILED;
     }
-    // find device addr for merge copy
-    input_merge_copy_device_addr =
-        (data_idx == fisrt_input_index_of_merge_copy_) ? data_info.second.GetBasicAddr() : input_merge_copy_device_addr;
 
     const DataBuffer &data_buf = blobs.at(data_idx);
     if (data_buf.length == 0U) {
@@ -4681,16 +4707,74 @@ Status DavinciModel::CopyInputDataWithMergeH2D(const InputData &input_data) {
                            "memcpy fail, graph %u, index %zu, data len:%" PRIu64 ", buffer size:%" PRIu64
                            ", offset:%" PRIu64,
                            runtime_param_.graph_id, data_idx, data_buf.length, input_merge_copy_mem_size_, host_offset);
+    GE_CHK_BOOL_RET_STATUS(input_merge_copy_mem_size_ >= host_offset,
+                           INTERNAL_ERROR,
+                           "merge copy offset overflow, graph %u, index %zu, buffer size:%" PRIu64
+                           ", offset:%" PRIu64,
+                           runtime_param_.graph_id, data_idx, input_merge_copy_mem_size_, host_offset);
+    const uint64_t remain_size = input_merge_copy_mem_size_ - host_offset;
+    GE_CHK_BOOL_RET_STATUS(remain_size >= data_size,
+                           INTERNAL_ERROR,
+                           "merge copy data size overflow, graph %u, index %zu, data size:%" PRIu64
+                           ", buffer size:%" PRIu64 ", offset:%" PRIu64,
+                           runtime_param_.graph_id, data_idx, data_size, input_merge_copy_mem_size_, host_offset);
+    merge_copy_ranges.emplace_back(host_offset, host_offset + data_size);
+    has_legacy_merge_input = true;
   }
 
   // merge copy input to device buffer, h2d
-  GELOGI("[InputMergeCopy]CopyPlainData graph_%u type[F] dst[%p] src[%p] mem_size[%" PRIu64 "].",
-         runtime_param_.graph_id, input_merge_copy_device_addr, input_merge_copy_mem_base_.get(),
-         input_merge_copy_mem_size_);
-  GE_CHECK_NOTNULL(input_merge_copy_device_addr,
-                   "invalid input_merge_copy_device_addr value, input_merge_copy_device_addr is nullptr");
-  GE_CHK_ACL_RET(aclrtMemcpy(input_merge_copy_device_addr, input_merge_copy_mem_size_, input_merge_copy_mem_base_.get(),
-                             input_merge_copy_mem_size_, ACL_MEMCPY_HOST_TO_DEVICE));
+  if (has_legacy_merge_input) {
+    GE_CHECK_NOTNULL(input_merge_copy_device_addr,
+                     "invalid input_merge_copy_device_addr value, input_merge_copy_device_addr is nullptr");
+    if (has_planned_merge_input) {
+      std::sort(merge_copy_ranges.begin(), merge_copy_ranges.end());
+      uint64_t range_begin = merge_copy_ranges.front().first;
+      uint64_t range_end = merge_copy_ranges.front().second;
+      auto copy_range = [this, input_merge_copy_device_addr](const uint64_t begin, const uint64_t end) -> Status {
+        const uint64_t copy_size = end - begin;
+        GELOGI("[InputMergeCopy]CopyPlainData graph_%u type[F] dst[%p] src[%p] mem_size[%" PRIu64
+               "] offset[%" PRIu64 "].",
+               runtime_param_.graph_id, reinterpret_cast<uint8_t *>(input_merge_copy_device_addr) + begin,
+               input_merge_copy_mem_base_.get() + begin, copy_size, begin);
+        GE_CHK_ACL_RET(aclrtMemcpy(reinterpret_cast<uint8_t *>(input_merge_copy_device_addr) + begin, copy_size,
+                                   input_merge_copy_mem_base_.get() + begin, copy_size, ACL_MEMCPY_HOST_TO_DEVICE));
+        return SUCCESS;
+      };
+      for (size_t i = 1U; i < merge_copy_ranges.size(); ++i) {
+        if (merge_copy_ranges[i].first <= range_end) {
+          range_end = std::max(range_end, merge_copy_ranges[i].second);
+          continue;
+        }
+        ++legacy_merge_range_count;
+        legacy_merge_copy_bytes += range_end - range_begin;
+        GE_CHK_STATUS_RET(copy_range(range_begin, range_end));
+        range_begin = merge_copy_ranges[i].first;
+        range_end = merge_copy_ranges[i].second;
+      }
+      ++legacy_merge_range_count;
+      legacy_merge_copy_bytes += range_end - range_begin;
+      GE_CHK_STATUS_RET(copy_range(range_begin, range_end));
+    } else {
+      GELOGI("[InputMergeCopy]CopyPlainData graph_%u type[F] dst[%p] src[%p] mem_size[%" PRIu64 "].",
+             runtime_param_.graph_id, input_merge_copy_device_addr, input_merge_copy_mem_base_.get(),
+             input_merge_copy_mem_size_);
+      legacy_merge_range_count = 1U;
+      legacy_merge_copy_bytes = input_merge_copy_mem_size_;
+      GE_CHK_ACL_RET(aclrtMemcpy(input_merge_copy_device_addr, input_merge_copy_mem_size_,
+                                 input_merge_copy_mem_base_.get(), input_merge_copy_mem_size_,
+                                 ACL_MEMCPY_HOST_TO_DEVICE));
+    }
+  }
+  if (IsInputH2DOverlapErrorSummaryEnabled() && (has_planned_merge_input || input_h2d_overlap_plan_->Enabled())) {
+    GELOGE(FAILED, "[InputH2DOverlap][TEMP_DFX] merge H2D legacy summary, model_id:%u, graph_id:%u, "
+           "merge_input_count:%zu, planned_merge_input_count:%zu, legacy_merge_input_count:%zu, "
+           "legacy_range_count:%zu, full_merge_bytes:%" PRIu64 ", legacy_range_bytes:%" PRIu64
+           ", planned_skip_bytes:%" PRIu64 ", non_merge_copy_count:%zu, has_legacy_merge_input:%d, "
+           "has_planned_merge_input:%d.",
+           model_id_, runtime_param_.graph_id, input_index_to_merge_copy_offset_.size(), planned_merge_input_count,
+           merge_copy_ranges.size(), legacy_merge_range_count, input_merge_copy_mem_size_, legacy_merge_copy_bytes,
+           planned_merge_skip_bytes, non_merge_copy_indexs.size(), has_legacy_merge_input, has_planned_merge_input);
+  }
   // copy non merge copy input
 
   int32_t cur_device_id = -1;
