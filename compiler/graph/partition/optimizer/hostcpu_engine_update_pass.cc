@@ -92,7 +92,22 @@ bool IsSmallEnough(ConstGeTensorDescPtr &tensor_desc, const OpDescPtr &op_desc) 
   return (shape_size >= 0) && (shape_size <= kMaxSmallShapeElements);
 }
 
-bool IsOutputSmallEnough(ConstGeTensorDescPtr &tensor_desc, const OpDescPtr &op_desc) {
+std::string ShapeRangeToString(const std::vector<std::pair<int64_t, int64_t>> &shape_range) {
+  if (shape_range.empty()) {
+    return "[]";
+  }
+  std::string range_str = "[";
+  for (size_t i = 0U; i < shape_range.size(); ++i) {
+    if (i != 0U) {
+      range_str += ",";
+    }
+    range_str += "(" + std::to_string(shape_range[i].first) + "," + std::to_string(shape_range[i].second) + ")";
+  }
+  range_str += "]";
+  return range_str;
+}
+
+bool IsOutputSmallEnough(ConstGeTensorDescPtr &tensor_desc, const OpDescPtr &op_desc, const size_t idx) {
   if (kWhiteList.count(op_desc->GetType()) > 0U) {
     return true;
   }
@@ -108,16 +123,47 @@ bool IsOutputSmallEnough(ConstGeTensorDescPtr &tensor_desc, const OpDescPtr &op_
       int64_t max_range_size = 1;
       for (const auto &item : shape_range) {
         if (item.second < 0) {
+          GELOGD("[HostcpuEngineUpdatePass][HostExecReject]: node[%s] type[%s] output[%zu] is not small enough, "
+                 "shape_size[%ld], dim_num[%zu], shape_range[%s], invalid max shape[%ld], limit[%d].",
+                 op_desc->GetName().c_str(), op_desc->GetType().c_str(), idx, static_cast<long>(shape_size),
+                 dim_num, ShapeRangeToString(shape_range).c_str(), static_cast<long>(item.second),
+                 kMaxSmallShapeElements);
           return false;
         }
         FMK_INT64_MULCHECK(max_range_size, item.second);
         max_range_size *= item.second;
       }
-      return (max_range_size <= kMaxSmallShapeElements);
+      if (max_range_size > kMaxSmallShapeElements) {
+        GELOGD("[HostcpuEngineUpdatePass][HostExecReject]: node[%s] type[%s] output[%zu] is not small enough, "
+               "shape_size[%ld], dim_num[%zu], shape_range[%s], max_range_size[%ld], limit[%d].",
+               op_desc->GetName().c_str(), op_desc->GetType().c_str(), idx, static_cast<long>(shape_size), dim_num,
+               ShapeRangeToString(shape_range).c_str(), static_cast<long>(max_range_size), kMaxSmallShapeElements);
+        return false;
+      }
+      return true;
     }
-    return (dim_num == 1U);
+    if (dim_num != 1U) {
+      GELOGD("[HostcpuEngineUpdatePass][HostExecReject]: node[%s] type[%s] output[%zu] is not small enough, "
+             "shape_size[%ld], dim_num[%zu], shape_range[%s], dynamic output is not 1-D and has no valid range, "
+             "limit[%d].",
+             op_desc->GetName().c_str(), op_desc->GetType().c_str(), idx, static_cast<long>(shape_size), dim_num,
+             ShapeRangeToString(shape_range).c_str(), kMaxSmallShapeElements);
+      return false;
+    }
+    GELOGD("[HostcpuEngineUpdatePass][HostExecReject]: node[%s] type[%s] output[%zu] is small enough, "
+           "shape_size[%ld], limit[%d].",
+           op_desc->GetName().c_str(), op_desc->GetType().c_str(), idx, static_cast<long>(shape_size),
+           kMaxSmallShapeElements);
+    return true;
   }
-  return (shape_size <= kMaxSmallShapeElements);
+  if (shape_size > kMaxSmallShapeElements) {
+    GELOGD("[HostcpuEngineUpdatePass][HostExecReject]: node[%s] type[%s] output[%zu] is not small enough, "
+           "shape_size[%ld], limit[%d].",
+           op_desc->GetName().c_str(), op_desc->GetType().c_str(), idx, static_cast<long>(shape_size),
+           kMaxSmallShapeElements);
+    return false;
+  }
+  return true;
 }
 
 bool IsSupportHostcpu(const OpDescPtr &op_desc) {
@@ -137,9 +183,12 @@ bool CheckOutputForHostExec(const NodePtr &node, const size_t idx) {
   auto op_desc = node->GetOpDesc();
   auto output_desc = op_desc->GetOutputDescPtr(idx);
   if (output_desc == nullptr) {
+    GELOGD("[HostcpuEngineUpdatePass][HostExecReject]: node[%s] type[%s] output[%zu] desc is null, "
+           "skip host execute.",
+           op_desc->GetName().c_str(), op_desc->GetType().c_str(), idx);
     return false;
   }
-  if (!IsOutputSmallEnough(output_desc, op_desc)) {
+  if (!IsOutputSmallEnough(output_desc, op_desc, idx)) {
     return false;
   }
   return true;
@@ -194,22 +243,46 @@ bool HostcpuEngineUpdatePass::CheckInputForHostExec(const NodePtr &node, const s
   auto op_desc = node->GetOpDesc();
   auto input_desc = op_desc->GetInputDescPtr(idx);
   if (input_desc == nullptr) {
+    GELOGD("[HostcpuEngineUpdatePass][HostExecReject]: node[%s] type[%s] input[%zu] desc is null, "
+           "skip host execute.",
+           op_desc->GetName().c_str(), op_desc->GetType().c_str(), idx);
     return false;
   }
+  const auto shape_size = input_desc->GetShape().GetShapeSize();
   if (!IsSmallEnough(input_desc, op_desc)) {
+
+    GELOGD("[HostcpuEngineUpdatePass][HostExecReject]: node[%s] type[%s] input[%zu] is not small enough, "
+           "shape_size[%ld], limit[%d].",
+           op_desc->GetName().c_str(), op_desc->GetType().c_str(), idx, static_cast<long>(shape_size),
+           kMaxSmallShapeElements);
     return false;
   }
   auto peer_node = NodeUtils::GetInDataNodeByIndex(*node, idx);
   if (peer_node == nullptr) {
+    GELOGD("[HostcpuEngineUpdatePass][HostExecReject]: node[%s] type[%s] input[%zu] peer node is null, "
+           "skip host execute.",
+           op_desc->GetName().c_str(), op_desc->GetType().c_str(), idx);
     return false;
   }
   auto peer_op_desc = peer_node->GetOpDesc();
   if (peer_op_desc == nullptr) {
+    GELOGD("[HostcpuEngineUpdatePass][HostExecReject]: node[%s] type[%s] input[%zu] peer node[%s] op desc is null, "
+           "skip host execute.",
+           op_desc->GetName().c_str(), op_desc->GetType().c_str(), idx, peer_node->GetName().c_str());
     return false;
   }
   if (!IsExecOnHost(peer_node)) {
+    GELOGD("[HostcpuEngineUpdatePass][HostExecReject]: node[%s] type[%s] input[%zu] peer node[%s] type[%s] "
+           "is not host execute, peer_engine[%s], peer_kernel_lib[%s].",
+           op_desc->GetName().c_str(), op_desc->GetType().c_str(), idx, peer_op_desc->GetName().c_str(),
+           peer_op_desc->GetType().c_str(), peer_op_desc->GetOpEngineName().c_str(),
+           peer_op_desc->GetOpKernelLibName().c_str());
     return false;
   }
+  GELOGD("[HostcpuEngineUpdatePass][HostExecReject]: node[%s] type[%s] input[%zu] is small enough, "
+         "shape_size[%ld], limit[%d].",
+         op_desc->GetName().c_str(), op_desc->GetType().c_str(), idx, static_cast<long>(shape_size),
+         kMaxSmallShapeElements);
   return true;
 }
 
@@ -222,22 +295,32 @@ bool HostcpuEngineUpdatePass::CheckAndMarkHostExec(const NodePtr &node, NodeEngi
   auto op_desc = node->GetOpDesc();
   for (size_t i = 0U; i < op_desc->GetOutputsSize(); ++i) {
     if (!CheckOutputForHostExec(node, i)) {
-      GELOGD("[HostcpuEngineUpdatePass]: node[%s] outIdx[%zu] not execute on host", op_desc->GetName().c_str(), i);
+      GELOGD("[HostcpuEngineUpdatePass][HostExecReject]: node[%s] type[%s] outIdx[%zu] not execute on host.",
+             op_desc->GetName().c_str(), op_desc->GetType().c_str(), i);
       return false;
     }
   }
   for (size_t i = 0U; i < op_desc->GetAllInputsSize(); ++i) {
     if (!CheckInputForHostExec(node, i)) {
-      GELOGD("[HostcpuEngineUpdatePass]: node[%s] inputIdx[%zu] not execute on host", op_desc->GetName().c_str(), i);
+      GELOGD("[HostcpuEngineUpdatePass][HostExecReject]: node[%s] type[%s] inputIdx[%zu] not execute on host.",
+             op_desc->GetName().c_str(), op_desc->GetType().c_str(), i);
       return false;
     }
   }
   if (IsGelocalOp(op_desc)) {
     host_exe_ops_.insert(node);
+    GELOGD("[HostcpuEngineUpdatePass][HostExecReject]: node[%s] type[%s] is gelocal op, "
+           "skip host execute.",
+           op_desc->GetName().c_str(), op_desc->GetType().c_str());
     return true;
   }
 
-  if (IsSupportHostcpu(op_desc) && IsExecOnDevice(op_desc)) {
+  const bool support_hostcpu = IsSupportHostcpu(op_desc);
+  const bool exec_on_device = IsExecOnDevice(op_desc);
+  GELOGD("[HostcpuEngineUpdatePass][HostExecReject]: node[%s] type[%s] support_hostcpu[%d], exec_on_device[%d].",
+         op_desc->GetName().c_str(), op_desc->GetType().c_str(), support_hostcpu, exec_on_device);
+
+  if (support_hostcpu && exec_on_device) {
     op_desc->SetOpEngineName(kHostCpuEngineName);
     op_desc->SetOpKernelLibName(kHostCpuOpKernelLibName);
     (void)AttrUtils::SetStr(op_desc, ATTR_NAME_ENGINE_NAME_FOR_LX, kHostCpuEngineName);
@@ -245,11 +328,15 @@ bool HostcpuEngineUpdatePass::CheckAndMarkHostExec(const NodePtr &node, NodeEngi
     (void)AttrUtils::SetBool(op_desc, kSmallShapeHostcpu, true);
     node_atomic_engine_map[node] = kHostCpuEngineName;
     node_composite_engine_map[node] = kHostCpuEngineName;
-    GELOGI("[HostcpuEngineUpdatePass]: Set OpKernelLibName %s and OpEngineName %s to %s", kHostCpuOpKernelLibName,
-           kHostCpuEngineName, op_desc->GetName().c_str());
+    GELOGI("[HostcpuEngineUpdatePass][HostExecSwitch]: Set OpKernelLibName %s and OpEngineName %s to %s",
+           kHostCpuOpKernelLibName.c_str(), kHostCpuEngineName.c_str(), op_desc->GetName().c_str());
     host_exe_ops_.insert(node);
     return true;
   }
+  GELOGD("[HostcpuEngineUpdatePass][HostExecReject]: node[%s] type[%s] cannot switch to host, "
+         "support_hostcpu[%d], exec_on_device[%d], engine[%s], kernel_lib[%s].",
+         op_desc->GetName().c_str(), op_desc->GetType().c_str(), support_hostcpu, exec_on_device,
+         op_desc->GetOpEngineName().c_str(), op_desc->GetOpKernelLibName().c_str());
   return false;
 }
 
