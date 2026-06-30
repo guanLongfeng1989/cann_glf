@@ -145,6 +145,8 @@ class HybridModelRtV2Executor : public HybridModelExecutor {
   Status PrepareInputData(InputData &current_data, const HybridModelExecutor::ExecuteArgs &args) const;
   Status PostProcResult(std::vector<GeTensor> &outputs) const;
   Status InitCtx();
+  bool IsHostModelInput(size_t input_index) const;
+  Status SetInputOnHost(size_t input_index, const void *addr, size_t size, gert::Tensor &input) const;
   Status CheckInputIsOnDevice();
   void InitHostInputFlags(const ge::ComputeGraphPtr &root_graph);
   Status InitModelIdentity(const std::shared_ptr<ge::GeRootModel> &ge_root_model,
