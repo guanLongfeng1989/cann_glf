@@ -1606,7 +1606,10 @@ Status GenerateModel(std::map<std::string, std::string> &options, const std::str
     }
   }));
   if (instance_ptr == nullptr || !instance_ptr->InitFlag()) {
-    GE_ASSERT_SUCCESS(GePythonRuntimeManager::Instance().EnsureReady());
+    ret = GePythonRuntimeManager::Instance().EnsureReady();
+    if (ret != SUCCESS) {
+      GELOGW("[Ensure][PythonRuntime] failed, continue initialization, ret[%u].", ret);
+    }
     release_python_runtime = true;
     ret = GELib::Initialize(options);
     if (ret != SUCCESS) {
@@ -1730,7 +1733,10 @@ Status GenerateSingleOp(const std::string &json_file_path) {
   // print single op option map
   PrintOptionMap(options, "single op option");
 
-  GE_ASSERT_SUCCESS(GePythonRuntimeManager::Instance().EnsureReady());
+  auto python_runtime_ret = GePythonRuntimeManager::Instance().EnsureReady();
+  if (python_runtime_ret != SUCCESS) {
+    GELOGW("[Ensure][PythonRuntime] failed, continue initialization, ret[%u].", python_runtime_ret);
+  }
   GE_MAKE_GUARD(release_python_runtime, []() { (void)GePythonRuntimeManager::Instance().ShutdownProcess(); });
   auto ret = GELib::Initialize(options);
   if (ret != SUCCESS) {
