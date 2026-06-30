@@ -48,7 +48,7 @@ export ASCEND_GE_PY_PASS_PATH=$PWD/python/src/python_move_relu_before_concat_pas
 2. 生成 AIR 模型：
 
 ```bash
-cd cpp/data
+cd ../cpp/data
 python es_gen_air.py
 ```
 
