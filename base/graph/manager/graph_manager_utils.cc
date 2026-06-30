@@ -10,6 +10,8 @@
 
 #include "graph/manager/graph_manager_utils.h"
 #include <set>
+#include <time.h>
+#include <stdio.h>
 #include "common/checker.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/ge_context.h"
@@ -267,6 +269,10 @@ Status RunAsyncListener::OnComputeDone(const uint32_t model_id, const uint32_t d
   RunAsyncCallbackV2 callback;
   (void)sem_v2_.Pop(callback, 0U); // pop with no wait
   GE_CHECK_NOTNULL(callback);
+  struct timespec ts_now;
+  clock_gettime(CLOCK_REALTIME, &ts_now);
+  printf("[thj_ts] callback modelId=%u ts=%lld\n",
+         model_id, (long long)((int64_t)ts_now.tv_sec * 1000000000 + ts_now.tv_nsec));
   callback(result_code, outputs);
   return SUCCESS;
 }
