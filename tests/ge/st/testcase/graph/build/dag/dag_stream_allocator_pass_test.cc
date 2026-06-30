@@ -37,6 +37,12 @@ graphStatus CallFromGEGraph(const ConstGraphPtr &ge_graph, std::shared_ptr<minid
   bool has_profiled_node_cost = false;
   return DAGAdapter::FromGEGraph(ge_graph, dag, has_profiled_node_cost);
 }
+
+struct GraphOptionGuard {
+  ~GraphOptionGuard() {
+    ge::GetThreadLocalContext().SetGraphOption({});
+  }
+};
 }  // namespace
 
 class MiniDAGStreamPassTest : public testing::Test {
@@ -618,6 +624,27 @@ TEST_F(MiniDAGStreamPassTest, RunPass_ProfileHitUsesWeightedLoadBalance) {
   bool has_profiled_node_cost = false;
   ASSERT_EQ(DAGAdapter::FromGEGraph(graph, dag, has_profiled_node_cost), ge::GRAPH_SUCCESS);
   EXPECT_TRUE(has_profiled_node_cost);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+  EXPECT_GT(context.GetCurrMaxStreamId(), 0);
+}
+
+/**
+ * 场景: 直接配置 WeightedLoadBalance，覆盖加权均衡策略解析分支
+ */
+TEST_F(MiniDAGStreamPassTest, RunPass_WithWeightedLoadBalanceMode) {
+  GraphOptionGuard guard;
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "WeightedLoadBalance:8";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  auto compute_graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
+  ASSERT_NE(compute_graph, nullptr);
+
+  auto graph = GraphUtilsEx::CreateGraphPtrFromComputeGraph(compute_graph);
+  ASSERT_NE(graph, nullptr);
 
   ge::StreamPassContext context(0);
   auto ret = RunMiniDAGStreamPass(graph, context);
