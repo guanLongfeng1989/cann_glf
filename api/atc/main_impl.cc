@@ -2186,7 +2186,8 @@ int32_t main_impl(int32_t argc, char* argv[]) {
       break;
     }
     if (!FLAGS_singleop.empty()) {
-      ret = CheckAndRunSingleOp();
+      GE_IF_BOOL_EXEC(CheckAndRunSingleOp() != SUCCESS, ret = FAILED;
+                      break);
       break;
     }
     if ((!GFlagUtils::CheckWeightAndFrameWork()) || (!GFlagUtils::CheckSocVersionAndRunmode())) {

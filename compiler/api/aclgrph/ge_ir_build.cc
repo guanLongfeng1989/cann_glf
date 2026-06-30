@@ -341,6 +341,22 @@ static void LoadOpsProto() {
   (void)manager->Initialize(option_tmp);
 }
 
+static graphStatus CheckBuildInitializeAutoTuneMode(const std::map<std::string, std::string> &global_options) {
+  auto iter = global_options.find("ge.autoTuneMode");
+  if (iter == global_options.end() || iter->second.empty()) {
+    return GRAPH_SUCCESS;
+  }
+  const std::string reason =
+      "The configured value is not supported. The Auto Tune function has been deprecated. "
+      "Please use the AOE tool for tuning";
+  REPORT_PREDEFINED_ERR_MSG("E10055", std::vector<const char_t *>({"reason"}),
+                            std::vector<const char_t *>({reason.c_str()}));
+  GELOGE(GRAPH_FAILED,
+         "[Check][Param]Options unsupport, The Auto Tune function has been discarded. Please use the AOE tool for "
+         "tuning.");
+  return GRAPH_FAILED;
+}
+
 static graphStatus aclgrphBuildInitializeImpl(std::map<std::string, std::string> &global_options) {
   GELOGD("Enter aclgrphInitialize start!");
   //备份并清空注册信息map
@@ -361,18 +377,7 @@ static graphStatus aclgrphBuildInitializeImpl(std::map<std::string, std::string>
   }
   ScreenPrinter::GetInstance().Init(global_options[OPTION_SCREEN_PRINT_MODE]);
 
-  auto iter = global_options.find("ge.autoTuneMode");
-  if (iter != global_options.end() && !iter->second.empty()) {
-    const std::string reason =
-        "The configured value is not supported. The Auto Tune function has been deprecated. "
-        "Please use the AOE tool for tuning";
-    REPORT_PREDEFINED_ERR_MSG("E10055", std::vector<const char_t *>({"reason"}),
-                              std::vector<const char_t *>({reason.c_str()}));
-    GELOGE(GRAPH_FAILED,
-           "[Check][Param]Options unsupport, The Auto Tune function has been discarded. Please use the AOE tool for "
-           "tuning.");
-    return GRAPH_FAILED;
-  }
+  GE_ASSERT_GRAPH_SUCCESS(CheckBuildInitializeAutoTuneMode(global_options));
   GE_ASSERT_GRAPH_SUCCESS(CheckInputHintShape(global_options));
   // print global option map
   ge::PrintOptionMap(global_options, "global option");
