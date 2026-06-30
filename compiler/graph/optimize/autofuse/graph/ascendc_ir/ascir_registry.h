@@ -21,7 +21,11 @@
 #include "ascendc_ir/ascendc_ir_check.h"
 #include "graph/types.h"
 #include "ascendc_ir/op_desc.h"
+#ifdef AUTOFUSE_USE_GE_METADEF
+#include "graph/ir/ir_data_type_symbol_store.h"
+#else
 #include "ascendc_ir/ir/ir_data_type_symbol_store.h"
+#endif
 #include "graph/ascendc_ir/ascendc_ir_core/ascendc_ir_def.h"
 #include "graph/ascendc_ir/ascendc_ir_core/ascendc_ir.h"
 

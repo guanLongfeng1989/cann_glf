@@ -151,7 +151,6 @@ list(APPEND AUTOFUSE_SOURCES
 
 add_library(autofuse SHARED
    ${AUTOFUSE_SOURCES}
-   $<TARGET_OBJECTS:metadef_graph_protos_obj_af>
 )
 add_dependencies(autofuse metadef_graph_protos_obj_af)
 target_compile_definitions(autofuse PRIVATE
