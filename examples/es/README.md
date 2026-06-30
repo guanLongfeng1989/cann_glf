@@ -10,6 +10,7 @@
 | es构图动态输出样例        | [C++样例](dynamic_output/cpp/README.md)<br>[Python样例](dynamic_output/python/README.md)                   |
 | es构图普通属性样例        | [C++样例](normal_attributes/cpp/README.md)<br>[Python样例](normal_attributes/python/README.md)             |
 | es构图普通输入样例        | [C++样例](normal_input/cpp/README.md)<br>[Python样例](normal_input/python/README.md)                       |
+| es构图MatMul右Const转置优化对比样例 | [C++样例](matmul_transpose_const/cpp/README.md)<br>[Python样例](matmul_transpose_const/python/README.md)       |
 | es构图操作符重载样例       | [C++样例](operator_overload/cpp/README.md)<br>[Python样例](operator_overload/python/README.md)             |
 | es构图可选输入样例        | [C++样例](optional_input/cpp/README.md)<br>[Python样例](optional_input/python/README.md)                   |
 | es构图私有属性样例        | [C++样例](private_attributes/cpp/README.md)<br>[Python样例](private_attributes/python/README.md)           |

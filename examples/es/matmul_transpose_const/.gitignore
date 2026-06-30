@@ -1,0 +1,11 @@
+build/
+*/build/
+__pycache__/
+*.pyc
+
+ge_onnx_*
+ge_proto_*
+fusion_result.json
+matmul_transpose_const_graph_compare*.txt
+matmul_transpose_const_*_sweep_py.csv
+matmul_transpose_const_shape_sweep_py.csv
