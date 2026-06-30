@@ -1354,6 +1354,7 @@ target_include_directories(ge_manual_test BEFORE PRIVATE
 target_include_directories(ge_manual_test PRIVATE ${AIR_CODE_DIR}/tests/framework/ge_runtime_stub/include
         ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse
         ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/autofuse
+        ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/graph
         ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/ascir/meta
         ${CMAKE_BINARY_DIR}/tests/depends/aihacb_autofusion
         ${CMAKE_BINARY_DIR}/graph_metadef/graph/ascendc_ir/generator/
@@ -1418,6 +1419,7 @@ target_include_directories(ut_jit_execution BEFORE PRIVATE
 target_include_directories(ut_jit_execution PRIVATE
         ${AIR_CODE_DIR}/tests/framework/ge_runtime_stub/include
         ${AIR_CODE_DIR}/tests/ge/st/stubs/utils
+        ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/autofuse
         ${ASCEND_INSTALL_PATH}/include
         ${ASCEND_INSTALL_PATH}/include/exe_graph
         ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse

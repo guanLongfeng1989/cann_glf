@@ -13,6 +13,9 @@ set(AUTOFUSE_PROTO_SRCS
     "${CMAKE_BINARY_DIR}/proto/metadef_protos_af/proto/af_ir.pb.cc"
     "${CMAKE_BINARY_DIR}/proto/metadef_protos_af/proto/ascendc_ir.pb.cc"
 )
+set(AUTOFUSE_PROTO_OBJ_SRCS
+    "${CMAKE_BINARY_DIR}/proto/metadef_protos_af/proto/ascendc_ir.pb.cc"
+)
 
 if (NOT TARGET metadef_protos_af)
     set(AUTOFUSE_PROTO_LIST
@@ -23,7 +26,7 @@ if (NOT TARGET metadef_protos_af)
 endif ()
 
 if (NOT TARGET metadef_graph_protos_obj_af)
-    add_library(metadef_graph_protos_obj_af OBJECT ${AUTOFUSE_PROTO_SRCS})
+    add_library(metadef_graph_protos_obj_af OBJECT ${AUTOFUSE_PROTO_OBJ_SRCS})
     add_dependencies(metadef_graph_protos_obj_af metadef_protos_af)
     target_compile_definitions(metadef_graph_protos_obj_af PRIVATE
         google=ascend_private
