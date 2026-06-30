@@ -21,6 +21,15 @@
 #include "ascendc_ir/type/sym_dtype.h"
 
 namespace af {
+#ifdef AUTOFUSE_USE_GE_METADEF
+using ge::IrInputType;
+using ge::IrOutputType;
+using ge::ListTensorType;
+using ge::OrderedTensorTypeList;
+using ge::Promote;
+using ge::SymDtype;
+using ge::TensorType;
+#endif
 /**
  * @brief 建立IR上输入输出和data type symbol的映射
  */

@@ -13,7 +13,6 @@
 file(GLOB_RECURSE SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 add_library(aihac_autofusion SHARED
         ${SOURCES}
-        $<TARGET_OBJECTS:metadef_graph_protos_obj_af>
 )
 
 add_dependencies(aihac_autofusion metadef_graph_protos_obj metadef_graph_protos_obj_af)
