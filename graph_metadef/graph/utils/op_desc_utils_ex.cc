@@ -14,6 +14,7 @@
 #include "graph/normal_graph/operator_impl.h"
 #include "graph/operator_factory_impl.h"
 #include "graph/common_error_codes.h"
+#include "graph/custom_op_cast.h"
 #include "graph/ge_context.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/utils/node_utils.h"
@@ -115,7 +116,7 @@ graphStatus OpDescUtilsEx::InferCustomOpShape(const OpDescPtr &op_desc, Operator
   GELOGI("[%s][%s] Infer Custom op shape.", op_desc->GetNamePtr(), op_desc->GetTypePtr());
 
   auto custom_op = CustomOpFactory::CreateOrGetCustomOp(AscendString(op_desc->GetType().c_str()));
-  auto shape_infer_op = dynamic_cast<ShapeInferOp *>(custom_op);
+  auto shape_infer_op = CustomOpCast<ShapeInferOp>(custom_op);
   if (shape_infer_op != nullptr) {
     const auto custom_op_infer_datatype_func = OperatorFactoryImpl::GetCustomOpInferDataTypeFunc();
     const auto custom_op_infer_shape_func = OperatorFactoryImpl::GetCustomOpInferShapeFunc();
