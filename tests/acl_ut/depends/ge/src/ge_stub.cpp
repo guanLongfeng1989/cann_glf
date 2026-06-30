@@ -1542,20 +1542,20 @@ bool AttrUtils::GetListInt(ge::AttrUtils::ConstAttrHolderAdapter &&obj, std::str
 }  // namespace ge
 
 namespace ge {
-Status OmFileLoadHelper::Init(uint8_t *model_data, const uint32_t model_data_size) {
+Status OmFileLoadHelper::Init(const uint8_t *model_data, const uint32_t model_data_size) {
   return MockFunctionTest::aclStubInstance().Init(model_data, model_data_size);
 }
 
-Status OmFileLoadHelper::Init(uint8_t *model_data, const uint32_t model_data_size, const uint32_t model_num) {
+Status OmFileLoadHelper::Init(const uint8_t *model_data, const uint32_t model_data_size, const uint32_t model_num) {
   return SUCCESS;
 }
 
-Status OmFileLoadHelper::Init(uint8_t *const model_data, const uint64_t model_data_size,
+Status OmFileLoadHelper::Init(const uint8_t *model_data, const uint64_t model_data_size,
                               const ModelFileHeader *file_header) {
   return MockFunctionTest::aclStubInstance().Init(model_data, model_data_size);
 }
 
-Status OmFileLoadHelper::Init(uint8_t *const model_data, const uint64_t model_data_size, const uint32_t model_num,
+Status OmFileLoadHelper::Init(const uint8_t *model_data, const uint64_t model_data_size, const uint32_t model_num,
                               const ModelFileHeader *file_header) {
   return SUCCESS;
 }

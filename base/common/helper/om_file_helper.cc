@@ -59,15 +59,15 @@ Status OmFileLoadHelper::Init(const ModelData &model) {
   return Init(model_data, model_len, file_header);
 }
 
-Status OmFileLoadHelper::Init(uint8_t *const model_data, const uint32_t model_data_size) {
+Status OmFileLoadHelper::Init(const uint8_t *model_data, const uint32_t model_data_size) {
   return Init(model_data, static_cast<uint64_t>(model_data_size), nullptr);
 }
 
-Status OmFileLoadHelper::Init(uint8_t *const model_data, const uint32_t model_data_size, const uint32_t model_num) {
+Status OmFileLoadHelper::Init(const uint8_t *model_data, const uint32_t model_data_size, const uint32_t model_num) {
   return Init(model_data, static_cast<uint64_t>(model_data_size), model_num, nullptr);
 }
 
-Status OmFileLoadHelper::Init(uint8_t *const model_data, const uint64_t model_data_size,
+Status OmFileLoadHelper::Init(const uint8_t *model_data, const uint64_t model_data_size,
                               const ModelFileHeader *file_header) {
   size_t mem_offset = 0U;
   const Status status = LoadModelPartitionTable(model_data, model_data_size, 0U, mem_offset, file_header);
@@ -78,7 +78,7 @@ Status OmFileLoadHelper::Init(uint8_t *const model_data, const uint64_t model_da
   return SUCCESS;
 }
 
-Status OmFileLoadHelper::Init(uint8_t *const model_data, const uint64_t model_data_size, const uint32_t model_num,
+Status OmFileLoadHelper::Init(const uint8_t *model_data, const uint64_t model_data_size, const uint32_t model_num,
                               const ModelFileHeader *file_header) {
   const Status status = LoadModelPartitionTable(model_data, model_data_size, model_num, file_header);
   if (status != SUCCESS) {

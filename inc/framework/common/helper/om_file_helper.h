@@ -39,13 +39,13 @@ class GE_FUNC_VISIBILITY OmFileLoadHelper {
  public:
   Status Init(const ModelData &model);
 
-  Status Init(uint8_t *const model_data, const uint32_t model_data_size);
+  Status Init(const uint8_t *model_data, const uint32_t model_data_size);
 
-  Status Init(uint8_t *const model_data, const uint32_t model_data_size, const uint32_t model_num);
+  Status Init(const uint8_t *model_data, const uint32_t model_data_size, const uint32_t model_num);
 
-  Status Init(uint8_t *const model_data, const uint64_t model_data_size, const ModelFileHeader *file_header = nullptr);
+  Status Init(const uint8_t *model_data, const uint64_t model_data_size, const ModelFileHeader *file_header = nullptr);
 
-  Status Init(uint8_t *const model_data, const uint64_t model_data_size, const uint32_t model_num,
+  Status Init(const uint8_t *model_data, const uint64_t model_data_size, const uint32_t model_num,
               const ModelFileHeader *file_header = nullptr);
 
   Status GetModelPartition(const ModelPartitionType type, ModelPartition &partition);
