@@ -319,6 +319,44 @@ Target3 中新增或劣化较明显的 EVENT_WAIT：
 `imported/tdQ48ZNG7W`、`imported/VoYkaFzsSR` 这类原有 WAIT 变长是否由 `1300~1440`
 区间 planned group 间接触发。
 
+PB1 后续引入默认 DP 选择 planned 输入，并修正 merge-H2D 与 planned 输入交叉时的执行策略：planned
+非 merge 输入由 worker 拷贝，planned merge 输入仍随原 merge-H2D 整块同步拷贝到 device，并标记为
+legacy prepared，worker 不再重复拷贝这些输入。该策略避免旧实现把 333 个 merge input 中的 planned
+input 跳过后切碎 legacy merge-H2D。
+
+最新版代码在 PB1 上的 off/on 对比如下：
+
+| 场景 | 配置 | profiling 汇总 `h2d+d2h+execute` | H2D/InputCopy 区间 | ModelExecute/NN 区间 | D2H 区间 |
+| --- | --- | ---: | --- | --- | --- |
+| Baseline | 关闭 overlap | 12.584 ms | 约 3.3-3.5 ms | 约 9.0 ms | 约 0.15-0.20 ms |
+| Default DP + merge-H2D prepared | `ge.compile.inputH2DOverlap=1` | 10.720 ms | 约 1.4-1.6 ms | 约 9.0 ms | 约 0.16-0.22 ms |
+
+相比关闭 overlap，最新版默认策略在该次实测中 `h2d+d2h+execute` 下降约 `1.864 ms`，收益约
+`14.8%`。关键变化不是继续扩大 planned 范围，而是保留 baseline 中高效的整块 merge-H2D，同时只把
+非 merge planned 输入移到 worker：
+
+| 指标 | 观测值 | 说明 |
+| --- | ---: | --- |
+| `merge_input_count` | 333 | PB1 中参与原 merge-H2D 的输入数。 |
+| `planned_merge_input_count` | 28 | 这些 input 在 plan 内，但仍随整块 merge-H2D 预拷贝。 |
+| `legacy_range_count` | 1 | legacy merge-H2D 保持一整段，没有被 planned input 切碎。 |
+| `full_merge_bytes / legacy_range_bytes` | 4,767,776 / 4,767,776 | 保留完整 merge-H2D 数据量。 |
+| `planned_prepared_bytes` | 1,944,448 | 已由 legacy merge-H2D 准备、worker 跳过的数据量。 |
+| `group_count / input_count` | 8 / 72 | 默认 DP 选中的 planned group 和 input 数。 |
+| `copy_input_count / skip_prepared_input_count` | 44 / 28 | worker 实际拷贝 44 个非 merge input，跳过 28 个 merge prepared input。 |
+| `copy_bytes / planned_bytes` | 16,245,248 / 18,191,104 | worker 只承担非 merge planned H2D。 |
+| `copy_call_count` | 7 | worker 实际 H2D API 调用次数。 |
+| `record_event_count` | 8 | 模型内需要等待的 planned group 数。 |
+| worker `host_memcpy_sync_us` | 约 1.69 ms | planned 非 merge 输入的 worker 同步 H2D 耗时。 |
+
+该数据说明：PB1 的有效收益来自减少模型执行前同步 H2D 中的非 merge 输入拷贝；对原本已经被
+merge-H2D 高效处理的输入，不能为了 overlap 打碎 merge block，也不能让 worker 重复拷贝。
+当前编译期默认 DP 并未显式识别 runtime merge-H2D 输入集合，但它按 H2D 成本和 compute 覆盖窗口选择
+planned 输入；而 merge-H2D 本身倾向把小输入按 `input_fusion_size` 聚合，大输入通常留在非 merge
+路径。两者在 PB1 上形成自然互补：大输入更容易被 DP 放入 worker 与计算并行，小输入继续走整块
+merge-H2D；运行期 `prepared` 机制兜住少量同时命中 plan 和 merge-H2D 的输入，保证不打碎 merge block、
+不重复 worker 拷贝。
+
 #### 单流 DP 默认策略
 
 默认策略在单 compute stream 场景下使用 DP，自动决定哪些输入保留模型执行前同步 H2D，哪些输入进入 planned H2D，以及 planned 输入如何成组。配置文件仍可用于 profiling 后人工收窄 planned 范围，也可只配置 `dp_estimation` 调整估算参数。
@@ -607,6 +645,7 @@ worker 按 copy group 执行同步 `aclrtMemcpy` 或同步 `aclrtMemcpyBatch`，
 - group 合并和 batch H2D 验证：替换 `libge_compiler.so` 和 `libdavinci_executor.so` 后，同一网络 `group_count` 从 377 降至 63，`record_event_count` 降至 63。未采用的单线程 direct async 对比路径执行期 H2D API `copy_call_count` 降至 63，其中 8 次单输入 `aclrtMemcpyAsync`，55 次 `aclrtMemcpyBatchAsync` 覆盖 369 个 input item；host launch 约 17.7 ms，memcpy async API 累计约 15.2 ms，record event 约 2.2 ms。
 - 判断：这不是 GE load/DoTaskSink 未完成导致的毛刺；planned H2D 路径已工作。unregistered/pageable host 输入是 memcpy async API 偏慢的重要原因；group 合并显著降低 record event 固定开销，batch H2D 继续减少 H2D API 次数，但 batch API 自身仍有固定开销，收益不按调用次数线性下降。
 - 跟进：最终方案采用 worker 同步 H2D；GE 侧已按 copy group 接入 batch H2D，并先落地受限同 stream 相邻 copy group 合并以减少 event/wait 数。PB1 当前建议先用 `ge.compile.inputH2DOverlap=/path/to/config.json` 收窄中后段 group，例如 `min_first_consumer_topo` 从 1316、1442、1492 三档逐步试验，避免把关键同步链变慢。
+- 最新状态：PB1 已补默认 DP 和 merge-H2D prepared 策略。planned merge input 不再打碎原 merge-H2D，也不再由 worker 重复拷贝；最新实测中 `legacy_range_count=1`、`copy_input_count=44`、`skip_prepared_input_count=28`，`h2d+d2h+execute` 从关闭 overlap 的 `12.584 ms` 降至开启后的 `10.720 ms`。
 
 | 日期 | 变更内容 | 原因 |
 | --- | --- | --- |
@@ -620,3 +659,4 @@ worker 按 copy group 执行同步 `aclrtMemcpy` 或同步 `aclrtMemcpyBatch`，
 | 2026-06-22 | 补充 377 输入 group 合并和 batch H2D 实测结果 | 确认 copy/event 次数下降和 host 侧耗时变化 |
 | 2026-06-23 | 补充全下沉、未采用单线程下发、worker 三种实现路径取舍 | 明确 H2D 二级地址刷新和 pageable host fallback 对方案选择的影响 |
 | 2026-06-24 | 外部口径收敛到 worker 方案，移除策略分层描述 | 当前处于临时代码开发阶段，无历史兼容包袱，接口语义收敛为关闭/开启/配置调优 |
+| 2026-07-01 | 补充 PB1 最新默认 DP 和 merge-H2D prepared 实测 | 说明保留整块 merge-H2D、worker 只拷贝非 merge planned 输入后的正向收益 |
