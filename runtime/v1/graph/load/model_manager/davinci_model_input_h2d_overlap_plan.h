@@ -79,6 +79,7 @@ class InputH2DOverlapRuntimePlan {
                 const std::vector<MemAllocation> &logical_mem_allocations,
                 const uint64_t *allocation_ids_to_active_base_addr,
                 const std::vector<gert::Tensor> &tensors,
+                const std::set<uint32_t> &prepared_input_indexes,
                 bool is_dynamic, bool is_dynamic_aipp, int32_t log_level) const;
 
   Status Launch(uint32_t model_id, const std::vector<aclrtStream> &stream_list,
@@ -86,6 +87,7 @@ class InputH2DOverlapRuntimePlan {
                 const std::vector<MemAllocation> &logical_mem_allocations,
                 const uint64_t *allocation_ids_to_active_base_addr,
                 const InputData &input_data, const std::vector<GeTensor> &tensors,
+                const std::set<uint32_t> &prepared_input_indexes,
                 bool use_tensor_desc_placement, bool is_dynamic, bool is_dynamic_aipp, int32_t log_level) const;
 
   bool Enabled() const;

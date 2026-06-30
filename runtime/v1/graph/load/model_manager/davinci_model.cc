@@ -4559,6 +4559,7 @@ static Status CopyInputForNoTiling(const InputData &input_data, const size_t dat
 }
 
 Status DavinciModel::CopyInputData(const InputData &input_data) {
+  input_h2d_overlap_legacy_prepared_inputs_.clear();
   const std::vector<DataBuffer> &blobs = input_data.blobs;
 
   int32_t cur_device_id = -1;
@@ -4636,14 +4637,15 @@ Status DavinciModel::CopyInputData(const InputData &input_data) {
 }
 
 Status DavinciModel::CopyInputDataWithMergeH2D(const InputData &input_data) {
+  input_h2d_overlap_legacy_prepared_inputs_.clear();
   const std::vector<DataBuffer> &blobs = input_data.blobs;
   std::vector<size_t> non_merge_copy_indexs;
-  std::vector<std::pair<uint64_t, uint64_t>> merge_copy_ranges;
   void *input_merge_copy_device_addr = nullptr;
-  bool has_legacy_merge_input = false;
+  bool has_merge_input = false;
   bool has_planned_merge_input = false;
   size_t planned_merge_input_count = 0U;
-  uint64_t planned_merge_skip_bytes = 0U;
+  size_t legacy_merge_input_count = 0U;
+  uint64_t planned_merge_prepared_bytes = 0U;
   uint64_t legacy_merge_copy_bytes = 0U;
   size_t legacy_merge_range_count = 0U;
 
@@ -4652,16 +4654,20 @@ Status DavinciModel::CopyInputDataWithMergeH2D(const InputData &input_data) {
     // find device addr for merge copy
     input_merge_copy_device_addr =
         (data_idx == fisrt_input_index_of_merge_copy_) ? data_info.second.GetBasicAddr() : input_merge_copy_device_addr;
-    if (input_h2d_overlap_plan_->IsPlannedInput(static_cast<uint32_t>(data_idx))) {
-      const bool is_merge_input = input_index_to_merge_copy_offset_.find(data_idx) != input_index_to_merge_copy_offset_.end();
-      has_planned_merge_input = is_merge_input || has_planned_merge_input;
-      if (is_merge_input) {
-        ++planned_merge_input_count;
-        planned_merge_skip_bytes += static_cast<uint64_t>(data_info.second.GetDataSize());
-      }
-      GELOGD("[InputH2DOverlap] skip legacy merge copy path for planned input:%zu, model_id:%u.",
+    const bool is_planned_input = input_h2d_overlap_plan_->IsPlannedInput(static_cast<uint32_t>(data_idx));
+    const auto &merge_copy_offset = input_index_to_merge_copy_offset_.find(data_idx);
+    const bool is_merge_input = (merge_copy_offset != input_index_to_merge_copy_offset_.end());
+    if (is_planned_input && !is_merge_input) {
+      GELOGD("[InputH2DOverlap] skip legacy non-merge copy path for planned input:%zu, model_id:%u.",
              data_idx, model_id_);
       continue;
+    }
+    if (is_planned_input) {
+      has_planned_merge_input = true;
+      ++planned_merge_input_count;
+      planned_merge_prepared_bytes += static_cast<uint64_t>(data_info.second.GetDataSize());
+      GELOGD("[InputH2DOverlap] keep original merge copy for planned merge input:%zu, model_id:%u.",
+             data_idx, model_id_);
     }
     if (data_idx >= blobs.size()) {
       const std::string reason = "The required input " + std::to_string(data_idx) +
@@ -4686,9 +4692,13 @@ Status DavinciModel::CopyInputDataWithMergeH2D(const InputData &input_data) {
                            data_buf.length, data_size, data_idx, data_info.second.GetOpName().c_str());
 
     const auto kind = GetRtMemcpyKindByPlacement(data_buf.placement, true);
-    const auto &merge_copy_offset = input_index_to_merge_copy_offset_.find(data_idx);
+    if (is_planned_input && (kind != ACL_MEMCPY_HOST_TO_DEVICE)) {
+      GELOGD("[InputH2DOverlap] skip legacy merge copy for invalid planned input placement:%zu, model_id:%u.",
+             data_idx, model_id_);
+      continue;
+    }
 
-    if ((kind != ACL_MEMCPY_HOST_TO_DEVICE) || (merge_copy_offset == input_index_to_merge_copy_offset_.end())) {
+    if ((kind != ACL_MEMCPY_HOST_TO_DEVICE) || !is_merge_input) {
       GELOGD("index[%zu] push back to non_merge_copy_indexs", data_idx);
       non_merge_copy_indexs.push_back(data_idx);
       continue;
@@ -4718,62 +4728,36 @@ Status DavinciModel::CopyInputDataWithMergeH2D(const InputData &input_data) {
                            "merge copy data size overflow, graph %u, index %zu, data size:%" PRIu64
                            ", buffer size:%" PRIu64 ", offset:%" PRIu64,
                            runtime_param_.graph_id, data_idx, data_size, input_merge_copy_mem_size_, host_offset);
-    merge_copy_ranges.emplace_back(host_offset, host_offset + data_size);
-    has_legacy_merge_input = true;
+    if (!is_planned_input) {
+      ++legacy_merge_input_count;
+    } else {
+      (void)input_h2d_overlap_legacy_prepared_inputs_.insert(static_cast<uint32_t>(data_idx));
+    }
+    has_merge_input = true;
   }
 
   // merge copy input to device buffer, h2d
-  if (has_legacy_merge_input) {
+  if (has_merge_input) {
     GE_CHECK_NOTNULL(input_merge_copy_device_addr,
                      "invalid input_merge_copy_device_addr value, input_merge_copy_device_addr is nullptr");
-    if (has_planned_merge_input) {
-      std::sort(merge_copy_ranges.begin(), merge_copy_ranges.end());
-      uint64_t range_begin = merge_copy_ranges.front().first;
-      uint64_t range_end = merge_copy_ranges.front().second;
-      auto copy_range = [this, input_merge_copy_device_addr](const uint64_t begin, const uint64_t end) -> Status {
-        const uint64_t copy_size = end - begin;
-        GELOGI("[InputMergeCopy]CopyPlainData graph_%u type[F] dst[%p] src[%p] mem_size[%" PRIu64
-               "] offset[%" PRIu64 "].",
-               runtime_param_.graph_id, reinterpret_cast<uint8_t *>(input_merge_copy_device_addr) + begin,
-               input_merge_copy_mem_base_.get() + begin, copy_size, begin);
-        GE_CHK_ACL_RET(aclrtMemcpy(reinterpret_cast<uint8_t *>(input_merge_copy_device_addr) + begin, copy_size,
-                                   input_merge_copy_mem_base_.get() + begin, copy_size, ACL_MEMCPY_HOST_TO_DEVICE));
-        return SUCCESS;
-      };
-      for (size_t i = 1U; i < merge_copy_ranges.size(); ++i) {
-        if (merge_copy_ranges[i].first <= range_end) {
-          range_end = std::max(range_end, merge_copy_ranges[i].second);
-          continue;
-        }
-        ++legacy_merge_range_count;
-        legacy_merge_copy_bytes += range_end - range_begin;
-        GE_CHK_STATUS_RET(copy_range(range_begin, range_end));
-        range_begin = merge_copy_ranges[i].first;
-        range_end = merge_copy_ranges[i].second;
-      }
-      ++legacy_merge_range_count;
-      legacy_merge_copy_bytes += range_end - range_begin;
-      GE_CHK_STATUS_RET(copy_range(range_begin, range_end));
-    } else {
-      GELOGI("[InputMergeCopy]CopyPlainData graph_%u type[F] dst[%p] src[%p] mem_size[%" PRIu64 "].",
-             runtime_param_.graph_id, input_merge_copy_device_addr, input_merge_copy_mem_base_.get(),
-             input_merge_copy_mem_size_);
-      legacy_merge_range_count = 1U;
-      legacy_merge_copy_bytes = input_merge_copy_mem_size_;
-      GE_CHK_ACL_RET(aclrtMemcpy(input_merge_copy_device_addr, input_merge_copy_mem_size_,
-                                 input_merge_copy_mem_base_.get(), input_merge_copy_mem_size_,
-                                 ACL_MEMCPY_HOST_TO_DEVICE));
-    }
+    GELOGI("[InputMergeCopy]CopyPlainData graph_%u type[F] dst[%p] src[%p] mem_size[%" PRIu64 "].",
+           runtime_param_.graph_id, input_merge_copy_device_addr, input_merge_copy_mem_base_.get(),
+           input_merge_copy_mem_size_);
+    legacy_merge_range_count = 1U;
+    legacy_merge_copy_bytes = input_merge_copy_mem_size_;
+    GE_CHK_ACL_RET(aclrtMemcpy(input_merge_copy_device_addr, input_merge_copy_mem_size_,
+                               input_merge_copy_mem_base_.get(), input_merge_copy_mem_size_,
+                               ACL_MEMCPY_HOST_TO_DEVICE));
   }
   if (IsInputH2DOverlapErrorSummaryEnabled() && (has_planned_merge_input || input_h2d_overlap_plan_->Enabled())) {
     GELOGE(FAILED, "[InputH2DOverlap][TEMP_DFX] merge H2D legacy summary, model_id:%u, graph_id:%u, "
            "merge_input_count:%zu, planned_merge_input_count:%zu, legacy_merge_input_count:%zu, "
            "legacy_range_count:%zu, full_merge_bytes:%" PRIu64 ", legacy_range_bytes:%" PRIu64
-           ", planned_skip_bytes:%" PRIu64 ", non_merge_copy_count:%zu, has_legacy_merge_input:%d, "
+           ", planned_prepared_bytes:%" PRIu64 ", non_merge_copy_count:%zu, has_merge_input:%d, "
            "has_planned_merge_input:%d.",
            model_id_, runtime_param_.graph_id, input_index_to_merge_copy_offset_.size(), planned_merge_input_count,
-           merge_copy_ranges.size(), legacy_merge_range_count, input_merge_copy_mem_size_, legacy_merge_copy_bytes,
-           planned_merge_skip_bytes, non_merge_copy_indexs.size(), has_legacy_merge_input, has_planned_merge_input);
+           legacy_merge_input_count, legacy_merge_range_count, input_merge_copy_mem_size_, legacy_merge_copy_bytes,
+           planned_merge_prepared_bytes, non_merge_copy_indexs.size(), has_merge_input, has_planned_merge_input);
   }
   // copy non merge copy input
 
@@ -5758,8 +5742,9 @@ void DavinciModel::Run() {
       continue;
     }
     ret = input_h2d_overlap_plan_->Launch(model_id_, stream_list_, event_list_, logical_mem_allocations_,
-                                          allocation_ids_to_active_base_addr_, inputs, is_dynamic_,
-                                          is_dynamic_aipp_, logLevel_);
+                                          allocation_ids_to_active_base_addr_, inputs,
+                                          input_h2d_overlap_legacy_prepared_inputs_, is_dynamic_, is_dynamic_aipp_,
+                                          logLevel_);
     if (ret != SUCCESS) {
       GELOGE(ret, "[Launch][InputH2DOverlap] failed, model_id:%u.", model_id_);
       OnComputeDoneWithResultCallback(args, 0U, ret, outputs);
@@ -6808,6 +6793,7 @@ Status DavinciModel::PrepareModelData(InputData &input_data, OutputData &output_
 }
 
 Status DavinciModel::CopyLegacyInputData(const InputData &input_data, const std::vector<gert::Tensor> &input_tensor) {
+  input_h2d_overlap_legacy_prepared_inputs_.clear();
   GE_ASSERT_SUCCESS(CopyInputForNoZeroCopy(input_data.blobs, input_indexes_to_copy_info_, input_tensor));
   if (host_pls_input_indexes_to_copy_info_.size() != 0U) {
     GE_ASSERT_SUCCESS(CopyInputForNoZeroCopy(input_data.blobs, host_pls_input_indexes_to_copy_info_, input_tensor));
@@ -6855,6 +6841,7 @@ Status DavinciModel::PrepareModelData(InputData &input_data, OutputData &output_
 }
 
 Status DavinciModel::CopyLegacyInputData(const InputData &input_data, const std::vector<GeTensor> &input_tensor) {
+  input_h2d_overlap_legacy_prepared_inputs_.clear();
   GE_ASSERT_SUCCESS(CopyInputForNoZeroCopy(input_data.blobs, input_indexes_to_copy_info_, input_tensor));
   if (host_pls_input_indexes_to_copy_info_.size() != 0U) {
     GE_ASSERT_SUCCESS(CopyInputForNoZeroCopy(input_data.blobs, host_pls_input_indexes_to_copy_info_, input_tensor));
@@ -7891,8 +7878,9 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode,
     return ret;
   }
   ret = input_h2d_overlap_plan_->Launch(model_id_, stream_list_, event_list_, logical_mem_allocations_,
-                                        allocation_ids_to_active_base_addr_, input_tensor, is_dynamic_,
-                                        is_dynamic_aipp_, logLevel_);
+                                        allocation_ids_to_active_base_addr_, input_tensor,
+                                        input_h2d_overlap_legacy_prepared_inputs_, is_dynamic_, is_dynamic_aipp_,
+                                        logLevel_);
   GetStageTimestampEnd(kCopyMdlData);
   if (ret != SUCCESS) {
     GELOGE(ret, "[Launch][InputH2DOverlap] failed. model id: %u", model_id_);
@@ -8019,7 +8007,8 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode, 
   }
   ret = input_h2d_overlap_plan_->Launch(model_id_, stream_list_, event_list_, logical_mem_allocations_,
                                         allocation_ids_to_active_base_addr_, input_data, input_tensor,
-                                        !copy_host_input_indexes_.empty(), is_dynamic_, is_dynamic_aipp_, logLevel_);
+                                        input_h2d_overlap_legacy_prepared_inputs_, !copy_host_input_indexes_.empty(),
+                                        is_dynamic_, is_dynamic_aipp_, logLevel_);
   if (dynamic_shape_data) {
     mutable_input_data.blobs.pop_back();
   }
