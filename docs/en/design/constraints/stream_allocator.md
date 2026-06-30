@@ -52,13 +52,6 @@
 
 5. **Stream Continuity Guarantee**: After stream allocation completion, will refresh stream ID, ensure stream ID starts from 0 continuous allocation. Any Pass that may modify node stream_id (including migrating node to new stream, reordering stream ID, etc.) may cause certain stream_id to no longer have operators and produce holes. Therefore, stream ID continuity refresh must execute **after all Passes that may modify stream_id**, as last step of logic stream allocation phase, can correctly eliminate holes, avoid runtime extra apply physical stream for holes stream_id causing resource waste
 
-6. **MiniDAG Merge Strategy Constraints**:
-   - `LoadBalance`, `MainStream`, and `WeightedLoadBalance` are peer logical stream merge strategies selected by `ge.autoMultistreamParallelMode`
-   - `WeightedLoadBalance` reads duration and resource information only from `DAGNode::NodeCost`, and does not directly read external JSON files
-   - `NodeCost.execution_time < 0` means duration is missing and is treated as 0 during merging; `cube_block_num` maps to AIC core usage, and `vec_block_num` maps to AIV core usage
-   - Runtime configuration `ge.autoMultistreamParallelMode=WeightedLoadBalance[:N]` controls strategy selection and maximum physical stream count. Core-count information is only used as a weighted sorting reference; there is currently no independent core-count switch and no AIV/AIC capacity constraint is enforced
-   - Weighted merging must still keep graph structure unchanged, topo id stable, and final stream ids continuous
-
 **Static Shape Physical Stream Splitting**
 
 Since physical stream carried task quantity is limited, need to calculate task quantity on same logic stream and do stream splitting, stream and event total number produced in this phase is quantity applied during execution. This phase processes at whole graph granularity.

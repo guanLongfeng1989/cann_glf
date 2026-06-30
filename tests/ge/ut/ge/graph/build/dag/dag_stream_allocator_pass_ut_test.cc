@@ -514,7 +514,7 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_LegacyFormat) {
 }
 
 /**
- * 场景 C4-1: 设置 ge.autoMultistreamParallelMode="WeightedLoadBalance" - 无冒号格式，使用默认8条流
+ * 场景 C4-1: 设置 ge.autoMultistreamParallelMode="WeightedLoadBalance" - 无冒号格式，返回FAILED
  */
 TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_WeightedLoadBalanceLegacyFormat) {
   std::map<std::string, std::string> options;
@@ -526,7 +526,7 @@ TEST(DagStreamAllocatorPassTest, RunPass_WithAutoMultistreamMode_WeightedLoadBal
 
   ge::StreamPassContext context(0);
   auto ret = RunMiniDAGStreamPass(graph, context);
-  EXPECT_EQ(ret, ge::SUCCESS);
+  EXPECT_EQ(ret, ge::FAILED);
 
   ge::GetThreadLocalContext().SetGraphOption({});
 }
