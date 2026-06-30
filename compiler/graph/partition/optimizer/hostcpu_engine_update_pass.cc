@@ -38,6 +38,7 @@ const std::string kEngineNameAiCpuTf = "aicpu_tf_kernel";
 const std::string kEngineNameAiCore = "AIcoreEngine";
 const std::string kSmallShapeHostcpu = "SmallShapeHostcpu";
 const std::string kHostcpuEngineUpdatePass = "hostcpu_engine_update_pass";
+const std::string kCpuDeviceType = "CPU";
 const std::string kCutOffWaterFlowPassName = "HostShapeOptimizationPass";
 const std::set<std::string> kHostExecOp = {SHAPE, SHAPEN, RANK, SIZE, GATHERSHAPES};
 const std::set<std::string> kControlV2Types = {IF, STATELESSIF, CASE, STATELESSCASE, WHILE, STATELESSWHILE};
@@ -66,14 +67,21 @@ bool IsHostModelInputType(const OpDescPtr &op_desc) {
   return (strcmp(type, DATA) == 0);
 }
 
+bool IsHostInputAnchor(const OpDescPtr &op_desc) {
+  bool is_execute_host = false;
+  (void)AttrUtils::GetBool(op_desc, ATTR_NAME_HOST_TENSOR, is_execute_host);
+  if (is_execute_host) {
+    return true;
+  }
+
+  std::string device_type;
+  return AttrUtils::GetStr(op_desc, ATTR_NAME_DEPLOY_DEVICE_TYPE, device_type) && (device_type == kCpuDeviceType);
+}
+
 bool IsAnchorOp(const OpDescPtr &op_desc) {
-  if ((strcmp(op_desc->GetTypePtr(), DATA) == 0)) {
-    bool is_excute_host = false;
-    (void)AttrUtils::GetBool(op_desc, ATTR_NAME_HOST_TENSOR, is_excute_host);
-    if (is_excute_host) {
-      GELOGI("[HostcpuEngineUpdatePass]: [%s] has been successfully added as the anchor.", op_desc->GetName().c_str());
-      return true;
-    }
+  if (IsHostModelInputType(op_desc) && IsHostInputAnchor(op_desc)) {
+    GELOGI("[HostcpuEngineUpdatePass]: [%s] has been successfully added as the anchor.", op_desc->GetName().c_str());
+    return true;
   }
   if (op_desc->GetOpKernelLibName() == kHostCpuOpKernelLibName) {
     return true;
@@ -222,13 +230,11 @@ bool HostcpuEngineUpdatePass::CheckAndMarkHostExec(const NodePtr &node, NodeEngi
   auto op_desc = node->GetOpDesc();
   for (size_t i = 0U; i < op_desc->GetOutputsSize(); ++i) {
     if (!CheckOutputForHostExec(node, i)) {
-      GELOGD("[HostcpuEngineUpdatePass]: node[%s] outIdx[%zu] not execute on host", op_desc->GetName().c_str(), i);
       return false;
     }
   }
   for (size_t i = 0U; i < op_desc->GetAllInputsSize(); ++i) {
     if (!CheckInputForHostExec(node, i)) {
-      GELOGD("[HostcpuEngineUpdatePass]: node[%s] inputIdx[%zu] not execute on host", op_desc->GetName().c_str(), i);
       return false;
     }
   }
@@ -237,7 +243,10 @@ bool HostcpuEngineUpdatePass::CheckAndMarkHostExec(const NodePtr &node, NodeEngi
     return true;
   }
 
-  if (IsSupportHostcpu(op_desc) && IsExecOnDevice(op_desc)) {
+  const bool support_hostcpu = IsSupportHostcpu(op_desc);
+  const bool exec_on_device = IsExecOnDevice(op_desc);
+
+  if (support_hostcpu && exec_on_device) {
     op_desc->SetOpEngineName(kHostCpuEngineName);
     op_desc->SetOpKernelLibName(kHostCpuOpKernelLibName);
     (void)AttrUtils::SetStr(op_desc, ATTR_NAME_ENGINE_NAME_FOR_LX, kHostCpuEngineName);
@@ -245,8 +254,8 @@ bool HostcpuEngineUpdatePass::CheckAndMarkHostExec(const NodePtr &node, NodeEngi
     (void)AttrUtils::SetBool(op_desc, kSmallShapeHostcpu, true);
     node_atomic_engine_map[node] = kHostCpuEngineName;
     node_composite_engine_map[node] = kHostCpuEngineName;
-    GELOGI("[HostcpuEngineUpdatePass]: Set OpKernelLibName %s and OpEngineName %s to %s", kHostCpuOpKernelLibName,
-           kHostCpuEngineName, op_desc->GetName().c_str());
+    GELOGI("[HostcpuEngineUpdatePass][HostExecSwitch]: Set OpKernelLibName %s and OpEngineName %s to %s",
+           kHostCpuOpKernelLibName.c_str(), kHostCpuEngineName.c_str(), op_desc->GetName().c_str());
     host_exe_ops_.insert(node);
     return true;
   }
@@ -362,17 +371,17 @@ Status HostcpuEngineUpdatePass::MarkHostTensorAsModelInput(const ComputeGraphPtr
     if (host_exe_ops_.count(node) == 0U) {
       continue;
     }
-  
+
     if (!IsHostModelInputType(op_desc)) {
       continue;
     }
     (void)AttrUtils::SetBool(op_desc, ATTR_NAME_HOST_TENSOR_AS_MODEL_INPUT, true);
     ++marked_count;
-    GELOGI("[HostcpuEngineUpdatePass]: Mark input node %s type[%s] as host model input.",
-           op_desc->GetNamePtr(), op_desc->GetTypePtr());
+    GELOGI("[HostcpuEngineUpdatePass]: Mark input node %s type[%s] as host model input.", op_desc->GetNamePtr(),
+           op_desc->GetTypePtr());
   }
-  GELOGI("[HostcpuEngineUpdatePass]: graph[%s] mark host model input count[%zu].",
-         graph->GetName().c_str(), marked_count);
+  GELOGI("[HostcpuEngineUpdatePass]: graph[%s] mark host model input count[%zu].", graph->GetName().c_str(),
+         marked_count);
   return SUCCESS;
 }
 
@@ -404,7 +413,7 @@ Status HostcpuEngineUpdatePass::UpdateHostcpuEngine(const ComputeGraphPtr &graph
     }
   }
   GE_ASSERT_SUCCESS(FindAndMarkHostCpuNode(q, node_atomic_engine_map, node_composite_engine_map));
-  // 将 Host CPU 调度传播结果固化到 Daxta 节点，供运行时决策输入 Placement。
+  // 将 Host CPU 调度传播结果固化到 Data 节点，供运行时决策输入 Placement。
   GE_ASSERT_SUCCESS(MarkHostTensorAsModelInput(graph));
   return SUCCESS;
 }
