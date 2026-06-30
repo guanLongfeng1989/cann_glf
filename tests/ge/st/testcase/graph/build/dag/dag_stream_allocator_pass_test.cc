@@ -9,6 +9,9 @@
  */
 
 #include <gtest/gtest.h>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
 #include <ge_running_env/ge_running_env_faker.h>
 #include <ge_running_env/fake_op.h>
 #include <common/share_graph.h>
@@ -577,6 +580,49 @@ TEST_F(MiniDAGStreamPassTest, RunPass_InvalidUnknownAlgoName) {
   EXPECT_EQ(ret, ge::FAILED);
 
   ge::GetThreadLocalContext().SetGraphOption({});
+}
+
+/**
+ * 场景: profiling 命中时，MiniDAG Stream Pass 使用 WeightedLoadBalance 路径
+ */
+TEST_F(MiniDAGStreamPassTest, RunPass_ProfileHitUsesWeightedLoadBalance) {
+  const char *profiling_path = "/tmp/test_minidag_stream_pass_weighted_hit.csv";
+  struct ProfilingPathGuard {
+    explicit ProfilingPathGuard(const char *path) : path_(path) {}
+    ~ProfilingPathGuard() {
+      unsetenv("MINIDAG_PROFILING_PATH");
+      std::remove(path_);
+      ge::GetThreadLocalContext().SetGraphOption({});
+    }
+    const char *path_;
+  } guard(profiling_path);
+
+  std::ofstream file(profiling_path);
+  ASSERT_TRUE(file.is_open());
+  file << "Op Name,Task Type,Task Duration(us),Block Num,Mix Block Num\n";
+  file << "add1,AI_CORE,100.0,8,0\n";
+  file.close();
+  setenv("MINIDAG_PROFILING_PATH", profiling_path, 1);
+
+  std::map<std::string, std::string> options;
+  options["ge.autoMultistreamParallelMode"] = "LoadBalance:8";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+
+  auto compute_graph = gert::ShareGraph::BuildTwoAddNodeKnownShapeGraph();
+  ASSERT_NE(compute_graph, nullptr);
+
+  auto graph = GraphUtilsEx::CreateGraphPtrFromComputeGraph(compute_graph);
+  ASSERT_NE(graph, nullptr);
+
+  std::shared_ptr<minidag::DAGGraph> dag;
+  bool has_profiled_node_cost = false;
+  ASSERT_EQ(DAGAdapter::FromGEGraph(graph, dag, has_profiled_node_cost), ge::GRAPH_SUCCESS);
+  EXPECT_TRUE(has_profiled_node_cost);
+
+  ge::StreamPassContext context(0);
+  auto ret = RunMiniDAGStreamPass(graph, context);
+  EXPECT_EQ(ret, ge::SUCCESS);
+  EXPECT_GT(context.GetCurrMaxStreamId(), 0);
 }
 
 }  // namespace ge
