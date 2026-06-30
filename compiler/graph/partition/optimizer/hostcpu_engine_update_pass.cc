@@ -92,7 +92,7 @@ bool IsSmallEnough(ConstGeTensorDescPtr &tensor_desc, const OpDescPtr &op_desc) 
   return (shape_size >= 0) && (shape_size <= kMaxSmallShapeElements);
 }
 
-bool IsOutputSmallEnough(ConstGeTensorDescPtr &tensor_desc, const OpDescPtr &op_desc) {
+bool IsOutputSmallEnough(ConstGeTensorDescPtr &tensor_desc, const OpDescPtr &op_desc, const size_t idx) {
   if (kWhiteList.count(op_desc->GetType()) > 0U) {
     return true;
   }
@@ -222,13 +222,11 @@ bool HostcpuEngineUpdatePass::CheckAndMarkHostExec(const NodePtr &node, NodeEngi
   auto op_desc = node->GetOpDesc();
   for (size_t i = 0U; i < op_desc->GetOutputsSize(); ++i) {
     if (!CheckOutputForHostExec(node, i)) {
-      GELOGD("[HostcpuEngineUpdatePass]: node[%s] outIdx[%zu] not execute on host", op_desc->GetName().c_str(), i);
       return false;
     }
   }
   for (size_t i = 0U; i < op_desc->GetAllInputsSize(); ++i) {
     if (!CheckInputForHostExec(node, i)) {
-      GELOGD("[HostcpuEngineUpdatePass]: node[%s] inputIdx[%zu] not execute on host", op_desc->GetName().c_str(), i);
       return false;
     }
   }
@@ -237,7 +235,10 @@ bool HostcpuEngineUpdatePass::CheckAndMarkHostExec(const NodePtr &node, NodeEngi
     return true;
   }
 
-  if (IsSupportHostcpu(op_desc) && IsExecOnDevice(op_desc)) {
+  const bool support_hostcpu = IsSupportHostcpu(op_desc);
+  const bool exec_on_device = IsExecOnDevice(op_desc);
+
+  if (support_hostcpu && exec_on_device) {
     op_desc->SetOpEngineName(kHostCpuEngineName);
     op_desc->SetOpKernelLibName(kHostCpuOpKernelLibName);
     (void)AttrUtils::SetStr(op_desc, ATTR_NAME_ENGINE_NAME_FOR_LX, kHostCpuEngineName);
@@ -245,8 +246,8 @@ bool HostcpuEngineUpdatePass::CheckAndMarkHostExec(const NodePtr &node, NodeEngi
     (void)AttrUtils::SetBool(op_desc, kSmallShapeHostcpu, true);
     node_atomic_engine_map[node] = kHostCpuEngineName;
     node_composite_engine_map[node] = kHostCpuEngineName;
-    GELOGI("[HostcpuEngineUpdatePass]: Set OpKernelLibName %s and OpEngineName %s to %s", kHostCpuOpKernelLibName,
-           kHostCpuEngineName, op_desc->GetName().c_str());
+    GELOGI("[HostcpuEngineUpdatePass][HostExecSwitch]: Set OpKernelLibName %s and OpEngineName %s to %s",
+           kHostCpuOpKernelLibName.c_str(), kHostCpuEngineName.c_str(), op_desc->GetName().c_str());
     host_exe_ops_.insert(node);
     return true;
   }
