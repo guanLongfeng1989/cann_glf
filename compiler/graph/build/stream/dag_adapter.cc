@@ -17,7 +17,6 @@
 #include "graph/build/stream/stream_utils.h"
 #include "graph/ge_local_context.h"
 #include "graph/utils/op_type_utils.h"
-#include "external/ge_common/ge_common_api_types.h"
 #include "platform/platform_info.h"
 #include "graph/build/dag/dag_profiling_parser.h"
 #include <cstdlib>
