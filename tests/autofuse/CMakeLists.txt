@@ -88,7 +88,7 @@ include_directories(${ASCEND_ROOT}/include/experiment)
 include_directories(${ASCEND_ROOT}/include/experiment/runtime)
 include_directories(${ASCEND_ROOT}/include/experiment/msprof)
 include_directories(${CMAKE_BINARY_DIR}/proto/metadef_protos)
-include_directories(${CMAKE_BINARY_DIR}/proto/metadef_protos_af)
+include_directories(${CMAKE_BINARY_DIR}/proto/ge_autofuse_metadef_protos_af)
 include_directories(${ASCEND_INSTALL_PATH}/pkg_inc)
 include_directories(${ASCEND_INSTALL_PATH}/pkg_inc/base)
 include_directories(${ASCEND_INSTALL_PATH}/${CMAKE_SYSTEM_PROCESSOR}-linux/include/external)
@@ -152,7 +152,7 @@ list(APPEND AUTOFUSE_SOURCES
 add_library(autofuse SHARED
    ${AUTOFUSE_SOURCES}
 )
-add_dependencies(autofuse metadef_graph_protos_obj_af)
+add_dependencies(autofuse ge_autofuse_metadef_graph_protos_obj_af)
 target_compile_definitions(autofuse PRIVATE
         PROTOBUF_INLINE_NOT_IN_HEADERS=0
         google=ascend_private
@@ -166,7 +166,7 @@ target_include_directories(autofuse PUBLIC
     ${CODE_ROOT_DIR}/autofuse
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_BINARY_DIR}/proto/metadef_protos
-    ${CMAKE_BINARY_DIR}/proto/metadef_protos_af
+    ${CMAKE_BINARY_DIR}/proto/ge_autofuse_metadef_protos_af
 )
 
 target_compile_options(autofuse PRIVATE -fPIC -Werror -fno-common -Wextra -Wfloat-equal -O0)

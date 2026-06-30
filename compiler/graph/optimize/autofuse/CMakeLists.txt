@@ -99,7 +99,7 @@ if (NOT ENABLE_OPEN_SRC)
 endif ()
 
 include_directories(${CMAKE_BINARY_DIR}/proto/metadef_protos)
-include_directories(${CMAKE_BINARY_DIR}/proto/metadef_protos_af)
+include_directories(${CMAKE_BINARY_DIR}/proto/ge_autofuse_metadef_protos_af)
 include_directories(${CMAKE_BINARY_DIR}/ascir_builtin_ops)
 
 if (ENABLE_OPEN_SRC)

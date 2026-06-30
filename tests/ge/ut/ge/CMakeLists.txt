@@ -1358,7 +1358,7 @@ target_include_directories(ge_manual_test PRIVATE ${AIR_CODE_DIR}/tests/framewor
         ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/ascir
         ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/ascir/meta
         ${CMAKE_BINARY_DIR}/tests/depends/aihacb_autofusion
-        ${CMAKE_BINARY_DIR}/proto/metadef_protos_af
+        ${CMAKE_BINARY_DIR}/proto/ge_autofuse_metadef_protos_af
         ${CMAKE_BINARY_DIR}/graph_metadef/graph/ascendc_ir/generator/
         ${ASCEND_INSTALL_PATH}/include
         ${ASCEND_INSTALL_PATH}/pkg_inc/autofuse
@@ -1368,7 +1368,7 @@ target_include_directories(ge_manual_test PRIVATE ${AIR_CODE_DIR}/tests/framewor
         ${ASCGEN_DIR}/inc
 )
 
-add_dependencies(ge_manual_test metadef_protos_af)
+add_dependencies(ge_manual_test ge_autofuse_metadef_protos_af)
 
 target_link_options(ge_manual_test PRIVATE
     -Wl,--disable-new-dtags

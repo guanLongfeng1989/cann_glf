@@ -15,7 +15,7 @@ add_library(aihac_autofusion SHARED
         ${SOURCES}
 )
 
-add_dependencies(aihac_autofusion metadef_graph_protos_obj metadef_graph_protos_obj_af)
+add_dependencies(aihac_autofusion metadef_graph_protos_obj ge_autofuse_metadef_graph_protos_obj_af)
 
 #if (TARGET graph_autofusion_build)
 #    add_dependencies(aihac_autofusion graph_autofusion_build)

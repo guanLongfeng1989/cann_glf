@@ -31,7 +31,7 @@ target_include_directories(ascir_ops_headers INTERFACE
 add_library(aihacb_autofusion_stub SHARED
         ${ASC_SRC_FILES}
         )
-add_dependencies(aihacb_autofusion_stub metadef_graph_protos_obj_af)
+add_dependencies(aihacb_autofusion_stub ge_autofuse_metadef_graph_protos_obj_af)
 
 target_compile_definitions(aihacb_autofusion_stub PRIVATE
         PROTOBUF_INLINE_NOT_IN_HEADERS=0
@@ -87,7 +87,7 @@ target_include_directories(aihacb_autofusion_stub PRIVATE
         ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/att/
         ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/ascir/meta
         ${CMAKE_BINARY_DIR}/proto/metadef_protos
-        ${CMAKE_BINARY_DIR}/proto/metadef_protos_af
+        ${CMAKE_BINARY_DIR}/proto/ge_autofuse_metadef_protos_af
         ${CMAKE_BINARY_DIR}/proto/graphengine_protos
         ${ASCEND_INSTALL_PATH}/include/experiment/runtime
         ${ASCEND_INSTALL_PATH}/include/experiment/msprof
