@@ -9923,4 +9923,73 @@ TEST_F(SymbolicShapeInferenceST, InferSymbolicShapeForFusedInferAttentionScore) 
   EXPECT_EQ(softmax_lse_attr->symbolic_tensor.GetOriginSymbolShape(),
             gert::SymbolShape({ge::Symbol("batch"), ge::Symbol("num_heads"), ge::Symbol("seq_len"), ge::Symbol(1)}));
 }
+
+TEST_F(SymbolicShapeInferenceST, test_stridedslicev3_begin_as_data_infershape_passed) {
+  // 1. 极简构图：将 data1 节点同时作为 begin 和 end 传给算子
+  auto data0 = builder_->CreateInput(0, "data_0");
+  auto data1 = builder_->CreateInput(1, "begin_end_data"); // 核心：它是 ge::DATA 类型
+  
+  // 【修复点】显式指定 std::vector<int64_t>，消除编译器的选择困难症
+  auto data3 = builder_->CreateVector(std::vector<int64_t>{0});                // axes
+  auto data4 = builder_->CreateVector(std::vector<int64_t>{1});                // strides
+
+  // data1 同时绑定到 idx=1(begin) 和 idx=2(end)，完美覆盖目标函数的两次循环
+  auto strided_sliced = es::StridedSliceV3(data0, data1, data1, data3, data4);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(strided_sliced, 0), 0);
+
+  auto graph = builder_->BuildAndReset();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+
+  // 2. 配置第一个 Data 节点 (data_0) 属性为 1 维
+  auto data_node0 = cg->FindNode("data_0");
+  ASSERT_NE(data_node0, nullptr);
+  auto data_op_desc0 = data_node0->GetOpDesc();
+  ge::AttrUtils::SetInt(data_op_desc0, "index", 0);
+  data_op_desc0->MutableInputDesc(0)->SetShape(GeShape({-1}));
+  data_op_desc0->MutableInputDesc(0)->SetDataType(DT_INT64);
+  data_op_desc0->MutableOutputDesc(0)->SetShape(GeShape({-1}));
+  data_op_desc0->MutableOutputDesc(0)->SetDataType(DT_INT64);
+
+  // 3. 配置第二个 Data 节点 (begin_end_data) 属性
+  auto begin_end_node = cg->FindNode("begin_end_data");
+  ASSERT_NE(begin_end_node, nullptr);
+  auto begin_end_op_desc = begin_end_node->GetOpDesc();
+  ge::AttrUtils::SetInt(begin_end_op_desc, "index", 1);
+  begin_end_op_desc->MutableInputDesc(0)->SetShape(GeShape({1}));
+  begin_end_op_desc->MutableInputDesc(0)->SetDataType(DT_INT64);
+  begin_end_op_desc->MutableOutputDesc(0)->SetShape(GeShape({1}));
+  begin_end_op_desc->MutableOutputDesc(0)->SetDataType(DT_INT64);
+
+  // 4. 构造真实的输入 Tensor 向量
+  std::vector<ge::GeTensor> input_vec;
+
+  // data_0 输入：Shape 为 [5] 的 Tensor
+  ge::TensorDesc td0{ge::Shape({5}), ge::FORMAT_ND, DT_INT64};
+  input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(ge::Tensor{td0}));
+
+  // begin_end_data 输入：Shape 为 [1] 的 Tensor，塞入真实值 {2}
+  ge::TensorDesc td1{ge::Shape({1}), ge::FORMAT_ND, DT_INT64};
+  ge::Tensor tensor1{td1};
+  std::vector<int64_t> vals = {2};
+  (void)tensor1.SetData(reinterpret_cast<const uint8_t*>(vals.data()), vals.size() * sizeof(int64_t));
+  input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor1));
+
+  // 5. 触发符号化与形状推理
+  SymbolicShapeInference ssi;
+  ASSERT_EQ(SymbolicShapeSymbolizer::Symbolize(cg, input_vec), ge::SUCCESS);
+  ASSERT_EQ(ssi.Infer(cg), ge::SUCCESS);
+
+  // 6. 标准的计算验证：因为 begin == end，符号自动抵消，结果一定是固定的常数 0
+  auto strided_sliced_node = cg->FindFirstNodeMatchType("StridedSliceV3");
+  ASSERT_NE(strided_sliced_node, nullptr);
+  auto op_desc = strided_sliced_node->GetOpDesc();
+  auto attr = op_desc->GetOutputDesc(0).GetAttrsGroup<SymbolicDescAttr>();
+  auto out_shape = attr->symbolic_tensor.GetOriginSymbolShape();
+  
+  // 采用符合团队规范的传统全量 Shape 验证方式
+  const std::vector<ge::Expression> expect_shape = {Symbol(0)};
+  ASSERT_EQ(out_shape.GetDims(), expect_shape);
+}
+
 }  // namespace ge
