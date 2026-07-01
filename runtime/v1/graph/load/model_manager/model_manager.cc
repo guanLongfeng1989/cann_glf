@@ -10,6 +10,8 @@
 
 #include "graph/load/model_manager/model_manager.h"
 
+#include <time.h>
+#include <stdio.h>
 #include "aicpu_engine_struct.h"
 #include "aicpu_op_type_list.h"
 #include "common/helper/model_parser_base.h"
@@ -956,6 +958,10 @@ Status ModelManager::DataInputTensor(const uint32_t model_id, const std::shared_
   const auto &hybrid_model = GetHybridModel(model_id);
   if (hybrid_model != nullptr) {
     GE_CHECK_NOTNULL(args);
+    struct timespec ts_now;
+    clock_gettime(CLOCK_REALTIME, &ts_now);
+    args->ts[5] = (int64_t)ts_now.tv_sec * 1000000000 + ts_now.tv_nsec;
+    printf("[thj_ts] push_q3 graph_id=%u ts=%lld\n", args->graph_id, (long long)args->ts[5]);
     GE_CHK_STATUS_RET(hybrid_model->EnqueueData(args),
                     "[Enqueue][Data] Data queue is full, please call again later, model_id:%u", model_id);
     return SUCCESS;

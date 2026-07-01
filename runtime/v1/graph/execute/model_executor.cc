@@ -10,6 +10,8 @@
 
 #include "graph/execute/model_executor.h"
 #include <sstream>
+#include <time.h>
+#include <stdio.h>
 #include "base/err_mgr.h"
 #include "graph/ge_context.h"
 #include "common/compile_profiling/ge_call_wrapper.h"
@@ -307,6 +309,10 @@ void ModelExecutor::RunThreadV2() {
     if (!run_args_v2_q_.Pop(args)) {
       continue;
     }
+    struct timespec ts_now;
+    clock_gettime(CLOCK_REALTIME, &ts_now);
+    args->ts[3] = (int64_t)ts_now.tv_sec * 1000000000 + ts_now.tv_nsec;
+    printf("[thj_ts] pop_q2 graph_id=%u ts=%lld\n", args->graph_id, (long long)args->ts[3]);
 
     GELOGI("[RunThread] run graph async start, graph_id:%u.", args->graph_id);
     GE_MAKE_GUARD(args, [args]() { args->graph_node->Unlock(); });
