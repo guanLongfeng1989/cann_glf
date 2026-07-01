@@ -25,6 +25,7 @@
 #include <utility>
 #include <vector>
 
+#include "graph/build/dag/dag_checker.h"
 #include "graph/build/dag/dag_log.h"
 
 namespace minidag {
@@ -84,25 +85,15 @@ class WeightedStreamMergeSolver {
       : dag_(dag), logical_stream_routes_(logical_stream_routes), options_(options) {}
 
   graphStatus Solve(std::vector<int32_t> &logical_to_physical_stream) {
-    if (BuildNodeOrder() != graphStatus::SUCCESS) {
-      return graphStatus::FAILED;
-    }
-    if (BuildEdges() != graphStatus::SUCCESS) {
-      return graphStatus::FAILED;
-    }
-    if (BuildLevels() != graphStatus::SUCCESS) {
-      return graphStatus::FAILED;
-    }
-    if (BuildUnits() != graphStatus::SUCCESS) {
-      return graphStatus::FAILED;
-    }
+    MINIDAG_ASSERT_SUCCESS(BuildNodeOrder(), "Build weighted node order failed.");
+    MINIDAG_ASSERT_SUCCESS(BuildEdges(), "Build weighted edges failed.");
+    MINIDAG_ASSERT_SUCCESS(BuildLevels(), "Build weighted levels failed.");
+    MINIDAG_ASSERT_SUCCESS(BuildUnits(), "Build weighted units failed.");
     if (unit_count_ == 0) {
       logical_to_physical_stream.clear();
       return graphStatus::SUCCESS;
     }
-    if (LoadNodeCostProfiles() != graphStatus::SUCCESS) {
-      return graphStatus::FAILED;
-    }
+    MINIDAG_ASSERT_SUCCESS(LoadNodeCostProfiles(), "Load weighted node cost profiles failed.");
     BuildUnitDependencyGraph();
     BuildUnitsByEarliestLevel();
     auto state = NewStreamingState();
@@ -199,10 +190,7 @@ class WeightedStreamMergeSolver {
     const auto all_nodes = dag_.GetAllNodes();
     topo_nodes_.reserve(all_nodes.size());
     for (size_t idx = 0UL; idx < all_nodes.size(); ++idx) {
-      if (all_nodes[idx] == nullptr) {
-        MINIDAG_LOG_ERROR("Node at index %zu is nullptr.", idx);
-        return graphStatus::FAILED;
-      }
+      MINIDAG_ASSERT_NOTNULL(all_nodes[idx], "Node at index %zu is nullptr.", idx);
       topo_nodes_.emplace_back(all_nodes[idx]);
     }
     std::stable_sort(topo_nodes_.begin(), topo_nodes_.end(),
@@ -292,9 +280,7 @@ class WeightedStreamMergeSolver {
     node_to_unit_.assign(topo_nodes_.size(), -1);
 
     for (size_t route_id = 0UL; route_id < logical_stream_routes_.size(); ++route_id) {
-      if (BuildUnitProfile(route_id) != graphStatus::SUCCESS) {
-        return graphStatus::FAILED;
-      }
+      MINIDAG_ASSERT_SUCCESS(BuildUnitProfile(route_id), "Build weighted unit profile %zu failed.", route_id);
     }
 
     return ValidateAllNodesAssigned();
@@ -304,9 +290,8 @@ class WeightedStreamMergeSolver {
     std::vector<int32_t> node_indices;
     node_indices.reserve(logical_stream_routes_[route_id].size());
     for (const auto node_index : logical_stream_routes_[route_id]) {
-      if (AddNodeToUnit(route_id, node_index, node_indices) != graphStatus::SUCCESS) {
-        return graphStatus::FAILED;
-      }
+      MINIDAG_ASSERT_SUCCESS(AddNodeToUnit(route_id, node_index, node_indices),
+                             "Add node %d to weighted unit %zu failed.", node_index, route_id);
     }
     if (node_indices.empty()) {
       MINIDAG_LOG_ERROR("Weighted logical stream %zu should not be empty.", route_id);
@@ -1112,6 +1097,34 @@ class WeightedStreamMergeSolver {
   std::vector<int32_t> unit_origin_stream_hint_;
   std::vector<std::vector<int32_t>> unit_active_levels_;
 };
+
+graphStatus ValidateWeightedStreamMergeOptions(const WeightedStreamMergeOptions &options) {
+  if (options.physical_stream_limit <= 0) {
+    MINIDAG_LOG_ERROR("Weighted stream merge physical stream limit must be greater than 0.");
+    return graphStatus::FAILED;
+  }
+  if (options.window_width <= 0) {
+    MINIDAG_LOG_ERROR("Weighted stream merge window width must be greater than 0.");
+    return graphStatus::FAILED;
+  }
+  if (options.candidate_limit <= 0) {
+    MINIDAG_LOG_ERROR("Weighted stream merge candidate limit must be greater than 0.");
+    return graphStatus::FAILED;
+  }
+  if (options.light_stream_limit <= 0) {
+    MINIDAG_LOG_ERROR("Weighted stream merge light_stream_limit must be greater than 0.");
+    return graphStatus::FAILED;
+  }
+  if (options.repair_moves < 0) {
+    MINIDAG_LOG_ERROR("Weighted stream merge repair_moves must be greater than or equal to 0.");
+    return graphStatus::FAILED;
+  }
+  if (options.resim_candidate_limit < 0) {
+    MINIDAG_LOG_ERROR("Weighted stream merge resim_candidate_limit must be greater than or equal to 0.");
+    return graphStatus::FAILED;
+  }
+  return graphStatus::SUCCESS;
+}
 }  // namespace
 
 WeightedStreamMerger::WeightedStreamMerger(const WeightedStreamMergeOptions &options) : options_(options) {}
@@ -1120,30 +1133,8 @@ graphStatus WeightedStreamMerger::Merge(const DAGGraph &dag,
                                         const std::vector<std::vector<int32_t>> &logical_stream_routes,
                                         std::vector<int32_t> &logical_to_physical_stream) const {
   logical_to_physical_stream.clear();
-  if (options_.physical_stream_limit <= 0) {
-    MINIDAG_LOG_ERROR("Weighted stream merge physical stream limit must be greater than 0.");
-    return graphStatus::FAILED;
-  }
-  if (options_.window_width <= 0) {
-    MINIDAG_LOG_ERROR("Weighted stream merge window width must be greater than 0.");
-    return graphStatus::FAILED;
-  }
-  if (options_.candidate_limit <= 0) {
-    MINIDAG_LOG_ERROR("Weighted stream merge candidate limit must be greater than 0.");
-    return graphStatus::FAILED;
-  }
-  if (options_.light_stream_limit <= 0) {
-    MINIDAG_LOG_ERROR("Weighted stream merge light_stream_limit must be greater than 0.");
-    return graphStatus::FAILED;
-  }
-  if (options_.repair_moves < 0) {
-    MINIDAG_LOG_ERROR("Weighted stream merge repair_moves must be greater than or equal to 0.");
-    return graphStatus::FAILED;
-  }
-  if (options_.resim_candidate_limit < 0) {
-    MINIDAG_LOG_ERROR("Weighted stream merge resim_candidate_limit must be greater than or equal to 0.");
-    return graphStatus::FAILED;
-  }
+  MINIDAG_ASSERT_SUCCESS(ValidateWeightedStreamMergeOptions(options_),
+                         "Validate weighted stream merge options failed.");
   if (logical_stream_routes.empty()) {
     return graphStatus::SUCCESS;
   }
