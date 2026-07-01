@@ -5,6 +5,7 @@
 #include <vector>
 #include <cstdint>
 
+#include "ge/ge_ir_build.h"
 #include "framework/common/ge_types.h"
 #include "common/om2/om2_model_data.h"
 

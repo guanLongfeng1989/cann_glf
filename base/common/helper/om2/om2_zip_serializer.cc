@@ -25,8 +25,8 @@ namespace ge {
 namespace {
 // ---------- Serialization helpers ----------
 
-void SerializeCodegenArtifacts(const gert::Om2ModelData &model_data,
-                                const std::shared_ptr<ZipArchiveWriter> &zip_writer) {
+Status SerializeCodegenArtifacts(const gert::Om2ModelData &model_data,
+                                  const std::shared_ptr<ZipArchiveWriter> &zip_writer) {
   const size_t model_index = 0UL;
   const std::string artifacts_base_dir = FormatOm2Path(OM2_RUNTIME_DIR_FORMAT, std::to_string(model_index).c_str());
   for (const auto &artifact : model_data.codegen_output.source_artifacts) {
@@ -34,23 +34,25 @@ void SerializeCodegenArtifacts(const gert::Om2ModelData &model_data,
     GE_ASSERT_TRUE(zip_writer->WriteBytes(entry_name, artifact.data.data(), artifact.data.size(), true),
                    "Failed to write artifact [%s]", artifact.file_name.c_str());
   }
+  return SUCCESS;
 }
 
-void SerializeWeightData(const gert::Om2ModelData &model_data,
-                          const std::shared_ptr<ZipArchiveWriter> &zip_writer) {
+Status SerializeWeightData(const gert::Om2ModelData &model_data,
+                            const std::shared_ptr<ZipArchiveWriter> &zip_writer) {
   const bool has_internal_const = (model_data.constants_config.internal_weight_size > 0U);
   if (!has_internal_const || model_data.weight_data.empty()) {
-    return;
+    return SUCCESS;
   }
   const size_t model_index = 0UL;
   const auto constant_file_name =
       FormatOm2Path("%s%s%zu", OM2_CONSTANTS_DIR, OM2_CONSTANTS_FILE_PREFIX, model_index);
   GE_ASSERT_TRUE(zip_writer->WriteBytes(constant_file_name, model_data.weight_data.data(),
                                         model_data.weight_data.size(), false));
+  return SUCCESS;
 }
 
-void SerializeConstantsConfig(const gert::Om2ModelData &model_data,
-                               const std::shared_ptr<ZipArchiveWriter> &zip_writer, const bool is_offline) {
+Status SerializeConstantsConfig(const gert::Om2ModelData &model_data,
+                                 const std::shared_ptr<ZipArchiveWriter> &zip_writer, const bool is_offline) {
   const size_t model_index = 0UL;
   JsonFile json_file;
   (void)json_file.Set("internal_weight_size", model_data.constants_config.internal_weight_size);
@@ -74,19 +76,21 @@ void SerializeConstantsConfig(const gert::Om2ModelData &model_data,
       FormatOm2Path(OM2_CONSTANTS_CONFIG_PATH_FORMAT, std::to_string(model_index).c_str());
   GE_ASSERT_TRUE(zip_writer->WriteBytes(constants_config_path, constants_json_str.data(),
                                         constants_json_str.size(), false));
+  return SUCCESS;
 }
 
-void SerializeKernelBinaries(const gert::Om2ModelData &model_data,
-                              const std::shared_ptr<ZipArchiveWriter> &zip_writer) {
+Status SerializeKernelBinaries(const gert::Om2ModelData &model_data,
+                                const std::shared_ptr<ZipArchiveWriter> &zip_writer) {
   const auto kernel_bin_dir = FormatOm2Path(OM2_KERNELS_DIR_FORMAT, "npu_arch");
   for (const auto &kb : model_data.kernel_binaries) {
     const auto entry_path = kernel_bin_dir + kb.name;
     GE_ASSERT_TRUE(zip_writer->WriteBytes(entry_path, kb.data.data(), kb.data.size(), false));
   }
+  return SUCCESS;
 }
 
-void SerializeModelMeta(const gert::Om2ModelData &model_data,
-                         const std::shared_ptr<ZipArchiveWriter> &zip_writer) {
+Status SerializeModelMeta(const gert::Om2ModelData &model_data,
+                           const std::shared_ptr<ZipArchiveWriter> &zip_writer) {
   const size_t model_index = 0UL;
   JsonFile model_meta_info;
   auto input_json_array = JsonFile::json::array();
@@ -132,10 +136,11 @@ void SerializeModelMeta(const gert::Om2ModelData &model_data,
       FormatOm2Path(OM2_MODEL_META_PATH_FORMAT, std::to_string(model_index).c_str());
   GE_ASSERT_TRUE(zip_writer->WriteBytes(model_meta_entry_path, model_meta_info_str.data(),
                                         model_meta_info_str.size(), false));
+  return SUCCESS;
 }
 
-void SerializeDebugInfo(const gert::Om2ModelData &model_data,
-                         const std::shared_ptr<ZipArchiveWriter> &zip_writer) {
+Status SerializeDebugInfo(const gert::Om2ModelData &model_data,
+                           const std::shared_ptr<ZipArchiveWriter> &zip_writer) {
   const size_t model_index = 0UL;
   // op_attr.json
   const auto op_attr_json_str = model_data.debug_info.op_attr_json.Dump();
@@ -153,12 +158,14 @@ void SerializeDebugInfo(const gert::Om2ModelData &model_data,
   GE_ASSERT_TRUE(zip_writer->WriteBytes(model_data.debug_info.ge_proto_entry_name,
                                         model_data.debug_info.ge_proto_txt.data(),
                                         model_data.debug_info.ge_proto_txt.size(), true));
+  return SUCCESS;
 }
 
-void SerializeManifest(const gert::Om2ModelData &model_data,
-                        const std::shared_ptr<ZipArchiveWriter> &zip_writer) {
+Status SerializeManifest(const gert::Om2ModelData &model_data,
+                          const std::shared_ptr<ZipArchiveWriter> &zip_writer) {
   const auto manifest_str = model_data.manifest.Dump();
   GE_ASSERT_TRUE(zip_writer->WriteBytes(OM2_MANIFEST_PATH, manifest_str.data(), manifest_str.size(), false));
+  return SUCCESS;
 }
 
 // ---------- Deserialization helpers ----------
@@ -435,17 +442,17 @@ Status Om2ZipSerializer::Serialize(const gert::Om2ModelData &model_data, ModelBu
                                    const bool is_offline, const std::string &writer_path) {
   GELOGI("[OM2] Begin to serialize Om2ModelData to ZIP");
   const std::string path = writer_path.empty() ? "om2_model" : writer_path;
-  auto zip_writer = MakeShared<ZipArchiveWriter>(path);
+  auto zip_writer = std::make_shared<ZipArchiveWriter>(path);
   GE_ASSERT_NOTNULL(zip_writer);
   GE_ASSERT_TRUE(zip_writer->IsMemFileOpened());
 
-  SerializeCodegenArtifacts(model_data, zip_writer);
-  SerializeWeightData(model_data, zip_writer);
-  SerializeConstantsConfig(model_data, zip_writer, is_offline);
-  SerializeKernelBinaries(model_data, zip_writer);
-  SerializeModelMeta(model_data, zip_writer);
-  SerializeDebugInfo(model_data, zip_writer);
-  SerializeManifest(model_data, zip_writer);
+  GE_ASSERT_SUCCESS(SerializeCodegenArtifacts(model_data, zip_writer));
+  GE_ASSERT_SUCCESS(SerializeWeightData(model_data, zip_writer));
+  GE_ASSERT_SUCCESS(SerializeConstantsConfig(model_data, zip_writer, is_offline));
+  GE_ASSERT_SUCCESS(SerializeKernelBinaries(model_data, zip_writer));
+  GE_ASSERT_SUCCESS(SerializeModelMeta(model_data, zip_writer));
+  GE_ASSERT_SUCCESS(SerializeDebugInfo(model_data, zip_writer));
+  GE_ASSERT_SUCCESS(SerializeManifest(model_data, zip_writer));
 
   GE_ASSERT_TRUE(zip_writer->SaveModelData(model, is_offline));
   GELOGI("[OM2] Successfully serialized Om2ModelData to ZIP");
@@ -459,7 +466,7 @@ Status Om2ZipDeserializer::Deserialize(const ModelBufferData &model, gert::Om2Mo
   GE_ASSERT_NOTNULL(model.data, "[OM2] Model buffer data is null");
   GE_ASSERT_TRUE(model.length > 0U, "[OM2] Model buffer length is 0");
 
-  SimpleZipArchiveReader reader(model.data, model.length);
+  SimpleZipArchiveReader reader(model.data.get(), static_cast<size_t>(model.length));
   GE_ASSERT_TRUE(reader.IsGood(), "[OM2] Failed to open OM2 ZIP archive for deserialization");
 
   const auto entries = reader.ListFiles();

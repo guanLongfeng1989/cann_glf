@@ -12,7 +12,7 @@
 
 #include "common/ge_common/debug/ge_log.h"
 #include "common/ge_common/ge_inner_error_codes.h"
-#include "base/common/om2/om2_model_data.h"
+#include "common/om2/om2_model_data.h"
 #include "framework/runtime/om2_model_executor.h"
 
 namespace ge {
