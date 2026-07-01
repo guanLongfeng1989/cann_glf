@@ -13,8 +13,11 @@
 
 #include "framework/common/helper/model_save_helper.h"
 #include "common/om2/codegen/om2_codegen_types.h"
-#include "common/helper/om2/json_file.h"
 #include <memory>
+
+namespace ge {
+class JsonFile;
+}
 
 namespace gert {
 struct Om2ModelData;
