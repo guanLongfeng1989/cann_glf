@@ -259,7 +259,7 @@ Status BuildInputJsonArray(const std::map<uint32_t, OpDescPtr> &input_ops, JsonF
                         op_desc->GetName().c_str());
     }
     JsonFile input_info;
-    (void)input_info.Set("name", op_desc->GetName()).Set("index", index);
+    (void)input_info.Set("name", op_desc->GetName()).Set("index", _index);
     GE_ASSERT_SUCCESS(FillTensorInfo(input_info, tensor_desc, input_size));
     std::vector<int64_t> model_input_dims;
     if (op_desc->HasAttr(ATTR_NAME_INPUT_DIMS)) {
