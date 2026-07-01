@@ -184,7 +184,7 @@ Status HandleBeginMask(const StridedSliceMaskAttr &strided_slice_attr, const std
 Status HandleMaskAttr(const std::pair<int64_t, int64_t> &ellipsis_mask_range,
                       const std::vector<Expression> &input_append_axis_shape,
                       const StridedSliceMaskAttr &strided_slice_attr, StrdedSliceIndexInputs &index_input) {
-  // 处理ellipsis_mask
+  // 处理ellipsis_maskkk
   GE_ASSERT_SUCCESS(HandleEllipsisMask(ellipsis_mask_range.first, index_input));
   // 补充缺省的index维度
   GE_ASSERT_SUCCESS(FillMissionIndex(ellipsis_mask_range, input_append_axis_shape, index_input));
