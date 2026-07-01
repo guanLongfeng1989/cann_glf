@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -23,7 +23,6 @@
 #include "proto/ascendc_ir.pb.h"
 #include "ascendc_ir/ascendc_ir_core/serialization/attr_serializer_registry.h"
 #include "ascendc_ir/ascendc_ir_core/attribute_group/af_attr_group_base.h"
-#include "../../../external/graph/operator.h"
 #include "graph/anchor.h"
 #include "proto/af_ir.pb.h"
 // proto调整后，兼容老代码
