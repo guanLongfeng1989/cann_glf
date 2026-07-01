@@ -240,10 +240,15 @@ Status DeserializeCodegenArtifacts(const SimpleZipArchiveReader &reader,
     artifact.file_name = file_name;
     if (EndsWith(file_name, ".so")) {
       // .so 是二进制文件，必须用二进制提取，不能用文本方式
-      std::vector<uint8_t> so_bytes;
-      GE_ASSERT_SUCCESS(ExtractEntryToBytes(reader, entry, so_bytes));
-      artifact.data = std::string(reinterpret_cast<const char *>(so_bytes.data()), so_bytes.size());
+      size_t buffer_size = 0U;
+      const auto buffer = reader.ExtractToMem(entry, buffer_size);
+      GE_ASSERT_NOTNULL(buffer, "[OM2] Failed to extract .so entry %s", entry.c_str());
+      GE_ASSERT_TRUE(buffer_size > 0U, "[OM2] Empty .so archive entry %s", entry.c_str());
+
+      // 将二进制数据直接存储到 artifact.data 中
+      artifact.data = std::string(reinterpret_cast<const char *>(buffer.get()), buffer_size);
       model_data.codegen_output.so_artifact = std::move(artifact);
+      GELOGI("[OM2] Extracted .so file: %s, size: %zu bytes", file_name.c_str(), buffer_size);
     } else {
       std::string content;
       GE_ASSERT_SUCCESS(ExtractEntryToString(reader, entry, content));
