@@ -1074,6 +1074,7 @@ bool OpRegistry::Register(const OpRegistrationData &reg_data) {
 
 domi::ImplyType OpRegistry::GetImplyTypeByOriOpType(const std::string &ori_optype) {
   domi::ImplyType result = domi::ImplyType::BUILDIN;
+  
   const auto iter = origin_type_to_om_type_.find(ori_optype);
   if (iter != origin_type_to_om_type_.end()) {
     result = GetImplyType(iter->second);
