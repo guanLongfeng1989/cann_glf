@@ -122,6 +122,21 @@ TEST(WeightedStreamMergerStWhiteBoxTest, RunningNodeGreater_TieBreaksByFinishTop
   EXPECT_TRUE(greater({1.0, 1, 2}, {1.0, 1, 1}));
 }
 
+TEST(WeightedStreamMergerStWhiteBoxTest, RunningNodeHeap_OrdersByFinishTopoAndNode) {
+  WeightedStreamMergeSolver::RunningNodeHeap heap;
+
+  heap.push({3.0, 0, 0});
+  heap.push({1.0, 2, 0});
+  heap.push({1.0, 1, 3});
+  heap.push({1.0, 1, 2});
+
+  EXPECT_EQ(heap.top().node_index, 2);
+  heap.pop();
+  EXPECT_EQ(heap.top().node_index, 3);
+  heap.pop();
+  EXPECT_EQ(heap.top().node_index, 0);
+}
+
 TEST(WeightedStreamMergerStWhiteBoxTest, LiteScoreLess_TieBreaksByConflictEventLoadAndStream) {
   LiteScore lhs;
   LiteScore rhs;
@@ -170,6 +185,31 @@ TEST(WeightedStreamMergerStWhiteBoxTest, OriginHintFlows_SortsByCountLoadAndStre
   EXPECT_EQ(flows[3], 1);
 }
 
+TEST(WeightedStreamMergerStWhiteBoxTest, CandidateFlows_AddsOriginHintsBeforeLightFlows) {
+  DAGGraph dag("st_origin_hint_candidate");
+  std::vector<std::vector<int32_t>> routes;
+  WeightedStreamMergeOptions options;
+  options.physical_stream_limit = 4;
+  options.candidate_limit = 4;
+  options.light_stream_limit = 2;
+  WeightedStreamMergeSolver solver(dag, routes, options);
+  PrepareTwoUnitSolver(solver);
+  solver.unit_origin_stream_hint_ = {9, -1};
+  solver.unit_pred_edges_ = {{}, {}};
+  solver.unit_succ_edges_ = {{}, {}};
+
+  StreamingState state;
+  state.assignment = {-1, -1};
+  state.stream_total_durations = {8.0, 4.0, 2.0, 0.0};
+  state.stream_duration_hists = {{3.0, 0.0, 0.0}, {2.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 0.0, 0.0}};
+  state.origin_stream_to_flow_counts[9][0] = 1;
+  state.origin_stream_to_flow_counts[9][1] = 2;
+  state.origin_stream_to_flow_counts[9][2] = 1;
+  state.active_stream_count = 3;
+
+  EXPECT_EQ(solver.CandidateFlows(0, 0, state, true), std::vector<int32_t>({1, 2, 0, 3}));
+}
+
 TEST(WeightedStreamMergerStWhiteBoxTest, OriginHintFlows_ReturnsEmptyWithoutHintOrCounter) {
   DAGGraph dag("st_origin_hint_empty");
   std::vector<std::vector<int32_t>> routes;
@@ -215,6 +255,80 @@ TEST(WeightedStreamMergerStWhiteBoxTest, CandidateFlowHelpers_SortLimitAndFallba
 
   empty_state.active_stream_count = 4;
   EXPECT_EQ(solver.FallbackCandidateFlows(empty_state, false), std::vector<int32_t>({0, 1, 2}));
+}
+
+TEST(WeightedStreamMergerStWhiteBoxTest, AdjacentCandidateFlows_SortsByWeightLoadAndStreamId) {
+  DAGGraph dag("st_adjacent_sort");
+  std::vector<std::vector<int32_t>> routes;
+  WeightedStreamMergeOptions options;
+  WeightedStreamMergeSolver solver(dag, routes, options);
+  solver.unit_pred_edges_ = {{{1, 2}, {2, 1}, {3, 1}}, {}, {}, {}};
+  solver.unit_succ_edges_ = {{}, {}, {}, {}};
+
+  StreamingState state;
+  state.assignment = {-1, 0, 1, 2};
+  state.stream_total_durations = {5.0, 2.0, 2.0};
+
+  EXPECT_EQ(solver.AdjacentCandidateFlows(0, state), std::vector<int32_t>({0, 1, 2}));
+}
+
+TEST(WeightedStreamMergerStWhiteBoxTest, LightCandidateFlows_SortsByWindowTotalAndStreamId) {
+  DAGGraph dag("st_light_sort");
+  std::vector<std::vector<int32_t>> routes;
+  WeightedStreamMergeOptions options;
+  options.physical_stream_limit = 4;
+  options.light_stream_limit = 4;
+  options.window_width = 2;
+  WeightedStreamMergeSolver solver(dag, routes, options);
+  solver.max_level_ = 2;
+
+  StreamingState state;
+  state.active_stream_count = 4;
+  state.stream_total_durations = {10.0, 4.0, 4.0, 1.0};
+  state.stream_duration_hists = {{1.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 0.0, 0.0}};
+
+  EXPECT_EQ(solver.LightCandidateFlows(0, state), std::vector<int32_t>({3, 1, 2, 0}));
+}
+
+TEST(WeightedStreamMergerStWhiteBoxTest, FallbackCandidateFlows_ReturnsNewOrExistingStreams) {
+  DAGGraph dag("st_fallback");
+  std::vector<std::vector<int32_t>> routes;
+  WeightedStreamMergeOptions options;
+  options.physical_stream_limit = 3;
+  options.candidate_limit = 2;
+  WeightedStreamMergeSolver solver(dag, routes, options);
+
+  StreamingState state;
+  state.active_stream_count = 1;
+  EXPECT_EQ(solver.FallbackCandidateFlows(state, true), std::vector<int32_t>({1}));
+
+  state.active_stream_count = 3;
+  EXPECT_EQ(solver.FallbackCandidateFlows(state, false), std::vector<int32_t>({0, 1}));
+}
+
+TEST(WeightedStreamMergerStWhiteBoxTest, CandidateFlows_FallsBackWhenNoRegularCandidateExists) {
+  DAGGraph dag("st_candidate_fallback");
+  std::vector<std::vector<int32_t>> routes;
+  WeightedStreamMergeOptions options;
+  options.physical_stream_limit = 2;
+  options.candidate_limit = 2;
+  options.light_stream_limit = 1;
+  WeightedStreamMergeSolver solver(dag, routes, options);
+  PrepareTwoUnitSolver(solver);
+  solver.unit_origin_stream_hint_ = {-1, -1};
+  solver.unit_pred_edges_ = {{}, {}};
+  solver.unit_succ_edges_ = {{}, {}};
+
+  StreamingState state;
+  state.assignment = {-1, -1};
+  state.stream_total_durations = {0.0, 0.0};
+  state.stream_duration_hists = {{0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}};
+  state.active_stream_count = 0;
+  EXPECT_TRUE(solver.CandidateFlows(0, 0, state, false).empty());
+  EXPECT_EQ(solver.CandidateFlows(0, 0, state, true), std::vector<int32_t>({0}));
+
+  state.active_stream_count = 2;
+  EXPECT_EQ(solver.CandidateFlows(0, 0, state, false), std::vector<int32_t>({0}));
 }
 
 TEST(WeightedStreamMergerStWhiteBoxTest, WindowHelpers_ReturnExpectedLevelsAndLoad) {

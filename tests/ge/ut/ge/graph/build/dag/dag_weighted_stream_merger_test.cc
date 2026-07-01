@@ -154,11 +154,28 @@ TEST_F(WeightedStreamMergerTest, Merge_InvalidOptions_ReturnsFailed) {
   std::vector<int32_t> logical_to_physical;
 
   options_.physical_stream_limit = 0;
-  WeightedStreamMerger merger(options_);
-  auto status = merger.Merge(*dag_, logical_routes, logical_to_physical);
-
-  EXPECT_EQ(status, graphStatus::FAILED);
+  EXPECT_EQ(WeightedStreamMerger(options_).Merge(*dag_, logical_routes, logical_to_physical), graphStatus::FAILED);
   EXPECT_TRUE(logical_to_physical.empty());
+
+  options_.physical_stream_limit = 2;
+  options_.window_width = 0;
+  EXPECT_EQ(WeightedStreamMerger(options_).Merge(*dag_, logical_routes, logical_to_physical), graphStatus::FAILED);
+
+  options_.window_width = 1;
+  options_.candidate_limit = 0;
+  EXPECT_EQ(WeightedStreamMerger(options_).Merge(*dag_, logical_routes, logical_to_physical), graphStatus::FAILED);
+
+  options_.candidate_limit = 1;
+  options_.light_stream_limit = 0;
+  EXPECT_EQ(WeightedStreamMerger(options_).Merge(*dag_, logical_routes, logical_to_physical), graphStatus::FAILED);
+
+  options_.light_stream_limit = 1;
+  options_.repair_moves = -1;
+  EXPECT_EQ(WeightedStreamMerger(options_).Merge(*dag_, logical_routes, logical_to_physical), graphStatus::FAILED);
+
+  options_.repair_moves = 0;
+  options_.resim_candidate_limit = -1;
+  EXPECT_EQ(WeightedStreamMerger(options_).Merge(*dag_, logical_routes, logical_to_physical), graphStatus::FAILED);
 }
 
 TEST_F(WeightedStreamMergerTest, Merge_WithOriginHintsAndRepair_ReturnsValidMapping) {
