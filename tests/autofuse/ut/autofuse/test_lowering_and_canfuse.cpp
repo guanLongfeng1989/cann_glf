@@ -99,12 +99,12 @@ class LoweringAndCanfuseUT : public testing::Test {
     AutoFuseConfig::MutableConfig().MutableLoweringConfig().experimental_lowering_split = true;
     AutoFuseConfig::MutableConfig().MutableLoweringConfig().experimental_lowering_slice = true;
     AutoFuseConfig::MutableConfig().MutableLoweringConfig().experimental_lowering_reduce = true;
-    dlog_setlevel(ASCGEN_MODULE_NAME, DLOG_ERROR, 0);
+    dlog_setlevel(ASCGEN_MODULE_NAME, DLOG_DEBUG, 0);
     es_graph_ = std::unique_ptr<es::Graph>(new es::Graph("graph"));
     RegisterAllOpCreator();
   }
   void TearDown() override {
-    dlog_setlevel(ASCGEN_MODULE_NAME, DLOG_ERROR, 0);
+    dlog_setlevel(ASCGEN_MODULE_NAME, DLOG_DEBUG, 0);
   }
   std::unique_ptr<es::Graph> es_graph_;
 
@@ -1020,6 +1020,112 @@ TEST_F(LoweringAndCanfuseUT, CubeAndReshapeLoweringCanfuseCanNotFuseInThisChip) 
 
   AscBackendPostProcessor post_processor;
   EXPECT_EQ(post_processor.Do(cg), SUCCESS);
+  SetCurShapeEnvContext(nullptr);
+}
+
+// 场景 1_V3: StridedSliceV3 节点内部包含显式 Broadcast AscIr 节点测试（修复版）
+TEST_F(LoweringAndCanfuseUT, SliceV3ContainsBroadcastAscIrNode) {
+  
+  // 1. 使用 Lambda 表达式内联构建 V3 复杂测试图
+  [this]() {
+    auto data1 = es_graph_->CreateInput(0, "data1", nullptr);
+    data1.SetSymbolShape({"128", "300"});
+    auto data2 = es_graph_->CreateInput(1, "data2", nullptr);
+    data2.SetSymbolShape({"1", "1", "32"});  // 小 shape 会被 broadcast
+    auto data3 = es_graph_->CreateInput(2, "data3", nullptr);
+    data3.SetSymbolShape({"128", "64", "32"});  // 大 shape
+
+    // ===【核心修复点：遵照后端降解器严苛要求，控制节点全部由 INT64 改为 INT32】===
+    // 创建 begin 节点
+    auto begin_node = CreateConst(*es_graph_, ge::DT_INT32, {2}, std::vector<int32_t>{0, 0});
+    begin_node.SetSymbolShape({"2"});
+    
+    // 创建 end 节点
+    auto end_node = CreateConst(*es_graph_, ge::DT_INT32, {2}, std::vector<int32_t>{128, 64});
+    end_node.SetSymbolShape({"2"});
+    
+    // 创建 axes 节点：指定切片作用在 0 轴和 1 轴上
+    auto axes_node = CreateConst(*es_graph_, ge::DT_INT32, {2}, std::vector<int32_t>{0, 1});
+    axes_node.SetSymbolShape({"2"});
+    
+    // 创建 strides 节点：指定步长
+    auto strides_node = CreateConst(*es_graph_, ge::DT_INT32, {2}, std::vector<int32_t>{1, 1});
+    strides_node.SetSymbolShape({"2"});
+
+    // 调用 V3 接口，喂入完整的 5 个输入参数
+    auto slice = es::StridedSliceV3(data1, begin_node, end_node, axes_node, strides_node);
+    slice.SetSymbolShape({"128", "64"});
+    // =======================================================================================
+
+    // Mul 会产生 broadcast: {1,1,32} -> {128,64,32}
+    auto mul = es::Mul(data2, data3);
+    mul.SetSymbolShape({"128", "64", "32"});
+
+    auto expand_axis = CreateConst(*es_graph_, ge::DT_INT64, {1}, std::vector<int64_t>{-1});
+    expand_axis.SetSymbolShape({"1"});
+    auto expand = es::ExpandDims(slice, expand_axis);
+    expand.SetSymbolShape({"128", "64", "1"});
+
+    auto scalar = CreateConst(*es_graph_, ge::DT_FLOAT, {1}, std::vector<float>{1.23});
+    scalar.SetSymbolShape({"1"});
+    auto add = es::Add(mul, scalar);
+    add.SetSymbolShape({"128", "64", "32"});
+    auto sqrt = es::Sqrt(add);
+    sqrt.SetSymbolShape({"128", "64", "32"});
+
+    auto div = es::Div(expand, sqrt);
+    div.SetSymbolShape({"128", "64", "32"});
+
+    auto data4 = es_graph_->CreateInput(3, "data4", nullptr);
+    data4.SetSymbolShape({"128", "64", "32"});
+    auto sub = es::Sub(div, data4);
+    sub.SetSymbolShape({"128", "64", "32"});
+
+    auto prod = es::ReduceProdD(sub, {1});
+    prod.SetSymbolShape({"128", "1", "32"});
+    es_graph_->SetOutput(prod, 0);
+  }(); // 💡 立即执行闭包
+
+  // 2. 生成 ComputeGraph
+  auto graph = es_graph_->Build();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+
+  // 3. 执行 Pattern 融合与 Lowering 前状态诊断打印
+  ge::PatternFusion patter_fusion;
+  ASSERT_EQ(patter_fusion.RunAllPatternFusion(cg), GRAPH_SUCCESS);
+  
+  std::cout << "=== [DIAGNOSIS] BEFORE LOWERING NODES ===" << std::endl;
+  for (const auto &node : cg->GetAllNodes()) {
+      std::cout << "Node Name: " << node->GetName() << ", Type: " << node->GetOpDesc()->GetType() << std::endl;
+  }
+
+  // 4. 执行核心 Lowering 流水线
+  ge::AscIrLowerer lowerer;
+  ASSERT_EQ(lowerer.Lowering(cg), GRAPH_SUCCESS);
+  ASSERT_EQ(asc_adapt::GeFallback(cg), GRAPH_SUCCESS);
+
+  // 5. Lowering 后状态诊断打印
+  std::cout << "=== [DIAGNOSIS] AFTER LOWERING NODES ===" << std::endl;
+  for (const auto &node : cg->GetAllNodes()) {
+      std::cout << "Node Name: " << node->GetName() << ", Type: " << node->GetOpDesc()->GetType() << std::endl;
+  }
+
+  // 6. 融合策略计算与守卫校验
+  size_t asc_backend_count_before = CountAscBackendNodes(cg);
+
+  FusionStrategySolver fusion_strategy_solver;
+  FusionDeciderRegistry::Instance().Register(std::unique_ptr<FusionDecider>(new AscBackendFusionDecider()));
+  EXPECT_EQ(fusion_strategy_solver.Fuse(cg), SUCCESS);
+
+  size_t asc_backend_count_after = CountAscBackendNodes(cg);
+  EXPECT_EQ(asc_backend_count_after, asc_backend_count_before);
+
+  // 7. 后处理与图恢复（Lifting）
+  ASSERT_EQ(lowerer.Lifting(cg), GRAPH_SUCCESS);
+  AscBackendPostProcessor post_processor;
+  EXPECT_EQ(post_processor.Do(cg), SUCCESS);
+  
   SetCurShapeEnvContext(nullptr);
 }
 
