@@ -61,6 +61,7 @@
 #include "graph/utils/type_utils.h"
 #include "graph/fusion/pass/pass_plugin_loader.h"
 #include "common/python_runtime/ge_python_runtime_manager.h"
+#include "runtime/custom_ops/python_custom_op_bridge_loader.h"
 #include "graph/operator_factory_impl.h"
 #include "base/err_msg.h"
 #include "base/err_mgr.h"
@@ -440,9 +441,11 @@ static graphStatus aclgrphBuildInitializeImpl(std::map<std::string, std::string>
   // print global option map
   ge::PrintOptionMap(global_options, "global option");
   GE_ASSERT_GRAPH_SUCCESS(OpLibRegistry::GetInstance().PreProcessForCustomOp());
+  GE_DISMISSABLE_GUARD(release_python_runtime, []() {
+    ShutdownPythonCustomOpsForProcess();
+    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
+  });
   LoadOpsProto();
-  GE_ASSERT_SUCCESS(GePythonRuntimeManager::Instance().EnsureReady());
-  GE_DISMISSABLE_GUARD(release_python_runtime, []() { (void)GePythonRuntimeManager::Instance().ShutdownProcess(); });
   GE_ASSERT_SUCCESS(fusion::LoadPassPlugins());
 
   std::shared_ptr<ge::GELib> instance_ptr = ge::GELib::GetInstance();
@@ -485,6 +488,7 @@ graphStatus aclgrphBuildInitialize(std::map<AscendString, AscendString> &global_
 void aclgrphBuildFinalize() {
   // ge_ir_build 生命周期结束时显式关闭 Python bridge so，避免进程退出前长期悬挂。
   (void)fusion::ShutdownPassPluginsForProcess();
+  ShutdownPythonCustomOpsForProcess();
   if (ge::GELib::GetInstance() != nullptr && ge::GELib::GetInstance()->InitFlag()) {
     (void)ge::GELib::GetInstance()->Finalize();
   } else {

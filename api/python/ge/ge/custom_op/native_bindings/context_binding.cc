@@ -103,6 +103,13 @@ class BorrowedEagerOpExecutionContext : public BorrowedPtr<gert::EagerOpExecutio
   }
 };
 
+BorrowedEagerOpExecutionContext BorrowEagerOpExecutionContext(uintptr_t ctx_handle) {
+  if (ctx_handle == 0U) {
+    throw std::invalid_argument("ctx_handle is null");
+  }
+  return BorrowedEagerOpExecutionContext(reinterpret_cast<gert::EagerOpExecutionContext *>(ctx_handle));
+}
+
 }  // namespace
 
 void BindEagerOpExecutionContext(py::module_ &m) {
@@ -125,6 +132,7 @@ void BindEagerOpExecutionContext(py::module_ &m) {
       .def("get_stream", &BorrowedEagerOpExecutionContext::GetStream)
       .def_property_readonly("stream", &BorrowedEagerOpExecutionContext::GetStream)
       .def("_invalidate", &BorrowedEagerOpExecutionContext::Invalidate);
+  m.def("_borrow_eager_op_execution_context", &BorrowEagerOpExecutionContext, py::arg("ctx_handle"));
 }
 
 }  // namespace python_custom_op_native

@@ -43,6 +43,7 @@
 #include "graph/preprocess/insert_op/insert_aipp_op_util.h"
 #include "api/aclgrph/option_utils.h"
 #include "common/python_runtime/ge_python_runtime_manager.h"
+#include "runtime/custom_ops/python_custom_op_bridge_loader.h"
 #include "mmpa/mmpa_api.h"
 #include "common/single_op_parser.h"
 #include "parser/common/op_registration_tbe.h"
@@ -89,6 +90,8 @@ const std::map<ge::RunMode, std::string> kFilePrefixMap = {
 const int64_t kEnableFlag = 1;
 const int32_t kBaseOfIntergerValue = 10;
 const std::string kOffline = "offline";
+
+
 void SetSingleCompileThread(std::map<std::string, std::string> &options) {
   const char_t *compile_thread_env = nullptr;
   MM_SYS_GET_ENV(MM_ENV_MULTI_THREAD_COMPILE, compile_thread_env);
@@ -1423,7 +1426,10 @@ Status GenerateInfershapeJson() {
     DOMI_LOGE("GeGenerator initialize failed!");
     return FAILED;
   }
-  GE_MAKE_GUARD(release_python_runtime, []() { (void)GePythonRuntimeManager::Instance().ShutdownProcess(); });
+  GE_MAKE_GUARD(release_python_runtime, []() {
+    ShutdownPythonCustomOpsForProcess();
+    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
+  });
 
   Graph graph;
   std::map<std::string, std::string> atc_params;
@@ -1649,12 +1655,13 @@ Status GenerateModel(std::map<std::string, std::string> &options, const std::str
   bool release_python_runtime = false;
   GE_DISMISSABLE_GUARD(release_python_runtime_guard, ([&release_python_runtime]() {
     if (release_python_runtime) {
+      ShutdownPythonCustomOpsForProcess();
       (void)GePythonRuntimeManager::Instance().ShutdownProcess();
     }
   }));
   if (instance_ptr == nullptr || !instance_ptr->InitFlag()) {
-    GE_ASSERT_SUCCESS(GePythonRuntimeManager::Instance().EnsureReady());
     release_python_runtime = true;
+    GE_ASSERT_GRAPH_SUCCESS(OpLibRegistry::GetInstance().PreProcessForCustomOp());
     ret = GELib::Initialize(options);
     if (ret != SUCCESS) {
       DOMI_LOGE("GE initialize failed!");
@@ -1670,6 +1677,7 @@ Status GenerateModel(std::map<std::string, std::string> &options, const std::str
   const std::function<void()> callback = [&ge_generator]() {
     (void)ge_generator.Finalize();
     (void)GELib::GetInstance()->Finalize();
+    ShutdownPythonCustomOpsForProcess();
     (void)GePythonRuntimeManager::Instance().ShutdownProcess();
   };
   GE_MAKE_GUARD(release, callback);
@@ -1773,15 +1781,17 @@ Status BuildSingleOpModels(GeGenerator &generator, std::vector<SingleOpBuildPara
 
 Status GenerateSingleOp(const std::string &json_file_path) {
   GE_ASSERT_SUCCESS(CheckSingleOpOptions());
-  GE_ASSERT_GRAPH_SUCCESS(OpLibRegistry::GetInstance().PreProcessForCustomOp());
   std::map<std::string, std::string> options;
   // need to be changed when ge.ini plan is done
   SetEnvForSingleOp(options);
   // print single op option map
   PrintOptionMap(options, "single op option");
 
-  GE_ASSERT_SUCCESS(GePythonRuntimeManager::Instance().EnsureReady());
-  GE_MAKE_GUARD(release_python_runtime, []() { (void)GePythonRuntimeManager::Instance().ShutdownProcess(); });
+  GE_MAKE_GUARD(release_python_runtime, []() {
+    ShutdownPythonCustomOpsForProcess();
+    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
+  });
+  GE_ASSERT_GRAPH_SUCCESS(OpLibRegistry::GetInstance().PreProcessForCustomOp());
   auto ret = GELib::Initialize(options);
   if (ret != SUCCESS) {
     DOMI_LOGE("GE initialize failed!");
@@ -2311,6 +2321,10 @@ int32_t main_impl(int32_t argc, char *argv[]) {
   if (LoadRawOptionsForAtc(raw_options) != SUCCESS) {
     return static_cast<int32_t>(CheckRet(-1));
   }
+  GE_MAKE_GUARD(release_python_runtime, []() {
+    ShutdownPythonCustomOpsForProcess();
+    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
+  });
   ret = (CheckGlobalOptionsBeforeRun() == SUCCESS && RunAtcByMode(raw_options) == SUCCESS) ? SUCCESS : FAILED;
 
   // Tbe may print ... without Enter when some op compile slow, here atc add "...\n" to display better at last

@@ -53,10 +53,19 @@ def _get_eager_execute_op(instance_id: str) -> EagerExecuteOp:
     return instance
 
 
-def create_custom_op_holder(instance_id: str, descriptor_key: str) -> bool:
+def _get_or_load_descriptor(descriptor_key: str):
+    descriptor = get_registered_custom_op_by_descriptor_key(descriptor_key)
+    if descriptor is not None:
+        return descriptor
+    load_custom_op_plugins()
     descriptor = get_registered_custom_op_by_descriptor_key(descriptor_key)
     if descriptor is None:
         raise KeyError(f"python custom op descriptor_key not found: {descriptor_key}")
+    return descriptor
+
+
+def create_custom_op_holder(instance_id: str, descriptor_key: str) -> bool:
+    descriptor = _get_or_load_descriptor(descriptor_key)
     with _HOLDER_LOCK:
         if instance_id in _CUSTOM_OP_HOLDERS:
             return True
