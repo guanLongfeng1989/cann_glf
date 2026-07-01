@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include <cstdlib>
 #include "ge_graph_dsl/graph_dsl.h"
 #include "es_ge_test_ops.h"
 #include "graph/utils/graph_utils_ex.h"
@@ -57,6 +58,7 @@ class JitExecutorUT : public testing::Test {
     gert_stub_.GetKernelStub().StubTiling();
     AclRuntimeStub::Install(&rts_stub);
     gert::SpaceRegistryFaker::CreateDefaultSpaceRegistryImpl2();
+    setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   }
   void TearDown() override {
     CommonSetupUtil::CommonTearDown();
@@ -66,6 +68,7 @@ class JitExecutorUT : public testing::Test {
     if (!env.empty()) {
       setenv("LD_PRELOAD", env.c_str(), 1);
     }
+    unsetenv("AUTOFUSE_FLAGS");
   }
   gert::GertRuntimeStub gert_stub_;
   std::string env;
@@ -821,7 +824,7 @@ TEST_F(JitExecutorUT, guard_hit_success_and_miss_success_when_input_graph_contai
 
 TEST_F(JitExecutorUT, test_autofuse_flag_slice_schedule_open) {
   mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true;--experimental_enable_jit_executor_v2=true", 1);
-  const bool enable_slice_schedule = (ge::GetAutofuseFlagValue("--enable_autofuse") == "true") &&
+  const bool enable_slice_schedule = (!ge::IsDisableAutofuse()) &&
                                      (ge::GetAutofuseFlagValue("--experimental_enable_jit_executor_v2") == "true");
   EXPECT_EQ(enable_slice_schedule, true);
   unsetenv("AUTOFUSE_FLAGS");
@@ -829,7 +832,7 @@ TEST_F(JitExecutorUT, test_autofuse_flag_slice_schedule_open) {
 
 TEST_F(JitExecutorUT, test_autofuse_flag_with_error_option_name) {
   mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true;--experimental_enable_jit_executor=true", 1);
-  const bool enable_slice_schedule = (ge::GetAutofuseFlagValue("--enable_autofuse") == "true") &&
+  const bool enable_slice_schedule = (!ge::IsDisableAutofuse()) &&
                                      (ge::GetAutofuseFlagValue("--experimental_enable_jit_executor_v2") == "true");
   EXPECT_EQ(enable_slice_schedule, false);
   unsetenv("AUTOFUSE_FLAGS");
@@ -837,7 +840,7 @@ TEST_F(JitExecutorUT, test_autofuse_flag_with_error_option_name) {
 
 TEST_F(JitExecutorUT, test_autofuse_flag_with_error_option_value) {
   mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=1;--experimental_enable_jit_executor_v2=true", 1);
-  const bool enable_slice_schedule = (ge::GetAutofuseFlagValue("--enable_autofuse") == "true") &&
+  const bool enable_slice_schedule = (!ge::IsDisableAutofuse()) &&
                                      (ge::GetAutofuseFlagValue("--experimental_enable_jit_executor_v2") == "true");
   EXPECT_EQ(enable_slice_schedule, false);
   unsetenv("AUTOFUSE_FLAGS");
@@ -845,7 +848,7 @@ TEST_F(JitExecutorUT, test_autofuse_flag_with_error_option_value) {
 
 TEST_F(JitExecutorUT, test_autofuse_flag_with_long_option) {
   mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true;--experimental_enable_jit_executor_v23=true", 1);
-  const bool enable_slice_schedule = (ge::GetAutofuseFlagValue("--enable_autofuse") == "true") &&
+  const bool enable_slice_schedule = (!ge::IsDisableAutofuse()) &&
                                      (ge::GetAutofuseFlagValue("--experimental_enable_jit_executor_v2") == "true");
   EXPECT_EQ(enable_slice_schedule, false);
   unsetenv("AUTOFUSE_FLAGS");
@@ -853,7 +856,7 @@ TEST_F(JitExecutorUT, test_autofuse_flag_with_long_option) {
 
 TEST_F(JitExecutorUT, test_autofuse_flag_with_slice_schedule_close) {
   mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true;--experimental_enable_jit_executor_v2=false", 1);
-  const bool enable_slice_schedule = (ge::GetAutofuseFlagValue("--enable_autofuse") == "true") &&
+  const bool enable_slice_schedule = (!ge::IsDisableAutofuse()) &&
                                      (ge::GetAutofuseFlagValue("--experimental_enable_jit_executor_v2") == "true");
   EXPECT_EQ(enable_slice_schedule, false);
   unsetenv("AUTOFUSE_FLAGS");
@@ -861,7 +864,7 @@ TEST_F(JitExecutorUT, test_autofuse_flag_with_slice_schedule_close) {
 
 TEST_F(JitExecutorUT, test_autofuse_flag_with_autofuse_close) {
   mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false;--experimental_enable_jit_executor_v2=true", 1);
-  const bool enable_slice_schedule = (ge::GetAutofuseFlagValue("--enable_autofuse") == "true") &&
+  const bool enable_slice_schedule = (!ge::IsDisableAutofuse()) &&
                                      (ge::GetAutofuseFlagValue("--experimental_enable_jit_executor_v2") == "true");
   EXPECT_EQ(enable_slice_schedule, false);
   unsetenv("AUTOFUSE_FLAGS");
@@ -869,7 +872,7 @@ TEST_F(JitExecutorUT, test_autofuse_flag_with_autofuse_close) {
 
 TEST_F(JitExecutorUT, test_autofuse_flag_with_not_set_slice_schedule) {
   mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
-  const bool enable_slice_schedule = (ge::GetAutofuseFlagValue("--enable_autofuse") == "true") &&
+  const bool enable_slice_schedule = (!ge::IsDisableAutofuse()) &&
                                      (ge::GetAutofuseFlagValue("--experimental_enable_jit_executor_v2") == "true");
   EXPECT_EQ(enable_slice_schedule, false);
   unsetenv("AUTOFUSE_FLAGS");
