@@ -311,12 +311,12 @@ Status DeserializeConstantsConfig(const SimpleZipArchiveReader &reader,
     }
     // 恢复 const_metas 顺序：按 index 排序，避免 unordered_map 迭代顺序不确定
     std::vector<std::pair<size_t, ge::Om2ConstMeta>> indexed_metas;
-    for (const auto &[key, meta] : model_data.constants_config.consts) {
+    for (const auto &[_key, meta] : model_data.constants_config.consts) {
       indexed_metas.emplace_back(meta.index, meta);
     }
     std::sort(indexed_metas.begin(), indexed_metas.end(),
               [](const auto &a, const auto &b) { return a.first < b.first; });
-    for (const auto &[idx, meta] : indexed_metas) {
+    for (const auto &[_idx, meta] : indexed_metas) {
       model_data.codegen_output.const_metas.push_back(meta);
     }
     break;  // Only one constants config expected

@@ -246,7 +246,7 @@ Status CollectModelIoNodes(const ComputeGraphPtr &graph, ModelIoNodes &io_nodes)
 }
 
 Status BuildInputJsonArray(const std::map<uint32_t, OpDescPtr> &input_ops, JsonFile::json &input_json_array) {
-  for (const auto &[index, op_desc] : input_ops) {
+  for (const auto &[_index, op_desc] : input_ops) {
     const auto &tensor_desc = op_desc->GetInputDescPtr(0);
     GE_ASSERT_NOTNULL(tensor_desc);
     int64_t input_size = 0;
@@ -900,7 +900,7 @@ Status Om2PackageHelper::BuildModelMeta(const GeModelPtr &ge_model, gert::Om2Mod
   GE_ASSERT_SUCCESS(CollectModelIoNodes(graph, io_nodes));
 
   // Build input descriptors
-  for (const auto &[index, op_desc] : io_nodes.input_ops) {
+  for (const auto &[_index, op_desc] : io_nodes.input_ops) {
     const auto &tensor_desc = op_desc->GetInputDescPtr(0);
     GE_ASSERT_NOTNULL(tensor_desc);
 
