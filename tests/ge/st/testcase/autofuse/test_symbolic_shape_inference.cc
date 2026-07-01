@@ -2749,6 +2749,109 @@ TEST_F(SymbolicShapeInferenceST, test_stridedslicev3_infershape_no_optional_inpu
   ASSERT_EQ(out_shape.GetDims(), expect_shape);
 }
 
+TEST_F(SymbolicShapeInferenceST, test_stridedslicev3_infershape_with_symbolic_begin_end) {
+  // 1. 使用 builder_ 创建 5 个输入节点
+  auto data0 = builder_->CreateInput(0, "data_0");
+  auto data1 = builder_->CreateInput(1, "data_1");
+  auto data2 = builder_->CreateInput(2, "data_2");
+  auto data3 = builder_->CreateInput(3, "data_3");
+  auto data4 = builder_->CreateInput(4, "data_4");
+
+  // 2. 构建算子并设置图输出
+  auto strided_sliced = es::StridedSliceV3(data0, data1, data2, data3, data4);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(strided_sliced, 0), 0);
+
+  // 3. 获取计算图及目标节点
+  auto graph = builder_->BuildAndReset();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  auto strided_sliced_node = cg->FindFirstNodeMatchType("StridedSliceV3");
+  ASSERT_NE(strided_sliced_node, nullptr);
+  auto op_desc = strided_sliced_node->GetOpDesc();
+
+  // 4. 手动配置 data_0 节点的描述符信息 (替代 UT 的 SetNoStorage)
+  auto data_node0 = cg->FindNode("data_0");
+  ASSERT_NE(data_node0, nullptr);
+  auto data_op_desc0 = data_node0->GetOpDesc();
+  ge::AttrUtils::SetInt(data_op_desc0, "index", 0);
+  data_op_desc0->MutableInputDesc(0)->SetShape(GeShape({-1, -1, -1, -1, -1}));
+  data_op_desc0->MutableInputDesc(0)->SetOriginShape(GeShape({-1, -1, -1, -1, -1}));
+  data_op_desc0->MutableInputDesc(0)->SetDataType(DT_FLOAT);
+  data_op_desc0->MutableOutputDesc(0)->SetShape(GeShape({-1, -1, -1, -1, -1}));
+  data_op_desc0->MutableOutputDesc(0)->SetOriginShape(GeShape({-1, -1, -1, -1, -1}));
+  data_op_desc0->MutableOutputDesc(0)->SetDataType(DT_FLOAT);
+
+  // 5. 循环配置 data_1 ~ data_4 节点的描述符信息
+  for (int i = 1; i <= 4; ++i) {
+    std::string name = "data_" + std::to_string(i);
+    auto data_node = cg->FindNode(name);
+    ASSERT_NE(data_node, nullptr);
+    auto data_op_desc = data_node->GetOpDesc();
+    ge::AttrUtils::SetInt(data_op_desc, "index", i);
+    data_op_desc->MutableInputDesc(0)->SetShape(GeShape({4}));
+    data_op_desc->MutableInputDesc(0)->SetOriginShape(GeShape({4}));
+    data_op_desc->MutableInputDesc(0)->SetDataType(DT_INT64);
+    data_op_desc->MutableOutputDesc(0)->SetShape(GeShape({4}));
+    data_op_desc->MutableOutputDesc(0)->SetOriginShape(GeShape({4}));
+    data_op_desc->MutableOutputDesc(0)->SetDataType(DT_INT64);
+  }
+
+  // 6. 构造真实喂入的 input_vec 数据
+  std::vector<ge::GeTensor> input_vec;
+  {
+    ge::Shape shape({5, 6, 7, 8, 9});
+    ge::TensorDesc td{shape, ge::FORMAT_ND, DT_FLOAT};
+    td.SetOriginShape(shape);
+    ge::Tensor tensor{td};
+    input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor));
+  }
+  for (int i = 0; i < 4; i++) {
+    std::vector<int64_t> vals = {0, 1, 2, 3};
+    ge::Shape shape({4});
+    ge::TensorDesc td{shape, ge::FORMAT_ND, DT_INT64};
+    td.SetOriginShape(shape);
+    ge::Tensor tensor{td};
+    tensor.SetData(reinterpret_cast<const uint8_t *>(vals.data()), vals.size() * sizeof(int64_t));
+    input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor));
+  }
+
+  // 7. 符号化基础化图
+  ASSERT_EQ(SymbolicShapeSymbolizer::Symbolize(cg, input_vec), ge::SUCCESS);
+
+  // 8. 核心重写：显式注入自定义的符号名和符号 Value (覆盖自动生成的符号)
+  {
+    auto attr = data_op_desc0->MutableOutputDesc(0)->template GetOrCreateAttrsGroup<SymbolicDescAttr>();
+    std::vector<Expression> data0_exprs = {Symbol("s0"), Symbol("s1"), Symbol("s2"), Symbol("s3"), Symbol("s4")};
+    attr->symbolic_tensor.SetOriginSymbolShape(ge::SymbolicShape(data0_exprs)); 
+  }
+
+  auto set_symbolic_value = [](const ComputeGraphPtr &cg, const std::string &name, std::vector<Expression> values) {
+    auto node = cg->FindNode(name);
+    ASSERT_NE(node, nullptr);
+    auto attr = node->GetOpDesc()->MutableOutputDesc(0)->template GetOrCreateAttrsGroup<SymbolicDescAttr>();
+    attr->symbolic_tensor.SetSymbolicValue(ge::MakeUnique<std::vector<Expression>>(std::move(values)));
+  };
+  set_symbolic_value(cg, "data_1", {Symbol("s5"), Symbol("s6"), Symbol("s7"), Symbol("s8")});
+  set_symbolic_value(cg, "data_2", {Symbol("s9"), Symbol("s10"), Symbol("s11"), Symbol("s12")});
+  set_symbolic_value(cg, "data_3", {Symbol(0), Symbol(1), Symbol(2), Symbol(3)});
+  set_symbolic_value(cg, "data_4", {Symbol("s13"), Symbol("s14"), Symbol("s15"), Symbol("s16")});
+
+  // 9. 执行符号推导
+  SymbolicShapeInference ssi;
+  ASSERT_EQ(ssi.Infer(cg), SUCCESS);
+
+  // 10. 校验推导结果
+  auto attr = op_desc->GetOutputDesc(0).GetAttrsGroup<SymbolicDescAttr>();
+  auto out_shape = attr->symbolic_tensor.GetOriginSymbolShape();
+
+  const std::vector<Expression> expect_output_shape = {sym::Ceiling((Symbol("s9") - Symbol("s5")) / Symbol("s13")),
+                                                       sym::Ceiling((Symbol("s10") - Symbol("s6")) / Symbol("s14")),
+                                                       sym::Ceiling((Symbol("s11") - Symbol("s7")) / Symbol("s15")),
+                                                       sym::Ceiling((Symbol("s12") - Symbol("s8")) / Symbol("s16")),
+                                                       Symbol("s4")};
+  ASSERT_EQ(out_shape.GetDims(), expect_output_shape);
+}
+
 /*
    (2, 1, 4, 3)   (1, 3, 1, 3)       (8, 3)
     Data        Data      Data

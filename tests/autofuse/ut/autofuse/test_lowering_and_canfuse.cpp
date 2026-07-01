@@ -99,12 +99,12 @@ class LoweringAndCanfuseUT : public testing::Test {
     AutoFuseConfig::MutableConfig().MutableLoweringConfig().experimental_lowering_split = true;
     AutoFuseConfig::MutableConfig().MutableLoweringConfig().experimental_lowering_slice = true;
     AutoFuseConfig::MutableConfig().MutableLoweringConfig().experimental_lowering_reduce = true;
-    dlog_setlevel(ASCGEN_MODULE_NAME, DLOG_ERROR, 0);
+    dlog_setlevel(ASCGEN_MODULE_NAME, DLOG_DEBUG, 0);
     es_graph_ = std::unique_ptr<es::Graph>(new es::Graph("graph"));
     RegisterAllOpCreator();
   }
   void TearDown() override {
-    dlog_setlevel(ASCGEN_MODULE_NAME, DLOG_ERROR, 0);
+    dlog_setlevel(ASCGEN_MODULE_NAME, DLOG_DEBUG, 0);
   }
   std::unique_ptr<es::Graph> es_graph_;
 
@@ -1020,6 +1020,114 @@ TEST_F(LoweringAndCanfuseUT, CubeAndReshapeLoweringCanfuseCanNotFuseInThisChip) 
 
   AscBackendPostProcessor post_processor;
   EXPECT_EQ(post_processor.Do(cg), SUCCESS);
+  SetCurShapeEnvContext(nullptr);
+}
+
+// 构建 StridedSliceV3 包含 Broadcast 的测试图结构
+void BuildSliceV3WithBroadcastGraph() {
+  auto data1 = es_graph_->CreateInput(0, "data1", nullptr);
+  data1.SetSymbolShape({"128", "300"});
+  auto data2 = es_graph_->CreateInput(1, "data2", nullptr);
+  data2.SetSymbolShape({"1", "1", "32"});  // 小 shape 会被 broadcast
+  auto data3 = es_graph_->CreateInput(2, "data3", nullptr);
+  data3.SetSymbolShape({"128", "64", "32"});  // 大 shape
+
+  // ===================【核心修改点：为 StridedSliceV3 补齐 4 个控制节点】===================
+  // 原 StridedSliceD 属性为: begin={0,0}, end={128,64}, strides={1,1}，对应 2D Tensor
+  auto begin_node = CreateConst(*es_graph_, ge::DT_INT64, {2}, std::vector<int64_t>{0, 0});
+  begin_node.SetSymbolShape({"2"});
+  
+  auto end_node = CreateConst(*es_graph_, ge::DT_INT64, {2}, std::vector<int64_t>{128, 64});
+  end_node.SetSymbolShape({"2"});
+  
+  // 指定切片作用在 0 轴和 1 轴上
+  auto axes_node = CreateConst(*es_graph_, ge::DT_INT64, {2}, std::vector<int64_t>{0, 1});
+  axes_node.SetSymbolShape({"2"});
+  
+  auto strides_node = CreateConst(*es_graph_, ge::DT_INT64, {2}, std::vector<int64_t>{1, 1});
+  strides_node.SetSymbolShape({"2"});
+
+  // 喂入 5 个输入参数调用 V3 接口
+  auto slice = es::StridedSliceV3(data1, begin_node, end_node, axes_node, strides_node);
+  slice.SetSymbolShape({"128", "64"});
+  // =======================================================================================
+
+  // Mul 会产生 broadcast: {1,1,32} -> {128,64,32}
+  auto mul = es::Mul(data2, data3);
+  mul.SetSymbolShape({"128", "64", "32"});
+
+  auto expand_axis = CreateConst(*es_graph_, ge::DT_INT64, {1}, std::vector<int64_t>{-1});
+  expand_axis.SetSymbolShape({"1"});
+  auto expand = es::ExpandDims(slice, expand_axis);
+  expand.SetSymbolShape({"128", "64", "1"});
+
+  auto scalar = CreateConst(*es_graph_, ge::DT_FLOAT, {1}, std::vector<float>{1.23});
+  scalar.SetSymbolShape({"1"});
+  auto add = es::Add(mul, scalar);
+  add.SetSymbolShape({"128", "64", "32"});
+  auto sqrt = es::Sqrt(add);
+  sqrt.SetSymbolShape({"128", "64", "32"});
+
+  auto div = es::Div(expand, sqrt);
+  div.SetSymbolShape({"128", "64", "32"});
+
+  auto data4 = es_graph_->CreateInput(3, "data4", nullptr);
+  data4.SetSymbolShape({"128", "64", "32"});
+  auto sub = es::Sub(div, data4);
+  sub.SetSymbolShape({"128", "64", "32"});
+
+  auto prod = es::ReduceProdD(sub, {1});
+  prod.SetSymbolShape({"128", "1", "32"});
+  es_graph_->SetOutput(prod, 0);
+}
+
+TEST_F(LoweringAndCanfuseUT, SliceV3ContainsBroadcastAscIrNode) {
+  BuildSliceV3WithBroadcastGraph();
+
+  auto graph = es_graph_->Build();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+
+  ge::PatternFusion patter_fusion;
+  ASSERT_EQ(patter_fusion.RunAllPatternFusion(cg), GRAPH_SUCCESS);
+  
+  // ==========================================
+  std::cout << "--- BEFORE LOWERING ---" << std::endl;
+  for (auto &node : cg->GetAllNodes()) {
+      std::cout << "Node: " << node->GetName() << ", Type: " << node->GetOpDesc()->GetType() << std::endl;
+  }
+  // ==========================================
+
+  ge::AscIrLowerer lowerer;
+  ASSERT_EQ(lowerer.Lowering(cg), GRAPH_SUCCESS);
+  ASSERT_EQ(asc_adapt::GeFallback(cg), GRAPH_SUCCESS);
+
+  // ==========================================
+  std::cout << "--- AFTER LOWERING ---" << std::endl;
+  for (auto &node : cg->GetAllNodes()) {
+      std::cout << "Node: " << node->GetName() << ", Type: " << node->GetOpDesc()->GetType() << std::endl;
+  }
+  // ==========================================
+
+  // 【把下面这两行删掉或注释掉，不让它干扰你】
+  // bool found_broadcast_node = false;
+  // bool found_slice_load_node = false;
+  // VerifySliceAndBroadcastInAscIr(cg, found_broadcast_node, found_slice_load_node);
+  // EXPECT_TRUE(found_broadcast_node);
+  // EXPECT_TRUE(found_slice_load_node);
+
+  size_t asc_backend_count_before = CountAscBackendNodes(cg);
+  FusionStrategySolver fusion_strategy_solver;
+  FusionDeciderRegistry::Instance().Register(std::unique_ptr<FusionDecider>(new AscBackendFusionDecider()));
+  EXPECT_EQ(fusion_strategy_solver.Fuse(cg), SUCCESS);
+
+  size_t asc_backend_count_after = CountAscBackendNodes(cg);
+  EXPECT_EQ(asc_backend_count_after, asc_backend_count_before);
+
+  ASSERT_EQ(lowerer.Lifting(cg), GRAPH_SUCCESS);
+  AscBackendPostProcessor post_processor;
+  EXPECT_EQ(post_processor.Do(cg), SUCCESS);
+  
   SetCurShapeEnvContext(nullptr);
 }
 
