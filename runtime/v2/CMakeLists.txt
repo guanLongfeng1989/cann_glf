@@ -117,4 +117,5 @@ target_link_libraries(gert PRIVATE
 target_compile_options(gert PRIVATE ${AIR_COMMON_COMPILE_OPTION}
         $<$<STREQUAL:${CMAKE_CXX_COMPILER_ID},Clang>:-fblocks>
         -fno-strict-aliasing
+        -g
         )
