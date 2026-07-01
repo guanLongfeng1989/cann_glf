@@ -145,8 +145,10 @@ TEST(WeightedStreamMergerWhiteBoxTest, AdjacentAndLightCandidateFlows_SortAndLim
   state.stream_duration_hists = {{4.0, 4.0, 0.0}, {1.0, 0.0, 0.0}, {2.0, 0.0, 1.0}, {0.0, 0.0, 0.0}};
   state.active_stream_count = 3;
 
-  EXPECT_EQ(solver.AdjacentAssignedFlows(0, state.assignment), std::map<int32_t, int32_t>({{2, 3}}));
-  EXPECT_EQ(solver.AdjacentAssignedFlows(1, state.assignment), std::map<int32_t, int32_t>({{0, 2}}));
+  const std::map<int32_t, int32_t> expected_unit0_flows = {{2, 3}};
+  const std::map<int32_t, int32_t> expected_unit1_flows = {{0, 2}};
+  EXPECT_EQ(solver.AdjacentAssignedFlows(0, state.assignment), expected_unit0_flows);
+  EXPECT_EQ(solver.AdjacentAssignedFlows(1, state.assignment), expected_unit1_flows);
   EXPECT_EQ(solver.AdjacentCandidateFlows(0, state), std::vector<int32_t>({2}));
   EXPECT_EQ(solver.LightCandidateFlows(0, state), std::vector<int32_t>({1, 2}));
   EXPECT_EQ(solver.UniqueLimitedCandidates({2, 1, 2, 0}), std::vector<int32_t>({2, 1, 0}));

@@ -56,6 +56,61 @@ void PrepareTwoUnitSolver(WeightedStreamMergeSolver &solver) {
   solver.unit_pred_edges_ = {{}, {{0, 2}}};
   solver.unit_succ_edges_ = {{{1, 3}}, {}};
 }
+
+void BuildTwoNodeGraph(DAGGraph &dag) {
+  auto n0 = dag.AddNode("n0", "Dummy");
+  auto n1 = dag.AddNode("n1", "Dummy");
+  ASSERT_NE(n0, nullptr);
+  ASSERT_NE(n1, nullptr);
+  n0->SetTopoId(0);
+  n1->SetTopoId(1);
+  ASSERT_EQ(dag.AddEdge(n0, 0, n1, 0), graphStatus::SUCCESS);
+}
+
+void SetNodeCost(const std::shared_ptr<DAGNode> &node, const float duration, const size_t cube_num,
+                 const size_t vec_num) {
+  NodeCost cost;
+  cost.execution_time = duration;
+  cost.cube_block_num = cube_num;
+  cost.vec_block_num = vec_num;
+  node->SetCost(cost);
+}
+
+void BuildCycleGraph(DAGGraph &dag) {
+  auto c0 = dag.AddNode("c0", "Dummy");
+  auto c1 = dag.AddNode("c1", "Dummy");
+  ASSERT_NE(c0, nullptr);
+  ASSERT_NE(c1, nullptr);
+  c0->SetTopoId(0);
+  c1->SetTopoId(1);
+  ASSERT_EQ(dag.AddEdge(c0, 0, c1, 0), graphStatus::SUCCESS);
+  ASSERT_EQ(dag.AddEdge(c1, 0, c0, 0), graphStatus::SUCCESS);
+}
+
+void BuildWeightedSuccessGraph(DAGGraph &dag) {
+  auto n0 = dag.AddNode("n0", "Dummy");
+  auto n1 = dag.AddNode("n1", "Dummy");
+  auto n2 = dag.AddNode("n2", "Dummy");
+  auto n3 = dag.AddNode("n3", "Dummy");
+  ASSERT_NE(n0, nullptr);
+  ASSERT_NE(n1, nullptr);
+  ASSERT_NE(n2, nullptr);
+  ASSERT_NE(n3, nullptr);
+  n0->SetTopoId(3);
+  n1->SetTopoId(1);
+  n2->SetTopoId(2);
+  n3->SetTopoId(4);
+  SetNodeCost(n0, 5.0F, 0U, 2U);
+  SetNodeCost(n1, -1.0F, 1U, 2U);
+  SetNodeCost(n2, 7.0F, 3U, 1U);
+  n0->SetStreamId(1);
+  n1->SetStreamId(1);
+  n2->SetStreamId(2);
+  n3->SetStreamId(2);
+  ASSERT_EQ(dag.AddEdge(n0, 0, n2, 0), graphStatus::SUCCESS);
+  ASSERT_EQ(dag.AddEdge(n1, 0, n2, 0), graphStatus::SUCCESS);
+  ASSERT_EQ(dag.AddEdge(n2, 0, n3, 0), graphStatus::SUCCESS);
+}
 }  // namespace
 
 TEST(WeightedStreamMergerStWhiteBoxTest, RunningNodeGreater_TieBreaksByFinishTopoAndNode) {
@@ -145,8 +200,10 @@ TEST(WeightedStreamMergerStWhiteBoxTest, CandidateFlowHelpers_SortLimitAndFallba
   state.stream_duration_hists = {{4.0, 4.0, 0.0}, {1.0, 0.0, 0.0}, {2.0, 0.0, 1.0}, {0.0, 0.0, 0.0}};
   state.active_stream_count = 3;
 
-  EXPECT_EQ(solver.AdjacentAssignedFlows(0, state.assignment), std::map<int32_t, int32_t>({{2, 3}}));
-  EXPECT_EQ(solver.AdjacentAssignedFlows(1, state.assignment), std::map<int32_t, int32_t>({{0, 2}}));
+  const std::map<int32_t, int32_t> expected_unit0_flows = {{2, 3}};
+  const std::map<int32_t, int32_t> expected_unit1_flows = {{0, 2}};
+  EXPECT_EQ(solver.AdjacentAssignedFlows(0, state.assignment), expected_unit0_flows);
+  EXPECT_EQ(solver.AdjacentAssignedFlows(1, state.assignment), expected_unit1_flows);
   EXPECT_EQ(solver.AdjacentCandidateFlows(0, state), std::vector<int32_t>({2}));
   EXPECT_EQ(solver.LightCandidateFlows(0, state), std::vector<int32_t>({1, 2}));
   EXPECT_EQ(solver.UniqueLimitedCandidates({2, 1, 2, 0}), std::vector<int32_t>({2, 1, 0}));
@@ -439,15 +496,9 @@ TEST(WeightedStreamMergerStWhiteBoxTest, CompactAssignment_CompactsAndRejectsInv
   EXPECT_TRUE(solver.CompactAssignment({0, -1}).empty());
 }
 
-TEST(WeightedStreamMergerStWhiteBoxTest, Merge_CoversOptionsAndRouteFailures) {
+TEST(WeightedStreamMergerStWhiteBoxTest, Merge_CoversRouteFailures) {
   DAGGraph dag("st_merge_failures");
-  auto n0 = dag.AddNode("n0", "Dummy");
-  auto n1 = dag.AddNode("n1", "Dummy");
-  ASSERT_NE(n0, nullptr);
-  ASSERT_NE(n1, nullptr);
-  n0->SetTopoId(0);
-  n1->SetTopoId(1);
-  ASSERT_EQ(dag.AddEdge(n0, 0, n1, 0), graphStatus::SUCCESS);
+  BuildTwoNodeGraph(dag);
 
   std::vector<int32_t> mapping;
   WeightedStreamMergeOptions options;
@@ -459,7 +510,14 @@ TEST(WeightedStreamMergerStWhiteBoxTest, Merge_CoversOptionsAndRouteFailures) {
   EXPECT_EQ(merger.Merge(dag, {{0}, {0}, {1}}, mapping), graphStatus::FAILED);
   EXPECT_EQ(merger.Merge(dag, {{0}, {2}}, mapping), graphStatus::FAILED);
   EXPECT_EQ(merger.Merge(dag, {{}, {1}}, mapping), graphStatus::FAILED);
+}
 
+TEST(WeightedStreamMergerStWhiteBoxTest, Merge_CoversInvalidOptions) {
+  DAGGraph dag("st_invalid_options");
+  BuildTwoNodeGraph(dag);
+
+  std::vector<int32_t> mapping;
+  WeightedStreamMergeOptions options;
   options.physical_stream_limit = 0;
   EXPECT_EQ(WeightedStreamMergerStWhiteBox(options).Merge(dag, {{0}, {1}}, mapping), graphStatus::FAILED);
   options.physical_stream_limit = 2;
@@ -479,54 +537,22 @@ TEST(WeightedStreamMergerStWhiteBoxTest, Merge_CoversOptionsAndRouteFailures) {
   EXPECT_EQ(WeightedStreamMergerStWhiteBox(options).Merge(dag, {{0}, {1}}, mapping), graphStatus::FAILED);
 }
 
-TEST(WeightedStreamMergerStWhiteBoxTest, Merge_CoversCycleMissingCostsAndSuccessfulSolve) {
+TEST(WeightedStreamMergerStWhiteBoxTest, Merge_CoversCycleFailure) {
   DAGGraph cycle_dag("st_cycle");
-  auto c0 = cycle_dag.AddNode("c0", "Dummy");
-  auto c1 = cycle_dag.AddNode("c1", "Dummy");
-  ASSERT_NE(c0, nullptr);
-  ASSERT_NE(c1, nullptr);
-  c0->SetTopoId(0);
-  c1->SetTopoId(1);
-  ASSERT_EQ(cycle_dag.AddEdge(c0, 0, c1, 0), graphStatus::SUCCESS);
-  ASSERT_EQ(cycle_dag.AddEdge(c1, 0, c0, 0), graphStatus::SUCCESS);
+  BuildCycleGraph(cycle_dag);
 
   std::vector<int32_t> mapping;
   WeightedStreamMergeOptions options;
   options.physical_stream_limit = 2;
   EXPECT_EQ(WeightedStreamMergerStWhiteBox(options).Merge(cycle_dag, {{0}, {1}}, mapping), graphStatus::FAILED);
+}
 
+TEST(WeightedStreamMergerStWhiteBoxTest, Merge_CoversMissingCostsAndSuccessfulSolve) {
   DAGGraph dag("st_success");
-  auto n0 = dag.AddNode("n0", "Dummy");
-  auto n1 = dag.AddNode("n1", "Dummy");
-  auto n2 = dag.AddNode("n2", "Dummy");
-  auto n3 = dag.AddNode("n3", "Dummy");
-  ASSERT_NE(n0, nullptr);
-  ASSERT_NE(n1, nullptr);
-  ASSERT_NE(n2, nullptr);
-  ASSERT_NE(n3, nullptr);
-  n0->SetTopoId(3);
-  n1->SetTopoId(1);
-  n2->SetTopoId(2);
-  n3->SetTopoId(4);
-  NodeCost cost;
-  cost.execution_time = 5.0F;
-  cost.vec_block_num = 2U;
-  n0->SetCost(cost);
-  cost.execution_time = -1.0F;
-  cost.cube_block_num = 1U;
-  n1->SetCost(cost);
-  cost.execution_time = 7.0F;
-  cost.vec_block_num = 1U;
-  cost.cube_block_num = 3U;
-  n2->SetCost(cost);
-  n0->SetStreamId(1);
-  n1->SetStreamId(1);
-  n2->SetStreamId(2);
-  n3->SetStreamId(2);
-  ASSERT_EQ(dag.AddEdge(n0, 0, n2, 0), graphStatus::SUCCESS);
-  ASSERT_EQ(dag.AddEdge(n1, 0, n2, 0), graphStatus::SUCCESS);
-  ASSERT_EQ(dag.AddEdge(n2, 0, n3, 0), graphStatus::SUCCESS);
+  BuildWeightedSuccessGraph(dag);
 
+  std::vector<int32_t> mapping;
+  WeightedStreamMergeOptions options;
   options.physical_stream_limit = 3;
   options.candidate_limit = 3;
   options.light_stream_limit = 2;
