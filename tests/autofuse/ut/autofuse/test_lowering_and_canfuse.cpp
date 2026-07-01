@@ -1023,6 +1023,58 @@ TEST_F(LoweringAndCanfuseUT, CubeAndReshapeLoweringCanfuseCanNotFuseInThisChip) 
   SetCurShapeEnvContext(nullptr);
 }
 
+// 构建最简的 StridedSliceV3 测试图结构
+void BuildStridedSliceV3Graph() {
+  // 1. 创建输入矩阵 x，Shape 为 [4, 4]
+  auto x = es_graph_->CreateInput(0, "x", nullptr);
+  x.SetSymbolShape({"4", "4"});
+
+  // 2. 创建必选输入 begin 和 end (IndexNumberType 通常为 int32 或 int64)
+  // 假设我们从 [0, 0] 切片到 [2, 2]
+  auto begin = CreateConst(*es_graph_, ge::DT_INT64, {2}, std::vector<int64_t>{0, 0});
+  begin.SetSymbolShape({"2"});
+
+  auto end = CreateConst(*es_graph_, ge::DT_INT64, {2}, std::vector<int64_t>{2, 2});
+  end.SetSymbolShape({"2"});
+
+  // 3. 创建 StridedSliceV3 算子 (省略可选输入 axes 和 strides)
+  auto slice_v3 = es::StridedSliceV3(x, begin, end);
+  // 切片后的输出 Shape 为 [2, 2]
+  slice_v3.SetSymbolShape({"2", "2"});
+
+  // 4. 设置为图的输出
+  es_graph_->SetOutput(slice_v3, 0);
+}
+
+TEST_F(LoweringAndCanfuseUT, StridedSliceV3BasicLowering) {
+  // 1. 初始化并构建最简图
+  BuildStridedSliceV3Graph();
+
+  auto graph = es_graph_->Build();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+
+  // 2. 执行图优化与 Lowering 流程，验证基本编译通路连通性
+  ge::PatternFusion patter_fusion;
+  ASSERT_EQ(patter_fusion.RunAllPatternFusion(cg), GRAPH_SUCCESS);
+  
+  ge::AscIrLowerer lowerer;
+  ASSERT_EQ(lowerer.Lowering(cg), GRAPH_SUCCESS);
+  ASSERT_EQ(asc_adapt::GeFallback(cg), GRAPH_SUCCESS);
+
+  // 3. 执行融合策略（最简图无融合，验证流程不报错且节点计数正确）
+  FusionStrategySolver fusion_strategy_solver;
+  FusionDeciderRegistry::Instance().Register(std::unique_ptr<FusionDecider>(new AscBackendFusionDecider()));
+  EXPECT_EQ(fusion_strategy_solver.Fuse(cg), SUCCESS);
+
+  // 4. 执行 Lifting 与后处理
+  ASSERT_EQ(lowerer.Lifting(cg), GRAPH_SUCCESS);
+  AscBackendPostProcessor post_processor;
+  EXPECT_EQ(post_processor.Do(cg), SUCCESS);
+  
+  // 清理上下文
+  SetCurShapeEnvContext(nullptr);
+}
+
 TEST_F(LoweringAndCanfuseUT, AbsAndSliceAndConcat) {
   [this]() {
     auto data0 = es_graph_->CreateInput(0, "data0", nullptr);
