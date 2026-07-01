@@ -1027,7 +1027,7 @@ HcclResult HcomOpsKernelBuilder::PrepareSelectAivParam(ge::Node &node, const std
   // 获取 aivCoreLimit
   CHK_RET(HcomOpUtils::GetAivCoreLimit(opDescPtr, sCollectiveType, aivCoreLimit));
   // 获取准确的count
-  ret = HcomOpUtils::GetAccuracyCountFromOpDesc(opDescPtr, sCollectiveType, dataType, count, rankSize);
+  ret = HcomOpUtils::GetAccuracyCountFromOpDesc(opDescPtr, sCollectiveType, dataType, count, rankSize); 
   CHK_PRT_RET(ret != HCCL_SUCCESS,
               HCCL_ERROR("[%s][Get][Count]op[%s]: get count failed. ret[%d]", __func__, sCollectiveType.c_str(), ret),
               ret);
