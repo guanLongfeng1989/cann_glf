@@ -679,10 +679,10 @@ TEST_F(SymbolicShapeInferenceUT, test_unsupport_subgraph) {
  *          DoInferAndUpdate is never reached → inference succeeds.
  */
 TEST_F(SymbolicShapeInferenceUT, StaticShapePriorityOverInferCallback) {
-  auto data0 = EsCreateGraphInputWithDetails(graph_, 0, "data0", nullptr,
-                                             C_DataType::C_DT_INT32, C_Format::C_FORMAT_ND, nullptr, 0);
-  auto data1 = EsCreateGraphInputWithDetails(graph_, 1, "data1", nullptr,
-                                             C_DataType::C_DT_INT32, C_Format::C_FORMAT_ND, nullptr, 0);
+  auto data0 = EsCreateGraphInputWithDetails(graph_, 0, "data0", nullptr, C_DataType::C_DT_INT32, C_Format::C_FORMAT_ND,
+                                             nullptr, 0);
+  auto data1 = EsCreateGraphInputWithDetails(graph_, 1, "data1", nullptr, C_DataType::C_DT_INT32, C_Format::C_FORMAT_ND,
+                                             nullptr, 0);
   ASSERT_NE(data0, nullptr);
   ASSERT_NE(data1, nullptr);
 
@@ -2059,7 +2059,7 @@ REG_OP(MultisliceConcat)
     .DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))
     .OP_END_FACTORY_REG(MultisliceConcat)
 
-TEST_F(SymbolicShapeInferenceUT, test_multisliceconcat) {
+        TEST_F(SymbolicShapeInferenceUT, test_multisliceconcat) {
   vector<int64_t> vec_concatsize = {2, 4};
   vector<int64_t> vec_slicebegin = {4, 5, 12, 5, 20, 28};
   vector<int64_t> vec_slicesize = {1, 1, 2, 2, 2, 4};
@@ -5521,7 +5521,7 @@ TEST_F(SymbolicShapeInferenceUT, test_stridedslicev3_infershape_with_symbolic_be
     input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor));
   }
   for (int i = 0; i < 4; i++) {
-    std::vector<int64_t> vals = {0, 1, 2, 3};
+    std::vector<int64_t> vals = {1, 1, 2, 3};
     ge::Shape shape({4});
     ge::TensorDesc td{shape, ge::FORMAT_ND, DT_INT64};
     td.SetOriginShape(shape);
