@@ -1023,6 +1023,56 @@ TEST_F(LoweringAndCanfuseUT, CubeAndReshapeLoweringCanfuseCanNotFuseInThisChip) 
   SetCurShapeEnvContext(nullptr);
 }
 
+TEST_F(LoweringAndCanfuseUT, StridedSliceV3LoweringSimple) {
+  // 1. 内联构建最小化测试图：Abs -> StridedSliceV3 -> Abs
+  [this]() {
+    auto data0 = es_graph_->CreateInput(0, "data0", nullptr);
+    data0.SetSymbolShape({"32", "32", "16", "64"});
+
+    auto abs0 = es::Abs(data0);
+    abs0.SetSymbolShape({"32", "32", "16", "64"});
+
+    // 创建 StridedSliceV3 依赖的输入节点（begin 和 end）
+    auto begin_node = CreateConst(*es_graph_, ge::DT_INT64, {4}, std::vector<int64_t>{0, 0, 0, 0});
+    begin_node.SetSymbolShape({"4"});
+    auto end_node = CreateConst(*es_graph_, ge::DT_INT64, {4}, std::vector<int64_t>{32, 32, 10, 64});
+    end_node.SetSymbolShape({"4"});
+
+    // 调用 V3 接口，对第 2 维进行切片（从 16 切到 10）
+    auto slice = es::StridedSliceV3(abs0, begin_node, end_node);
+    slice.SetSymbolShape({"32", "32", "10", "64"});
+
+    auto abs1 = es::Abs(slice);
+    abs1.SetSymbolShape({"32", "32", "10", "64"});
+    es_graph_->SetOutput(abs1, 0);
+  }();
+
+  // 2. 生成 ComputeGraph
+  auto graph = es_graph_->Build();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+
+  // 3. 可选：看一眼图结构，方便调试
+  auto slice_node = cg->FindFirstNodeMatchType("StridedSliceV3");
+  ASSERT_NE(slice_node, nullptr);
+  BackendUtils::DumpAscGraph(slice_node);
+
+  // 4. 核心流水线守卫：只要能安全执行通过、不崩，UT 就通过
+  ge::AscIrLowerer lowerer;
+  ASSERT_EQ(lowerer.Lowering(cg), GRAPH_SUCCESS);
+  ASSERT_EQ(asc_adapt::GeFallback(cg), GRAPH_SUCCESS);
+
+  FusionStrategySolver fusion_strategy_solver;
+  FusionDeciderRegistry::Instance().Register(std::unique_ptr<FusionDecider>(new AscBackendFusionDecider()));
+  EXPECT_EQ(fusion_strategy_solver.Fuse(cg), SUCCESS);
+
+  ASSERT_EQ(lowerer.Lifting(cg), GRAPH_SUCCESS);
+  AscBackendPostProcessor post_processor;
+  EXPECT_EQ(post_processor.Do(cg), SUCCESS);
+  
+  SetCurShapeEnvContext(nullptr);
+}
+
 TEST_F(LoweringAndCanfuseUT, AbsAndSliceAndConcat) {
   [this]() {
     auto data0 = es_graph_->CreateInput(0, "data0", nullptr);
