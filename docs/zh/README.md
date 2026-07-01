@@ -4,21 +4,13 @@
 
 - [图模式开发指南](https://hiascend.com/document/redirect/CannCommunityGraphguide)
 
-  面向单卡的图编译和执行，提供GE基本概念、原理介绍、以及如何使用GE图引擎接口进行图的构建，编译和运行等。
-
-<<<<<<< HEAD
-- [DataFlow开发指南](https://hiascend.com/document/redirect/CannCommunityDataflow)
-
-  面向异构和集群的图编译和执行，介绍如何通过DataFlow接口构建、修改、编译和执行计算图。
-
-- [LLM DataDist开发指南](https://hiascend.com/document/redirect/CannCommunityLLMDatadistdev)
-=======
+  面向单卡的图编译和执行，提供GE基本概念、原理介绍、以及如何使用GE图引擎接口进行图的构建，编译和运行等。、
+  
 - [DataFlow开发指南](./user_guides/dflow/index.md)
 
   面向异构和集群的图编译和执行，介绍如何通过DataFlow接口构建、修改、编译和执行计算图。
 
 - [LLM DataDist开发指南](./user_guides/llm_datadist/index.md)
->>>>>>> f5eff413d... rename user-guides
 
   面向大模型，介绍如何使用LLM-DataDist接口实现集群间的数据传输，构建大模型推理分离式框架。
 
