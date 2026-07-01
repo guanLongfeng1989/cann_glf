@@ -24,6 +24,9 @@ class HybridModelExecutor {
     bool is_eos = false;
     int32_t num_loops = 10;
     rtStream_t stream = nullptr;
+    int64_t ts[5] = {0, 0, 0, 0, 0};
+    int32_t host_exec_flag = 0;
+    int32_t input_on_device_hbm = 0;
   };
 
   struct ExecuteArgs {
