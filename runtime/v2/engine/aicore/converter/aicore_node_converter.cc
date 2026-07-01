@@ -10,6 +10,7 @@
 
 #include "aicore_node_converter.h"
 #include <cinttypes>
+#include <cstdlib>
 #include "common/checker.h"
 #include "base/err_msg.h"
 #include "graph_builder/bg_infer_shape.h"
@@ -167,11 +168,11 @@ bool IsSingleOpScene(const ge::NodePtr &node) {
 }
 
 bool IsAllTensorNotEmpty() {
-  std::string all_tensor_not_empty_option;
-  if (ge::GetContext().GetOption(ge::OPTION_ALL_TENSOR_NOT_EMPTY, all_tensor_not_empty_option) == ge::GRAPH_SUCCESS) {
-    return all_tensor_not_empty_option == "1";
+  const char *env = std::getenv("ENSURE_ALL_TENSOR_EMPTY");
+  if (env != nullptr && env[0] == '0') {
+    return false;
   }
-  return false;
+  return true;
 }
 
 bool NeedCheckEmptyOutput(const ge::NodePtr &node) {
