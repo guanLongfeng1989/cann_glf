@@ -341,9 +341,9 @@ Status SymbolizeRootGraph(const ComputeGraphPtr &graph, const std::vector<GeTens
 
     int64_t symbolize_value_type = SYMBOLIZE_VALUE_TYPE_NONE;
     const auto &tensor = graph_inputs.at(data_index);
-    if (AttrUtils::GetInt(op_desc, kSymbolizeValueType, symbolize_value_type) &&
-        symbolize_value_type == static_cast<ino64_t>(SYMBOLIZE_VALUE_TYPE_SUM) && SupportSymbolizeValueSum(tensor)) {
-      GELOGI("Symbolize value sum for node %s[%s]", op_desc->GetNamePtr(), op_desc->GetTypePtr());
+    if (AttrUtils::GetInt(op_desc, kSymbolizeValueType, symbolize_value_type) &&	 
+        symbolize_value_type == static_cast<ino64_t>(SYMBOLIZE_VALUE_TYPE_SUM) && SupportSymbolizeValueSum(tensor)) {	 
+      GELOGI("Symbolize value sum for node %s[%s]", op_desc->GetNamePtr(), op_desc->GetTypePtr());	 
       GE_ASSERT_SUCCESS(SymbolizeInputValueForRepeat(tensor, symbolic_desc_attr, shape_env_attr, data_index));
     }
   }
