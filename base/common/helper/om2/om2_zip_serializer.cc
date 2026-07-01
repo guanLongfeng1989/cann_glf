@@ -130,6 +130,7 @@ Status SerializeModelMeta(const gert::Om2ModelData &model_data,
   (void)model_meta_info.Set("work_size", model_data.model_meta.work_size);
   (void)model_meta_info.Set("name", model_data.model_meta.model_name);
   (void)model_meta_info.Set("root_graph_name", model_data.model_meta.root_graph_name);
+  (void)model_meta_info.Set("origin_input_dims", model_data.model_meta.origin_input_dims);
 
   const auto model_meta_info_str = model_meta_info.Dump();
   const auto model_meta_entry_path =
@@ -240,13 +241,10 @@ Status DeserializeCodegenArtifacts(const SimpleZipArchiveReader &reader,
     std::string content;
     GE_ASSERT_SUCCESS(ExtractEntryToString(reader, entry, content));
     artifact.data = std::move(content);
-    model_data.codegen_output.source_artifacts.push_back(std::move(artifact));
-  }
-  // Find the .so artifact (use suffix matching to avoid false positives like .so.bak)
-  for (const auto &artifact : model_data.codegen_output.source_artifacts) {
-    if (EndsWith(artifact.file_name, ".so")) {
-      model_data.codegen_output.so_artifact = artifact;
-      break;
+    if (EndsWith(file_name, ".so")) {
+      model_data.codegen_output.so_artifact = std::move(artifact);
+    } else {
+      model_data.codegen_output.source_artifacts.push_back(std::move(artifact));
     }
   }
   return SUCCESS;
