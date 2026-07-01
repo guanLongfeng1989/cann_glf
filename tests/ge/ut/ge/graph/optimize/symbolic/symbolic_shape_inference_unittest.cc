@@ -5539,6 +5539,55 @@ TEST_F(SymbolicShapeInferenceUT, test_stridedslicev3_infershape_with_symbolic_be
   ASSERT_EQ(RunSymbolInferenceTest(cg, {expect_node}, input_vec), SUCCESS);
 }
 
+// StridedSliceV3: begin/end/strides 全为符号，严格校验每个输出维度 (int32版本)
+TEST_F(SymbolicShapeInferenceUT, test_stridedslicev3_infershape_with_symbolic_begin_end_int32) {
+  // 1. 循环构图：流水线创建输入节点与 StridedSliceV3
+  auto d0 = EsCreateGraphInputWithDetails(graph_, 0, "data_0", nullptr, C_DataType::C_DT_FLOAT, C_Format::C_FORMAT_ND, nullptr, 0);
+  ASSERT_EQ(EsSetOriginSymbolShape(d0, std::vector<const char *>({"s0", "s1", "s2", "s3", "s4"}).data(), 5), 0);
+  void* d[5] = { d0 };
+  for (int i = 1; i <= 4; ++i) {
+    d[i] = EsCreateGraphInputWithDetails(graph_, i, ("data_" + std::to_string(i)).c_str(), nullptr, C_DataType::C_DT_INT32, C_Format::C_FORMAT_ND, nullptr, 0);
+  }
+  ASSERT_EQ(EsSetGraphOutput(EsStridedSliceV3(d[0], d[1], d[2], d[3], d[4]), 0), 0);
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph); ASSERT_NE(cg, nullptr);
+
+  // 2. 数据驱动：一键配置 NoStorage 属性与输入节点的符号化 Value (切换为 DT_INT32)
+  SetNoStorage(cg, "data_0", {ge::FORMAT_ND, DT_FLOAT, {-1, -1, -1, -1, -1}}, 0);
+  std::vector<std::vector<Expression>> sym_vals = {
+    {Symbol("s5"), Symbol("s6"), Symbol("s7"), Symbol("s8")},
+    {Symbol("s9"), Symbol("s10"), Symbol("s11"), Symbol("s12")},
+    {Symbol(0), Symbol(1), Symbol(2), Symbol(3)},
+    {Symbol("s13"), Symbol("s14"), Symbol("s15"), Symbol("s16")}
+  };
+  for (int i = 1; i <= 4; ++i) {
+    std::string name = "data_" + std::to_string(i);
+    SetNoStorage(cg, name, {ge::FORMAT_ND, DT_INT32, {4}}, i);
+    auto attr = cg->FindNode(name)->GetOpDesc()->MutableOutputDesc(0)->GetOrCreateAttrsGroup<SymbolicDescAttr>();
+    attr->symbolic_tensor.SetSymbolicValue(ge::MakeUnique<std::vector<Expression>>(std::move(sym_vals[i-1])));
+  }
+
+  // 3. 构造实际输入：切换为 DT_INT32 且显式调用 TensorDesc 规避隐式构造报错
+  std::vector<ge::GeTensor> input_vec;
+  input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(ge::Tensor(ge::TensorDesc(ge::Shape({5, 6, 7, 8, 9}), ge::FORMAT_ND, DT_FLOAT))));
+  std::vector<int32_t> vals = {0, 1, 2, 3};
+  for (int i = 0; i < 4; i++) {
+    ge::Tensor t(ge::TensorDesc(ge::Shape({4}), ge::FORMAT_ND, DT_INT32));
+    t.SetData(reinterpret_cast<const uint8_t *>(vals.data()), vals.size() * sizeof(int32_t));
+    input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(t));
+  }
+
+  // 4. 预期校验：比对表达式结果并触发形状推理
+  const std::vector<Expression> expect_shape = {
+    sym::Ceiling((Symbol("s9") - Symbol("s5")) / Symbol("s13")),
+    sym::Ceiling((Symbol("s10") - Symbol("s6")) / Symbol("s14")),
+    sym::Ceiling((Symbol("s11") - Symbol("s7")) / Symbol("s15")),
+    sym::Ceiling((Symbol("s12") - Symbol("s8")) / Symbol("s16")),
+    Symbol("s4")
+  };
+  ASSERT_EQ(RunSymbolInferenceTest(cg, {ExpectNodeInfo(STRIDEDSLICEV3, expect_shape, {}, {}, {})}, input_vec), SUCCESS);
+}
+
 TEST_F(SymbolicShapeInferenceUT, test_stridedslice_ellipsis_with_1d_input) {
   auto data0 = EsCreateGraphInputWithDetails(graph_, 0, "data_0", nullptr, C_DataType::C_DT_FLOAT,
                                              C_Format::C_FORMAT_ND, nullptr, 0);
