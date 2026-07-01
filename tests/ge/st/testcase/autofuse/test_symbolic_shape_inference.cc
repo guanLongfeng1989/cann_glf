@@ -9923,4 +9923,115 @@ TEST_F(SymbolicShapeInferenceST, InferSymbolicShapeForFusedInferAttentionScore) 
   EXPECT_EQ(softmax_lse_attr->symbolic_tensor.GetOriginSymbolShape(),
             gert::SymbolShape({ge::Symbol("batch"), ge::Symbol("num_heads"), ge::Symbol("seq_len"), ge::Symbol(1)}));
 }
+
+TEST_F(SymbolicShapeInferenceST, test_stridedslicev3_begin_as_data_infershape) {
+  // 1. 构图：显式指定 std::vector<int64_t> 消除 CreateVector 的重载歧义
+  auto data0 = builder_->CreateInput(0, "data_0");
+  auto data1 = builder_->CreateInput(1, "begin_data");
+  auto slice = es::StridedSliceV3(data0, data1, 
+                                  builder_->CreateVector(std::vector<int64_t>{5, 5, 5, 5, 5}), 
+                                  builder_->CreateVector(std::vector<int64_t>{0, 1, 2, 3, 4}), 
+                                  builder_->CreateVector(std::vector<int64_t>{1, 2, 1, 1, 1}));
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(slice, 0), 0);
+  auto graph = builder_->BuildAndReset();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+
+  // 2. 逻辑简化：用数据驱动循环配置 Data 节点的 Shape
+  std::vector<std::pair<std::string, GeShape>> node_configs = {
+    {"data_0", GeShape({-1, -1, -1, -1, -1})}, {"begin_data", GeShape({5})}
+  };
+  for (size_t i = 0; i < node_configs.size(); ++i) {
+    auto desc = cg->FindNode(node_configs[i].first)->GetOpDesc();
+    ge::AttrUtils::SetInt(desc, "index", i);
+    for (auto d : {desc->MutableInputDesc(0), desc->MutableOutputDesc(0)}) {
+      d->SetShape(node_configs[i].second);
+      d->SetOriginShape(node_configs[i].second);
+      d->SetDataType(DT_INT64);
+    }
+  }
+
+  // 3. 构造 input_vec 并注入实际数据
+  std::vector<ge::GeTensor> input_vec;
+  ge::Tensor t0({ge::Shape({5, 6, 7, 8, 9}), ge::FORMAT_ND, DT_INT64});
+  input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(t0));
+
+  ge::Tensor t1({ge::Shape({5}), ge::FORMAT_ND, DT_INT64});
+  std::vector<int64_t> begin_vals = {0, 1, 2, 3, 4};
+  t1.SetData(reinterpret_cast<const uint8_t*>(begin_vals.data()), begin_vals.size() * sizeof(int64_t));
+  input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(t1));
+
+  // 4. 触发符号化形状推理
+  SymbolicShapeInference ssi;
+  ASSERT_EQ(SymbolicShapeSymbolizer::Symbolize(cg, input_vec), ge::SUCCESS);
+  ASSERT_EQ(ssi.Infer(cg), ge::SUCCESS);
+
+  // 5. 结果校验：遍历比对符号化表达式
+  auto op_desc = cg->FindFirstNodeMatchType("StridedSliceV3")->GetOpDesc();
+  auto out_shape = op_desc->GetOutputDesc(0).GetAttrsGroup<SymbolicDescAttr>()->symbolic_tensor.GetOriginSymbolShape();
+  ASSERT_EQ(out_shape.GetDimNum(), 5);
+
+  std::vector<std::string> expected = {
+    "(5 - Floor(s5))", "Ceiling(((5 - s6) * Rational(1 , 2)))", "(5 - Floor(s7))", "(5 - Floor(s8))", "(5 - Floor(s9))"
+  };
+  for (size_t i = 0; i < 5; ++i) {
+    EXPECT_EQ(std::string(out_shape.GetDim(i).Serialize().get()), expected[i]);
+  }
+}
+
+TEST_F(SymbolicShapeInferenceST, test_stridedslicev3_begin_as_data_infershape_int32) {
+  // 1. 构图：CreateVector 显式指定为 std::vector<int32_t>
+  auto data0 = builder_->CreateInput(0, "data_0");
+  auto data1 = builder_->CreateInput(1, "begin_data");
+  auto slice = es::StridedSliceV3(data0, data1, 
+                                  builder_->CreateVector(std::vector<int32_t>{5, 5, 5, 5, 5}), 
+                                  builder_->CreateVector(std::vector<int32_t>{0, 1, 2, 3, 4}), 
+                                  builder_->CreateVector(std::vector<int32_t>{1, 2, 1, 1, 1}));
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(slice, 0), 0);
+  auto graph = builder_->BuildAndReset();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+
+  // 2. 配置 Data 节点：DataType 统一切换为 DT_INT32
+  std::vector<std::pair<std::string, GeShape>> node_configs = {
+    {"data_0", GeShape({-1, -1, -1, -1, -1})}, {"begin_data", GeShape({5})}
+  };
+  for (size_t i = 0; i < node_configs.size(); ++i) {
+    auto desc = cg->FindNode(node_configs[i].first)->GetOpDesc();
+    ge::AttrUtils::SetInt(desc, "index", i);
+    for (auto d : {desc->MutableInputDesc(0), desc->MutableOutputDesc(0)}) {
+      d->SetShape(node_configs[i].second);
+      d->SetOriginShape(node_configs[i].second);
+      d->SetDataType(DT_INT32);
+    }
+  }
+
+  // 3. 构造 input_vec：Tensor 类型换为 DT_INT32，数值改为 int32_t 数组
+  std::vector<ge::GeTensor> input_vec;
+  ge::Tensor t0({ge::Shape({5, 6, 7, 8, 9}), ge::FORMAT_ND, DT_INT32});
+  input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(t0));
+
+  ge::Tensor t1({ge::Shape({5}), ge::FORMAT_ND, DT_INT32});
+  std::vector<int32_t> begin_vals = {0, 1, 2, 3, 4};
+  t1.SetData(reinterpret_cast<const uint8_t*>(begin_vals.data()), begin_vals.size() * sizeof(int32_t));
+  input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(t1));
+
+  // 4. 触发符号化形状推理
+  SymbolicShapeInference ssi;
+  ASSERT_EQ(SymbolicShapeSymbolizer::Symbolize(cg, input_vec), ge::SUCCESS);
+  ASSERT_EQ(ssi.Infer(cg), ge::SUCCESS);
+
+  // 5. 结果校验
+  auto op_desc = cg->FindFirstNodeMatchType("StridedSliceV3")->GetOpDesc();
+  auto out_shape = op_desc->GetOutputDesc(0).GetAttrsGroup<SymbolicDescAttr>()->symbolic_tensor.GetOriginSymbolShape();
+  ASSERT_EQ(out_shape.GetDimNum(), 5);
+
+  std::vector<std::string> expected = {
+    "(5 - Floor(s5))", "Ceiling(((5 - s6) * Rational(1 , 2)))", "(5 - Floor(s7))", "(5 - Floor(s8))", "(5 - Floor(s9))"
+  };
+  for (size_t i = 0; i < 5; ++i) {
+    EXPECT_EQ(std::string(out_shape.GetDim(i).Serialize().get()), expected[i]);
+  }
+}
+
 }  // namespace ge
