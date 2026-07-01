@@ -630,13 +630,12 @@ TEST_F(UtestModelBuilderTest, AssignStreamForDynamicShapeGraph_KeepTopoIdRight) 
   unsetenv("ENABLE_DYNAMIC_SHAPE_MULTI_STREAM");
 }
 
-TEST_F(UtestModelBuilderTest, AssignStreamForDynamicShapeGraph_EnableCvParallel_Fail) {
+TEST_F(UtestModelBuilderTest, AssignStreamForDynamicShapeGraph_EnableCvParallel_Success) {
   int64_t stream_num, event_num = 0;
   auto graph = gert::ShareGraph::MultiStreamTwoNodeGraph(stream_num, event_num);
   EXPECT_NE(graph, nullptr);
   graph->TopologicalSorting();
-
-  setenv("ENABLE_DYNAMIC_SHAPE_MULTI_STREAM", "1", 0);
+  ASSERT_TRUE(AttrUtils::SetBool(graph, ATTR_SINGLE_OP_SCENE, true));
 
   const auto back_options = ge::GetThreadLocalContext().GetAllSessionOptions();
   auto options = back_options;
@@ -645,8 +644,9 @@ TEST_F(UtestModelBuilderTest, AssignStreamForDynamicShapeGraph_EnableCvParallel_
   Graph2SubGraphInfoList subgraphs;
   std::map<std::string, int> stream_max_parallel_num;
   ge::ModelBuilder builder(0, graph, subgraphs, stream_max_parallel_num, false);
-  ASSERT_NE(builder.AssignStreamForDynamicShapeGraph(graph), SUCCESS);
+  const auto ret = builder.AssignStreamForDynamicShapeGraph(graph);
+  ge::GetThreadLocalContext().SetSessionOption(back_options);
 
-  unsetenv("ENABLE_DYNAMIC_SHAPE_MULTI_STREAM");
+  EXPECT_EQ(ret, SUCCESS);
 }
 }  // namespace ge
