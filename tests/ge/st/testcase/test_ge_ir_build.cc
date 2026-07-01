@@ -91,6 +91,8 @@ constexpr const char *kOfflineLaunchWorkspaceOpType = "StOfflineLaunchWorkspaceO
 constexpr const char *kOfflineLaunchAttachedStreamOpType = "StOfflineLaunchAttachedStreamOp";
 constexpr const char *kOfflineLaunchNoAddLaunchOpType = "StOfflineLaunchNoAddLaunchOp";
 constexpr const char *kOfflineLaunchMultipleLaunchesOpType = "StOfflineLaunchMultipleLaunchesOp";
+constexpr const char *kOfflineLaunchCopyMoveOpType = "StOfflineLaunchCopyMoveOp";
+constexpr const char *kOfflineLaunchDeclareFailOpType = "StOfflineLaunchDeclareFailOp";
 constexpr const char *kOfflineLaunchMobileTargetOs = "linux";
 constexpr const char *kOfflineLaunchMobileTargetCpu = "x86_64";
 constexpr const char *kAscendCustomOppPathEnv = "ASCEND_CUSTOM_OPP_PATH";
@@ -367,6 +369,58 @@ class StOfflineLaunchMultipleLaunchesOp : public OfflineLaunchOp {
                      .SetArgs(std::move(args1))
                      .Build();
     return ctx.AddLaunch(std::move(task1));
+  }
+};
+
+class StOfflineLaunchCopyMoveOp : public OfflineLaunchOp {
+ public:
+  graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
+    static const uint8_t kBin[] = {0x81U, 0x82U, 0x83U};
+    const auto input = ctx.GetInputTensor(0U);
+    const auto output = ctx.GetOutputTensor(0U);
+    GE_ASSERT_NOTNULL(input);
+    GE_ASSERT_NOTNULL(output);
+
+    gert::AnnotatedKernelArgs original(gert::InputAddr{0U, input->GetAddr()}, gert::OutputAddr{0U, output->GetAddr()},
+                                       uint64_t{42U});
+    gert::AnnotatedKernelArgs copied(original);
+    gert::AnnotatedKernelArgs moved(std::move(copied));
+
+    gert::AnnotatedKernelArgs assigned;
+    assigned = original;
+    gert::AnnotatedKernelArgs move_assigned;
+    move_assigned = std::move(assigned);
+    move_assigned = std::move(move_assigned);
+
+    auto task = gert::OfflineLaunchTask::CreateBuilder()
+                    .SetKernel("st_offline_launch_copy_move_kernel", kBin, sizeof(kBin))
+                    .SetBlockDim(1U)
+                    .SetArgs(std::move(move_assigned))
+                    .Build();
+    GE_ASSERT_SUCCESS(task.GetStatus());
+
+    gert::OfflineLaunchTask copied_task(task);
+    GE_ASSERT_SUCCESS(copied_task.GetStatus());
+    gert::OfflineLaunchTask assigned_task;
+    assigned_task = copied_task;
+    GE_ASSERT_SUCCESS(assigned_task.GetStatus());
+    assigned_task = assigned_task;
+    GE_ASSERT_SUCCESS(assigned_task.GetStatus());
+    gert::OfflineLaunchTask move_assigned_task;
+    move_assigned_task = std::move(assigned_task);
+    GE_ASSERT_SUCCESS(move_assigned_task.GetStatus());
+    move_assigned_task = std::move(move_assigned_task);
+    GE_ASSERT_SUCCESS(move_assigned_task.GetStatus());
+
+    return ctx.AddLaunch(std::move(task));
+  }
+};
+
+class StOfflineLaunchDeclareFailOp : public OfflineLaunchOp {
+ public:
+  graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
+    (void)ctx;
+    return GRAPH_FAILED;
   }
 };
 
@@ -782,6 +836,63 @@ TEST_F(GeIrBuildTest, OfflineLaunchMobileBuildFailsForInvalidLaunchPlan) {
     EXPECT_EQ(model_buffer_data.data, nullptr);
     aclgrphBuildFinalize();
   }
+}
+
+TEST_F(GeIrBuildTest, OfflineLaunchMobileBuildExercisesCopyAndMoveSemantics) {
+  BenchEnv::Init();
+  std::shared_ptr<GELib> ge_lib = GELib::GetInstance();
+  if (ge_lib != nullptr) {
+    ge_lib->init_flag_ = false;
+  }
+  ScopedGeOptionsForMobileSt ge_options_guard;
+  ScopedRealCustomOpsKernelBuilderForSt custom_builder_guard;
+  RegisterOfflineLaunchOpForSt(kOfflineLaunchCopyMoveOpType, []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<StOfflineLaunchCopyMoveOp>();
+  });
+  RegisterOfflineLaunchInferForSt(kOfflineLaunchCopyMoveOpType);
+
+  std::map<AscendString, AscendString> init_options;
+  init_options.emplace(ge::OPTION_EXEC_HCCL_FLAG, "0");
+  init_options.emplace(ge::OPTION_HOST_ENV_OS, kOfflineLaunchMobileTargetOs);
+  init_options.emplace(ge::OPTION_HOST_ENV_CPU, kOfflineLaunchMobileTargetCpu);
+  init_options.emplace(ge::configure_option::SOC_VERSION, "KirinX90");
+  ASSERT_EQ(aclgrphBuildInitialize(init_options), SUCCESS);
+
+  auto graph = BuildOfflineLaunchMobileGraphForSt(kOfflineLaunchCopyMoveOpType);
+  std::map<AscendString, AscendString> build_options;
+  build_options.emplace(ge::ir_option::INPUT_FORMAT, "ND");
+  ModelBufferData model_buffer_data{};
+  EXPECT_EQ(aclgrphBuildModel(graph, build_options, model_buffer_data), SUCCESS);
+  aclgrphBuildFinalize();
+}
+
+TEST_F(GeIrBuildTest, OfflineLaunchMobileBuildFailsWhenDeclareOfflineLaunchFails) {
+  BenchEnv::Init();
+  std::shared_ptr<GELib> ge_lib = GELib::GetInstance();
+  if (ge_lib != nullptr) {
+    ge_lib->init_flag_ = false;
+  }
+  ScopedGeOptionsForMobileSt ge_options_guard;
+  ScopedRealCustomOpsKernelBuilderForSt custom_builder_guard;
+  RegisterOfflineLaunchOpForSt(kOfflineLaunchDeclareFailOpType, []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<StOfflineLaunchDeclareFailOp>();
+  });
+  RegisterOfflineLaunchInferForSt(kOfflineLaunchDeclareFailOpType);
+
+  std::map<AscendString, AscendString> init_options;
+  init_options.emplace(ge::OPTION_EXEC_HCCL_FLAG, "0");
+  init_options.emplace(ge::OPTION_HOST_ENV_OS, kOfflineLaunchMobileTargetOs);
+  init_options.emplace(ge::OPTION_HOST_ENV_CPU, kOfflineLaunchMobileTargetCpu);
+  init_options.emplace(ge::configure_option::SOC_VERSION, "KirinX90");
+  ASSERT_EQ(aclgrphBuildInitialize(init_options), SUCCESS);
+
+  auto graph = BuildOfflineLaunchMobileGraphForSt(kOfflineLaunchDeclareFailOpType);
+  std::map<AscendString, AscendString> build_options;
+  build_options.emplace(ge::ir_option::INPUT_FORMAT, "ND");
+  ModelBufferData model_buffer_data{};
+  EXPECT_NE(aclgrphBuildModel(graph, build_options, model_buffer_data), SUCCESS);
+  EXPECT_EQ(model_buffer_data.data, nullptr);
+  aclgrphBuildFinalize();
 }
 
 TEST_F(GeIrBuildTest, TestExternalWeightCombined) {
