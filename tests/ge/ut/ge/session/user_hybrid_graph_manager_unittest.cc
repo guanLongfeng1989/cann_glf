@@ -61,7 +61,7 @@ REGISTER_KERNEL(Execute_).RunFunc(StubKernel);
 
 namespace ge {
 bool EnableSliceSchedule() {  // 桩函数
-  return ((ge::GetAutofuseFlagValue(kAutoFuseEnableOption) == "true") &&
+  return ((!ge::IsDisableAutofuse()) &&
           (ge::GetAutofuseFlagValue(kSliceScheduleOption) == "true"));
   ;
 }

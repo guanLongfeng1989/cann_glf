@@ -47,7 +47,7 @@ using namespace testing;
 
 namespace ge {
 bool EnableSliceSchedule() {  // 桩函数
-  return ((ge::GetAutofuseFlagValue(kAutoFuseEnableOption) == "true") &&
+  return ((!ge::IsDisableAutofuse()) &&
           (ge::GetAutofuseFlagValue(kSliceScheduleOption) == "true"));
   ;
 }
