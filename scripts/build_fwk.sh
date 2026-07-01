@@ -518,6 +518,7 @@ if [[ "X$ENABLE_GE_UT" = "Xon" ]] || [[ "X$ENABLE_RT2_UT" = "Xon" ]] || [[ "X$EN
 lcov -r cov/tmp.info '*/output/*' "*/${BUILD_RELATIVE_PATH}/opensrc/*" "*/${BUILD_RELATIVE_PATH}/proto/*" \
                             '*/op_impl/*' "*/${BUILD_RELATIVE_PATH}/grpc_*" '*/third_party/*' '*/op_impl/*' '*/tests/*' \
                             '/usr/local/*' '/usr/include/*' '*/metadef/*' \
+                            '*/graph_metadef/exe_graph/stub/stub_offline_launch_runtime.cc' \
                             "${ASCEND_INSTALL_PATH}/*" "${CANN_3RD_LIB_PATH}/*" \
                             -o cov/coverage.info \
                             ${LCOV_PARALLEL_IGNORE} --ignore-errors unused \
@@ -758,6 +759,7 @@ if [[ "X$ENABLE_GE_ST" = "Xon" ]] || [[ "X$ENABLE_GE_COMMON_ST" = "Xon" ]] || [[
                              "*/${BUILD_RELATIVE_PATH}/opensrc/*" "*/${BUILD_RELATIVE_PATH}/proto/*" \
                              "*/${BUILD_RELATIVE_PATH}/grpc_*" '*/third_party/*' '*/tests/*' '/usr/local/*' \
                              '/usr/include/*' '*/metadef/*' \
+                             '*/graph_metadef/exe_graph/stub/stub_offline_launch_runtime.cc' \
                              "${ASCEND_INSTALL_PATH}/*" "${CANN_3RD_LIB_PATH}/*" \
                              -o cov/coverage.info \
                              ${LCOV_PARALLEL_IGNORE} --ignore-errors unused \

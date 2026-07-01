@@ -64,7 +64,7 @@ function run_all_coverage(){
     pushd "${PWD}" >/dev/null
         cd ${PROJECT_HOME}
         lcov -c -d build/tests/ge/ut/ge -d build/tests/ge/ut/common/graph/ -o ${ALL_COV_GEN_PATH}/tmp.info
-        lcov -r ${ALL_COV_GEN_PATH}/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/tests/*' '/usr/local/*' '/usr/include/*' '*/metadef/*' '*/parser/*' -o ${ALL_COV_GEN_PATH}/coverage.info
+        lcov -r ${ALL_COV_GEN_PATH}/tmp.info '*/output/*' '*/build/opensrc/*' '*/build/proto/*' '*/third_party/*' '*/tests/*' '/usr/local/*' '/usr/include/*' '*/metadef/*' '*/parser/*' '*/graph_metadef/exe_graph/stub/stub_offline_launch_runtime.cc' -o ${ALL_COV_GEN_PATH}/coverage.info
         cd ${ALL_COV_GEN_PATH}
         GENHTML_IGNORE_ERRORS=$(get_genhtml_ignore_errors)
         genhtml coverage.info ${GENHTML_IGNORE_ERRORS}
