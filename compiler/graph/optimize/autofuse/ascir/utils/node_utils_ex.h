@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -14,7 +14,7 @@
 #include "graph/node.h"
 #include "graph/op_desc.h"
 #include "graph/ge_error_codes.h"
-#include "external/graph/operator.h"
+#include "autofuse/graph/operator.h"
 
 namespace af {
 #ifdef AUTOFUSE_USE_GE_METADEF

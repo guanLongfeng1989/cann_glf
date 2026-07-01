@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef INC_EXTERNAL_GRAPH_OPERATOR_H_
-#define INC_EXTERNAL_GRAPH_OPERATOR_H_
+#ifndef INC_AUTOFUSE_GRAPH_OPERATOR_H_
+#define INC_AUTOFUSE_GRAPH_OPERATOR_H_
 
 #include <functional>
 #include <map>
@@ -676,4 +676,4 @@ class GE_FUNC_DEV_VISIBILITY GE_FUNC_HOST_VISIBILITY Operator {
 /*lint +e148*/
 }  // namespace af
 
-#endif  // INC_EXTERNAL_GRAPH_OPERATOR_H_
+#endif  // INC_AUTOFUSE_GRAPH_OPERATOR_H_
