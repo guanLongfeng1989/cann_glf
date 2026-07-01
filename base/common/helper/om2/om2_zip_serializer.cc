@@ -242,9 +242,9 @@ Status DeserializeCodegenArtifacts(const SimpleZipArchiveReader &reader,
     artifact.data = std::move(content);
     model_data.codegen_output.source_artifacts.push_back(std::move(artifact));
   }
-  // Find the .so artifact
+  // Find the .so artifact (use suffix matching to avoid false positives like .so.bak)
   for (const auto &artifact : model_data.codegen_output.source_artifacts) {
-    if (artifact.file_name.find(".so") != std::string::npos) {
+    if (EndsWith(artifact.file_name, ".so")) {
       model_data.codegen_output.so_artifact = artifact;
       break;
     }
@@ -309,8 +309,14 @@ Status DeserializeConstantsConfig(const SimpleZipArchiveReader &reader,
         model_data.constants_config.consts[key] = meta;
       }
     }
-    // Also populate const_metas in codegen_output for downstream consumers
+    // 恢复 const_metas 顺序：按 index 排序，避免 unordered_map 迭代顺序不确定
+    std::vector<std::pair<size_t, ge::Om2ConstMeta>> indexed_metas;
     for (const auto &[key, meta] : model_data.constants_config.consts) {
+      indexed_metas.emplace_back(meta.index, meta);
+    }
+    std::sort(indexed_metas.begin(), indexed_metas.end(),
+              [](const auto &a, const auto &b) { return a.first < b.first; });
+    for (const auto &[idx, meta] : indexed_metas) {
       model_data.codegen_output.const_metas.push_back(meta);
     }
     break;  // Only one constants config expected

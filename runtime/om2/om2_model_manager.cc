@@ -32,10 +32,6 @@ ge::Status Om2ModelManager::LoadModel(uint32_t model_id, const gert::Om2ModelDat
   }
 
   auto executor = std::make_shared<gert::Om2ModelExecutor>();
-  if (executor == nullptr) {
-    GELOGE(GE_GRAPH_MALLOC_FAILED, "[OM2] Failed to create Om2ModelExecutor for model %u", model_id);
-    return GE_GRAPH_MALLOC_FAILED;
-  }
 
   const ge::Status ret = executor->Load(model_data, load_arg, session_id);
   if (ret != SUCCESS) {

@@ -632,10 +632,18 @@ HostResourceCenterPtr GeRootModel::GetHostResourceCenterPtr() const {
 }
 
 gert::Om2ModelData &GeRootModel::GetOm2ModelData() {
+  if (om2_model_data_ == nullptr) {
+    GELOGE(FAILED, "[GeRootModel] om2_model_data_ is null");
+    std::abort();
+  }
   return *om2_model_data_;
 }
 
 const gert::Om2ModelData &GeRootModel::GetOm2ModelData() const {
+  if (om2_model_data_ == nullptr) {
+    GELOGE(FAILED, "[GeRootModel] om2_model_data_ is null");
+    std::abort();
+  }
   return *om2_model_data_;
 }
 
