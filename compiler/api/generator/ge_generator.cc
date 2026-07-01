@@ -54,6 +54,7 @@
 #include "graph/utils/op_type_utils.h"
 #include "graph/fusion/pass/pass_plugin_loader.h"
 #include "common/python_runtime/ge_python_runtime_manager.h"
+#include "runtime/custom_ops/python_custom_op_bridge_loader.h"
 
 namespace {
 
@@ -457,6 +458,10 @@ Status GeGenerator::Initialize(const std::map<std::string, std::string> &options
     return MEMALLOC_FAILED;
   }
   GE_ASSERT_GRAPH_SUCCESS(OpLibRegistry::GetInstance().PreProcessForCustomOp());
+  GE_DISMISSABLE_GUARD(release_python_runtime, []() {
+    ShutdownPythonCustomOpsForProcess();
+    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
+  });
   // 加载顺序遵循3.0目录结构，按op_graph->op_impl->op_proto->framework顺序加载，详细规则见PluginManager::GetOpsProtoPath注释
   gert::OppPackageUtils::LoadAllOppPackage();
   std::string opsproto_path;
@@ -474,7 +479,6 @@ Status GeGenerator::Initialize(const std::map<std::string, std::string> &options
   if (ret != SUCCESS) {
     GELOGW("[Ensure][PythonRuntime] failed, continue initialization, ret[%u].", ret);
   }
-  GE_DISMISSABLE_GUARD(release_python_runtime, ([]() { (void)GePythonRuntimeManager::Instance().ShutdownProcess(); }));
   GE_ASSERT_SUCCESS(fusion::LoadPassPlugins());
 
   ret = impl_->graph_manager_.Initialize(options);
@@ -504,6 +508,10 @@ Status GeGenerator::Finalize() {
   }
   // GeGenerator::Finalize 对应本轮构建流程结束，这里走进程级 shutdown。
   (void)fusion::ShutdownPassPluginsForProcess();
+  GE_MAKE_GUARD(shutdown_python_runtime, []() {
+    ShutdownPythonCustomOpsForProcess();
+    (void)GePythonRuntimeManager::Instance().ShutdownProcess();
+  });
   Status ret = impl_->graph_manager_.Finalize();
   if (ret != SUCCESS) {
     GELOGE(GE_GENERATOR_GRAPH_MANAGER_FINALIZE_FAILED, "[Call][Finalize] Graph manager finalize failed.");

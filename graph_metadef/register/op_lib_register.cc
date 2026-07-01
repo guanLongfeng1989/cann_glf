@@ -21,6 +21,8 @@
 extern "C" __attribute__((weak)) void SetMetadefPluginCustomOpLibPathForC(const char *custom_op_Lib_path);
 namespace {
 const std::string custom_so_name = "libcust_opapi.so";
+constexpr const char *kLoadPythonCustomOpsForPreProcessSymbol = "GeLoadPythonCustomOpsForPreProcess";
+using LoadPythonCustomOpsForPreProcessFn = ge::graphStatus (*)();
 
 void FallbackHostEnvByCompileTime(std::string &host_os, std::string &host_cpu) {
   if (host_os.empty()) {
@@ -127,6 +129,11 @@ graphStatus OpLibRegistry::PreProcessForCustomOp() {
   std::vector<std::string> so_real_paths;
   GE_ASSERT_GRAPH_SUCCESS(GetAllCustomOpApiSoPaths(custom_opp_path, so_real_paths));
   GE_ASSERT_GRAPH_SUCCESS(CallInitFunc(custom_opp_path, so_real_paths));
+  auto load_python_custom_ops = reinterpret_cast<LoadPythonCustomOpsForPreProcessFn>(
+      mmDlsym(RTLD_DEFAULT, kLoadPythonCustomOpsForPreProcessSymbol));
+  if (load_python_custom_ops != nullptr) {
+    GE_ASSERT_GRAPH_SUCCESS(load_python_custom_ops());
+  }
   is_init_ = true;
   return GRAPH_SUCCESS;
 }

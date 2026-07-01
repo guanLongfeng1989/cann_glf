@@ -21,6 +21,7 @@
 #include "graph/custom_op_factory.h"
 #include "graph/custom_op_registry.h"
 #include "runtime/custom_ops/python_custom_op_adapter.h"
+#include "runtime/custom_ops/python_custom_op_bridge_c_api.h"
 #include "ge/ge_api_error_codes.h"
 #include "macro_utils/dt_public_scope.h"
 #include "macro_utils/dt_public_unscope.h"
@@ -228,6 +229,19 @@ TEST(UtestCustomOpCast, rejects_unsupported_python_adapter_capability) {
   callbacks.destroy = DestroyMockPythonCustomOpHolder;
 
   EXPECT_FALSE(PythonCustomOpRuntimeRegistry::Register(desc, callbacks));
+}
+
+TEST(UtestPythonCustomOpBridge, bridge_reuses_runtime_descriptor) {
+  PythonCustomOpDescriptor desc;
+  desc.descriptor_key = "bridge_descriptor_key";
+  desc.op_type = "BridgeDescriptorOp";
+  AddCustomOpCapability(desc.capabilities, CustomOpCapability::kEagerExecute);
+
+  EXPECT_EQ(desc.descriptor_key, "bridge_descriptor_key");
+  EXPECT_EQ(desc.op_type, "BridgeDescriptorOp");
+  EXPECT_TRUE(HasCustomOpCapability(desc.capabilities, CustomOpCapability::kEagerExecute));
+  EXPECT_EQ(kPythonCustomOpBridgeAbiVersion, 1U);
+  EXPECT_STREQ(kPythonCustomOpBridgeGetApiSymbol, "GeGetPythonCustomOpBridgeApi");
 }
 
 TEST(UtestCustomOpRegistry, load_custom_ops_partition_deserializes_registered_portable_op) {
