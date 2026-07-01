@@ -1023,6 +1023,77 @@ TEST_F(LoweringAndCanfuseUT, CubeAndReshapeLoweringCanfuseCanNotFuseInThisChip) 
   SetCurShapeEnvContext(nullptr);
 }
 
+TEST_F(LoweringAndCanfuseUT, StridedSliceV3LoweringWithOptionalInputs) {
+  // 1. 内联构建最小化测试图：Abs -> StridedSliceV3 -> Abs
+  [this]() {
+    auto data0 = es_graph_->CreateInput(0, "data0", nullptr);
+    data0.SetSymbolShape({"32", "32", "16", "64"});
+
+    auto abs0 = es::Abs(data0);
+    abs0.SetSymbolShape({"32", "32", "16", "64"});
+
+    // 创建 begin 和 end 节点
+    auto begin_node = CreateConst(*es_graph_, ge::DT_INT64, {4}, std::vector<int64_t>{0, 0, 0, 0});
+    begin_node.SetSymbolShape({"4"});
+    auto end_node = CreateConst(*es_graph_, ge::DT_INT64, {4}, std::vector<int64_t>{32, 32, 10, 64});
+    end_node.SetSymbolShape({"4"});
+
+    // ===================【新增修改点：补齐 axes 和 strides 节点】===================
+    // 创建 axes 节点：指定切片作用在哪些轴上（4D Tensor 对应 0, 1, 2, 3 轴）
+    auto axes_node = CreateConst(*es_graph_, ge::DT_INT64, {4}, std::vector<int64_t>{0, 1, 2, 3});
+    axes_node.SetSymbolShape({"4"});
+
+    // 创建 strides 节点：指定每个轴的切片步长全为 1
+    auto strides_node = CreateConst(*es_graph_, ge::DT_INT64, {4}, std::vector<int64_t>{2, 2, 1, 1});
+    strides_node.SetSymbolShape({"4"});
+
+    // 调用 V3 接口，将完整的 5 个输入参数全部传进去
+    auto slice = es::StridedSliceV3(abs0, begin_node, end_node, axes_node, strides_node);
+    slice.SetSymbolShape({"32", "32", "10", "64"});
+    // =============================================================================
+
+    auto abs1 = es::Abs(slice);
+    abs1.SetSymbolShape({"32", "32", "10", "64"});
+    es_graph_->SetOutput(abs1, 0);
+  }();
+
+  // 2. 生成 ComputeGraph
+  auto graph = es_graph_->Build();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+
+  // 3. 打印图结构方便直观联调
+  auto slice_node = cg->FindFirstNodeMatchType("StridedSliceV3");
+  ASSERT_NE(slice_node, nullptr);
+  BackendUtils::DumpAscGraph(slice_node);
+
+  // 4. 核心流水线守卫：走通 Lowering、Fuse、Lifting 全流程
+  
+  std::cout << "=== Before Lowering Nodes ===" << std::endl;
+  for (const auto &node : cg->GetDirectNodes()) {
+      std::cout << "Node Name: " << node->GetName() << ", Type: " << node->GetOpDesc()->GetType() << std::endl;
+  }
+  
+  ge::AscIrLowerer lowerer;
+  ASSERT_EQ(lowerer.Lowering(cg), GRAPH_SUCCESS);
+  
+  std::cout << "=== After Lowering Nodes ===" << std::endl;
+  for (const auto &node : cg->GetDirectNodes()) {
+      std::cout << "Node Name: " << node->GetName() << ", Type: " << node->GetOpDesc()->GetType() << std::endl;
+  }
+  ASSERT_EQ(asc_adapt::GeFallback(cg), GRAPH_SUCCESS);
+
+  FusionStrategySolver fusion_strategy_solver;
+  FusionDeciderRegistry::Instance().Register(std::unique_ptr<FusionDecider>(new AscBackendFusionDecider()));
+  EXPECT_EQ(fusion_strategy_solver.Fuse(cg), SUCCESS);
+
+  ASSERT_EQ(lowerer.Lifting(cg), GRAPH_SUCCESS);
+  AscBackendPostProcessor post_processor;
+  EXPECT_EQ(post_processor.Do(cg), SUCCESS);
+  
+  SetCurShapeEnvContext(nullptr);
+}
+
 TEST_F(LoweringAndCanfuseUT, AbsAndSliceAndConcat) {
   [this]() {
     auto data0 = es_graph_->CreateInput(0, "data0", nullptr);
