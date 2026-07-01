@@ -3,6 +3,7 @@
     <dir_info value="GeExecutorInc">
         <path value="$(TARGET_ENV)/include/ge"/>
         <path value="$(TARGET_ENV)/include/graph" install_mod="555"/>
+        <path value="$(TARGET_ENV)/include/graph/utils" install_mod="555"/>
         <path value="$(TARGET_ENV)/include/exe_graph" install_mod="555"/>
         <path value="$(TARGET_ENV)/include/exe_graph/runtime" install_mod="555"/>
         <path value="$(TARGET_ENV)/include/external" install_mod="555"/>
@@ -17,7 +18,10 @@
         <path value="$(TARGET_ENV)/pkg_inc/register" install_mod="555"/>
     </dir_info>
     <file_info value="include" copy_type="source" src_path="include/external/exe_graph/runtime" dst_path="include/exe_graph/runtime" install_path="$(TARGET_ENV)/include/exe_graph/runtime" install_type="devel" install_mod="440">
+        <file value="annotated_kernel_args.h"/>
         <file value="eager_op_execution_context.h"/>
+        <file value="offline_launch_context.h"/>
+        <file value="offline_launch_task.h"/>
         <file value="op_compile_context.h"/>
         <file value="update_args_context.h"/>
         <file value="kernel_args.h"/>
@@ -58,6 +62,9 @@
         <file value="kernel_launch_info.h"/>
         <file value="arg_desc_info.h"/>
         <file value="hcom_executor.h"/>
+    </file_info>
+    <file_info value="include" copy_type="source" src_path="include/external/graph/utils" dst_path="include/graph/utils" install_path="$(TARGET_ENV)/include/graph/utils" install_type="devel" install_mod="440">
+        <file value="args_format_desc.h"/>
     </file_info>
     <file_info value="include" copy_type="source" dst_path="include/register" install_path="$(TARGET_ENV)/include/register" install_type="devel" install_mod="440">
         <file value="register_base.h"/>
