@@ -302,10 +302,10 @@ HcclResult HcomOpsKernelBuilder::CheckSuperKernelEligibility(ge::Node &node, con
   return HCCL_SUCCESS;
 }
 
-HcclResult HcomOpsKernelBuilder::SetAivSuperKernelBinaryAttrFor950(const ge::OpDescPtr &opDescPtr, HcclCMDType opType,
-                                                                   HcclDataType dataType, const std::string &algName,
-                                                                   std::string &funcName,
-                                                                   const std::string &binPath) const {
+HcclResult HcomOpsKernelBuilder::SetAivSuperKernelBinaryAttrForV2(const ge::OpDescPtr &opDescPtr, HcclCMDType opType,
+                                                                  HcclDataType dataType, const std::string &algName,
+                                                                  std::string &funcName, const std::string &binPath,
+                                                                  const std::string &archSuffix) const {
   auto itMap = AivSuperKernelMapV2.find(opType);
   auto it = (itMap->second).find(algName);
   if (it != (itMap->second).end()) {
@@ -313,7 +313,7 @@ HcclResult HcomOpsKernelBuilder::SetAivSuperKernelBinaryAttrFor950(const ge::OpD
     CHK_RET(IsUsingOpenSource(openSourceTag));
     std::string binFilePath;
     if (openSourceTag) {
-      binFilePath = binPath + it->second.first + "_" + GetDataTypeEnumStr(dataType) + "_v2" + ".o";
+      binFilePath = binPath + it->second.first + "_" + GetDataTypeEnumStr(dataType) + "_v2" + archSuffix + ".o";
     } else {
       binFilePath = binPath + it->second.first + "_" + GetDataTypeEnumStr(dataType) + ".o";
     }
@@ -363,7 +363,10 @@ HcclResult HcomOpsKernelBuilder::SetAivSuperKernelBinaryAttrs(const ge::OpDescPt
   // 步骤3：根据SOC_VERSION和确定性配置选择不同的二进制文件路径
   if (socVersion.find("Ascend950") != std::string::npos) {
     // 950架构下，使用AIV SuperKernelV2 Map进行二进制文件路径设置
-    CHK_RET(SetAivSuperKernelBinaryAttrFor950(opDescPtr, opType, dataType, algName, funcName, binPath));
+    CHK_RET(SetAivSuperKernelBinaryAttrForV2(opDescPtr, opType, dataType, algName, funcName, binPath, ""));
+  } else if (socVersion.find("Ascend960") != std::string::npos) {
+    // 960架构下，使用AIV SuperKernelV2 Map进行二进制文件路径设置，追加A6(_910_96)后缀
+    CHK_RET(SetAivSuperKernelBinaryAttrForV2(opDescPtr, opType, dataType, algName, funcName, binPath, "_910_96"));
   } else {
     u8 deterministic = DETERMINISTIC_DISABLE;
     CHK_RET(GetDeterministic(deterministic));
