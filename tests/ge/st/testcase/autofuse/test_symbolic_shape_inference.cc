@@ -9923,4 +9923,97 @@ TEST_F(SymbolicShapeInferenceST, InferSymbolicShapeForFusedInferAttentionScore) 
   EXPECT_EQ(softmax_lse_attr->symbolic_tensor.GetOriginSymbolShape(),
             gert::SymbolShape({ge::Symbol("batch"), ge::Symbol("num_heads"), ge::Symbol("seq_len"), ge::Symbol(1)}));
 }
+
+TEST_F(SymbolicShapeInferenceST, test_stridedslicev3_begin_as_data_infershape) {
+  // 1. 构造算子输入：将 data0 和 begin(data1) 都构造为 Data 节点
+  auto data0 = builder_->CreateInput(0, "data_0");
+  // 将 begin 改变为 Input 节点，使其类型为 ge::DATA，用于覆盖目标分支
+  auto data1 = builder_->CreateInput(1, "begin_data"); 
+  
+  // end 保持为 Const
+  std::vector<int64_t> data2_value = {5, 5, 5, 5, 5};
+  auto data2 = builder_->CreateVector(data2_value);
+  // axes
+  std::vector<int64_t> data3_value = {0, 1, 2, 3, 4};
+  auto data3 = builder_->CreateVector(data3_value);
+  // strides
+  std::vector<int64_t> data4_value = {1, 2, 1, 1, 1};
+  auto data4 = builder_->CreateVector(data4_value);
+
+  auto strided_sliced = es::StridedSliceV3(data0, data1, data2, data3, data4);
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(strided_sliced, 0), 0);
+
+  auto graph = builder_->BuildAndReset();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  auto strided_sliced_node = cg->FindFirstNodeMatchType("StridedSliceV3");
+  ASSERT_NE(strided_sliced_node, nullptr);
+  auto op_desc = strided_sliced_node->GetOpDesc();
+
+  // 2. 配置第一个 Data 节点 (data_0) 
+  auto data_node0 = cg->FindNode("data_0");
+  ASSERT_NE(data_node0, nullptr);
+  auto data_op_desc0 = data_node0->GetOpDesc();
+  ge::AttrUtils::SetInt(data_op_desc0, "index", 0);
+  data_op_desc0->MutableInputDesc(0)->SetShape(GeShape({-1, -1, -1, -1, -1}));
+  data_op_desc0->MutableInputDesc(0)->SetOriginShape(GeShape({-1, -1, -1, -1, -1}));
+  data_op_desc0->MutableInputDesc(0)->SetDataType(DT_INT64);
+  data_op_desc0->MutableOutputDesc(0)->SetShape(GeShape({-1, -1, -1, -1, -1}));
+  data_op_desc0->MutableOutputDesc(0)->SetOriginShape(GeShape({-1, -1, -1, -1, -1}));
+  data_op_desc0->MutableOutputDesc(0)->SetDataType(DT_INT64);
+
+  // 3. 配置第二个 Data 节点 (begin_data)，匹配 index 为 1
+  auto begin_node = cg->FindNode("begin_data");
+  ASSERT_NE(begin_node, nullptr);
+  auto begin_op_desc = begin_node->GetOpDesc();
+  ge::AttrUtils::SetInt(begin_op_desc, "index", 1);
+  begin_op_desc->MutableInputDesc(0)->SetShape(GeShape({5}));
+  begin_op_desc->MutableInputDesc(0)->SetOriginShape(GeShape({5}));
+  begin_op_desc->MutableInputDesc(0)->SetDataType(DT_INT64);
+  begin_op_desc->MutableOutputDesc(0)->SetShape(GeShape({5}));
+  begin_op_desc->MutableOutputDesc(0)->SetOriginShape(GeShape({5}));
+  begin_op_desc->MutableOutputDesc(0)->SetDataType(DT_INT64);
+
+  // 4. 构造 input_vec，注入两个 Data 节点的数据
+  std::vector<ge::GeTensor> input_vec;
+
+  // 注入第一个输入 data_0 的 Shape 信息
+  std::vector<int64_t> dims_vec0 = {5, 6, 7, 8, 9};
+  ge::Shape shape0({dims_vec0});
+  ge::TensorDesc td0{shape0, ge::FORMAT_ND, DT_INT64};
+  td0.SetOriginShape(shape0);
+  ge::Tensor tensor0{td0};
+  input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor0));
+
+  // 注入第二个输入 begin_data 的数据值 (因为标记为 VALUE_TYPE_ONLY 后需要读取实际值进行推理)
+  std::vector<int64_t> dims_vec1 = {5};
+  ge::Shape shape1({dims_vec1});
+  ge::TensorDesc td1{shape1, ge::FORMAT_ND, DT_INT64};
+  td1.SetOriginShape(shape1);
+  ge::Tensor tensor1{td1};
+  std::vector<int64_t> begin_vals = {0, 1, 2, 3, 4};
+  (void)tensor1.SetData(reinterpret_cast<const uint8_t*>(begin_vals.data()), begin_vals.size() * sizeof(int64_t));
+  input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor1));
+
+  // 5. 触发符号化形状推理与分支执行
+  SymbolicShapeInference ssi;
+  ASSERT_EQ(SymbolicShapeSymbolizer::Symbolize(cg, input_vec), ge::SUCCESS);
+  ASSERT_EQ(ssi.Infer(cg), ge::SUCCESS); // 修正：统一加上 ge:: 命名空间
+
+  // 6. 验证切片输出结果（完全改写为符号序列化字符串比对）
+  auto attr = op_desc->GetOutputDesc(0).GetAttrsGroup<SymbolicDescAttr>();
+  ASSERT_NE(attr, nullptr);
+  auto out_shape = attr->symbolic_tensor.GetOriginSymbolShape();
+  
+  // 验证输出维度数是否为 5
+  ASSERT_EQ(out_shape.GetDimNum(), 5);
+
+  // 依照团队内 Range 用例的连词与空格习惯，精确比对 5 个维度的序列化字符串
+  EXPECT_EQ(std::string(out_shape.GetDim(0).Serialize().get()), "(5 - Floor(s5))");
+  EXPECT_EQ(std::string(out_shape.GetDim(1).Serialize().get()), "Ceiling(((5 - s6) * Rational(1, 2)))");
+  EXPECT_EQ(std::string(out_shape.GetDim(2).Serialize().get()), "(5 - Floor(s7))");
+  EXPECT_EQ(std::string(out_shape.GetDim(3).Serialize().get()), "(5 - Floor(s8))");
+  EXPECT_EQ(std::string(out_shape.GetDim(4).Serialize().get()), "(5 - Floor(s9))");
+}
+
 }  // namespace ge
