@@ -11,6 +11,7 @@
 #include "custom_op_kernel.h"
 #include "register/kernel_registry.h"
 #include "common/checker.h"
+#include "common/plugin/ge_make_unique_util.h"
 #include "graph/custom_op.h"
 #include "graph/custom_op_factory.h"
 #include "graph/custom_op_registry.h"
@@ -125,13 +126,13 @@ static ge::graphStatus CreateCustomOpOutputs(const ge::FastNode *node, KernelCon
   GE_ASSERT_SUCCESS(CreateWorkspaceHolder(context, node_output_num));
 
   // allocator 在 Create 阶段尚未就绪（Init 图未执行），创建空 EagerArgsHandler，在 RunFunc 阶段初始化
-  auto *args_handler = new (std::nothrow) EagerArgsHandler();
+  auto args_handler = ge::MakeUnique<EagerArgsHandler>();
   GE_ASSERT_NOTNULL(args_handler);
 
   auto *args_output = context->GetOutput(node_output_num +
       static_cast<size_t>(EagerOpExecutionContext::AdditionalOutputIndex::kArgsHandler));
   GE_ASSERT_NOTNULL(args_output);
-  args_output->SetWithDefaultDeleter(static_cast<ArgsHandler *>(args_handler));
+  args_output->SetWithDefaultDeleter(static_cast<ArgsHandler *>(args_handler.release()));
 
   return ge::GRAPH_SUCCESS;
 }
