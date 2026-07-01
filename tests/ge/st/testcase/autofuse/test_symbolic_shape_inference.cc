@@ -9923,4 +9923,46 @@ TEST_F(SymbolicShapeInferenceST, InferSymbolicShapeForFusedInferAttentionScore) 
   EXPECT_EQ(softmax_lse_attr->symbolic_tensor.GetOriginSymbolShape(),
             gert::SymbolShape({ge::Symbol("batch"), ge::Symbol("num_heads"), ge::Symbol("seq_len"), ge::Symbol(1)}));
 }
+
+TEST_F(SymbolicShapeInferenceST, test_stridedslicev3_begin_as_data_infershape) {
+  auto data0 = builder_->CreateInput(0, "data_0"), data1 = builder_->CreateInput(1, "begin_data");
+  auto slice = es::StridedSliceV3(data0, data1, builder_->CreateVector({5,5,5,5,5}), builder_->CreateVector({0,1,2,3,4}), builder_->CreateVector({1,2,1,1,1}));
+  ASSERT_EQ(es::EsGraphBuilder::SetOutput(slice, 0), 0);
+  auto graph = builder_->BuildAndReset();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+  auto op_desc = cg->FindFirstNodeMatchType("StridedSliceV3")->GetOpDesc();
+
+  // 提取公共逻辑：用 Lambda 配置 Data 节点输入输出的 Shape 与 Type
+  auto set_node = [&](const std::string& name, int idx, const std::vector<int64_t>& sh) {
+    auto desc = cg->FindNode(name)->GetOpDesc(); ge::AttrUtils::SetInt(desc, "index", idx);
+    for (auto d : {desc->MutableInputDesc(0), desc->MutableOutputDesc(0)}) {
+      d->SetShape(GeShape(sh)); d->SetOriginShape(GeShape(sh)); d->SetDataType(DT_INT64);
+    }
+  };
+  set_node("data_0", 0, {-1, -1, -1, -1, -1}); set_node("begin_data", 1, {5});
+
+  // 提取公共逻辑：用 Lambda 快速向 input_vec 注入 Tensor 
+  std::vector<ge::GeTensor> input_vec;
+  auto add_t = [&](const std::vector<int64_t>& sh, const std::vector<int64_t>& vals = {}) {
+    ge::TensorDesc td{ge::Shape({sh}), ge::FORMAT_ND, DT_INT64}; td.SetOriginShape(ge::Shape({sh}));
+    ge::Tensor t{td}; if (!vals.empty()) t.SetData(reinterpret_cast<const uint8_t*>(vals.data()), vals.size() * sizeof(int64_t));
+    input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(t));
+  };
+  add_t({5, 6, 7, 8, 9}); add_t({5}, {0, 1, 2, 3, 4});
+
+  SymbolicShapeInference ssi;
+  ASSERT_EQ(SymbolicShapeSymbolizer::Symbolize(cg, input_vec), ge::SUCCESS);
+  ASSERT_EQ(ssi.Infer(cg), ge::SUCCESS);
+
+  auto out_shape = op_desc->GetOutputDesc(0).GetAttrsGroup<SymbolicDescAttr>()->symbolic_tensor.GetOriginSymbolShape();
+  ASSERT_EQ(out_shape.GetDimNum(), 5);
+  
+  // 循环比对符号化表达式
+  std::vector<std::string> expected = {"(5 - Floor(s5))", "Ceiling(((5 - s6) * Rational(1 , 2)))", "(5 - Floor(s7))", "(5 - Floor(s8))", "(5 - Floor(s9))"};
+  for (size_t i = 0; i < 5; ++i) {
+    EXPECT_EQ(std::string(out_shape.GetDim(i).Serialize().get()), expected[i]);
+  }
+}
+
 }  // namespace ge
