@@ -129,5 +129,34 @@ TEST(OfflineLaunchContextUT, RejectsInvalidLaunchTask) {
   EXPECT_NE(context->AddLaunch(std::move(task)), ge::GRAPH_SUCCESS);
   EXPECT_TRUE(launch_tasks.empty());
 }
+
+TEST(OfflineLaunchContextUT, ReturnsDefaultValuesWhenComputeNodeInfoIsMissing) {
+  OfflineLaunchContext context{};
+
+  EXPECT_EQ(context.GetStreamId(), 0U);
+  EXPECT_EQ(context.GetAttachedStreamNum(), 0U);
+  EXPECT_EQ(context.GetAttachedStream(0U), 0U);
+  EXPECT_EQ(context.GetInputTensor(0U), nullptr);
+  EXPECT_EQ(context.GetOutputTensor(0U), nullptr);
+}
+
+TEST(OfflineLaunchContextUT, ReturnsDefaultValuesWhenAttachedStreamOutputIsMissing) {
+  AllocatorFaker allocator;
+  uint32_t stream_id = 3U;
+  Tensor input_tensor({{2, 2}, {2, 2}}, {ge::FORMAT_ND, ge::FORMAT_ND, {}}, kOnDeviceHbm, ge::DT_FLOAT16,
+                      reinterpret_cast<void *>(0x1000U));
+  Tensor output_tensor({{2, 2}, {2, 2}}, {ge::FORMAT_ND, ge::FORMAT_ND, {}}, kOnDeviceHbm, ge::DT_FLOAT16,
+                       reinterpret_cast<void *>(0x2000U));
+
+  auto holder = KernelRunContextBuilder()
+                    .Inputs({&input_tensor, &allocator, ge::ValueToPtr(stream_id)})
+                    .Outputs({&output_tensor})
+                    .Build(MakeOpDesc());
+  auto *context = reinterpret_cast<OfflineLaunchContext *>(holder.GetKernelContext());
+  ASSERT_NE(context, nullptr);
+
+  EXPECT_EQ(context->GetAttachedStreamNum(), 0U);
+  EXPECT_EQ(context->GetAttachedStream(0U), 0U);
+}
 }  // namespace
 }  // namespace gert
