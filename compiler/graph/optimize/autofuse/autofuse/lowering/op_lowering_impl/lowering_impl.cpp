@@ -811,6 +811,20 @@ bool IsRedundantNode(const NodePtr &node, std::vector<ge::Expression> &x_dims) {
   return is_redundant_node;
 }
 
+graphStatus StoreAndFinalizeSlice(const NodePtr &node, const InDataAnchorPtr &x_anchor, 
+                                  const std::vector<ge::Expression> &x_dims,
+                                  const StridedSliceMaskAttr &mask_attr, 
+                                  StrdedSliceIndexInputs &index_input) {
+  LOWERING_WARN_RECORD_REASON(InferShapeStridedSlice(x_dims, mask_attr, index_input) == GRAPH_SUCCESS, node,
+                              "Failed to InferShapeStridedSlice, please see stridedslice.cpp log");
+  string not_lowering_reason;
+  auto stride_slice = loop::StoreStridedSlice(node->GetOutDataAnchor(0), x_anchor, index_input.start_indexes,
+                                              index_input.strides_indexes, x_dims, not_lowering_reason);
+  LOWERING_WARN_RECORD_REASON(not_lowering_reason.empty(), node, not_lowering_reason.c_str());
+  loop::Store(node->GetOutDataAnchor(0), stride_slice);
+  return GRAPH_SUCCESS;
+}
+
 graphStatus LowerStridedSlice(const NodePtr &node) {
   const auto x_anchor = node->GetInDataAnchor(0);
   GE_ASSERT_NOTNULL(x_anchor);
@@ -852,14 +866,91 @@ graphStatus LowerStridedSlice(const NodePtr &node) {
     index_input.start_indexes.push_back(begin_list[i] >= 0 ? Symbol(begin_list[i]) : Symbol(begin_list[i]) + x_dims[i]);
     index_input.strides_indexes.push_back(Symbol(stride_list[i]));
   }
-  LOWERING_WARN_RECORD_REASON(InferShapeStridedSlice(x_dims, mask_attr, index_input) == GRAPH_SUCCESS, node,
-                              "Failed to InferShapeStridedSlice, please see stridedslice.cpp log");
-  string not_lowering_reason;
-  auto stride_slice = loop::StoreStridedSlice(node->GetOutDataAnchor(0), x_anchor, index_input.start_indexes,
-                                              index_input.strides_indexes, x_dims, not_lowering_reason);
-  LOWERING_WARN_RECORD_REASON(not_lowering_reason.empty(), node, not_lowering_reason.c_str());
-  loop::Store(node->GetOutDataAnchor(0), stride_slice);
+  return StoreAndFinalizeSlice(node, x_anchor, x_dims, mask_attr, index_input);
+}
+
+static graphStatus ParseV3IndexInputs(const NodePtr &node, const std::vector<ge::Expression> &src_dims, 
+                                      StrdedSliceIndexInputs &index_input) {
+  std::vector<int64_t> begin_list;
+  std::vector<int64_t> stride_list;
+  AutofuseUtils::GetListIntByInputOrAttr(node, begin_list, "begin", "begin");
+  AutofuseUtils::GetListIntByInputOrAttr(node, stride_list, "strides", "strides");
+  auto begin_expr_list = AutofuseUtils::GetSymbolicOrConstFallback(node, 1, begin_list, "begin");
+  auto stride_expr_list = AutofuseUtils::GetSymbolicOrConstFallback(node, 4, stride_list, "strides");
+
+  // strides缺省时，按照begin的长度补1
+  if (stride_expr_list.empty() && !begin_expr_list.empty()) {
+    GELOGI("strides is empty, populating with 1s, size: %zu", begin_expr_list.size());
+    stride_expr_list.assign(begin_expr_list.size(), ge::Symbol(static_cast<int64_t>(1)));
+  }
+
+  LOWERING_WARN_RECORD_REASON(!begin_expr_list.empty(), node, "Failed to get begin.");
+  LOWERING_WARN_RECORD_REASON(!stride_expr_list.empty(), node, "Failed to get strides.");
+
+  std::vector<int64_t> axes;
+  AutofuseUtils::GetListIntByInputOrAttr(node, axes, "axes", "axes");
+
+  // 根据axes扩充begin和strides
+  if (!axes.empty()) {
+    GELOGD("Starting full-rank padding for StridedSliceV3.");
+    size_t target_rank = src_dims.size();
+
+    std::vector<ge::Expression> padded_begin(target_rank, ge::Symbol(static_cast<int64_t>(0)));  
+    std::vector<ge::Expression> padded_stride(target_rank, ge::Symbol(static_cast<int64_t>(1))); 
+
+    for (size_t i = 0; i < axes.size(); ++i) {
+      int64_t axis = axes[i];
+      if (axis >= 0 && static_cast<size_t>(axis) < target_rank) {
+        if (i < begin_expr_list.size()) padded_begin[axis] = begin_expr_list[i];
+        if (i < stride_expr_list.size()) padded_stride[axis] = stride_expr_list[i];
+      }
+    }
+    begin_expr_list = std::move(padded_begin);
+    stride_expr_list = std::move(padded_stride);
+  }
+
+  if (!stride_list.empty() && !stride_expr_list.empty()) {
+    if (auto ptr = stride_expr_list.back().Str()) {
+      LOWERING_WARN_RECORD_REASON(std::string_view(ptr.get()) == "1", node,
+                                  "The end stride is %s, it must be equal to one.", ptr.get());
+    }
+  }
+
+  for (size_t i = 0; i < begin_expr_list.size(); ++i) {
+    if (!stride_list.empty() && i < stride_list.size()) {
+      LOWERING_WARN_RECORD_REASON(stride_list[i] >= 0, node,
+        "The value stride is %ld, it must be greater than or equal to zero.", stride_list[i]);
+    }
+    bool is_negative_begin = (!begin_list.empty() && i < begin_list.size() && begin_list[i] < 0);
+    auto start_expr = is_negative_begin ? (begin_expr_list[i] + src_dims[i]) : begin_expr_list[i];
+    index_input.start_indexes.push_back(start_expr);
+    index_input.strides_indexes.push_back(stride_expr_list[i]);
+  }
+
   return GRAPH_SUCCESS;
+}
+
+graphStatus LowerStridedSliceV3(const NodePtr &node) {  
+  const auto src_anchor = node->GetInDataAnchor(0);  
+  GE_ASSERT_NOTNULL(src_anchor);  
+  std::vector<ge::Expression> src_dims;  
+  LOWERING_WARN_RECORD_REASON(loop::GetBufferShape(src_anchor, src_dims) == GRAPH_SUCCESS, node,  
+                              "Failed to get 0th-input symbol shape");  
+  GE_ASSERT(!src_dims.empty());  
+  if (IsRedundantNode(node, src_dims)) {  
+    LOWERING_WARN_RECORD_REASON(ConvertToDirectLoad(node) == GRAPH_SUCCESS, node,  
+                                "Failed to convert to direct load when this node is redundant.");  
+    return GRAPH_SUCCESS;  
+  }  
+
+  StrdedSliceIndexInputs index_input;  
+  auto status = ParseV3IndexInputs(node, src_dims, index_input);
+  if (status != GRAPH_SUCCESS) {
+    return status;
+  }
+  
+  StridedSliceMaskAttr mask_attr{}; // StridedSliceV3无mask属性，赋值为0  
+  return StoreAndFinalizeSlice(node, src_anchor, src_dims, mask_attr, index_input);  
 }
 
 graphStatus LowerSplit(const NodePtr &node) {
@@ -1352,6 +1443,7 @@ REGISTER_LOWERING_WITH_EXISTED(SliceD, LowerSlice);
 REGISTER_LOWERING_WITH_EXISTED(StridedSlice, LowerStridedSlice);
 REGISTER_LOWERING_WITH_EXISTED(StridedSliceD, LowerStridedSlice);
 REGISTER_LOWERING_WITH_EXISTED(StridedSliceV2, LowerStridedSlice);
+REGISTER_LOWERING_WITH_EXISTED(StridedSliceV3, LowerStridedSliceV3);
 REGISTER_LOWERING_WITH_EXISTED(Split, LowerSplit);
 REGISTER_LOWERING_WITH_EXISTED(SplitD, LowerSplit);
 REGISTER_LOWERING_WITH_EXISTED(SplitV, LowerSplit);
