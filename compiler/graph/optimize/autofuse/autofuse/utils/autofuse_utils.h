@@ -20,7 +20,6 @@
 #include "common/checker.h"
 #include "common/platform_context.h"
 #include "graph/compute_graph.h"
-#include "nlohmann/json.hpp"
 #include "ascir_ops.h"
 
 namespace ge {
@@ -48,6 +47,10 @@ const std::string kConv2D = "Conv2D";
 const std::string kConv2DBias = "Conv2DBias";
 const std::string kConv2DOffset = "Conv2DOffset";
 const std::string kConv2DOffsetBias = "Conv2DOffsetBias";
+const std::string kExtendConv2D = "ExtendConv2D";
+const std::string kExtendConv2DBias = "ExtendConv2DBias";
+const std::string kExtendConv2DScale = "ExtendConv2DScale";
+const std::string kExtendConv2DBiasScale = "ExtendConv2DBiasScale";
 
 class DefaultCounter : public Counter {
  public:
@@ -208,8 +211,6 @@ class AutofuseUtils {
 
   static Status SerializeAndPackComputeGraph(const ComputeGraphPtr &compute_graph, const NodePtr &node,
                                              std::string &output, bool isHash = false);
-
-  static void InjectHostEnvToJson(nlohmann::json &json_obj);
 
   static Status GetNodeOutputIndex(const NodePtr &node, std::vector<uint32_t> &node_output_index);
 
