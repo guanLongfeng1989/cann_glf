@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -30,14 +31,20 @@ class WeightedStreamMergerTest : public testing::Test {
     options_.resim_candidate_limit = 2;
   }
 
-  std::shared_ptr<DAGNode> AddNode(const std::string &name, const float duration, const size_t cube_num,
-                                   const size_t vec_num) {
-    auto node = dag_->AddNode(name, "Dummy");
+  void SetCost(const std::shared_ptr<DAGNode> &node, const float duration, const size_t cube_num,
+               const size_t vec_num) {
     NodeCost cost;
     cost.execution_time = duration;
     cost.cube_block_num = cube_num;
     cost.vec_block_num = vec_num;
     node->SetCost(cost);
+  }
+
+  std::shared_ptr<DAGNode> AddNode(const std::string &name, const float duration, const size_t cube_num,
+                                   const size_t vec_num) {
+    auto node = dag_->AddNode(name, "Dummy");
+    node->SetTopoId(static_cast<int64_t>(dag_->GetNodeCount()) - 1);
+    SetCost(node, duration, cube_num, vec_num);
     return node;
   }
 
@@ -77,6 +84,47 @@ class WeightedStreamMergerTest : public testing::Test {
     ASSERT_EQ(dag_->AddEdge(n1, 0, n4, 0), graphStatus::SUCCESS);
     ASSERT_EQ(dag_->AddEdge(n2, 0, n5, 0), graphStatus::SUCCESS);
     ASSERT_EQ(dag_->AddEdge(n3, 0, n5, 0), graphStatus::SUCCESS);
+  }
+
+  void BuildCrossStreamDependencyGraph() {
+    auto n0 = AddNode("n0", 30.0F, 4U, 1U);
+    auto n1 = AddNode("n1", 10.0F, 1U, 4U);
+    auto n2 = AddNode("n2", 20.0F, 2U, 2U);
+    auto n3 = AddNode("n3", 15.0F, 3U, 1U);
+    auto n4 = AddNode("n4", 8.0F, 1U, 3U);
+    auto n5 = AddNode("n5", 12.0F, 2U, 2U);
+    ASSERT_EQ(dag_->AddEdge(n0, 0, n3, 0), graphStatus::SUCCESS);
+    ASSERT_EQ(dag_->AddEdge(n1, 0, n3, 0), graphStatus::SUCCESS);
+    ASSERT_EQ(dag_->AddEdge(n2, 0, n4, 0), graphStatus::SUCCESS);
+    ASSERT_EQ(dag_->AddEdge(n3, 0, n5, 0), graphStatus::SUCCESS);
+    ASSERT_EQ(dag_->AddEdge(n4, 0, n5, 0), graphStatus::SUCCESS);
+  }
+
+  void BuildCycleGraph() {
+    auto n0 = AddNode("n0", 10.0F, 1U, 1U);
+    auto n1 = AddNode("n1", 10.0F, 1U, 1U);
+    ASSERT_EQ(dag_->AddEdge(n0, 0, n1, 0), graphStatus::SUCCESS);
+    ASSERT_EQ(dag_->AddEdge(n1, 0, n0, 0), graphStatus::SUCCESS);
+  }
+
+  void BuildMissingAndExtremeCostGraph() {
+    auto n0 = AddNode("n0", 5.0F, 1U, 1U);
+    auto n1 = AddNode("n1", -1.0F, 2U, 2U);
+    auto n2 = AddNode("n2", 7.0F, std::numeric_limits<size_t>::max(), std::numeric_limits<size_t>::max());
+    auto n3 = dag_->AddNode("n3", "Dummy");
+    ASSERT_NE(n3, nullptr);
+    n3->SetTopoId(3);
+    ASSERT_EQ(dag_->AddEdge(n0, 0, n2, 0), graphStatus::SUCCESS);
+    ASSERT_EQ(dag_->AddEdge(n1, 0, n2, 0), graphStatus::SUCCESS);
+    ASSERT_EQ(dag_->AddEdge(n2, 0, n3, 0), graphStatus::SUCCESS);
+  }
+
+  void ExpectValidMapping(const std::vector<int32_t> &mapping, const size_t expected_size) const {
+    ASSERT_EQ(mapping.size(), expected_size);
+    for (const auto stream_id : mapping) {
+      EXPECT_GE(stream_id, 0);
+      EXPECT_LT(stream_id, options_.physical_stream_limit);
+    }
   }
 
   std::shared_ptr<DAGGraph> dag_;
@@ -237,6 +285,113 @@ TEST_F(WeightedStreamMergerTest, Merge_TwoStageParallelGraph_TriggersSimulationT
     EXPECT_GE(stream_id, 0);
     EXPECT_LT(stream_id, options_.physical_stream_limit);
   }
+}
+
+TEST_F(WeightedStreamMergerTest, Merge_EmptyRoutesWithNodes_ReturnsSuccess) {
+  BuildIndependentGraph(3, 1.0F);
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = WeightedStreamMerger(options_).Merge(*dag_, {}, logical_to_physical);
+
+  EXPECT_EQ(status, graphStatus::SUCCESS);
+  EXPECT_TRUE(logical_to_physical.empty());
+}
+
+TEST_F(WeightedStreamMergerTest, Merge_EmptyLogicalRoute_ReturnsFailed) {
+  BuildDiamondGraph();
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = WeightedStreamMerger(options_).Merge(*dag_, {{0}, {}}, logical_to_physical);
+
+  EXPECT_EQ(status, graphStatus::FAILED);
+}
+
+TEST_F(WeightedStreamMergerTest, Merge_NodeIndexOutOfRange_ReturnsFailed) {
+  BuildDiamondGraph();
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = WeightedStreamMerger(options_).Merge(*dag_, {{0}, {1}, {2}, {4}}, logical_to_physical);
+
+  EXPECT_EQ(status, graphStatus::FAILED);
+}
+
+TEST_F(WeightedStreamMergerTest, Merge_CyclicGraph_ReturnsFailed) {
+  BuildCycleGraph();
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = WeightedStreamMerger(options_).Merge(*dag_, {{0}, {1}}, logical_to_physical);
+
+  EXPECT_EQ(status, graphStatus::FAILED);
+}
+
+TEST_F(WeightedStreamMergerTest, Merge_SinglePhysicalStream_MapsAllToZero) {
+  BuildIndependentGraph(6, 3.0F);
+  std::vector<std::vector<int32_t>> logical_routes = {{0}, {1}, {2}, {3}, {4}, {5}};
+  std::vector<int32_t> logical_to_physical;
+  options_.physical_stream_limit = 1;
+
+  auto status = WeightedStreamMerger(options_).Merge(*dag_, logical_routes, logical_to_physical);
+
+  ASSERT_EQ(status, graphStatus::SUCCESS);
+  ASSERT_EQ(logical_to_physical.size(), logical_routes.size());
+  for (const auto stream_id : logical_to_physical) {
+    EXPECT_EQ(stream_id, 0);
+  }
+}
+
+TEST_F(WeightedStreamMergerTest, Merge_CrossStreamDependency_ReturnsValidMapping) {
+  BuildCrossStreamDependencyGraph();
+  std::vector<std::vector<int32_t>> logical_routes = {{0}, {1}, {2}, {3}, {4}, {5}};
+  std::vector<int32_t> logical_to_physical;
+  options_.physical_stream_limit = 3;
+  options_.repair_moves = 3;
+
+  auto status = WeightedStreamMerger(options_).Merge(*dag_, logical_routes, logical_to_physical);
+
+  ASSERT_EQ(status, graphStatus::SUCCESS);
+  ExpectValidMapping(logical_to_physical, logical_routes.size());
+}
+
+TEST_F(WeightedStreamMergerTest, Merge_MissingAndExtremeCost_ReturnsValidMapping) {
+  BuildMissingAndExtremeCostGraph();
+  std::vector<std::vector<int32_t>> logical_routes = {{0, 1}, {2}, {3}};
+  std::vector<int32_t> logical_to_physical;
+  options_.physical_stream_limit = 3;
+
+  auto status = WeightedStreamMerger(options_).Merge(*dag_, logical_routes, logical_to_physical);
+
+  ASSERT_EQ(status, graphStatus::SUCCESS);
+  ExpectValidMapping(logical_to_physical, logical_routes.size());
+}
+
+TEST_F(WeightedStreamMergerTest, Merge_EdgeFromExternalNode_IgnoresOutsidePred) {
+  auto n0 = AddNode("n0", 4.0F, 1U, 1U);
+  auto n1 = AddNode("n1", 6.0F, 2U, 1U);
+  auto external = std::make_shared<DAGNode>("external", "Dummy");
+  ASSERT_EQ(dag_->AddEdge(external, 0, n0, 0), graphStatus::SUCCESS);
+  ASSERT_EQ(dag_->AddEdge(n0, 0, n1, 0), graphStatus::SUCCESS);
+  std::vector<int32_t> logical_to_physical;
+
+  auto status = WeightedStreamMerger(options_).Merge(*dag_, {{0}, {1}}, logical_to_physical);
+
+  ASSERT_EQ(status, graphStatus::SUCCESS);
+  ExpectValidMapping(logical_to_physical, 2U);
+}
+
+TEST_F(WeightedStreamMergerTest, Merge_LargeScaleIndependentGraph_ReturnsValidMapping) {
+  BuildIndependentGraph(20, 2.0F);
+  std::vector<std::vector<int32_t>> logical_routes;
+  for (int32_t idx = 0; idx < 20; ++idx) {
+    logical_routes.push_back({idx});
+  }
+  std::vector<int32_t> logical_to_physical;
+  options_.physical_stream_limit = 4;
+  options_.repair_moves = 4;
+
+  auto status = WeightedStreamMerger(options_).Merge(*dag_, logical_routes, logical_to_physical);
+
+  ASSERT_EQ(status, graphStatus::SUCCESS);
+  ExpectValidMapping(logical_to_physical, logical_routes.size());
 }
 
 }  // namespace test

@@ -479,6 +479,41 @@ TEST(WeightedStreamMergerWhiteBoxTest, ResourceProfilesAndUnitOrder_UpdateDerive
   EXPECT_EQ(solver.units_by_earliest_level_[0], std::vector<int32_t>({2}));
 }
 
+TEST(WeightedStreamMergerWhiteBoxTest, Solve_EmptyDagClearsMapping) {
+  DAGGraph dag("whitebox_empty_solve");
+  std::vector<std::vector<int32_t>> routes;
+  WeightedStreamMergeOptions options;
+  WeightedStreamMergeSolver solver(dag, routes, options);
+  std::vector<int32_t> mapping = {1, 2};
+
+  EXPECT_EQ(solver.Solve(mapping), graphStatus::SUCCESS);
+  EXPECT_TRUE(mapping.empty());
+}
+
+TEST(WeightedStreamMergerWhiteBoxTest, UnitProfile_SortsRouteNodesByTopoPosition) {
+  DAGGraph dag("whitebox_route_sort");
+  std::vector<std::vector<int32_t>> routes = {{1, 0}};
+  WeightedStreamMergeOptions options;
+  WeightedStreamMergeSolver solver(dag, routes, options);
+  solver.topo_nodes_ = {std::make_shared<DAGNode>("n0", "Dummy"), std::make_shared<DAGNode>("n1", "Dummy")};
+  solver.topo_position_ = {0, 1};
+  solver.levels_ = {0, 1};
+  solver.max_level_ = 1;
+  solver.node_to_unit_.assign(2U, -1);
+
+  ASSERT_EQ(solver.BuildUnitProfile(0), graphStatus::SUCCESS);
+  EXPECT_EQ(solver.unit_profiles_[0].node_indices, std::vector<int32_t>({0, 1}));
+  EXPECT_EQ(solver.unit_profiles_[0].earliest_level, 0);
+  EXPECT_EQ(solver.unit_profiles_[0].latest_level, 1);
+}
+
+TEST(WeightedStreamMergerWhiteBoxTest, SizeToInt32_ClampsLargeValue) {
+  const auto max_int = std::numeric_limits<int32_t>::max();
+
+  EXPECT_EQ(WeightedStreamMergeSolver::SizeToInt32(16U), 16);
+  EXPECT_EQ(WeightedStreamMergeSolver::SizeToInt32(std::numeric_limits<size_t>::max()), max_int);
+}
+
 TEST(WeightedStreamMergerWhiteBoxTest, SimulationStep_ReturnsFalseForBlockedAndInconsistentState) {
   DAGGraph dag("whitebox_simulation_step");
   std::vector<std::vector<int32_t>> routes;
@@ -579,6 +614,79 @@ TEST(WeightedStreamMergerWhiteBoxTest, SelectBestStream_FallsBackWhenAllResimula
   state.active_stream_count = 1;
 
   EXPECT_EQ(solver.SelectBestStream(0, 0, {0, 1}, state), 0);
+}
+
+TEST(WeightedStreamMergerWhiteBoxTest, BuildUnitDependencyGraph_IgnoresSameUnitEdges) {
+  DAGGraph dag("whitebox_unit_dependency");
+  std::vector<std::vector<int32_t>> routes;
+  WeightedStreamMergeOptions options;
+  WeightedStreamMergeSolver solver(dag, routes, options);
+  solver.unit_count_ = 2;
+  solver.node_to_unit_ = {0, 0, 1};
+  solver.edge_pairs_ = {{0, 1}, {1, 2}, {2, 0}};
+  solver.unit_profiles_ = {{0, {0, 1}, 2, 0, 1, 1, {1, 1}, 0}, {1, {2}, 1, 1, 1, 1, {0, 1}, 0}};
+
+  solver.BuildUnitDependencyGraph();
+
+  EXPECT_EQ(solver.unit_succ_edges_[0].count(0), 0U);
+  EXPECT_EQ(solver.unit_succ_edges_[0][1], 1);
+  EXPECT_EQ(solver.unit_pred_edges_[1][0], 1);
+  EXPECT_EQ(solver.unit_succ_edges_[1][0], 1);
+  EXPECT_EQ(solver.unit_pred_edges_[0][1], 1);
+  EXPECT_EQ(solver.unit_profiles_[0].interaction, 2);
+  EXPECT_EQ(solver.unit_profiles_[1].interaction, 2);
+}
+
+TEST(WeightedStreamMergerWhiteBoxTest, SimulationReadyHeads_FiltersAndSortsQueues) {
+  DAGGraph dag("whitebox_ready_heads");
+  std::vector<std::vector<int32_t>> routes;
+  WeightedStreamMergeOptions options;
+  WeightedStreamMergeSolver solver(dag, routes, options);
+  solver.topo_position_ = {0, 1, 2, 3, 4};
+  solver.node_bottom_ranks_ = {0.0, 1.0, 1.0, 4.0, 4.0};
+  solver.node_durations_ = {0.0, 1.0, 1.0, 2.0, 3.0};
+
+  const std::map<int32_t, std::deque<int32_t>> queues = {{0, {}}, {1, {1}}, {2, {2}}, {3, {3}}, {4, {4}}};
+  const std::vector<std::vector<int32_t>> filtered_preds = {{}, {0}, {}, {}, {}};
+  const std::vector<char> finished = {0, 0, 0, 0, 0};
+  const std::vector<char> running = {0, 0, 1, 0, 0};
+
+  EXPECT_EQ(solver.SimulationReadyHeads(queues, filtered_preds, finished, running), std::vector<int32_t>({4, 3}));
+}
+
+TEST(WeightedStreamMergerWhiteBoxTest, BuildAndRunSimulation_ReturnsZeroWhenNoNodeActive) {
+  DAGGraph dag("whitebox_empty_simulation");
+  std::vector<std::vector<int32_t>> routes;
+  WeightedStreamMergeOptions options;
+  WeightedStreamMergeSolver solver(dag, routes, options);
+  solver.topo_nodes_ = {std::make_shared<DAGNode>("n0", "Dummy"), std::make_shared<DAGNode>("n1", "Dummy")};
+  solver.node_to_unit_ = {0, 1};
+
+  const auto result = solver.BuildAndRunSimulation({-1, -1}, false);
+
+  EXPECT_TRUE(result.feasible);
+  EXPECT_DOUBLE_EQ(result.makespan, 0.0);
+}
+
+TEST(WeightedStreamMergerWhiteBoxTest, RemoveUnitFromStream_HandlesMissingOriginCounter) {
+  DAGGraph dag("whitebox_remove_missing_origin");
+  std::vector<std::vector<int32_t>> routes;
+  WeightedStreamMergeOptions options;
+  WeightedStreamMergeSolver solver(dag, routes, options);
+  solver.unit_total_duration_ = {2.0};
+  solver.unit_duration_hist_ = {{2.0}};
+  solver.unit_active_levels_ = {{0}};
+  solver.unit_origin_stream_hint_ = {8};
+
+  StreamingState state;
+  state.assignment = {0};
+  state.stream_total_durations = {2.0};
+  state.stream_duration_hists = {{2.0}};
+  state.origin_stream_to_flow_counts[8][1] = 1;
+
+  EXPECT_EQ(solver.RemoveUnitFromStream(0, state), 0);
+  EXPECT_EQ(state.origin_stream_to_flow_counts[8][1], 1);
+  EXPECT_EQ(state.assignment[0], -1);
 }
 
 TEST(WeightedStreamMergerWhiteBoxTest, CompactAssignment_CompactsAndRejectsInvalidAssignments) {
