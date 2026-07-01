@@ -4,7 +4,7 @@
 
 - [图模式开发指南](https://hiascend.com/document/redirect/CannCommunityGraphguide)
 
-  面向单卡的图编译和执行，提供GE基本概念、原理介绍、以及如何使用GE图引擎接口进行图的构建，编译和运行等。、
+  面向单卡的图编译和执行，提供GE基本概念、原理介绍、以及如何使用GE图引擎接口进行图的构建，编译和运行等。
   
 - [DataFlow开发指南](./user_guides/dflow/index.md)
 
