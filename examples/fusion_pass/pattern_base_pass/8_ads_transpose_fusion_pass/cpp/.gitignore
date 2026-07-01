@@ -1,0 +1,5 @@
+build/
+data/model.onnx
+data/model.om
+data/fusion_result.json
+data/ge_graph/
