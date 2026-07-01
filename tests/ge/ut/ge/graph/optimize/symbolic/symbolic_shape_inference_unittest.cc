@@ -679,10 +679,10 @@ TEST_F(SymbolicShapeInferenceUT, test_unsupport_subgraph) {
  *          DoInferAndUpdate is never reached → inference succeeds.
  */
 TEST_F(SymbolicShapeInferenceUT, StaticShapePriorityOverInferCallback) {
-  auto data0 = EsCreateGraphInputWithDetails(graph_, 0, "data0", nullptr,
-                                             C_DataType::C_DT_INT32, C_Format::C_FORMAT_ND, nullptr, 0);
-  auto data1 = EsCreateGraphInputWithDetails(graph_, 1, "data1", nullptr,
-                                             C_DataType::C_DT_INT32, C_Format::C_FORMAT_ND, nullptr, 0);
+  auto data0 = EsCreateGraphInputWithDetails(graph_, 0, "data0", nullptr, C_DataType::C_DT_INT32, C_Format::C_FORMAT_ND,
+                                             nullptr, 0);
+  auto data1 = EsCreateGraphInputWithDetails(graph_, 1, "data1", nullptr, C_DataType::C_DT_INT32, C_Format::C_FORMAT_ND,
+                                             nullptr, 0);
   ASSERT_NE(data0, nullptr);
   ASSERT_NE(data1, nullptr);
 
@@ -2059,7 +2059,7 @@ REG_OP(MultisliceConcat)
     .DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))
     .OP_END_FACTORY_REG(MultisliceConcat)
 
-TEST_F(SymbolicShapeInferenceUT, test_multisliceconcat) {
+        TEST_F(SymbolicShapeInferenceUT, test_multisliceconcat) {
   vector<int64_t> vec_concatsize = {2, 4};
   vector<int64_t> vec_slicebegin = {4, 5, 12, 5, 20, 28};
   vector<int64_t> vec_slicesize = {1, 1, 2, 2, 2, 4};
@@ -5521,7 +5521,7 @@ TEST_F(SymbolicShapeInferenceUT, test_stridedslicev3_infershape_with_symbolic_be
     input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor));
   }
   for (int i = 0; i < 4; i++) {
-    std::vector<int64_t> vals = {0, 1, 2, 3};
+    std::vector<int64_t> vals = {1, 1, 2, 3};
     ge::Shape shape({4});
     ge::TensorDesc td{shape, ge::FORMAT_ND, DT_INT64};
     td.SetOriginShape(shape);
@@ -5537,6 +5537,52 @@ TEST_F(SymbolicShapeInferenceUT, test_stridedslicev3_infershape_with_symbolic_be
                                                        Symbol("s4")};
   ExpectNodeInfo expect_node(STRIDEDSLICEV3, expect_output_shape, {}, {}, {});
   ASSERT_EQ(RunSymbolInferenceTest(cg, {expect_node}, input_vec), SUCCESS);
+}
+
+// StridedSliceV3: begin/end/strides 全为符号，严格校验每个输出维度 (int32版本)
+TEST_F(SymbolicShapeInferenceUT, test_stridedslicev3_infershape_with_symbolic_begin_end_int32) {
+  auto d0 = EsCreateGraphInputWithDetails(graph_, 0, "data_0", nullptr, C_DataType::C_DT_FLOAT, C_Format::C_FORMAT_ND,
+                                          nullptr, 0);
+  ASSERT_EQ(EsSetOriginSymbolShape(d0, std::vector<const char *>({"s0", "s1", "s2", "s3", "s4"}).data(), 5), 0);
+  EsCTensorHolder *d[5] = {reinterpret_cast<EsCTensorHolder *>(d0)};
+  for (int i = 1; i <= 4; ++i) {
+    auto node = EsCreateGraphInputWithDetails(graph_, i, ("data_" + std::to_string(i)).c_str(), nullptr,
+                                              C_DataType::C_DT_INT32, C_Format::C_FORMAT_ND, nullptr, 0);
+    d[i] = reinterpret_cast<EsCTensorHolder *>(node);
+  }
+  ASSERT_EQ(EsSetGraphOutput(EsStridedSliceV3(d[0], d[1], d[2], d[3], d[4]), 0), 0);
+  auto graph = std::unique_ptr<Graph>(reinterpret_cast<Graph *>(EsBuildGraphAndReset(graph_)));
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+  ASSERT_NE(cg, nullptr);
+
+  SetNoStorage(cg, "data_0", {ge::FORMAT_ND, DT_FLOAT, {-1, -1, -1, -1, -1}}, 0);
+  std::vector<std::vector<Expression>> sym_vals = {{Symbol("s5"), Symbol("s6"), Symbol("s7"), Symbol("s8")},
+                                                   {Symbol("s9"), Symbol("s10"), Symbol("s11"), Symbol("s12")},
+                                                   {Symbol(0), Symbol(1), Symbol(2), Symbol(3)},
+                                                   {Symbol("s13"), Symbol("s14"), Symbol("s15"), Symbol("s16")}};
+  for (int i = 1; i <= 4; ++i) {
+    std::string name = "data_" + std::to_string(i);
+    SetNoStorage(cg, name, {ge::FORMAT_ND, DT_INT32, {4}}, i);
+    auto attr = cg->FindNode(name)->GetOpDesc()->MutableOutputDesc(0)->GetOrCreateAttrsGroup<SymbolicDescAttr>();
+    attr->symbolic_tensor.SetSymbolicValue(ge::MakeUnique<std::vector<Expression>>(std::move(sym_vals[i - 1])));
+  }
+
+  std::vector<ge::GeTensor> input_vec;
+  input_vec.emplace_back(
+      ge::TensorAdapter::AsGeTensor(ge::Tensor(ge::TensorDesc(ge::Shape({5, 6, 7, 8, 9}), ge::FORMAT_ND, DT_FLOAT))));
+  std::vector<int32_t> vals = {1, 1, 2, 3};
+  for (int i = 0; i < 4; i++) {
+    ge::Tensor t(ge::TensorDesc(ge::Shape({4}), ge::FORMAT_ND, DT_INT32));
+    t.SetData(reinterpret_cast<const uint8_t *>(vals.data()), vals.size() * sizeof(int32_t));
+    input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(t));
+  }
+
+  const std::vector<Expression> expect_shape = {sym::Ceiling((Symbol("s9") - Symbol("s5")) / Symbol("s13")),
+                                                sym::Ceiling((Symbol("s10") - Symbol("s6")) / Symbol("s14")),
+                                                sym::Ceiling((Symbol("s11") - Symbol("s7")) / Symbol("s15")),
+                                                sym::Ceiling((Symbol("s12") - Symbol("s8")) / Symbol("s16")),
+                                                Symbol("s4")};
+  ASSERT_EQ(RunSymbolInferenceTest(cg, {ExpectNodeInfo(STRIDEDSLICEV3, expect_shape, {}, {}, {})}, input_vec), SUCCESS);
 }
 
 TEST_F(SymbolicShapeInferenceUT, test_stridedslice_ellipsis_with_1d_input) {
