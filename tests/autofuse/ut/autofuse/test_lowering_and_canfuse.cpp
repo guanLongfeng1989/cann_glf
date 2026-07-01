@@ -99,12 +99,12 @@ class LoweringAndCanfuseUT : public testing::Test {
     AutoFuseConfig::MutableConfig().MutableLoweringConfig().experimental_lowering_split = true;
     AutoFuseConfig::MutableConfig().MutableLoweringConfig().experimental_lowering_slice = true;
     AutoFuseConfig::MutableConfig().MutableLoweringConfig().experimental_lowering_reduce = true;
-    dlog_setlevel(ASCGEN_MODULE_NAME, DLOG_ERROR, 0);
+    dlog_setlevel(ASCGEN_MODULE_NAME, DLOG_DEBUG, 0);
     es_graph_ = std::unique_ptr<es::Graph>(new es::Graph("graph"));
     RegisterAllOpCreator();
   }
   void TearDown() override {
-    dlog_setlevel(ASCGEN_MODULE_NAME, DLOG_ERROR, 0);
+    dlog_setlevel(ASCGEN_MODULE_NAME, DLOG_DEBUG, 0);
   }
   std::unique_ptr<es::Graph> es_graph_;
 
@@ -1897,6 +1897,53 @@ TEST_F(LoweringAndCanfuseUT, SliceWithMixedLoadTypes) {
   ASSERT_EQ(lowerer.Lifting(cg), GRAPH_SUCCESS);
   AscBackendPostProcessor post_processor;
   EXPECT_EQ(post_processor.Do(cg), SUCCESS);
+  SetCurShapeEnvContext(nullptr);
+}
+
+TEST_F(LoweringAndCanfuseUT, StridedSliceV3BasicLowering) {
+  // 1. 创建输入矩阵 x，Shape 为 [4, 4]
+  auto x = es_graph_->CreateInput(0, "x", nullptr);
+  x.SetSymbolShape({"4", "4"});
+
+  // 2. 创建必选输入 begin 和 end
+  auto begin = CreateConst(*es_graph_, ge::DT_INT64, {2}, std::vector<int64_t>{0, 0});
+  begin.SetSymbolShape({"2"});
+
+  auto end = CreateConst(*es_graph_, ge::DT_INT64, {2}, std::vector<int64_t>{2, 2});
+  end.SetSymbolShape({"2"});
+
+  // 3. 【核心修正】显式创建可选输入 axes 和 strides，防止污染全局上下文
+  auto axes = CreateConst(*es_graph_, ge::DT_INT64, {2}, std::vector<int64_t>{0, 1});
+  axes.SetSymbolShape({"2"});
+
+  auto strides = CreateConst(*es_graph_, ge::DT_INT64, {2}, std::vector<int64_t>{1, 1});
+  strides.SetSymbolShape({"2"});
+
+  // 4. 将所有参数（含可选输入）传入算子
+  auto slice_v3 = es::StridedSliceV3(x, begin, end, axes, strides);
+  slice_v3.SetSymbolShape({"2", "2"});
+
+  es_graph_->SetOutput(slice_v3, 0);
+
+  // 5. 执行后续流程
+  auto graph = es_graph_->Build();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+
+  ge::PatternFusion patter_fusion;
+  ASSERT_EQ(patter_fusion.RunAllPatternFusion(cg), GRAPH_SUCCESS);
+  
+  ge::AscIrLowerer lowerer;
+  ASSERT_EQ(lowerer.Lowering(cg), GRAPH_SUCCESS);
+  ASSERT_EQ(asc_adapt::GeFallback(cg), GRAPH_SUCCESS);
+
+  FusionStrategySolver fusion_strategy_solver;
+  FusionDeciderRegistry::Instance().Register(std::unique_ptr<FusionDecider>(new AscBackendFusionDecider()));
+  EXPECT_EQ(fusion_strategy_solver.Fuse(cg), SUCCESS);
+
+  ASSERT_EQ(lowerer.Lifting(cg), GRAPH_SUCCESS);
+  AscBackendPostProcessor post_processor;
+  EXPECT_EQ(post_processor.Do(cg), SUCCESS);
+  
   SetCurShapeEnvContext(nullptr);
 }
 

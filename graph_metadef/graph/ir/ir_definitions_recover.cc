@@ -462,7 +462,7 @@ bool CheckIrSpec(const ge::OpDescPtr &desc) {
   }
   size_t input_num = desc->GetInputsSize();
   size_t output_num = desc->GetOutputsSize();
-  GELOGD("Node:%s check input num is %d and ir input num is %d, output num is %d and ir output num is %d",
+  GELOGI("Node:%s check input num is %d and ir input num is %d, output num is %d and ir output num is %d",
          desc->GetName().c_str(), input_num, ir_def.inputs.size(), output_num, ir_def.outputs.size());
   if (((input_num != ir_def.inputs.size()) && !ir_input_include_dynamic) ||
       ((output_num != ir_def.outputs.size()) && !ir_output_include_dynamic)) {
