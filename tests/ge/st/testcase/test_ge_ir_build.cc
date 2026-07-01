@@ -280,7 +280,7 @@ struct MobilePartitionMemInfoForSt {
   uint32_t mem_size;
 };
 
-class StOfflineLaunchMobileOp : public OfflineLaunchOp {
+class StOfflineLaunchMobileOp : public ArgUpdateableOp {
  public:
   graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
     static const uint8_t kBin[] = {0x31U, 0x32U, 0x33U, 0x34U};
@@ -299,7 +299,7 @@ class StOfflineLaunchMobileOp : public OfflineLaunchOp {
   }
 };
 
-class StOfflineLaunchWorkspaceOp : public OfflineLaunchOp {
+class StOfflineLaunchWorkspaceOp : public ArgUpdateableOp {
  public:
   graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
     static const uint8_t kBin[] = {0x61U, 0x62U, 0x63U, 0x64U};
@@ -320,7 +320,7 @@ class StOfflineLaunchWorkspaceOp : public OfflineLaunchOp {
   }
 };
 
-class StOfflineLaunchAttachedStreamOp : public OfflineLaunchOp {
+class StOfflineLaunchAttachedStreamOp : public ArgUpdateableOp {
  public:
   graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
     static const uint8_t kBin[] = {0x71U, 0x72U};
@@ -338,7 +338,7 @@ class StOfflineLaunchAttachedStreamOp : public OfflineLaunchOp {
   }
 };
 
-class StOfflineLaunchNoAddLaunchOp : public OfflineLaunchOp {
+class StOfflineLaunchNoAddLaunchOp : public ArgUpdateableOp {
  public:
   graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
     (void)ctx;
@@ -346,7 +346,7 @@ class StOfflineLaunchNoAddLaunchOp : public OfflineLaunchOp {
   }
 };
 
-class StOfflineLaunchMultipleLaunchesOp : public OfflineLaunchOp {
+class StOfflineLaunchMultipleLaunchesOp : public ArgUpdateableOp {
  public:
   graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
     static const uint8_t kBin0[] = {0x41U, 0x42U};
@@ -372,7 +372,7 @@ class StOfflineLaunchMultipleLaunchesOp : public OfflineLaunchOp {
   }
 };
 
-class StOfflineLaunchCopyMoveOp : public OfflineLaunchOp {
+class StOfflineLaunchCopyMoveOp : public ArgUpdateableOp {
  public:
   graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
     static const uint8_t kBin[] = {0x81U, 0x82U, 0x83U};
@@ -416,7 +416,7 @@ class StOfflineLaunchCopyMoveOp : public OfflineLaunchOp {
   }
 };
 
-class StOfflineLaunchDeclareFailOp : public OfflineLaunchOp {
+class StOfflineLaunchDeclareFailOp : public ArgUpdateableOp {
  public:
   graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
     (void)ctx;
@@ -424,7 +424,7 @@ class StOfflineLaunchDeclareFailOp : public OfflineLaunchOp {
   }
 };
 
-void RegisterOfflineLaunchOpForSt(const char *const op_type, std::function<std::unique_ptr<BaseCustomOp>()> creator) {
+void RegisterArgUpdateableOpForSt(const char *const op_type, std::function<std::unique_ptr<BaseCustomOp>()> creator) {
   const auto ret = CustomOpFactory::RegisterCustomOpCreator(op_type, std::move(creator));
   EXPECT_TRUE((ret == GRAPH_SUCCESS) || (ret == GRAPH_FAILED));
 }
@@ -724,7 +724,7 @@ TEST_F(GeIrBuildTest, OfflineLaunchMobileBuildDoesNotWriteCustomOpsPartition) {
   (void)std::remove(omc_file.c_str());
   (void)std::remove((output_file + ".om").c_str());
 
-  RegisterOfflineLaunchOpForSt(kOfflineLaunchMobileOpType, []() -> std::unique_ptr<BaseCustomOp> {
+  RegisterArgUpdateableOpForSt(kOfflineLaunchMobileOpType, []() -> std::unique_ptr<BaseCustomOp> {
     return std::make_unique<StOfflineLaunchMobileOp>();
   });
   RegisterOfflineLaunchInferForSt(kOfflineLaunchMobileOpType);
@@ -772,7 +772,7 @@ TEST_F(GeIrBuildTest, OfflineLaunchMobileBuildSupportsWorkspaceProbeAndFinalTask
   (void)std::remove(omc_file.c_str());
   (void)std::remove((output_file + ".om").c_str());
   ScopedRealCustomOpsKernelBuilderForSt custom_builder_guard;
-  RegisterOfflineLaunchOpForSt(kOfflineLaunchWorkspaceOpType, []() -> std::unique_ptr<BaseCustomOp> {
+  RegisterArgUpdateableOpForSt(kOfflineLaunchWorkspaceOpType, []() -> std::unique_ptr<BaseCustomOp> {
     return std::make_unique<StOfflineLaunchWorkspaceOp>();
   });
   RegisterOfflineLaunchInferForSt(kOfflineLaunchWorkspaceOpType);
@@ -818,7 +818,7 @@ TEST_F(GeIrBuildTest, OfflineLaunchMobileBuildFailsForInvalidLaunchPlan) {
     }
     ScopedGeOptionsForMobileSt ge_options_guard;
     ScopedRealCustomOpsKernelBuilderForSt custom_builder_guard;
-    RegisterOfflineLaunchOpForSt(invalid_case.op_type, invalid_case.creator);
+    RegisterArgUpdateableOpForSt(invalid_case.op_type, invalid_case.creator);
     RegisterOfflineLaunchInferForSt(invalid_case.op_type);
 
     std::map<AscendString, AscendString> init_options;
@@ -846,7 +846,7 @@ TEST_F(GeIrBuildTest, OfflineLaunchMobileBuildExercisesCopyAndMoveSemantics) {
   }
   ScopedGeOptionsForMobileSt ge_options_guard;
   ScopedRealCustomOpsKernelBuilderForSt custom_builder_guard;
-  RegisterOfflineLaunchOpForSt(kOfflineLaunchCopyMoveOpType, []() -> std::unique_ptr<BaseCustomOp> {
+  RegisterArgUpdateableOpForSt(kOfflineLaunchCopyMoveOpType, []() -> std::unique_ptr<BaseCustomOp> {
     return std::make_unique<StOfflineLaunchCopyMoveOp>();
   });
   RegisterOfflineLaunchInferForSt(kOfflineLaunchCopyMoveOpType);
@@ -874,7 +874,7 @@ TEST_F(GeIrBuildTest, OfflineLaunchMobileBuildFailsWhenDeclareOfflineLaunchFails
   }
   ScopedGeOptionsForMobileSt ge_options_guard;
   ScopedRealCustomOpsKernelBuilderForSt custom_builder_guard;
-  RegisterOfflineLaunchOpForSt(kOfflineLaunchDeclareFailOpType, []() -> std::unique_ptr<BaseCustomOp> {
+  RegisterArgUpdateableOpForSt(kOfflineLaunchDeclareFailOpType, []() -> std::unique_ptr<BaseCustomOp> {
     return std::make_unique<StOfflineLaunchDeclareFailOp>();
   });
   RegisterOfflineLaunchInferForSt(kOfflineLaunchDeclareFailOpType);

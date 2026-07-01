@@ -151,7 +151,7 @@ class MockCompileContextOutputOp : public EagerExecuteOp, public CompilableOp {
   }
 };
 
-class MockOfflineLaunchCustomOp : public OfflineLaunchOp, public MockPortableCustomOp {
+class MockOfflineLaunchCustomOp : public ArgUpdateableOp, public MockPortableCustomOp {
  public:
   graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
     static const uint8_t kBin[] = {0x11U, 0x22U, 0x33U, 0x44U};
@@ -170,7 +170,7 @@ class MockOfflineLaunchCustomOp : public OfflineLaunchOp, public MockPortableCus
   }
 };
 
-class MockOfflineLaunchWithConstInputCustomOp : public OfflineLaunchOp, public MockPortableCustomOp {
+class MockOfflineLaunchWithConstInputCustomOp : public ArgUpdateableOp, public MockPortableCustomOp {
  public:
   graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
     static const uint8_t kBin[] = {0x11U, 0x22U, 0x33U, 0x44U};
@@ -191,7 +191,7 @@ class MockOfflineLaunchWithConstInputCustomOp : public OfflineLaunchOp, public M
   }
 };
 
-class MockOfflineLaunchWithWorkspaceCustomOp : public OfflineLaunchOp, public MockPortableCustomOp {
+class MockOfflineLaunchWithWorkspaceCustomOp : public ArgUpdateableOp, public MockPortableCustomOp {
  public:
   graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
     static const uint8_t kBin[] = {0x21U, 0x22U, 0x23U, 0x24U};
@@ -212,7 +212,7 @@ class MockOfflineLaunchWithWorkspaceCustomOp : public OfflineLaunchOp, public Mo
   }
 };
 
-class MockOfflineLaunchWithMultipleWorkspacesCustomOp : public OfflineLaunchOp, public MockPortableCustomOp {
+class MockOfflineLaunchWithMultipleWorkspacesCustomOp : public ArgUpdateableOp, public MockPortableCustomOp {
  public:
   graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
     static const uint8_t kBin[] = {0x25U, 0x26U, 0x27U, 0x28U};
@@ -235,7 +235,7 @@ class MockOfflineLaunchWithMultipleWorkspacesCustomOp : public OfflineLaunchOp, 
   }
 };
 
-class MockOfflineLaunchWithMultipleLaunchesCustomOp : public OfflineLaunchOp, public MockPortableCustomOp {
+class MockOfflineLaunchWithMultipleLaunchesCustomOp : public ArgUpdateableOp, public MockPortableCustomOp {
  public:
   graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
     static const uint8_t kBin0[] = {0x61U, 0x62U};
@@ -261,7 +261,7 @@ class MockOfflineLaunchWithMultipleLaunchesCustomOp : public OfflineLaunchOp, pu
   }
 };
 
-class MockOfflineLaunchWithAttachedStreamCustomOp : public OfflineLaunchOp, public MockPortableCustomOp {
+class MockOfflineLaunchWithAttachedStreamCustomOp : public ArgUpdateableOp, public MockPortableCustomOp {
  public:
   graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
     static const uint8_t kBin[] = {0x81U, 0x82U};
@@ -279,7 +279,7 @@ class MockOfflineLaunchWithAttachedStreamCustomOp : public OfflineLaunchOp, publ
   }
 };
 
-class MockOfflineLaunchWithMismatchStreamCustomOp : public OfflineLaunchOp, public MockPortableCustomOp {
+class MockOfflineLaunchWithMismatchStreamCustomOp : public ArgUpdateableOp, public MockPortableCustomOp {
  public:
   graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
     static const uint8_t kBin[] = {0x91U, 0x92U};
@@ -298,7 +298,7 @@ class MockOfflineLaunchWithMismatchStreamCustomOp : public OfflineLaunchOp, publ
 
 std::atomic_uint32_t g_mismatch_workspace_execute_count{0U};
 
-class MockOfflineLaunchWithMismatchedWorkspaceCustomOp : public OfflineLaunchOp, public MockPortableCustomOp {
+class MockOfflineLaunchWithMismatchedWorkspaceCustomOp : public ArgUpdateableOp, public MockPortableCustomOp {
  public:
   graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
     static const uint8_t kBin[] = {0x31U, 0x32U, 0x33U, 0x34U};
@@ -318,7 +318,7 @@ class MockOfflineLaunchWithMismatchedWorkspaceCustomOp : public OfflineLaunchOp,
   }
 };
 
-class MockOfflineLaunchWithConstInputAndWorkspaceCustomOp : public OfflineLaunchOp, public MockPortableCustomOp {
+class MockOfflineLaunchWithConstInputAndWorkspaceCustomOp : public ArgUpdateableOp, public MockPortableCustomOp {
  public:
   graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
     static const uint8_t kBin[] = {0x41U, 0x42U, 0x43U, 0x44U};
@@ -348,7 +348,7 @@ enum class InvalidOfflineLaunchCase {
   kEmptyArgs,
 };
 
-class MockOfflineLaunchWithoutPortableCustomOp : public OfflineLaunchOp {
+class MockOfflineLaunchWithoutPortableCustomOp : public ArgUpdateableOp {
  public:
   graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
     static const uint8_t kBin[] = {0xA1U, 0xA2U, 0xA3U, 0xA4U};
@@ -367,7 +367,7 @@ class MockOfflineLaunchWithoutPortableCustomOp : public OfflineLaunchOp {
   }
 };
 
-class MockOfflineLaunchWithoutAddLaunchCustomOp : public OfflineLaunchOp, public MockPortableCustomOp {
+class MockOfflineLaunchWithoutAddLaunchCustomOp : public ArgUpdateableOp, public MockPortableCustomOp {
  public:
   graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
     (void)ctx;
@@ -375,7 +375,7 @@ class MockOfflineLaunchWithoutAddLaunchCustomOp : public OfflineLaunchOp, public
   }
 };
 
-class MockOfflineLaunchReturnsInternalErrorCustomOp : public OfflineLaunchOp, public MockPortableCustomOp {
+class MockOfflineLaunchReturnsInternalErrorCustomOp : public ArgUpdateableOp, public MockPortableCustomOp {
  public:
   graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
     (void)ctx;
@@ -383,7 +383,7 @@ class MockOfflineLaunchReturnsInternalErrorCustomOp : public OfflineLaunchOp, pu
   }
 };
 
-class MockInvalidOfflineLaunchCustomOp : public OfflineLaunchOp, public MockPortableCustomOp {
+class MockInvalidOfflineLaunchCustomOp : public ArgUpdateableOp, public MockPortableCustomOp {
  public:
   explicit MockInvalidOfflineLaunchCustomOp(const InvalidOfflineLaunchCase invalid_case)
       : invalid_case_(invalid_case) {}
@@ -931,7 +931,7 @@ TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskFailsWhenCustomOpNotRegistered
   ExpectGenerateTaskFailed("TestUnregisteredCustomOp_BuilderTest");
 }
 
-TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskFailsWhenRegisteredOpIsNotOfflineLaunchOp) {
+TEST_F(UtestCustomOpsKernelInfoStore, GenerateTaskFailsWhenRegisteredOpIsNotArgUpdateableOp) {
   const std::string kTestOpType = "TestBaseOnlyCustomOp_BuilderTest";
   auto creator = []() -> std::unique_ptr<BaseCustomOp> { return std::make_unique<MockBaseOnlyCustomOp>(); };
   ASSERT_EQ(CustomOpFactory::RegisterCustomOpCreator(AscendString(kTestOpType.c_str()), creator), GRAPH_SUCCESS);

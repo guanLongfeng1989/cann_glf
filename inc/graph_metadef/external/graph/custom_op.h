@@ -82,9 +82,9 @@ class EagerExecuteOp : virtual public BaseCustomOp {
   virtual graphStatus Execute(gert::EagerOpExecutionContext *ctx) = 0;
 };
 
-class OfflineLaunchOp : virtual public BaseCustomOp {
+class ArgUpdateableOp : virtual public BaseCustomOp {
  public:
-  ~OfflineLaunchOp() override = default;
+  ~ArgUpdateableOp() override = default;
   /**
    * 声明离线 launch 参数，OMC 编译期调用。
    * 当前 OMC TaskDef 生成仅支持单次 AddLaunch 和主 stream launch。

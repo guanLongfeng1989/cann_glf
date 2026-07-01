@@ -557,8 +557,8 @@ Status CustomOpsKernelBuilder::GenerateTask(const Node &node, RunContext &contex
   auto *const base_custom_op_ptr = CustomOpFactory::CreateOrGetCustomOp(AscendString(op_desc->GetTypePtr()));
   GE_ASSERT_NOTNULL(base_custom_op_ptr, "Create custom op failed, op_name:%s, op_type:%s", op_desc->GetNamePtr(),
                     op_desc->GetTypePtr());
-  auto *const offline_launch_op_ptr = dynamic_cast<OfflineLaunchOp *>(base_custom_op_ptr);
-  GE_ASSERT_NOTNULL(offline_launch_op_ptr, "Custom op does not implement OfflineLaunchOp, op_name:%s, op_type:%s",
+  auto *const offline_launch_op_ptr = dynamic_cast<ArgUpdateableOp *>(base_custom_op_ptr);
+  GE_ASSERT_NOTNULL(offline_launch_op_ptr, "Custom op does not implement ArgUpdateableOp, op_name:%s, op_type:%s",
                     op_desc->GetNamePtr(), op_desc->GetTypePtr());
 
   std::vector<std::unique_ptr<uint8_t[]>> input_tensor_holders;
