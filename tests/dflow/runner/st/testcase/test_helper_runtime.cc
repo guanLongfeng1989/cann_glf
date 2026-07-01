@@ -1008,10 +1008,12 @@ cp ./temp_udf_st/build/_test/Ascend/release/func_pp0_release.tar.gz ./temp_udf_s
 cp ./temp_udf_st/build/_test/X86/release/func_pp1_release.tar.gz ./temp_udf_st/build/_test/Ascend/release/
 )";
     (void)system(cmd.c_str());
+    setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   }
 
   static void TearDownTestSuite() {
     (void)system("rm -rf ./temp_udf_st");
+    unsetenv("AUTOFUSE_FLAGS");
   }
 
   void SetUp() {

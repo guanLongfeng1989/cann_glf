@@ -247,21 +247,22 @@ class AutoFuseConfig {
                                                                      improve_precision_blacklist.end());
   }
 
-  void LoweringEnableConfigUpdate(bool &enableSwitch, const std::string &nodeName,
+  void LoweringEnableConfigUpdate(bool &enableSwitchOutput, const std::string &nodeName,
                                   const std::unordered_map<std::string, std::string> &all_flags) const {
     auto enable_lowering_node_types = all_flags.find("--autofuse_enable_pass");
     if (enable_lowering_node_types != all_flags.end()) {
       std::vector<std::string> autofuse_lowering_node_types = Split(enable_lowering_node_types->second, ',');
-      enableSwitch = std::find(autofuse_lowering_node_types.begin(), autofuse_lowering_node_types.end(), nodeName) !=
+      bool enableSwitch = std::find(autofuse_lowering_node_types.begin(), autofuse_lowering_node_types.end(), nodeName) !=
                      autofuse_lowering_node_types.end();
       auto disable_lowering_node_types = all_flags.find("--autofuse_disable_pass");
       if (disable_lowering_node_types != all_flags.end()) {
         autofuse_lowering_node_types = Split(disable_lowering_node_types->second, ',');
         bool disableSwitch = std::find(autofuse_lowering_node_types.begin(), autofuse_lowering_node_types.end(),
                                        nodeName) != autofuse_lowering_node_types.end();
-        if (disableSwitch && enableSwitch) {
-          GELOGW("%s for --autofuse_disable_pass and --autofuse_enable_pass cannot be set", nodeName.c_str());
-          enableSwitch = false;
+        if (disableSwitch) {
+          enableSwitchOutput = false;
+        } else if (enableSwitch) {
+          enableSwitchOutput = true;
         }
       }
     }
@@ -334,8 +335,8 @@ class AutoFuseConfig {
   void UpdateAutoFuseConfigByEnv() {
     std::unordered_map<std::string, std::string> all_flags;
     (void)ReadAutoFuseEnv(all_flags);
-    bool enable_lowering_concat = false;
-    bool enable_lowering_reduce = false;
+    bool enable_lowering_concat = true;
+    bool enable_lowering_reduce = true;
     bool enable_lowering_slice = false;
     bool enable_lowering_split = false;
     bool enable_lowering_transpose = false;
