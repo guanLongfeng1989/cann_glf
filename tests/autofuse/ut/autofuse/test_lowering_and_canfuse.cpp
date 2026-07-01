@@ -99,12 +99,12 @@ class LoweringAndCanfuseUT : public testing::Test {
     AutoFuseConfig::MutableConfig().MutableLoweringConfig().experimental_lowering_split = true;
     AutoFuseConfig::MutableConfig().MutableLoweringConfig().experimental_lowering_slice = true;
     AutoFuseConfig::MutableConfig().MutableLoweringConfig().experimental_lowering_reduce = true;
-    dlog_setlevel(ASCGEN_MODULE_NAME, DLOG_ERROR, 0);
+    dlog_setlevel(ASCGEN_MODULE_NAME, DLOG_DEBUG, 0);
     es_graph_ = std::unique_ptr<es::Graph>(new es::Graph("graph"));
     RegisterAllOpCreator();
   }
   void TearDown() override {
-    dlog_setlevel(ASCGEN_MODULE_NAME, DLOG_ERROR, 0);
+    dlog_setlevel(ASCGEN_MODULE_NAME, DLOG_DEBUG, 0);
   }
   std::unique_ptr<es::Graph> es_graph_;
 
@@ -1950,6 +1950,44 @@ TEST_F(LoweringAndCanfuseUT, BroadcastToProdAxisProbe) {
   }
   EXPECT_EQ(broadcast_count, 1U);
   EXPECT_GT(prod_count, 0U);
+  SetCurShapeEnvContext(nullptr);
+}
+
+TEST_F(LoweringAndCanfuseUT, StridedSliceV3BasicLowering) {
+  // 1. 直接在 TEST_F 内部构图，完美解决 es_graph_ 的作用域问题
+  auto x = es_graph_->CreateInput(0, "x", nullptr);
+  x.SetSymbolShape({"4", "4"});
+
+  auto begin = CreateConst(*es_graph_, ge::DT_INT64, {2}, std::vector<int64_t>{0, 0});
+  begin.SetSymbolShape({"2"});
+
+  auto end = CreateConst(*es_graph_, ge::DT_INT64, {2}, std::vector<int64_t>{2, 2});
+  end.SetSymbolShape({"2"});
+
+  auto slice_v3 = es::StridedSliceV3(x, begin, end);
+  slice_v3.SetSymbolShape({"2", "2"});
+
+  es_graph_->SetOutput(slice_v3, 0);
+
+  // 2. 执行后续的 Lowering 与验证流程
+  auto graph = es_graph_->Build();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+
+  ge::PatternFusion patter_fusion;
+  ASSERT_EQ(patter_fusion.RunAllPatternFusion(cg), GRAPH_SUCCESS);
+  
+  ge::AscIrLowerer lowerer;
+  ASSERT_EQ(lowerer.Lowering(cg), GRAPH_SUCCESS);
+  ASSERT_EQ(asc_adapt::GeFallback(cg), GRAPH_SUCCESS);
+
+  FusionStrategySolver fusion_strategy_solver;
+  FusionDeciderRegistry::Instance().Register(std::unique_ptr<FusionDecider>(new AscBackendFusionDecider()));
+  EXPECT_EQ(fusion_strategy_solver.Fuse(cg), SUCCESS);
+
+  ASSERT_EQ(lowerer.Lifting(cg), GRAPH_SUCCESS);
+  AscBackendPostProcessor post_processor;
+  EXPECT_EQ(post_processor.Do(cg), SUCCESS);
+  
   SetCurShapeEnvContext(nullptr);
 }
 
