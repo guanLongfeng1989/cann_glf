@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "common/ge_common/ge_types.h"
+#include "framework/common/ge_visibility.h"
 
 namespace gert {
 struct Om2ModelData;
@@ -27,7 +28,7 @@ class Tensor;
 }  // namespace gert
 
 namespace ge {
-class Om2ModelManager {
+class VISIBILITY_EXPORT Om2ModelManager {
  public:
   static Om2ModelManager &GetInstance();
 

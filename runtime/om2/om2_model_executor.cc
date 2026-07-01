@@ -34,6 +34,9 @@
 #include "om2_malloc_helper.h"
 #include "om2_var_manager.h"
 #include "zip_archive_reader.h"
+#include "common/om2/om2_model_data.h"
+#include "common/helper/om2/om2_zip_serializer.h"
+#include "ge/ge_ir_build.h"
 
 namespace gert {
 namespace {
@@ -379,6 +382,23 @@ void ParseOpAttrJsonToMapInternal(const ge::JsonFile &op_attr_json,
     }
   }
 }
+
+ge::JsonFile Om2ConstantsConfigToJson(const gert::Om2ConstantsConfig &config) {
+  ge::JsonFile json_file;
+  (void)json_file.Set("internal_weight_size", config.internal_weight_size);
+  auto const_json_object = ge::JsonFile::json::object();
+  for (const auto &[key, meta] : config.consts) {
+    ge::JsonFile const_info;
+    (void)const_info.Set("index", meta.index);
+    (void)const_info.Set("type", meta.type);
+    (void)const_info.Set("file_name", meta.file_name);
+    (void)const_info.Set("offset", meta.offset);
+    (void)const_info.Set("size", meta.size);
+    const_json_object[key] = const_info.Raw();
+  }
+  (void)json_file.Set("consts", const_json_object);
+  return json_file;
+}
 }  // namespace
 
 class Om2ModelExecutor::Impl {
@@ -418,6 +438,37 @@ class Om2ModelExecutor::Impl {
     return ge::SUCCESS;
   }
 
+  ge::Status LoadFromOm2ModelData(const gert::Om2ModelData &om2_data, ge::ReadonlyByteBuffer &weight_buf,
+                                  std::vector<KernelBinInfo> &kernel_bin_info) {
+    has_model_ = false;
+    CloseMemFd(run_model_info_.so_fd);
+    run_model_info_ = RunModelInfo();
+    model_meta_info_ = ModelMetaInfo();
+    weight_buf.reset(nullptr);
+    kernel_bin_info.clear();
+
+    GE_ASSERT_SUCCESS(LoadModelMetaFromStruct(om2_data.model_meta));
+    has_model_ = true;
+
+    GE_ASSERT_SUCCESS(BuildKernelBinInfoFromStruct(om2_data.kernel_binaries, kernel_bin_info));
+    GE_ASSERT_SUCCESS(LoadSoFromBuffer(om2_data.codegen_output.so_artifact));
+    GE_ASSERT_TRUE(!run_model_info_.so_file.empty(), "[OM2] Om2 compiled so not found in Om2ModelData.");
+
+    // Set up op_attr_json from debug_info
+    if (om2_data.debug_info.op_attr_json.IsValid()) {
+      run_model_info_.op_attr_json = om2_data.debug_info.op_attr_json;
+    } else {
+      run_model_info_.op_attr_json = ge::JsonFile(ge::JsonFile::json::object());
+    }
+
+    // Create a non-owning ReadonlyByteBuffer from the weight_data vector
+    if (!om2_data.weight_data.empty()) {
+      weight_buf = ge::ReadonlyByteBuffer(om2_data.weight_data.data(), ge::ConditionalDeleter{false});
+    }
+
+    return ge::SUCCESS;
+  }
+
  private:
   ge::Status ParseModelMetaInfo(const ge::JsonFile &model_meta_json) {
     GE_ASSERT_TRUE(model_meta_json.IsValid());
@@ -448,6 +499,50 @@ class Om2ModelExecutor::Impl {
     GE_ASSERT_SUCCESS(SetTensorDesc(outputs, model_meta_info_.output_desc));
     // Output desc currently uses the same schema for both old and new model desc views.
     model_meta_info_.output_desc_v2 = model_meta_info_.output_desc;
+    return ge::SUCCESS;
+  }
+
+  ge::Status LoadModelMetaFromStruct(const gert::Om2ModelMeta &meta) {
+    run_model_info_.model_name = meta.model_name;
+    run_model_info_.root_graph_name = meta.root_graph_name.empty() ? meta.model_name : meta.root_graph_name;
+    model_meta_info_.work_size = meta.work_size;
+    model_meta_info_.dynamic_batch_info = meta.dynamic_batch_info;
+    model_meta_info_.dynamic_type = meta.dynamic_type;
+    model_meta_info_.dynamic_output_shape = meta.dynamic_output_shape;
+    model_meta_info_.user_designate_shape_order = meta.user_designate_shape_order;
+    model_meta_info_.input_desc = meta.input_desc;
+    model_meta_info_.input_desc_v2 = meta.input_desc_v2;
+    model_meta_info_.origin_input_dims = meta.origin_input_dims;
+    model_meta_info_.output_desc = meta.output_desc;
+    model_meta_info_.output_desc_v2 = meta.output_desc_v2;
+    return ge::SUCCESS;
+  }
+
+  ge::Status BuildKernelBinInfoFromStruct(const std::vector<gert::Om2KernelBinary> &kernels,
+                                          std::vector<KernelBinInfo> &info) {
+    info.clear();
+    for (const auto &k : kernels) {
+      KernelBinInfo bin_info;
+      bin_info.file = k.name;
+      // Create a non-owning ReadonlyByteBuffer from the kernel data vector
+      if (!k.data.empty()) {
+        bin_info.data = ge::ReadonlyByteBuffer(k.data.data(), ge::ConditionalDeleter{false});
+        bin_info.data_size = k.data.size();
+      } else {
+        bin_info.data_size = 0U;
+      }
+      info.push_back(std::move(bin_info));
+    }
+    return ge::SUCCESS;
+  }
+
+  ge::Status LoadSoFromBuffer(const ge::Om2CodegenArtifact &so) {
+    if (so.data.empty() || so.file_name.empty()) {
+      GELOGE(ge::FAILED, "[OM2] SO artifact data or file_name is empty.");
+      return ge::FAILED;
+    }
+    GE_ASSERT_SUCCESS(CreateSoMemFd(so.file_name, so.data.data(), so.data.size(),
+                                    run_model_info_.so_file, run_model_info_.so_fd));
     return ge::SUCCESS;
   }
 
@@ -568,6 +663,77 @@ class Om2ModelExecutor::Impl {
     std::vector<void *> constants;
     GE_ASSERT_SUCCESS(
         CreateModel(model_data, weight_buf, kernel_bin_info, constants_json, load_arg, session_id, constants));
+    GE_ASSERT_SUCCESS(InitModelDumpInfo(load_arg));
+    ReportModelLoadBegin();
+    GE_ASSERT_SUCCESS(LoadModel());
+    ReportModelLoadEnd();
+    GE_ASSERT_SUCCESS(DispatchDumpInfo());
+    weight_buf.reset(nullptr);
+    kernel_bin_info.clear();
+    return ge::GRAPH_SUCCESS;
+  }
+
+  ge::Status PrepareConstantsFromStruct(const gert::Om2ConstantsConfig &constants_config,
+                                        const ge::ReadonlyByteBuffer &weight_buf,
+                                        const Om2ModelLoadArg &load_arg, std::vector<void *> &constants) {
+    // Convert Om2ConstantsConfig to JsonFile for compatibility with existing parsing logic
+    const auto constants_json = Om2ConstantsConfigToJson(constants_config);
+    std::vector<Om2ConstItem> const_items;
+    size_t internal_weight_size = 0U;
+    GE_ASSERT_SUCCESS(ParseConstItems(constants_json, const_items, internal_weight_size));
+    if (const_items.empty()) {
+      return ge::SUCCESS;
+    }
+    ClassifiedConstItems classified_items;
+    GE_ASSERT_SUCCESS(ClassifyConstItems(const_items, classified_items));
+    constants.resize(classified_items.max_index + 1U, nullptr);
+    std::map<std::string, ge::FileConstantMem> user_file_const_mems;
+    GE_ASSERT_SUCCESS(BuildUserFileConstMemMap(load_arg.file_constant_mems, user_file_const_mems));
+    GE_ASSERT_SUCCESS(
+        PrepareInternalConsts(weight_buf, load_arg, classified_items.internal_consts, internal_weight_size, constants));
+    // For the new path, we don't have model_data, so pass a dummy
+    ge::ModelData dummy_model_data;
+    GE_ASSERT_SUCCESS(
+        PrepareCombinedConsts(dummy_model_data, user_file_const_mems, classified_items.combined_consts, constants));
+    GE_ASSERT_SUCCESS(
+        PrepareIndividualConsts(dummy_model_data, user_file_const_mems, classified_items.individual_consts, constants));
+    return ge::SUCCESS;
+  }
+
+  ge::Status CreateModelFromStruct(const gert::Om2ConstantsConfig &constants_config,
+                                   ge::ReadonlyByteBuffer &weight_buf,
+                                   std::vector<KernelBinInfo> &kernel_bin_info, const Om2ModelLoadArg &load_arg,
+                                   uint64_t session_id, std::vector<void *> &constants) {
+    GE_ASSERT_TRUE(has_model_);
+    GE_ASSERT_TRUE(load_arg.device_id >= 0, "[OM2][Check] Invalid device id.");
+    device_id_ = load_arg.device_id;
+    std::vector<const char *> bin_files(kernel_bin_info.size());
+    std::vector<const void *> bin_data(kernel_bin_info.size());
+    std::vector<size_t> bin_sizes(kernel_bin_info.size());
+    void *work_ptr = nullptr;
+    for (auto i = 0U; i < kernel_bin_info.size(); ++i) {
+      bin_files[i] = kernel_bin_info[i].file.c_str();
+      bin_data[i] = kernel_bin_info[i].data.get();
+      bin_sizes[i] = kernel_bin_info[i].data_size;
+    }
+    session_id_ = session_id;
+    GE_ASSERT_SUCCESS(PrepareWorkPtr(load_arg, work_ptr));
+    GE_ASSERT_SUCCESS(PrepareConstantsFromStruct(constants_config, weight_buf, load_arg, constants));
+    GE_ASSERT_SUCCESS(run_model_info_.create_func(
+        &run_model_info_.model_handle, &run_model_info_.rt_model_handle, bin_files.data(), bin_data.data(),
+        bin_sizes.data(), static_cast<int>(bin_data.size()), constants.empty() ? nullptr : constants.data(), work_ptr,
+        &session_id_, load_arg.model_id, dump_manager_.get()));
+    return ge::GRAPH_SUCCESS;
+  }
+
+  ge::Status CreateAndLoadModelFromStruct(const gert::Om2ConstantsConfig &constants_config,
+                                          ge::ReadonlyByteBuffer &weight_buf,
+                                          std::vector<KernelBinInfo> &kernel_bin_info,
+                                          const Om2ModelLoadArg &load_arg, uint64_t session_id) {
+    // The generated model consumes this pointer array during create/load, so keep it alive until LoadModel returns.
+    std::vector<void *> constants;
+    GE_ASSERT_SUCCESS(
+        CreateModelFromStruct(constants_config, weight_buf, kernel_bin_info, load_arg, session_id, constants));
     GE_ASSERT_SUCCESS(InitModelDumpInfo(load_arg));
     ReportModelLoadBegin();
     GE_ASSERT_SUCCESS(LoadModel());
@@ -952,16 +1118,26 @@ Om2ModelExecutor::~Om2ModelExecutor() {
 
 ge::Status Om2ModelExecutor::Load(ge::ModelData &model_data, const Om2ModelLoadArg &load_arg,
                                   const uint64_t session_id) const {
+  gert::Om2ModelData om2_data;
+  ge::ModelBufferData model_buf;
+  model_buf.data = std::shared_ptr<uint8_t>(static_cast<uint8_t *>(model_data.model_data),
+                                             [](uint8_t *) { /* non-owning */ });
+  model_buf.length = model_data.model_len;
+  GE_ASSERT_SUCCESS(ge::Om2ZipDeserializer::Deserialize(model_buf, om2_data));
+  return Load(om2_data, load_arg, session_id);
+}
+
+ge::Status Om2ModelExecutor::Load(const gert::Om2ModelData &model_data, const Om2ModelLoadArg &load_arg,
+                                  const uint64_t session_id) const {
   ge::ReadonlyByteBuffer weight_buf;
-  ge::JsonFile constants_json;
   std::vector<KernelBinInfo> kernel_bin_info;
-  GE_CHK_STATUS_RET(impl_->ParseModel(model_data, weight_buf, constants_json, kernel_bin_info),
-                    "[OM2][Load] Parse model failed.");
+  GE_CHK_STATUS_RET(impl_->LoadFromOm2ModelData(model_data, weight_buf, kernel_bin_info),
+                    "[OM2][Load] Load from Om2ModelData failed.");
   GE_ASSERT_SUCCESS(impl_->LoadSharedObject());
   GE_ASSERT_SUCCESS(impl_->ResolveSymbols());
   GE_ASSERT_SUCCESS(impl_->CreateDumpManager(load_arg));
-  GE_ASSERT_SUCCESS(
-      impl_->CreateAndLoadModel(model_data, weight_buf, kernel_bin_info, constants_json, load_arg, session_id));
+  GE_ASSERT_SUCCESS(impl_->CreateAndLoadModelFromStruct(model_data.constants_config, weight_buf, kernel_bin_info,
+                                                        load_arg, session_id));
   return ge::SUCCESS;
 }
 
