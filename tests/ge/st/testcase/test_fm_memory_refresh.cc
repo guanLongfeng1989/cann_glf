@@ -12,6 +12,7 @@
 #include <memory>
 #include <numeric>
 #include <string>
+#include <cstdlib>
 #include "common/share_graph.h"
 #include "faker/global_data_faker.h"
 #include "faker/fake_value.h"
@@ -491,10 +492,12 @@ class FmMemoryRefreshTest : public testing::Test {
   void SetUp() {
     ModelManager::GetInstance().ClearAicpuSo();
     MockGenerateTask();
+    setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   }
   void TearDown() {
     OpsKernelBuilderRegistry::GetInstance().Unregister("AiCoreLib");
     OpsKernelBuilderRegistry::GetInstance().Unregister("RTSLib");
+    unsetenv("AUTOFUSE_FLAGS");
   }
 };
 

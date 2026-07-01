@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include <cstdlib>
 
 #include "macro_utils/dt_public_scope.h"
 #include "generator/ge_generator.h"
@@ -68,6 +69,7 @@ class UtestGeGenerator : public testing::Test {
     // register infer func of data/netoutput
     OperatorFactoryImpl::RegisterInferShapeFunc("Data", InferFunctionStub);
     OperatorFactoryImpl::RegisterInferShapeFunc("NetOutput", InferFunctionStub);
+    setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   }
 
   void TearDown() {
@@ -81,6 +83,7 @@ class UtestGeGenerator : public testing::Test {
     system(("rm -rf " + path_so).c_str());
     OperatorFactoryImpl::operator_infershape_funcs_->erase("Data");
     OperatorFactoryImpl::operator_infershape_funcs_->erase("NetOutput");
+    unsetenv("AUTOFUSE_FLAGS");
   }
 
   class FakeOpsKernelInfoStore : public OpsKernelInfoStore {

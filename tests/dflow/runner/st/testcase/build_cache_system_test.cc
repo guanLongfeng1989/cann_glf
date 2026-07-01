@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
+#include <cstdlib>
 #include "nlohmann/json.hpp"
 #include "mmpa/mmpa_api.h"
 #include "ge/ge_api.h"
@@ -66,9 +67,11 @@ Graph BuildConstantGraph(const std::string &name) {
 class BuildCacheTest : public testing::Test {
   void SetUp() {
     system("mkdir ./build_cache_dir");
+    setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   }
   void TearDown() {
     system("rm -fr ./build_cache_dir");
+    unsetenv("AUTOFUSE_FLAGS");
   }
 };
 

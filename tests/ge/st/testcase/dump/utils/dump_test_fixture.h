@@ -18,6 +18,7 @@
 
 // Headers for setting up test framework.
 #include <gtest/gtest.h>
+#include <cstdlib>
 #include "framework/ge_runtime_stub/include/common/dump_checker.h"  // DumpCheckRuntimeStub
 #include "ge_running_env/ge_running_env_faker.h"                    // GeRunningEnvFaker
 #include "ge_running_env/scoped_unset_ld_preload.h"                 // GeRunningEnvFaker
@@ -73,10 +74,12 @@ class DumpST : public ::testing::Test {
       tasks.emplace_back(AiCoreTaskDefBuilder(node).BuildTask(dynamic));
       return SUCCESS;
     });
+    setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   }
   static void TearDownTestSuite() {
     GeRunningEnvFaker().Reset();
     ASSERT_EQ(GEFinalize(), SUCCESS);
+    unsetenv("AUTOFUSE_FLAGS");
   }
 
  protected:

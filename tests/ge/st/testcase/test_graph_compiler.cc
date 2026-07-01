@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include <cstdlib>
 #include "ge/ge_api.h"
 #include "ge/ge_api_v2.h"
 #include "graph/debug/ge_attr_define.h"
@@ -1328,6 +1329,7 @@ class GraphCompilerTest : public testing::Test {
     (void)ge::MemManager::Instance().Initialize(mem_type);
     ge::PlatformContext::GetInstance().SetPlatform("2201");
     MockGenerateTask();
+    setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   }
   void TearDown() {
     char runtime2_env[MMPA_MAX_PATH] = {'1'};
@@ -1339,6 +1341,7 @@ class GraphCompilerTest : public testing::Test {
     OpsKernelBuilderRegistry::GetInstance().Unregister("AIcoreEngine");
     unsetenv("ENABLE_DYNAMIC_SHAPE_MULTI_STREAM");
     RTS_STUB_TEARDOWN();
+    unsetenv("AUTOFUSE_FLAGS");
   }
 
  public:
