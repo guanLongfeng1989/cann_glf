@@ -5521,7 +5521,7 @@ TEST_F(SymbolicShapeInferenceUT, test_stridedslicev3_infershape_with_symbolic_be
     input_vec.emplace_back(ge::TensorAdapter::AsGeTensor(tensor));
   }
   for (int i = 0; i < 4; i++) {
-    std::vector<int64_t> vals = {0, 1, 2, 3};
+    std::vector<int64_t> vals = {1, 1, 2, 3};
     ge::Shape shape({4});
     ge::TensorDesc td{shape, ge::FORMAT_ND, DT_INT64};
     td.SetOriginShape(shape);
