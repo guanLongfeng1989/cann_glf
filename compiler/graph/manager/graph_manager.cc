@@ -17,6 +17,13 @@
 #include <string>
 #include <thread>
 #include <unordered_set>
+#include <time.h>
+#include <stdio.h>
+#include <sched.h>
+#include <unistd.h>
+#include <sys/resource.h>
+#include <mutex>
+#include <list>
 #include <openssl/sha.h>
 #include "common/checker.h"
 #include "common/math/math_util.h"
@@ -3374,6 +3381,48 @@ Status GraphManager::ProcessSubGraphWithMultiThreads(GraphManager *graph_manager
   return SUCCESS;
 }
 
+static void PrintEnvInfoOnce() {
+  static bool printed = false;
+  if (printed) {
+    return;
+  }
+  printed = true;
+  pid_t pid = getpid();
+  int cpu = sched_getcpu();
+  cpu_set_t cpuset;
+  CPU_ZERO(&cpuset);
+  sched_getaffinity(0, sizeof(cpuset), &cpuset);
+  int ncpus = CPU_COUNT(&cpuset);
+  printf("[thj_ts] env pid=%d cpu=%d ncpus=%d nice=%d\n", pid, cpu, ncpus, getpriority(PRIO_PROCESS, 0));
+  FILE *f = fopen("/proc/self/cgroup", "r");
+  if (f != nullptr) {
+    char line[256];
+    while (fgets(line, sizeof(line), f) != nullptr) {
+      printf("[thj_ts] cgroup %s", line);
+    }
+    fclose(f);
+  }
+  FILE *f2 = fopen("/proc/self/schedstat", "r");
+  if (f2 != nullptr) {
+    char line[256];
+    if (fgets(line, sizeof(line), f2) != nullptr) {
+      printf("[thj_ts] schedstat %s", line);
+    }
+    fclose(f2);
+  }
+  std::mutex mtx;
+  std::list<int> lst;
+  struct timespec t0, t1;
+  clock_gettime(CLOCK_REALTIME, &t0);
+  for (int i = 0; i < 1000; ++i) {
+    std::lock_guard<std::mutex> lk(mtx);
+    lst.emplace_back(i);
+  }
+  clock_gettime(CLOCK_REALTIME, &t1);
+  int64_t cost = (int64_t)(t1.tv_sec - t0.tv_sec) * 1000000000 + (t1.tv_nsec - t0.tv_nsec);
+  printf("[thj_ts] lock_emplace 1000x cost=%lld ns avg=%lld ns\n", (long long)cost, (long long)(cost / 1000));
+}
+
 // run graph async on session
 Status GraphManager::RunGraphAsync(const GraphId &graph_id, std::vector<gert::Tensor> inputs,
     uint64_t session_id, RunAsyncCallbackV2 callback) {
@@ -3393,6 +3442,11 @@ Status GraphManager::RunGraphAsync(const GraphId &graph_id, std::vector<gert::Te
   args->context = GetThreadLocalContext();
   args->callback = callback;
 
+  PrintEnvInfoOnce();
+  struct timespec ts_now;
+  clock_gettime(CLOCK_REALTIME, &ts_now);
+  args->ts[0] = (int64_t)ts_now.tv_sec * 1000000000 + ts_now.tv_nsec;
+  printf("[thj_ts] push_q1 graph_id=%u ts=%lld\n", graph_id, (long long)args->ts[0]);
   const bool ret = prerun_args_v2_q_.Push(args);
   GE_CHK_BOOL_RET_STATUS(ret, FAILED, "[Call][Push] failed, graph_id:%u.", graph_id);
 
@@ -3441,6 +3495,10 @@ void GraphManager::PreRunThreadV2() {
     if (!prerun_args_v2_q_.Pop(args)) {
       continue;
     }
+    struct timespec ts_now;
+    clock_gettime(CLOCK_REALTIME, &ts_now);
+    args->ts[1] = (int64_t)ts_now.tv_sec * 1000000000 + ts_now.tv_nsec;
+    printf("[thj_ts] pop_q1 graph_id=%u ts=%lld\n", args->graph_id, (long long)args->ts[1]);
     const auto graph_id = args->graph_id;
     GraphNodePtr graph_node = args->graph_node;
 
@@ -3517,6 +3575,10 @@ void GraphManager::PreRunThreadV2() {
     graph_node->SetRunFlag(true);
 
     args->context = GetThreadLocalContext();
+    struct timespec ts_now2;
+    clock_gettime(CLOCK_REALTIME, &ts_now2);
+    args->ts[2] = (int64_t)ts_now2.tv_sec * 1000000000 + ts_now2.tv_nsec;
+    printf("[thj_ts] push_q2 graph_id=%u ts=%lld\n", args->graph_id, (long long)args->ts[2]);
     PushRunArgs(args);
     GELOGI("[PreRunThread] Loop end.");
   }
