@@ -238,12 +238,16 @@ Status DeserializeCodegenArtifacts(const SimpleZipArchiveReader &reader,
     }
     Om2CodegenArtifact artifact;
     artifact.file_name = file_name;
-    std::string content;
-    GE_ASSERT_SUCCESS(ExtractEntryToString(reader, entry, content));
-    artifact.data = std::move(content);
     if (EndsWith(file_name, ".so")) {
+      // .so 是二进制文件，必须用二进制提取，不能用文本方式
+      std::vector<uint8_t> so_bytes;
+      GE_ASSERT_SUCCESS(ExtractEntryToBytes(reader, entry, so_bytes));
+      artifact.data = std::string(reinterpret_cast<const char *>(so_bytes.data()), so_bytes.size());
       model_data.codegen_output.so_artifact = std::move(artifact);
     } else {
+      std::string content;
+      GE_ASSERT_SUCCESS(ExtractEntryToString(reader, entry, content));
+      artifact.data = std::move(content);
       model_data.codegen_output.source_artifacts.push_back(std::move(artifact));
     }
   }
