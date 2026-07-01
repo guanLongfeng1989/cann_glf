@@ -1023,6 +1023,100 @@ TEST_F(LoweringAndCanfuseUT, CubeAndReshapeLoweringCanfuseCanNotFuseInThisChip) 
   SetCurShapeEnvContext(nullptr);
 }
 
+REG_OP(StridedSliceV3)
+    .INPUT(x, TensorType({BasicType(), DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))
+    .INPUT(begin, TensorType::IndexNumberType())
+    .INPUT(end, TensorType::IndexNumberType())
+    .OPTIONAL_INPUT(axes, TensorType::IndexNumberType())
+    .OPTIONAL_INPUT(strides, TensorType::IndexNumberType())
+    .OUTPUT(y, TensorType({BasicType(), DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))
+    .OP_END_FACTORY_REG(StridedSliceV3)
+
+TEST_F(LoweringAndCanfuseUT, StridedSliceV3LoweringCanfuseSymbolic) {  
+  [this]() {  
+    auto data0 = es_graph_->CreateInput(0, "data0", nullptr);  
+    data0.SetSymbolShape({"64", "96", "16"});  
+
+    // 1. 将原本的 CreateConst 改为 CreateInput，以便后续能手动注入 Symbolic Value
+    auto begin = es_graph_->CreateInput(1, "begin", nullptr);  
+    begin.SetSymbolShape({"3"});  
+    
+    auto end = es_graph_->CreateInput(2, "end", nullptr);  
+    end.SetSymbolShape({"3"});  
+
+    // axes 保持静态常量
+    auto axes = CreateConst(*es_graph_, ge::DT_INT64, {3}, std::vector<int64_t>{0, 1, 2});  
+    axes.SetSymbolShape({"3"});  
+
+    auto strides = es_graph_->CreateInput(3, "strides", nullptr);  
+    strides.SetSymbolShape({"3"});  
+
+    auto strided_slice_out = es::StridedSliceV3(data0, begin, end, axes, strides);  
+
+    auto esb_out = strided_slice_out.GetEsbTensor();  
+    strided_slice_out.SetSymbolShape({"64", "s_out_1", "16"});  
+    es_graph_->SetOutput(esb_out, 0);  
+  }();  
+
+  auto graph = es_graph_->Build();  
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);  
+  ASSERT_NE(cg, nullptr);
+
+  // 2. 参照最新的 InferShapeForRandomLikeDataInput 用例封装的符号注入 Lambda
+  auto set_node_symbolic_value = [](const ge::NodePtr& node, const std::vector<std::string>& symbol_names) {
+    ASSERT_NE(node, nullptr);
+    auto op_desc = node->GetOpDesc();
+    ASSERT_NE(op_desc, nullptr);
+    auto output_desc = op_desc->MutableOutputDesc(0);
+    ASSERT_NE(output_desc, nullptr);
+    
+    auto attr = output_desc->template GetOrCreateAttrsGroup<SymbolicDescAttr>();
+    ASSERT_NE(attr, nullptr);
+    
+    // 使用 std::make_unique 配合 emplace_back 注入符号
+    auto ptr = std::make_unique<std::vector<ge::Expression>>();
+    ASSERT_NE(ptr, nullptr);
+    for (const auto& name : symbol_names) {
+        ptr->emplace_back(Symbol(name));
+    }
+    attr->symbolic_tensor.SetSymbolicValue(std::move(ptr));
+  };
+
+  // 3. 直接手工注入指定的 s0 ~ s8 符号化值，不再需要专门的推导引擎
+  set_node_symbolic_value(cg->FindNode("begin"), {"s0", "s1", "s2"});
+  set_node_symbolic_value(cg->FindNode("end"), {"s3", "s4", "s5"});
+  set_node_symbolic_value(cg->FindNode("strides"), {"s6", "s7", "s8"});
+
+  // 4. 执行原有的图优化与 Lowering 校验，并带上前后对比打印
+  ge::PatternFusion patter_fusion;  
+  ASSERT_EQ(patter_fusion.RunAllPatternFusion(cg), GRAPH_SUCCESS);  
+
+  // --- LOWERING 前打印 ---
+  std::cout << "--- BEFORE LOWERING ---" << std::endl;
+  for (auto &node : cg->GetAllNodes()) {
+      std::cout << "Node: " << node->GetName() << ", Type: " << node->GetOpDesc()->GetType() << std::endl;
+  }
+
+  ge::AscIrLowerer lowerer;  
+  ASSERT_EQ(lowerer.Lowering(cg), GRAPH_SUCCESS);  
+  ASSERT_EQ(asc_adapt::GeFallback(cg), GRAPH_SUCCESS);  
+
+  // --- LOWERING 后打印 ---
+  std::cout << "--- AFTER LOWERING ---" << std::endl;
+  for (auto &node : cg->GetAllNodes()) {
+      std::cout << "Node: " << node->GetName() << ", Type: " << node->GetOpDesc()->GetType() << std::endl;
+  }
+
+  FusionStrategySolver fusion_strategy_solver;  
+  FusionDeciderRegistry::Instance().Register(std::unique_ptr<FusionDecider>(new AscBackendFusionDecider()));  
+  EXPECT_EQ(fusion_strategy_solver.Fuse(cg), SUCCESS);  
+
+  ASSERT_EQ(lowerer.Lifting(cg), GRAPH_SUCCESS);  
+  AscBackendPostProcessor post_processor;  
+  EXPECT_EQ(post_processor.Do(cg), SUCCESS);  
+  SetCurShapeEnvContext(nullptr);  
+}
+
 TEST_F(LoweringAndCanfuseUT, AbsAndSliceAndConcat) {
   [this]() {
     auto data0 = es_graph_->CreateInput(0, "data0", nullptr);
@@ -1284,7 +1378,7 @@ REG_OP(SplitV)
   [this]() {
     auto data0 = es_graph_->CreateInput(0, "data0", nullptr);
     data0.SetSymbolShape({"64", "96", "16"});
-    auto size_splits = CreateConst(*es_graph_, ge::DT_INT64, {1}, std::vector<int64_t>{32, 32, 32});
+    auto size_splits = CreateConst(*es_graph_, ge::DT_INT64, {3}, std::vector<int64_t>{32, 32, 32});
     size_splits.SetSymbolShape({"3"});
     auto split_dim = CreateConst(*es_graph_, ge::DT_INT64, {1}, std::vector<int64_t>{1});
     split_dim.SetSymbolShape({"1"});
