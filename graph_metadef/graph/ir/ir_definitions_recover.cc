@@ -13,6 +13,7 @@
 #include <cinttypes>
 #include <ostream>
 #include <sstream>
+#include <iostream>  // 确保文件头部引入了该头文件
 #include "graph/operator_factory.h"
 #include "graph/utils/op_desc_utils.h"
 #include "graph/normal_graph/op_desc_impl.h"
@@ -441,8 +442,20 @@ ge::graphStatus RecoverOpDescIrDefinition(const ge::OpDescPtr &desc, const std::
   return RecoverIrUtils::RecoverOpDescIrDefinition(desc, op_type);
 }
 
+
+
 bool CheckIrSpec(const ge::OpDescPtr &desc) {
+  if (desc == nullptr) {
+    std::cout << ">>>> [CheckIrSpec ERROR] desc is nullptr!" << std::endl;
+    return false;
+  }
+
   std::string op_type = desc->GetType();
+  
+  // 【埋点 1】入口打印：确认该节点是否真正触发了此函数
+  std::cout << ">>>> [CheckIrSpec ENTER] Node Name: " << desc->GetName() 
+            << " | OpType: " << op_type << std::endl;
+
   IrDefinition ir_def;
   ir_def.inited = false;
   RecoverIrUtils::InitIrDefinitionsIfNeed(op_type, ir_def);
@@ -462,13 +475,26 @@ bool CheckIrSpec(const ge::OpDescPtr &desc) {
   }
   size_t input_num = desc->GetInputsSize();
   size_t output_num = desc->GetOutputsSize();
+  
+  // 【埋点 2】核心数据打印：肉眼比对实际图节点和 IR 原型的输入输出数量
+  std::cout << "==== [CheckIrSpec DATA] Node: " << desc->GetName() << "\n"
+            << "   -> Actual Input Num: " << input_num << " | IR Expected Input Num: " << ir_def.inputs.size() << "\n"
+            << "   -> Actual Output Num: " << output_num << " | IR Expected Output Num: " << ir_def.outputs.size() << "\n"
+            << "   -> Is Input Dynamic: " << ir_input_include_dynamic << " | Is Output Dynamic: " << ir_output_include_dynamic << std::endl;
+
   GELOGD("Node:%s check input num is %d and ir input num is %d, output num is %d and ir output num is %d",
          desc->GetName().c_str(), input_num, ir_def.inputs.size(), output_num, ir_def.outputs.size());
+         
   if (((input_num != ir_def.inputs.size()) && !ir_input_include_dynamic) ||
       ((output_num != ir_def.outputs.size()) && !ir_output_include_dynamic)) {
     GELOGI("Node:%s inputs/outputs num changed, compatibility check skipped", desc->GetName().c_str());
+    
+    // 【埋点 3】失败出口 1：因输入输出数量不匹配而退出
+    std::cout << ">>>> [CheckIrSpec FAILED] Exit at Line " << __LINE__ 
+              << " due to Input/Output count mismatch!" << std::endl;
     return false;
   }
+  
   // attr
   const auto node_all_attrs = ge::AttrUtils::GetAllAttrs(desc);
   for (const auto &name : ir_def.attr_names) {
@@ -481,9 +507,16 @@ bool CheckIrSpec(const ge::OpDescPtr &desc) {
           "node[%s(%s)] missing attr name[%s], and cannot find default value for the attr,"
           " it may be REQUIRED_ATTR.",
           desc->GetName().c_str(), op_type.c_str(), name.c_str());
+          
+      // 【埋点 4】失败出口 2：因缺少必选属性且无默认值而退出
+      std::cout << ">>>> [CheckIrSpec FAILED] Exit at Line " << __LINE__ 
+                << " | Missing Required Attr: " << name << std::endl;
       return false;
     }
   }
+  
+  // 【埋点 5】成功出口：该函数完全通过，没有问题
+  std::cout << ">>>> [CheckIrSpec SUCCESS] Node " << desc->GetName() << " PASSED this check!" << std::endl;
   return true;
 }
 }  // namespace ge
