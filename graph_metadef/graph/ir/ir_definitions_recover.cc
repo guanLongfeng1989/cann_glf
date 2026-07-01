@@ -462,11 +462,11 @@ bool CheckIrSpec(const ge::OpDescPtr &desc) {
   }
   size_t input_num = desc->GetInputsSize();
   size_t output_num = desc->GetOutputsSize();
-  GELOGD("Node:%s check input num is %d and ir input num is %d, output num is %d and ir output num is %d",
+  GELOGE("Node:%s check input num is %d and ir input num is %d, output num is %d and ir output num is %d",
          desc->GetName().c_str(), input_num, ir_def.inputs.size(), output_num, ir_def.outputs.size());
   if (((input_num != ir_def.inputs.size()) && !ir_input_include_dynamic) ||
       ((output_num != ir_def.outputs.size()) && !ir_output_include_dynamic)) {
-    GELOGI("Node:%s inputs/outputs num changed, compatibility check skipped", desc->GetName().c_str());
+    GELOGE("Node:%s inputs/outputs num changed, compatibility check skipped", desc->GetName().c_str());
     return false;
   }
   // attr
@@ -477,7 +477,7 @@ bool CheckIrSpec(const ge::OpDescPtr &desc) {
     }
     const std::map<std::string, ge::AnyValue>::const_iterator iter = ir_def.attr_value.find(name);
     if (iter == ir_def.attr_value.cend()) {
-      GELOGI(
+      GELOGE(
           "node[%s(%s)] missing attr name[%s], and cannot find default value for the attr,"
           " it may be REQUIRED_ATTR.",
           desc->GetName().c_str(), op_type.c_str(), name.c_str());
