@@ -8,10 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <memory>
 #include "custom_op_kernel.h"
 #include "register/kernel_registry.h"
 #include "common/checker.h"
+#include "common/plugin/ge_make_unique_util.h"
 #include "graph/custom_op.h"
 #include "graph/custom_op_factory.h"
 #include "graph/custom_op_registry.h"
@@ -126,8 +126,7 @@ static ge::graphStatus CreateCustomOpOutputs(const ge::FastNode *node, KernelCon
   GE_ASSERT_SUCCESS(CreateWorkspaceHolder(context, node_output_num));
 
   // allocator 在 Create 阶段尚未就绪（Init 图未执行），创建空 EagerArgsHandler，在 RunFunc 阶段初始化
-  // 使用 unique_ptr 暂管，确保在 GetOutput 返回 null 时早退不泄漏
-  auto args_handler = std::unique_ptr<EagerArgsHandler>(new (std::nothrow) EagerArgsHandler());
+  auto args_handler = ge::MakeUnique<EagerArgsHandler>();
   GE_ASSERT_NOTNULL(args_handler);
 
   auto *args_output = context->GetOutput(node_output_num +
