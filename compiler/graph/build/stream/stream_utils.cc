@@ -255,6 +255,12 @@ bool StreamUtils::EnableDynamicShapeMultiStream() {
       return true;
     }
   }
+  std::string multi_stream_mode;
+  if ((GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode) == GRAPH_SUCCESS) &&
+      (!multi_stream_mode.empty()) && (multi_stream_mode != "cv")) {
+    GELOGI("enable dynamic multi stream by auto multi stream parallel mode %s", multi_stream_mode.c_str());
+    return true;
+  }
   return false;
 }
 

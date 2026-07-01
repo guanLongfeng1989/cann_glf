@@ -1353,14 +1353,13 @@ Status ModelBuilder::AssignStreamForDynamicShapeGraph(ComputeGraphPtr &compute_g
 
   std::string multi_stream_mode;
   (void)GetContext().GetOption("ge.autoMultistreamParallelMode", multi_stream_mode);
-  if (!multi_stream_mode.empty()) {
+  if (multi_stream_mode == "cv") {
     auto readable_name = ge::GetContext().GetReadableName("ge.autoMultistreamParallelMode");
-    REPORT_PREDEFINED_ERR_MSG(
-        "E10001", std::vector<const char *>({"parameter", "value", "reason"}),
-        std::vector<const char *>(
-            {readable_name.c_str(), multi_stream_mode.c_str(),
-             "Dynamic multi-stream and auto multi-stream parallel mode could not both enabled."}));
-    GELOGE(FAILED, "dynamic multi stream and multi-stream parallel mode could not both enable.");
+    REPORT_PREDEFINED_ERR_MSG("E10001", std::vector<const char *>({"parameter", "value", "reason"}),
+                              std::vector<const char *>({readable_name.c_str(), multi_stream_mode.c_str(),
+                                                         "Dynamic multi stream doesn't support cv mode."}));
+    GELOGE(FAILED, "Dynamic multi stream doesn't support option %s: %s mode.", readable_name.c_str(),
+           multi_stream_mode.c_str());
     return FAILED;
   }
 
