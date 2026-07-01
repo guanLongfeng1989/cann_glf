@@ -99,12 +99,12 @@ class LoweringAndCanfuseUT : public testing::Test {
     AutoFuseConfig::MutableConfig().MutableLoweringConfig().experimental_lowering_split = true;
     AutoFuseConfig::MutableConfig().MutableLoweringConfig().experimental_lowering_slice = true;
     AutoFuseConfig::MutableConfig().MutableLoweringConfig().experimental_lowering_reduce = true;
-    dlog_setlevel(ASCGEN_MODULE_NAME, DLOG_ERROR, 0);
+    dlog_setlevel(ASCGEN_MODULE_NAME, DLOG_DEBUG, 0);
     es_graph_ = std::unique_ptr<es::Graph>(new es::Graph("graph"));
     RegisterAllOpCreator();
   }
   void TearDown() override {
-    dlog_setlevel(ASCGEN_MODULE_NAME, DLOG_ERROR, 0);
+    dlog_setlevel(ASCGEN_MODULE_NAME, DLOG_DEBUG, 0);
   }
   std::unique_ptr<es::Graph> es_graph_;
 
@@ -1023,6 +1023,65 @@ TEST_F(LoweringAndCanfuseUT, CubeAndReshapeLoweringCanfuseCanNotFuseInThisChip) 
   SetCurShapeEnvContext(nullptr);
 }
 
+REG_OP(StridedSliceV3)
+    .INPUT(x, TensorType({BasicType(), DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))
+    .INPUT(begin, TensorType::IndexNumberType())
+    .INPUT(end, TensorType::IndexNumberType())
+    .OPTIONAL_INPUT(axes, TensorType::IndexNumberType())
+    .OPTIONAL_INPUT(strides, TensorType::IndexNumberType())
+    .OUTPUT(y, TensorType({BasicType(), DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))
+    .OP_END_FACTORY_REG(StridedSliceV3)
+    
+TEST_F(LoweringAndCanfuseUT, StridedSliceV3LoweringCanfuseStatic) {
+  [this]() {
+    // 1. 创建主要输入 Data (Shape: [64, 96, 16])
+    auto data0 = es_graph_->CreateInput(0, "data0", nullptr);
+    data0.SetSymbolShape({"64", "96", "16"});
+
+    // 2. 创建必选输入：begin 和 end
+    auto begin = CreateConst(*es_graph_, ge::DT_INT64, {3}, std::vector<int64_t>{0, 0, 0});
+    begin.SetSymbolShape({"3"});
+    auto end = CreateConst(*es_graph_, ge::DT_INT64, {3}, std::vector<int64_t>{64, 32, 16});
+    end.SetSymbolShape({"3"});
+
+    // 3. 补齐可选输入：axes (指定对第 0, 1, 2 轴进行切片)
+    auto axes = CreateConst(*es_graph_, ge::DT_INT64, {3}, std::vector<int64_t>{0, 1, 2});
+    axes.SetSymbolShape({"3"});
+
+    // 4. 补齐可选输入：strides (步长全为 1)
+    auto strides = CreateConst(*es_graph_, ge::DT_INT64, {3}, std::vector<int64_t>{1, 1, 1});
+    strides.SetSymbolShape({"3"});
+
+    // 5. 构建 5 输入的算子节点
+    // 请根据你本地定义的 es::StridedSliceV3 实际接口入参顺序传入
+    auto strided_slice_out = es::StridedSliceV3(data0, begin, end, axes, strides);
+
+    // 6. 设置输出 Shape 并挂载到图输出
+    auto esb_out = strided_slice_out.GetEsbTensor();
+    strided_slice_out.SetSymbolShape({"64", "32", "16"});
+    es_graph_->SetOutput(esb_out, 0);
+  }();
+
+  // ====== 标准下沉与大颗粒融合流水线 ======
+  auto graph = es_graph_->Build();
+  auto cg = GraphUtilsEx::GetComputeGraph(*graph);
+
+  ge::PatternFusion patter_fusion;
+  ASSERT_EQ(patter_fusion.RunAllPatternFusion(cg), GRAPH_SUCCESS);
+  ge::AscIrLowerer lowerer;
+  ASSERT_EQ(lowerer.Lowering(cg), GRAPH_SUCCESS);
+  ASSERT_EQ(asc_adapt::GeFallback(cg), GRAPH_SUCCESS);
+  
+  FusionStrategySolver fusion_strategy_solver;
+  FusionDeciderRegistry::Instance().Register(std::unique_ptr<FusionDecider>(new AscBackendFusionDecider()));
+  EXPECT_EQ(fusion_strategy_solver.Fuse(cg), SUCCESS);
+  
+  ASSERT_EQ(lowerer.Lifting(cg), GRAPH_SUCCESS);
+  AscBackendPostProcessor post_processor;
+  EXPECT_EQ(post_processor.Do(cg), SUCCESS);
+  SetCurShapeEnvContext(nullptr);
+}
+
 TEST_F(LoweringAndCanfuseUT, AbsAndSliceAndConcat) {
   [this]() {
     auto data0 = es_graph_->CreateInput(0, "data0", nullptr);
@@ -1284,7 +1343,7 @@ REG_OP(SplitV)
   [this]() {
     auto data0 = es_graph_->CreateInput(0, "data0", nullptr);
     data0.SetSymbolShape({"64", "96", "16"});
-    auto size_splits = CreateConst(*es_graph_, ge::DT_INT64, {1}, std::vector<int64_t>{32, 32, 32});
+    auto size_splits = CreateConst(*es_graph_, ge::DT_INT64, {3}, std::vector<int64_t>{32, 32, 32});
     size_splits.SetSymbolShape({"3"});
     auto split_dim = CreateConst(*es_graph_, ge::DT_INT64, {1}, std::vector<int64_t>{1});
     split_dim.SetSymbolShape({"1"});
