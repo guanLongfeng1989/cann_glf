@@ -606,6 +606,12 @@ Graph BuildForSplitshapeNGraph() {
 }
 }  // namespace
 
+class Test : public testing::Test {
+ protected:
+  void SetUp() {}
+  void TearDown() {}
+};
+
 class InferAndFoldingTest : public testing::Test {
  protected:
   void SetUp() {}
@@ -615,7 +621,7 @@ class InferAndFoldingTest : public testing::Test {
 /*
  * 该用例通过shape、add算子的value range推导，最终得出shape的输出value range为较精准的范围
  */
-TEST_F(InferAndFoldingTest, test_infer_value_range) {
+TEST_F(Test, test_infer_value_range) {
   INFER_VALUE_RANGE_CUSTOM_FUNC_REG(Shape, INPUT_IS_DYNAMIC, ShapeValueRangeFunc);
   INFER_VALUE_RANGE_DEFAULT_REG(ADD);
 
@@ -664,7 +670,7 @@ TEST_F(InferAndFoldingTest, test_infer_value_range) {
 /*
  * 该用例通过shape、add算子的value range推导，最终得出shape的输出value range为较精准的范围
  */
-TEST_F(InferAndFoldingTest, test_skip_infer_value_range_when_output_shape_size_too_large) {
+TEST_F(Test, test_skip_infer_value_range_when_output_shape_size_too_large) {
   INFER_VALUE_RANGE_CUSTOM_FUNC_REG(Shape, INPUT_IS_DYNAMIC, ShapeValueRangeFunc);
   INFER_VALUE_RANGE_DEFAULT_REG(ADD);
 

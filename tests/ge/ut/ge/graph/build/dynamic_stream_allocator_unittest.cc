@@ -15,6 +15,7 @@
 
 #include "macro_utils/dt_public_scope.h"
 #include "graph/build/stream/dynamic_stream_allocator.h"
+#include "graph/build/stream/dag_stream_allocator_pass.h"
 #include "graph/build/stream/stream_utils.h"
 #include "macro_utils/dt_public_unscope.h"
 
@@ -962,6 +963,11 @@ TEST_F(UtestDynamicStreamAllocator, dynamic_subgraph_alloc_attached_resource) {
 }
 
 TEST_F(UtestDynamicStreamAllocator, auto_multistream_load_balance_refreshes_dynamic_streams) {
+  REGISTER_CUSTOM_PASS("MiniDAGStreamPass")
+      .CustomAllocateStreamPassFn([](const ge::ConstGraphPtr &graph, ge::StreamPassContext &context) -> ge::Status {
+        return ge::RunMiniDAGStreamPass(graph, context);
+      })
+      .Stage(ge::CustomPassStage::kAfterAssignLogicStream);
   AutoMultistreamMode("LoadBalance:2");
   DEF_GRAPH(g1) {
     CHAIN(NODE("data1", DATA)->NODE("relu1", RELU)->NODE("output", NETOUTPUT));
@@ -989,7 +995,7 @@ TEST_F(UtestDynamicStreamAllocator, auto_multistream_load_balance_refreshes_dyna
   EXPECT_EQ(allocator.GetStreamNum(), 2);
   EXPECT_EQ(GetStreamId(graph, "data1"), 0);
   EXPECT_EQ(GetStreamId(graph, "relu1"), 0);
-  EXPECT_EQ(GetStreamId(graph, "data2"), 1);
+  EXPECT_EQ(GetStreamId(graph, "data2"), 0);
   EXPECT_EQ(GetStreamId(graph, "relu2"), 1);
   EXPECT_EQ(GetStreamId(graph, "output"), 0);
   EXPECT_EQ(GetSendEventNum(graph, "relu2"), 1);

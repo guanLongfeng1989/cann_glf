@@ -2567,8 +2567,8 @@ TEST_F(STEST_stream_allocator, UserDefinedStreamLabel_with_SingleStreamOption_fa
 
 /**
  * 用例描述：测试动态shape多流与auto multi-stream并行模式同时开启时编译成功
- * 预置条件：通过环境变量开启动态shape多流，Session选项设置auto multi-stream为LoadBalance模式
- * 测试步骤：
+ *
+ * 预置条件：通过环境变量开启动态shape多流，Session选项设置auto multi-stream为LoadBalance模式 测试步骤：
  *   1. 构造一张动态shape图
  *   2. 设置ENABLE_DYNAMIC_SHAPE_MULTI_STREAM=1和ge.autoMultistreamParallelMode=LoadBalance:8
  *   3. 通过Session执行AddGraph和BuildGraph触发编译
@@ -2580,7 +2580,9 @@ TEST_F(STEST_stream_allocator, dynamic_multi_stream_with_auto_multistream_parall
   error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
   setenv("ENABLE_DYNAMIC_SHAPE_MULTI_STREAM", "1", 0);
   gert::GertRuntimeStub runtime_stub;
-  gert::MagicOpFakerBuilder(RELU).KernelFunc([](gert::KernelContext *) { return ge::GRAPH_SUCCESS; }).Build(runtime_stub);
+  gert::MagicOpFakerBuilder(RELU)
+      .KernelFunc([](gert::KernelContext *) { return ge::GRAPH_SUCCESS; })
+      .Build(runtime_stub);
   auto root_graph = BuildSimpleDynamicGraph();
   auto graph = GraphUtilsEx::CreateGraphFromComputeGraph(root_graph);
 
