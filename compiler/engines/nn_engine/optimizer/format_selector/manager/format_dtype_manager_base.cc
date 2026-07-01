@@ -20,7 +20,7 @@ FormatDtypeManagerBase::FormatDtypeManagerBase(const std::string &engine_name) :
 
 FormatDtypeManagerBase::~FormatDtypeManagerBase() {}
 
-FormatDtypeSelectorBasePtr FormatDtypeManagerBase::GetSelector(const OpKernelInfoPtr &op_kernel_info_ptr,
+FormatDtypeSelectorBasePtr FormatDtypeManagerBase:: GetSelector(const OpKernelInfoPtr &op_kernel_info_ptr,
                                                                const bool &is_dynamic_check) const {
   if (IsOpKernelEnable(op_kernel_info_ptr, is_dynamic_check)) {
     return format_dtype_op_kernel_selector_ptr_;

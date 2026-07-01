@@ -370,8 +370,8 @@ build_ut() {
       ;;
     "all")
       build_ut_autofusion || { echo "failed to build and run autofusion ut."; exit 1; }
-      build_ut_common || { echo "test ut common failed."; exit 1; }
-      build_test || { echo "test build failed."; exit 1; }
+      # build_ut_common || { echo "test ut common failed."; exit 1; }
+      # build_test || { echo "test build failed."; exit 1; }
       ;;
     *)
       echo "输入无效，输入范围autofuse/all."

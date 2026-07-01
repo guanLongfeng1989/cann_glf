@@ -114,7 +114,7 @@ Status OpFormatDtypeJudge::SetFormat(ge::ComputeGraph &graph) {
     FE_CHECK_NOTNULL(op_desc_ptr);
 
     if (ge::OpTypeUtils::IsAutofuseNode(op_desc_ptr)) {
-      FE_LOGD("Check auto fuse node %s success.", op_desc_ptr->GetNamePtr());
+      FE_LOGD("Check auto fuse node %s success.", op_desc_ptr->GetNamePtr()); // autofuse走进这里
       continue;
     }
     int64_t imply_type = -1;
@@ -122,7 +122,7 @@ Status OpFormatDtypeJudge::SetFormat(ge::ComputeGraph &graph) {
       continue;
     }
 
-    FE_LOGD("Node[%s, %s]: update format info.", op_desc_ptr->GetNamePtr(), op_desc_ptr->GetTypePtr());
+    FE_LOGD("Node[%s, %s]: update format info.", op_desc_ptr->GetNamePtr(), op_desc_ptr->GetTypePtr()); // conv2d conv2dv2 extendconv2d走进这里
     OpImplType op_imply_type = static_cast<OpImplType>(imply_type);
     FEOpsStoreInfo op_store_info;
     if (Configuration::Instance(engine_name_).GetOpStoreInfoByImplType(op_imply_type, op_store_info) != SUCCESS) {
