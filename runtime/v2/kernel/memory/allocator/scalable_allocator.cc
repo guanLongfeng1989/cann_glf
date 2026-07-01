@@ -378,6 +378,7 @@ PageSpan *ScalableAllocator::ProcessNewVaSpan(ge::Allocator &allocator, PageSpan
     FreeSpanEx(free_span);
   }
   GE_ASSERT_NOTNULL(using_span);
+  LOG_BY_TYPE(
       GeLogLevel::kInfo, "using span size:%zu real_size:%zu memaddr:%p index:%zu offset:%zu", using_span->GetSize(),
       reuse_size - free_size, using_span->GetAddr(),
       (reinterpret_cast<MemAddr>(using_span->GetAddr()) - reinterpret_cast<MemAddr>(base_addr_)) / ge::kLargePageSize,
