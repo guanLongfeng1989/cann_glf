@@ -165,6 +165,7 @@ Users can influence stream allocation behavior through the following methods:
 | Configuration Item | Scope | Description |
 |--------|---------|------|
 | `SINGLE_STREAM_ENABLE` | Static Shape | Enable single-stream mode, all operators execute on one stream |
+| `ge.autoMultistreamParallelMode` | Static Shape / Dynamic Shape | Enable automatic multi-stream parallel mode. Static Shape path redistributes nodes through DAG Stream Pass according to node cost and dependencies; Dynamic Shape does not support `cv`, and non-`cv` mode refreshes stream IDs to be continuous according to stream_id actually used by nodes |
 | `AC_PARALLEL_ENABLE` | Dynamic Shape | Values are "0", "1" or empty, controls whether AI CPU and AI Core execute in parallel |
 | `EVENT` | Static Shape | When set to "notify", use Notify instead of Event for synchronization |
 | `STREAM_LABEL` (Node Attribute) | All Scenarios | Operator-level stream label, operators with same label are allocated to same stream |
@@ -228,7 +229,13 @@ flowchart LR
 
 **OptimizeIneffectiveMultiStreamPass**: Topology optimization Pass, eliminating "nominally multi-stream but actually no parallel benefit" situations. If a node connects to another stream on all input/output directions, and no other nodes exist between input/output nodes on that stream, move the current node to that stream, reducing synchronization overhead.
 
-#### 4.1.2 Attached Stream Allocation
+#### 4.1.2 Auto Multi-Stream DAG Allocation
+
+`ge.autoMultistreamParallelMode` enables automatic multi-stream parallel mode. In Static Shape scenarios, stream allocation runs DAG Stream Pass after regular logical stream allocation: it first converts GE Graph to MiniDAG, executes the allocation strategy with node dependencies, device resources and optional profiling cost information, then writes the new stream_id back to GE Graph. This mode targets finer-grained node-level parallel opportunities in static graphs, while user-configured StreamLabel remains serial.
+
+`cv` is a special auto multi-stream mode. Common stream allocation logic recognizes it as CV allocation mode, and related Passes only take effect when this mode matches. Non-`cv` modes, such as LoadBalance, automatically allocate nodes according to the DAG strategy.
+
+#### 4.1.3 Attached Stream Allocation
 
 Attached Stream is an additional stream produced by a node besides the main stream. Some operators (such as SuperKernel) require multiple streams to execute different computation tasks. Attached stream allocation occurs after main stream allocation completes.
 
@@ -252,9 +259,12 @@ flowchart LR
         D4 --> D5
         D5 --> D6["AssignRemainSubgraphNeedAssignStream<br/>Remaining subgraph stream allocation"]
         D6 --> D7["ReassignStreamByStreamLabel<br/>Label reallocation"]
+        D7 --> D8["RunCustomStreamPass<br/>Custom/DAG allocation"]
+        D8 --> D9{"auto multi-stream<br/>non-cv mode?"}
+        D9 -->|Yes| D10["RefreshContinuousStreamsByNodeIds<br/>Refresh by actual node streams and handle forced main-stream nodes"]
+        D9 -->|No| D11["Keep engine-priority continuity result<br/>forced main-stream nodes already handled during refresh"]
     end
     D1 --> D2
-    D7 --> D8["Force main stream nodes<br/>Data/Variable/NetOutput/FILECONSTANT → stream 0"]
 ```
 
 **Key Differences from Static Shape:**
@@ -267,6 +277,9 @@ flowchart LR
 | Node-level Constraints | Few | Data, Variable, NetOutput, FILECONSTANT forced on main stream |
 | Attached Stream | Supported | Supported through independent interface `AssignAttachedResource` |
 | Synchronization Mechanism | Event + Notify dual mode | Event only |
+| Auto Multi-Stream | Node-level automatic allocation through DAG Stream Pass | `cv` mode is not supported |
+
+In the Dynamic Shape multi-stream path, stream_id continuity has two steps. First, holes are eliminated according to engine priority, StreamLabel and other rules. If `ge.autoMultistreamParallelMode` is non-empty and not `cv`, stream_id actually used by nodes in the root graph and unknown-shape subgraphs are collected, remapped to continuous IDs in ascending order, and `stream_nodes_` is rebuilt. Subsequent cross-stream Event insertion is based on the final stream_id, avoiding holes or incorrect in-stream node ordering after auto multi-stream rewrites node streams.
 
 ### 4.3 Synchronization Event Management
 

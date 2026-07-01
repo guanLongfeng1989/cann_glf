@@ -52,6 +52,8 @@
 
 5. **流连续性保证**：流分配完成后，会刷新流ID，确保流ID从0开始连续分配。任何可能修改节点 stream_id 的 Pass（包括迁移节点到新流、重排流ID等）都可能导致某些 stream_id 上不再有算子而产生空洞。因此，流ID连续性刷新必须在**所有可能修改 stream_id 的 Pass 之后**执行，作为逻辑流分配阶段的最后一步，才能正确消除空洞，避免运行时为空洞的 stream_id 额外申请物理流造成资源浪费
 
+6. **Auto Multi-Stream 模式**：静态shape支持通过 `ge.autoMultistreamParallelMode` 开启自动多流并行。DAG多流算法通过自定义stream pass接入，目前支持LoadBalance、MainStream两种算法。该 Pass 可能改写节点 stream_id，因此仍需遵守流连续性保证，确保后续内存分配、GenTask 和流拆分看到的是连续流 ID
+
 **静态shape物理流拆分**
 
 由于物理流承载的task数量是有限的，所以要对同一个逻辑流上的task计算数量并且做流拆分，这个阶段产生的stream和event总数就是在执行时申请的数量。该阶段以整图粒度做处理。
@@ -105,6 +107,8 @@
 
 4. **流连续性**：按引擎优先级排序后刷新流ID，保证流ID从0开始连续，消除空的流引用
 
+5. **Auto Multi-Stream 兼容**：动态shape多流允许通过 `ge.autoMultistreamParallelMode` 开启，但不支持配置`cv`。动态流分配先执行按引擎复用和 StreamLabel 的既有规则，再运行自定义 Stream Pass；支持LoadBalance和MainStream两种算法，由于该pass会改写stream id，需要按节点实际使用的 stream_id 重新连续化，并重建 stream_id 到节点列表的映射。后续 Event 插入必须基于该最终 stream_id，保证跨流依赖同步正确
+
 **同步机制设计**
 
 1. **EventType类型**：
@@ -152,6 +156,7 @@
 
 2. **动态shape约束**：
    - 多流开启时，ac_parallel_enable值只能是"0"、"1"、空
+   - 动态shape多流与 `ge.autoMultistreamParallelMode` 可以同时开启，优先按照`ge.autoMultistreamParallelMode`的配置进行动态shape流分配；非 `cv` 模式必须在所有可能改写节点 stream_id 的自定义 Stream Pass 之后重新连续化
    - AICPU引擎的流分配考虑并行场景
    - 特定节点（Data、NetOutput等）必须在主流
    - 子图节点必须在主流
