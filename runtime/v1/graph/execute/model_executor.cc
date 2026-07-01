@@ -939,12 +939,19 @@ Status ModelExecutor::PaRemapped(const GraphNodePtr &graph_node, const uint64_t 
 Status ModelExecutor::LoadOm2Graph(const GeRootModelPtr &ge_root_model,
                                     const GraphNodePtr &graph_node,
                                     const aclrtStream stream) {
-  (void)stream;  // OM2 在线场景暂不使用 stream
+  // NOTE: Load 阶段不需要 stream。stream 在 Execute 阶段通过 RunOm2Graph 传递给 RunAsync。
+  // OM1 路径中 ModelLoad 也不使用 stream 参数（仅 MallocFixedFeatureMemoryIfNeed 使用）。
+  (void)stream;
   GE_ASSERT_TRUE(ge_root_model->HasOm2ModelData());
   const auto &model_data = ge_root_model->GetOm2ModelData();
 
   const uint32_t model_id = ge_root_model->GetModelId();
   const uint32_t graph_id = graph_node->GetGraphId();
+
+  // NOTE: OM2 路径不需要调用 MallocFixedFeatureMemoryIfNeed。
+  // OM1 路径中 MallocFixedFeatureMemoryIfNeed 用于为 DavinciModel 分配固定特征内存，
+  // 而 OM2 的 .so 内部管理内存布局（工作内存、权重内存等），由 Om2ModelExecutor 在 Load 阶段自行分配。
+  // 因此 OM2 路径跳过此步骤，也无需对应的 FreeFixedFeatureMemoryIfNeed。
 
   gert::Om2ModelLoadArg load_arg;
   load_arg.device_id = static_cast<int32_t>(GetContext().DeviceId());
@@ -979,6 +986,8 @@ Status ModelExecutor::RunOm2Graph(const GraphNodePtr &graph_node,
 
   std::vector<gert::Tensor *> input_ptrs;
   std::vector<gert::Tensor *> output_ptrs;
+  // NOTE: RunAsync 仅读取 input tensor 的地址和数据，不会修改其内容。
+  // const_cast 与 OM1 路径 ExecuteGraphWithStream 保持一致。
   for (const auto &t : inputs) {
     input_ptrs.push_back(const_cast<gert::Tensor *>(&t));
   }

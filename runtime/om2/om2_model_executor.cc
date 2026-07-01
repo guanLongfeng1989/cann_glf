@@ -524,7 +524,11 @@ class Om2ModelExecutor::Impl {
     for (const auto &k : kernels) {
       KernelBinInfo bin_info;
       bin_info.file = k.name;
-      // Create a non-owning ReadonlyByteBuffer from the kernel data vector
+      // 创建非拥有引用：指向 Om2KernelBinary::data (vector<uint8_t>) 的内部缓冲区。
+      // 生命周期约束：调用方必须保证 Om2ModelData 在 kernel 二进制使用期间保持存活。
+      // 当前调用链：LoadOm2Graph → Om2ModelManager::LoadModel → executor->Load(model_data, ...)
+      // 其中 model_data 通过 const & 传递，指向 GeRootModel 持有的 shared_ptr<Om2ModelData>，
+      // 因此只要 GeRootModel 存活（通常在整个 Session 生命周期内），数据就安全。
       if (!k.data.empty()) {
         bin_info.data = ge::ReadonlyByteBuffer(k.data.data(), ge::ConditionalDeleter{false});
         bin_info.data_size = k.data.size();
