@@ -718,6 +718,13 @@ Status AutofuseUtils::CopyGraphAndRenameNode(const ComputeGraphPtr &graph, Compu
   // 拷贝原图
   GE_ASSERT_GRAPH_SUCCESS(GraphUtils::CopyComputeGraph(graph, copy_graph));
   copy_graph->CopyAttrsFrom(*graph);
+  // CopyAttrsFrom 只拷贝普通属性，不会拷贝 AttrStore 里的属性组，需手动补拷贝 ShapeEnvAttr
+  const auto origin_shape_env_attr = graph->GetAttrsGroup<ShapeEnvAttr>();
+  if (origin_shape_env_attr != nullptr) {
+    auto shape_env_attr = copy_graph->GetOrCreateAttrsGroup<ShapeEnvAttr>();
+    GE_ASSERT_NOTNULL(shape_env_attr);
+    *shape_env_attr = *origin_shape_env_attr;
+  }
   int32_t index = -1;
   for (auto &node : copy_graph->GetAllNodes()) {
     index++;
