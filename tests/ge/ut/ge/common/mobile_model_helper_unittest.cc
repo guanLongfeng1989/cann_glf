@@ -38,6 +38,7 @@
 #include "graph/utils/node_utils.h"
 #include "graph/utils/graph_utils.h"
 #include "graph/utils/graph_utils_ex.h"
+#include "securec.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/ge_local_context.h"
@@ -367,8 +368,7 @@ bool ReadUint32Value(const std::vector<char> &data, const size_t offset, uint32_
   if ((offset > data.size()) || (data.size() - offset < sizeof(value))) {
     return false;
   }
-  (void)std::memcpy(&value, data.data() + offset, sizeof(value));
-  return true;
+  return memcpy_s(&value, sizeof(value), data.data() + offset, sizeof(value)) == EOK;
 }
 
 std::vector<MobilePartitionMemInfoForTest> ParseMobilePartitions(const std::string &omc_file) {

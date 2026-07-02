@@ -37,6 +37,7 @@
 #include "graph/utils/args_format_desc_utils.h"
 #include "graph/utils/attr_utils.h"
 #include "graph/utils/tensor_utils.h"
+#include "securec.h"
 
 namespace ge {
 namespace custom {
@@ -97,13 +98,13 @@ constexpr uintptr_t kLogicWeightMemBase = 0x90000000UL;
 
 uint64_t ReadUint64Slot(const std::string &args, const size_t index) {
   uint64_t value = 0U;
-  (void)std::memcpy(&value, args.data() + (index * sizeof(value)), sizeof(value));
+  EXPECT_EQ(memcpy_s(&value, sizeof(value), args.data() + (index * sizeof(value)), sizeof(value)), EOK);
   return value;
 }
 
 uint16_t ReadUint16Slot(const std::string &args, const size_t index) {
   uint16_t value = 0U;
-  (void)std::memcpy(&value, args.data() + (index * sizeof(value)), sizeof(value));
+  EXPECT_EQ(memcpy_s(&value, sizeof(value), args.data() + (index * sizeof(value)), sizeof(value)), EOK);
   return value;
 }
 

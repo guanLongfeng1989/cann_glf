@@ -15,6 +15,7 @@
 #include <limits>
 #include <gtest/gtest.h>
 #include "graph/utils/args_format_desc_utils.h"
+#include "securec.h"
 
 namespace gert {
 namespace {
@@ -120,12 +121,12 @@ TEST(OfflineLaunchTaskUT, AnnotatedKernelArgsCopiesAndMovesArgDescriptors) {
   EXPECT_EQ(task.GetArgDescs()[0].ir_idx, 0);
   EXPECT_EQ(task.GetArgDescs()[1].addr_type, ge::AddrType::CUSTOM_VALUE);
   uint64_t custom_value = 0U;
-  (void)std::memcpy(&custom_value, task.GetArgDescs()[1].reserved, sizeof(custom_value));
+  ASSERT_EQ(memcpy_s(&custom_value, sizeof(custom_value), task.GetArgDescs()[1].reserved, sizeof(custom_value)), EOK);
   EXPECT_EQ(custom_value, kCustomValue);
   ASSERT_EQ(task.GetArgsSize(), 16U);
   ASSERT_NE(task.GetArgsData(), nullptr);
   uint64_t args_value = 0U;
-  (void)std::memcpy(&args_value, task.GetArgsData() + sizeof(uint64_t), sizeof(args_value));
+  ASSERT_EQ(memcpy_s(&args_value, sizeof(args_value), task.GetArgsData() + sizeof(uint64_t), sizeof(args_value)), EOK);
   EXPECT_EQ(args_value, kCustomValue);
 }
 
