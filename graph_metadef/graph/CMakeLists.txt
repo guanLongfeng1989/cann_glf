@@ -422,25 +422,6 @@ else ()
     )
 endif ()
 
-# 当前开放的sample样例中仅链接libgraph桩包，考虑兼容性，将libgraph_base里的内容也打到libgraph桩包内。
-# ascend031下会同时使用libgraph桩包和libgraph_base编译和执行样例，而这些符号会影响对libgraph_base的链接，
-# 故目前先做隔离，在ascend031下不将这些打到libgraph桩包内。
-if (NOT "${PRODUCT}" STREQUAL "ascend031")
-    list(APPEND STUB_HEADER_LIST
-        ${GE_METADEF_INC_DIR}/external/graph/operator.h
-        ${GE_METADEF_INC_DIR}/graph/ge_tensor.h
-    )
-    if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
-        list(APPEND STUB_HEADER_LIST
-            ${METADEF_INC_PATH}/graph/tensor.h
-        )
-    else ()
-        list(APPEND STUB_HEADER_LIST
-            ${METADEF_DIR}/inc/external/graph/tensor.h
-        )
-    endif ()
-endif ()
-
 list(TRANSFORM STUB_BASE_HEADER_LIST
     REPLACE "^.*/([^/]+)\\.h$" "${CMAKE_CURRENT_BINARY_DIR}/stub_\\1.cc"
     OUTPUT_VARIABLE STUB_BASE_SRC_LIST
@@ -573,6 +554,10 @@ set_target_properties(atc_stub_graph PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY atc_stub
 )
 
+if (NOT "${PRODUCT}" STREQUAL "ascend031")
+    target_link_libraries(atc_stub_graph PUBLIC atc_stub_graph_base)
+endif ()
+
 ############ stub/libgraph.a ############
 if (NOT ENABLE_OPEN_SRC)
     target_clone(atc_stub_graph atc_stub_graph_static STATIC)
@@ -588,6 +573,10 @@ if (NOT ENABLE_OPEN_SRC)
         OUTPUT_NAME graph
         ARCHIVE_OUTPUT_DIRECTORY atc_stub
     )
+
+    if (NOT "${PRODUCT}" STREQUAL "ascend031")
+        target_link_libraries(atc_stub_graph_static PUBLIC atc_stub_graph_base_static)
+    endif ()
 endif ()
 
 
@@ -675,6 +664,10 @@ set_target_properties(fwk_stub_graph_base PROPERTIES
     OUTPUT_NAME graph_base
     LIBRARY_OUTPUT_DIRECTORY fwk_stub
 )
+
+if (NOT "${PRODUCT}" STREQUAL "ascend031")
+    target_link_libraries(fwk_stub_graph PUBLIC fwk_stub_graph_base)
+endif ()
 
 add_subdirectory(expression)
 
