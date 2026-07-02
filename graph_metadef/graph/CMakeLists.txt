@@ -479,13 +479,10 @@ target_link_libraries(atc_stub_graph_base
     PRIVATE
         ge_intf_pub_Os
         mmpa_headers
-        -Wl,--no-as-needed
         c_sec
         slog_headers
         error_manager_headers
         runtime_headers
-        metadef
-        -Wl,--as-needed
         $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
         -ldl
     PUBLIC
@@ -650,7 +647,6 @@ target_link_libraries(fwk_stub_graph_base
         -Wl,--no-as-needed
         slog
         json
-        metadef
         -Wl,--as-needed
         $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
         -ldl
