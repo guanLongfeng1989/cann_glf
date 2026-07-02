@@ -1981,4 +1981,20 @@ TEST_F(LoweringAndCanfuseUT, ReduceOriginalAxisConflictCanNotFuse) {
   EXPECT_FALSE(ReduceFusionStrategy().CanFuse(node1, node2));
 }
 
+TEST_F(LoweringAndCanfuseUT, ReduceOriginalRepeatsConflictCanNotFuse) {
+  auto graph = std::make_shared<ComputeGraph>("reduce_original_repeats_conflict_graph");
+  const auto node1 = CreateReduceNodeWithOriginalAxis(graph, "reduce1", {0, 1}, {Symbol(64), Symbol(32)});
+  const auto node2 = CreateReduceNodeWithOriginalAxis(graph, "reduce2", {0, 1}, {Symbol(64), Symbol(16)});
+
+  EXPECT_FALSE(ReduceFusionStrategy().CanFuse(node1, node2));
+}
+
+TEST_F(LoweringAndCanfuseUT, ReduceOriginalAxisCompatibleCanFuse) {
+  auto graph = std::make_shared<ComputeGraph>("reduce_original_axis_compatible_graph");
+  const auto node1 = CreateReduceNodeWithOriginalAxis(graph, "reduce1", {0, 1}, {Symbol(64), Symbol(32)});
+  const auto node2 = CreateReduceNodeWithOriginalAxis(graph, "reduce2", {0, 1}, {Symbol(64), Symbol(32)});
+
+  EXPECT_TRUE(ReduceFusionStrategy().CanFuse(node1, node2));
+}
+
 }  // namespace ge
