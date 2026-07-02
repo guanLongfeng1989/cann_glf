@@ -62,6 +62,7 @@ target_include_directories(atc_stub_ge_compiler PRIVATE
 add_library(fwk_stub_ge_runner_v2 SHARED
     stub_ge_api_v2.cc
     stub_ge_ir_build.cc
+    ${CMAKE_CURRENT_LIST_DIR}/stub_status_factory.cc
 )
 
 add_dependencies(fwk_stub_ge_runner_v2 ge_stub)
@@ -97,6 +98,7 @@ target_include_directories(fwk_stub_ge_runner_v2 PRIVATE
 add_library(fwk_stub_ge_runner SHARED
     stub_ge_api.cc
     stub_ge_ir_build.cc
+    ${CMAKE_CURRENT_LIST_DIR}/stub_status_factory.cc
 )
 
 add_dependencies(fwk_stub_ge_runner ge_stub)
