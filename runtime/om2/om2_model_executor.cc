@@ -488,7 +488,7 @@ class Om2ModelExecutor::Impl {
         auto buff_data = archive.ExtractToMem(file_name, buff_size);
         if (buff_data != nullptr && buff_size != 0U) {
           std::string json_str(reinterpret_cast<const char*>(buff_data.get()), buff_size);
-          GE_ASSERT_SUCCESS(DeserializeJsonToOpAttrMap(json_str, run_model_info_.op_attr_map));
+          GE_ASSERT_SUCCESS(ge::DeserializeJsonToOpAttrMap(json_str, run_model_info_.op_attr_map));
         }
         continue;
       }
