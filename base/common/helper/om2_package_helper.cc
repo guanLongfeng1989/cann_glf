@@ -14,8 +14,10 @@
 #include "common/file_constant_utils/file_constant_utils.h"
 #include "common/ge_common/ge_types.h"
 #include "common/helper/om2/zip_archive_writer.h"
+#include "common/helper/om2/om2_zip_serializer.h"
 #include "common/helper/om2/om2_package_contants.h"
 #include "common/helper/om2/json_file.h"
+#include "common/om2/om2_model_data.h"
 #include "common/om2/codegen/om2_codegen.h"
 #include "common/om2/codegen/om2_codegen_utils.h"
 #include "framework/omg/omg_inner_types.h"
@@ -245,6 +247,7 @@ Status CollectModelIoNodes(const ComputeGraphPtr &graph, ModelIoNodes &io_nodes)
 
 Status BuildInputJsonArray(const std::map<uint32_t, OpDescPtr> &input_ops, JsonFile::json &input_json_array) {
   for (const auto &[index, op_desc] : input_ops) {
+    (void)index;
     const auto &tensor_desc = op_desc->GetInputDescPtr(0);
     GE_ASSERT_NOTNULL(tensor_desc);
     int64_t input_size = 0;
@@ -416,33 +419,18 @@ Status Om2PackageHelper::SaveToOmModel(const GeModelPtr &ge_model, const std::st
     GELOGW("[OM2] Ge model set opp version unsuccessful!");
   }
 
+  // Build Om2ModelData first
+  gert::Om2ModelData model_data;
+  GE_ASSERT_SUCCESS(BuildOm2ModelData(ge_model, model_data));
+
+  // Build manifest into model_data
+  GE_ASSERT_SUCCESS(BuildManifest(ge_root_model, model_data.manifest));
+
+  // Serialize to ZIP via Om2ZipSerializer
   const std::string writer_path = (!is_offline_ && !ge_model->GetName().empty()) ? ge_model->GetName() : output_file;
-  auto zip_writer = MakeShared<ZipArchiveWriter>(writer_path);
-  GE_ASSERT_NOTNULL(zip_writer);
-  GE_ASSERT_TRUE(zip_writer->IsMemFileOpened());
-  std::vector<Om2ConstMeta> const_metas;
+  GE_ASSERT_SUCCESS(Om2ZipSerializer::Serialize(model_data, model, is_offline_, writer_path));
 
-  // 1. Codegen and shared library
-  GE_ASSERT_SUCCESS(SaveCodegenArtifacts(zip_writer, ge_model, 0UL, const_metas));
-  // 2. Save constants/weights
-  GE_ASSERT_SUCCESS(SaveConstants(zip_writer, ge_model, 0UL, const_metas, !is_offline_));
-  // 3. Save TBE kernels
-  GE_ASSERT_SUCCESS(SaveTbeKernels(zip_writer, ge_model));
-  // 4. Save cust AI cpu kernels
-  GE_ASSERT_SUCCESS(SaveCustAICpuKernels(zip_writer, ge_model));
-  // 5. Save meta infos of the compiled model
-  GE_ASSERT_SUCCESS(SaveModelInfo(zip_writer, ge_model, 0UL));
-  // 6. Save operator attributes
-  GE_ASSERT_SUCCESS(SaveOpAttrJson(zip_writer, ge_model, 0UL));
-  // 7. Save graph debug files (onnx pbtxt + ge proto txt)
-  GE_ASSERT_SUCCESS(SaveGraphDebugFiles(zip_writer, ge_model, 0UL));
-  // 8. Save archive manifest
-  GE_ASSERT_SUCCESS(SaveManifest(zip_writer, ge_root_model));
-
-  // Complete packaging
-  GE_ASSERT_TRUE(zip_writer->SaveModelData(model, is_offline_));
   GELOGI("[OM2] Successfully created OM2 model");
-
   return SUCCESS;
 }
 
@@ -821,6 +809,380 @@ Status Om2PackageHelper::SaveCodegenArtifacts(std::shared_ptr<ZipArchiveWriter> 
   }
   GELOGI("[OM2] Successfully saved all codegen artifacts");
   return SUCCESS;
+}
+
+Status Om2PackageHelper::BuildCodegenOutput(const GeModelPtr &ge_model, gert::Om2CodegenOutput &output) {
+  GELOGI("[OM2] Begin to build codegen output");
+  Om2Codegen codegen;
+  GE_ASSERT_SUCCESS(codegen.Om2CodegenAndCompile(ge_model, output.source_artifacts, output.const_metas));
+  GE_ASSERT_TRUE(!output.source_artifacts.empty());
+
+  // Find the .so artifact
+  for (const auto &artifact : output.source_artifacts) {
+    if (artifact.file_name.find(".so") != std::string::npos) {
+      output.so_artifact = artifact;
+      break;
+    }
+  }
+
+  GELOGI("[OM2] Successfully built codegen output, artifacts count=%zu, const_metas count=%zu",
+         output.source_artifacts.size(), output.const_metas.size());
+  return SUCCESS;
+}
+
+Status Om2PackageHelper::BuildWeightData(const GeModelPtr &ge_model, std::vector<uint8_t> &weight_data) {
+  GELOGI("[OM2] Begin to build weight data");
+  const size_t weight_size = ge_model->GetWeightSize();
+  if (weight_size > 0U) {
+    const uint8_t *weight_ptr = ge_model->GetWeightData();
+    GE_ASSERT_NOTNULL(weight_ptr, "[OM2] Weight data pointer is null");
+    weight_data.assign(weight_ptr, weight_ptr + weight_size);
+  }
+  GELOGI("[OM2] Successfully built weight data, size=%zu", weight_data.size());
+  return SUCCESS;
+}
+
+Status Om2PackageHelper::BuildKernelBinaries(const GeModelPtr &ge_model,
+                                             std::vector<gert::Om2KernelBinary> &kernel_binaries) {
+  GELOGI("[OM2] Begin to build kernel binaries");
+  const auto &graph = ge_model->GetGraph();
+  GE_ASSERT_NOTNULL(graph);
+
+  // Collect TBE kernels
+  const auto &tbe_kernel_store = ge_model->GetTBEKernelStore();
+  std::unordered_set<std::string> added_kernels;
+  for (const auto &node : graph->GetNodes(graph->GetGraphUnknownFlag())) {
+    std::string kernel_name;
+    const auto kernel_name_ptr = AttrUtils::GetStr(node->GetOpDesc(), kAttrKernelName);
+    if (kernel_name_ptr != nullptr) {
+      kernel_name = *kernel_name_ptr;
+    }
+    auto kernel_bin = tbe_kernel_store.FindKernel(kernel_name);
+    if ((kernel_bin != nullptr) && (added_kernels.count(kernel_name) == 0)) {
+      gert::Om2KernelBinary kb;
+      kb.name = Om2CodegenUtils::GetKernelNameWithExtension(kernel_name);
+      kb.data.assign(kernel_bin->GetBinData(), kernel_bin->GetBinData() + kernel_bin->GetBinDataSize());
+      kernel_binaries.push_back(std::move(kb));
+      (void)added_kernels.insert(kernel_name);
+    }
+
+    std::string atomic_kernel_name;
+    const auto atomic_kernel_name_ptr = AttrUtils::GetStr(node->GetOpDesc(), ATOMIC_ATTR_TBE_KERNEL_NAME);
+    if (atomic_kernel_name_ptr != nullptr) {
+      atomic_kernel_name = *atomic_kernel_name_ptr;
+    }
+    if (!atomic_kernel_name.empty()) {
+      const auto atomic_kernel_bin = tbe_kernel_store.FindKernel(atomic_kernel_name);
+      if ((atomic_kernel_bin != nullptr) && (added_kernels.count(atomic_kernel_name) == 0)) {
+        gert::Om2KernelBinary kb;
+        kb.name = Om2CodegenUtils::GetKernelNameWithExtension(atomic_kernel_name);
+        kb.data.assign(atomic_kernel_bin->GetBinData(),
+                       atomic_kernel_bin->GetBinData() + atomic_kernel_bin->GetBinDataSize());
+        kernel_binaries.push_back(std::move(kb));
+        (void)added_kernels.insert(atomic_kernel_name);
+      }
+    }
+  }
+
+  // Collect CustAICPU kernels
+  const auto &cust_aicpu_kernel_store = ge_model->GetCustAICPUKernelStore();
+  if (cust_aicpu_kernel_store.DataSize() > 0U) {
+    for (const auto &node : graph->GetNodes(graph->GetGraphUnknownFlag())) {
+      const auto op_desc = node->GetOpDesc();
+      GE_IF_BOOL_EXEC(op_desc == nullptr, continue);
+      const auto cust_aicpu_kernel = op_desc->TryGetExtAttr(OP_EXTATTR_CUSTAICPU_KERNEL, CustAICPUKernelPtr());
+      GE_IF_BOOL_EXEC(cust_aicpu_kernel == nullptr, continue);
+      std::string kernel_name = cust_aicpu_kernel->GetName();
+      auto kernel_bin = cust_aicpu_kernel_store.FindKernel(kernel_name);
+      if ((kernel_bin != nullptr) && (added_kernels.count(kernel_name) == 0)) {
+        const size_t hash_id = std::hash<std::string>{}(
+            std::string(reinterpret_cast<const char *>(kernel_bin->GetBinData()), kernel_bin->GetBinDataSize()));
+        gert::Om2KernelBinary kb;
+        kb.name = std::to_string(hash_id) + "_CustAicpuKernel.o";
+        kb.data.assign(kernel_bin->GetBinData(), kernel_bin->GetBinData() + kernel_bin->GetBinDataSize());
+        kernel_binaries.push_back(std::move(kb));
+        (void)added_kernels.insert(cust_aicpu_kernel->GetName());
+      }
+    }
+  }
+
+  GELOGI("[OM2] Successfully built kernel binaries, count=%zu", kernel_binaries.size());
+  return SUCCESS;
+}
+
+Status Om2PackageHelper::BuildModelMeta(const GeModelPtr &ge_model, gert::Om2ModelMeta &model_meta) {
+  GELOGI("[OM2] Begin to build model meta");
+  const auto &graph = ge_model->GetGraph();
+  GE_ASSERT_NOTNULL(graph);
+
+  ModelIoNodes io_nodes;
+  GE_ASSERT_SUCCESS(CollectModelIoNodes(graph, io_nodes));
+
+  // Build input descriptors
+  for (const auto &[index, op_desc] : io_nodes.input_ops) {
+    (void)index;
+    const auto &tensor_desc = op_desc->GetInputDescPtr(0);
+    GE_ASSERT_NOTNULL(tensor_desc);
+
+    ge::Om2TensorDesc desc;
+    desc.SetName(op_desc->GetName());
+    desc.SetDataType(tensor_desc->GetDataType());
+    desc.SetFormat(tensor_desc->GetFormat());
+    desc.SetShape(tensor_desc->GetShape().GetDims());
+
+    int64_t input_size = 0;
+    const auto output_desc = op_desc->GetOutputDescPtr(0U);
+    if ((output_desc != nullptr) && AttrUtils::GetInt(*output_desc, ATTR_NAME_SPECIAL_INPUT_SIZE, input_size) &&
+        (input_size > 0)) {
+      desc.SetSize(static_cast<size_t>(input_size));
+    } else {
+      GE_CHK_STATUS_RET(TensorUtils::GetSize(*tensor_desc, input_size), "[Get][InputSize] failed for op: %s.",
+                        op_desc->GetName().c_str());
+      desc.SetSize(static_cast<size_t>(input_size));
+    }
+
+    std::vector<int64_t> model_input_dims;
+    if (op_desc->HasAttr(ATTR_NAME_INPUT_DIMS)) {
+      (void)AttrUtils::GetListInt(op_desc, ATTR_NAME_INPUT_DIMS, model_input_dims);
+    } else {
+      model_input_dims = tensor_desc->GetShape().GetDims();
+    }
+    desc.SetShape(model_input_dims);
+
+    std::vector<std::pair<int64_t, int64_t>> range;
+    if (tensor_desc->GetShapeRange(range) == SUCCESS) {
+      desc.SetShapeRange(range);
+    }
+
+    std::vector<int64_t> origin_input_dims;
+    if (op_desc->HasAttr(ATTR_MBATCH_ORIGIN_INPUT_DIMS) &&
+        AttrUtils::GetListInt(op_desc, ATTR_MBATCH_ORIGIN_INPUT_DIMS, origin_input_dims)) {
+      model_meta.origin_input_dims.push_back(origin_input_dims);
+    } else {
+      model_meta.origin_input_dims.push_back(tensor_desc->GetShape().GetDims());
+    }
+
+    model_meta.input_desc.push_back(desc);
+  }
+
+  // Build output descriptors
+  std::vector<std::string> out_node_name;
+  (void)AttrUtils::GetListStr(ge_model, ATTR_MODEL_OUT_NODES_NAME, out_node_name);
+  ModelMetaExtraInfo extra_info;
+
+  for (const auto &op_desc : io_nodes.output_ops) {
+    const auto out_size = op_desc->GetInputsSize();
+    const auto src_name = op_desc->GetSrcName();
+    const auto src_index = op_desc->GetSrcIndex();
+    GE_ASSERT_TRUE(src_name.size() >= out_size && src_index.size() >= out_size);
+
+    for (size_t i = 0UL; i < out_size; ++i) {
+      std::string output_name;
+      if (out_size == out_node_name.size()) {
+        const bool contains_colon = out_node_name[i].find(':') != std::string::npos;
+        output_name = contains_colon ? out_node_name[i] : (out_node_name[i] + ":" + std::to_string(src_index[i]));
+      } else {
+        output_name =
+            std::string("output_") + std::to_string(i) + "_" + src_name[i] + "_" + std::to_string(src_index[i]);
+      }
+
+      const auto &tensor_desc = op_desc->GetInputDescPtr(static_cast<uint32_t>(i));
+      GE_ASSERT_NOTNULL(tensor_desc);
+
+      ge::Om2TensorDesc desc;
+      desc.SetName(output_name);
+      desc.SetDataType(tensor_desc->GetDataType());
+      desc.SetFormat(tensor_desc->GetFormat());
+      desc.SetShape(tensor_desc->GetShape().GetDims());
+
+      int64_t tensor_size = 0;
+      if (AttrUtils::GetInt(tensor_desc, ATTR_NAME_SPECIAL_OUTPUT_SIZE, tensor_size) && (tensor_size > 0)) {
+        desc.SetSize(static_cast<size_t>(tensor_size));
+      } else {
+        (void)TensorUtils::GetTensorSizeInBytes(*tensor_desc, tensor_size);
+        desc.SetSize(static_cast<size_t>(tensor_size));
+      }
+
+      std::vector<std::pair<int64_t, int64_t>> range;
+      if (tensor_desc->GetShapeRange(range) == SUCCESS) {
+        desc.SetShapeRange(range);
+      }
+
+      model_meta.output_desc.push_back(desc);
+    }
+
+    std::vector<std::string> shape_info;
+    if (AttrUtils::GetListStr(op_desc, ATTR_NAME_DYNAMIC_OUTPUT_DIMS, shape_info)) {
+      for (const auto &s : shape_info) {
+        extra_info.dynamic_output_shape.push_back(s);
+      }
+    }
+  }
+
+  GE_ASSERT_SUCCESS(CollectDynamicBatchInfo(io_nodes.case_ops, extra_info));
+
+  model_meta.model_name = ge_model->GetName();
+  model_meta.root_graph_name = GetRootGraphName(ge_model);
+  int64_t work_size = 0;
+  (void)AttrUtils::GetInt(ge_model, ATTR_MODEL_MEMORY_SIZE, work_size);
+  model_meta.work_size = static_cast<size_t>(work_size);
+  model_meta.dynamic_batch_info = extra_info.dynamic_batch_info;
+  model_meta.dynamic_type = extra_info.dynamic_type;
+  model_meta.dynamic_output_shape = extra_info.dynamic_output_shape;
+  model_meta.user_designate_shape_order = extra_info.user_designate_shape_order;
+
+  GELOGI("[OM2] Successfully built model meta");
+  return SUCCESS;
+}
+
+Status Om2PackageHelper::BuildConstantsConfig(const GeModelPtr &ge_model, const std::vector<Om2ConstMeta> &const_metas,
+                                              gert::Om2ConstantsConfig &config) {
+  GELOGI("[OM2] Begin to build constants config");
+  bool has_internal_const = false;
+  for (const auto &const_meta : const_metas) {
+    if (const_meta.type == "INTERNAL") {
+      has_internal_const = true;
+      break;
+    }
+  }
+
+  config.internal_weight_size = has_internal_const ? ge_model->GetWeightSize() : 0U;
+
+  for (const auto &const_meta : const_metas) {
+    std::string const_key = const_meta.op_name.empty() ? const_meta.file_name : const_meta.op_name;
+    if (const_key.empty()) {
+      const_key = "constant_" + std::to_string(const_meta.index);
+    }
+    config.consts[const_key] = const_meta;
+  }
+
+  GELOGI("[OM2] Successfully built constants config, internal_weight_size=%zu, consts count=%zu",
+         config.internal_weight_size, config.consts.size());
+  return SUCCESS;
+}
+
+Status Om2PackageHelper::BuildDebugInfo(const GeModelPtr &ge_model, gert::Om2DebugInfo &debug_info) {
+  GELOGI("[OM2] Begin to build debug info");
+  const auto &graph = ge_model->GetGraph();
+  GE_ASSERT_NOTNULL(graph);
+
+  // Build op_attr_json
+  auto op_attr_object = JsonFile::json::object();
+  for (const auto &node : graph->GetNodes(graph->GetGraphUnknownFlag())) {
+    const auto &op_desc = node->GetOpDesc();
+    GE_ASSERT_NOTNULL(op_desc);
+    std::vector<std::string> original_op_names;
+    if (AttrUtils::GetListStr(op_desc, ATTR_NAME_DATA_DUMP_ORIGIN_OP_NAMES, original_op_names)) {
+      auto attr_value_object = JsonFile::json::object();
+      attr_value_object["type"] = "LIST_STRING";
+      attr_value_object["value"] = original_op_names;
+      auto op_attr_entry = JsonFile::json::object();
+      op_attr_entry[ATTR_NAME_DATA_DUMP_ORIGIN_OP_NAMES] = attr_value_object;
+      op_attr_object[op_desc->GetName()] = op_attr_entry;
+    }
+  }
+  debug_info.op_attr_json = JsonFile(op_attr_object);
+
+  // Build onnx_graph_pbtxt
+  ge::Model model("GE", "");
+  model.SetGraph(graph);
+  ge::onnx::ModelProto onnx_proto;
+  GE_ASSERT_TRUE(OnnxUtils::ConvertGeModelToModelProto(model, onnx_proto, DumpLevel::DUMP_WITH_OUT_DATA),
+                 "[OM2] Failed to convert ComputeGraph to ONNX ModelProto");
+  GE_ASSERT_TRUE(google::protobuf::TextFormat::PrintToString(onnx_proto, &debug_info.onnx_graph_pbtxt),
+                 "[OM2] Failed to convert ONNX ModelProto to pbtxt string");
+
+  // Build ge_proto_txt
+  GE_ASSERT_SUCCESS(SetOm2CompatibleOmInfoList(ge_model));
+  const ModelPtr model_tmp = ge::MakeShared<ge::Model>(ge_model->GetName(), ge_model->GetPlatformVersion());
+  GE_ASSERT_NOTNULL(model_tmp, "[OM2] Failed to create Model");
+  model_tmp->SetGraph(graph);
+  model_tmp->SetVersion(ge_model->GetVersion());
+  model_tmp->SetAttr(ge_model->MutableAttrMap());
+
+  ge::Buffer model_buffer;
+  GE_ASSERT_SUCCESS(model_tmp->SaveWithoutSeparate(model_buffer, false),
+                    "[OM2] Failed to serialize ComputeGraph to ModelDef buffer");
+
+  ge::proto::ModelDef ge_proto;
+  GE_ASSERT_TRUE(ge_proto.ParseFromArray(model_buffer.GetData(), model_buffer.GetSize()),
+                 "[OM2] Failed to parse ModelDef from buffer");
+  StripConstWeights(ge_proto);
+  GE_ASSERT_TRUE(google::protobuf::TextFormat::PrintToString(ge_proto, &debug_info.ge_proto_txt),
+                 "[OM2] Failed to convert ModelDef to proto txt string");
+
+  // Build entry names for serialization
+  constexpr size_t model_index = 0UL;
+  const std::string debug_dir = FormatOm2Path(OM2_DEBUG_DIR_FORMAT, std::to_string(model_index).c_str());
+  debug_info.onnx_entry_name = debug_dir +
+      MakeDebugFileName("ge_onnx_", model_index, graph->GetGraphID(), graph->GetName(), ".pbtxt");
+  debug_info.ge_proto_entry_name = debug_dir +
+      MakeDebugFileName("ge_proto_", model_index, graph->GetGraphID(), graph->GetName(), ".txt");
+
+  GELOGI("[OM2] Successfully built debug info");
+  return SUCCESS;
+}
+
+Status Om2PackageHelper::BuildManifest(const GeRootModelPtr &ge_root_model, JsonFile &manifest) {
+  GELOGI("[OM2] Begin to build manifest");
+  (void)manifest.Set<std::string>(OM2_ARCHIVE_VERSION, OM2_ARCHIVE_VERSION_VALUE);
+  if (ge_root_model != nullptr) {
+    (void)manifest.Set(OM2_MODEL_NUM, ge_root_model->GetSubgraphInstanceNameToModel().size());
+  } else {
+    (void)manifest.Set(OM2_MODEL_NUM, 1);
+  }
+  (void)manifest.Set(OM2_ATC_COMMAND, domi::GetContext().atc_cmdline);
+  GELOGI("[OM2] Successfully built manifest");
+  return SUCCESS;
+}
+
+Status Om2PackageHelper::BuildOm2ModelData(const GeModelPtr &ge_model, gert::Om2ModelData &model_data) {
+  GE_ASSERT_NOTNULL(ge_model, "[OM2] ge_model is nullptr");
+
+  // Set model-level attrs for OM2 JSON compatibility
+  const bool set_atc_cmdline =
+      ge::AttrUtils::SetStr(*(ge_model.get()), ATTR_MODEL_ATC_CMDLINE, domi::GetContext().atc_cmdline);
+  GE_CHK_BOOL_EXEC(set_atc_cmdline, GELOGE(FAILED, "[OM2] SetStr for atc_cmdline failed.");
+                   return FAILED);
+  std::string opp_version;
+  std::string opp_path;
+  (void)PluginManager::GetOppPath(opp_path);
+  const std::string version_path = opp_path + "/version.info";
+  if ((!PluginManager::GetVersionFromPath(version_path, opp_version)) ||
+      (!ge::AttrUtils::SetStr(*(ge_model.get()), ATTR_MODEL_OPP_VERSION, opp_version))) {
+    GELOGW("[OM2] Ge model set opp version unsuccessful!");
+  }
+
+  // 1. Build codegen output
+  GE_ASSERT_SUCCESS(BuildCodegenOutput(ge_model, model_data.codegen_output));
+
+  // 2. Build weight data
+  GE_ASSERT_SUCCESS(BuildWeightData(ge_model, model_data.weight_data));
+
+  // 3. Build kernel binaries
+  GE_ASSERT_SUCCESS(BuildKernelBinaries(ge_model, model_data.kernel_binaries));
+
+  // 4. Build model metadata
+  GE_ASSERT_SUCCESS(BuildModelMeta(ge_model, model_data.model_meta));
+
+  // 5. Build constants config
+  GE_ASSERT_SUCCESS(BuildConstantsConfig(ge_model, model_data.codegen_output.const_metas, model_data.constants_config));
+
+  // 6. Build debug info
+  GE_ASSERT_SUCCESS(BuildDebugInfo(ge_model, model_data.debug_info));
+
+  GELOGI("[OM2] Successfully built Om2ModelData");
+  return SUCCESS;
+}
+
+Status Om2PackageHelper::SerializeOm2ModelDataToZip(const gert::Om2ModelData &model_data, ModelBufferData &model,
+                                                    const GeRootModelPtr &ge_root_model,
+                                                    const std::string &writer_path,
+                                                    bool is_offline) {
+  // Build manifest and delegate to Om2ZipSerializer
+  gert::Om2ModelData model_data_copy = model_data;
+  GE_ASSERT_SUCCESS(BuildManifest(ge_root_model, model_data_copy.manifest));
+  return Om2ZipSerializer::Serialize(model_data_copy, model, is_offline, writer_path);
 }
 
 REGISTER_MODEL_SAVE_HELPER(OM_FORMAT_OM2, Om2PackageHelper);

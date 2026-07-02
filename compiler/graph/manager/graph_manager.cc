@@ -139,6 +139,8 @@
 #include "graph/passes/standard_optimize/tensor_move_delete_pass.h"
 #include "acl/acl_rt.h"
 #include "graph/preprocess/hccl_offline_option_builder.h"
+#include "common/om2/om2_model_data.h"
+#include "framework/common/helper/om2_package_helper.h"
 
 namespace ge {
 namespace {
@@ -444,6 +446,32 @@ Status OptimizeTensorMove(ge::ComputeGraphPtr &compute_graph) {
   return SUCCESS;
 }
 
+ge::Status BuildOm2PackageIfNeeded(const GraphNodePtr &graph_node,
+                                    const GeRootModelPtr &ge_root_model) {
+  if (!graph_node->IsOm2Mode()) {
+    return ge::SUCCESS;
+  }
+  GE_ASSERT_NOTNULL(ge_root_model);
+
+  const auto &root_graph = ge_root_model->GetRootGraph();
+  GE_ASSERT_NOTNULL(root_graph);
+  const auto &name_to_model = ge_root_model->GetSubgraphInstanceNameToModel();
+  auto it = name_to_model.find(root_graph->GetName());
+  if (it == name_to_model.end()) {
+    GELOGE(ge::FAILED, "Cannot find GeModel for root graph %s", root_graph->GetName().c_str());
+    return ge::FAILED;
+  }
+  GeModelPtr ge_model = it->second;
+
+  auto model_data = std::make_shared<gert::Om2ModelData>();
+  Om2PackageHelper package_helper;
+  GE_ASSERT_SUCCESS(package_helper.BuildOm2ModelData(ge_model, *model_data));
+  ge_root_model->SetOm2ModelData(std::move(model_data));
+
+  GELOGI("OM2 model data built successfully for graph %u", graph_node->GetGraphId());
+  return ge::SUCCESS;
+}
+
 }  // namespace
 GraphManager::~GraphManager() {
   // set thread local omg_contex to default, to avoid other use invalid memory
@@ -721,6 +749,11 @@ Status GraphManager::CreateGraphNode(uint32_t graph_id, const Graph &graph,
   ParseOption(options, TUNING_PATH, options_.tuning_path);
   ParseOption(options, BUILD_INNER_MODEL, options_.build_inner_model);
   graph_node->SetOptions(options);
+  const auto &opts = graph_node->GetOptions();
+  auto opt_it = opts.find("ge.om2BuildMode");
+  if (opt_it != opts.end() && opt_it->second == "1") {
+    graph_node->SetOm2Mode(true);
+  }
   graph_node->SetGraph(graph_ptr);
   graph_node->IncreaseLoadCount();
   AddGraphNode(graph_id, graph_node);
@@ -1613,6 +1646,7 @@ Status GraphManager::StartForRunGraph(const GraphNodePtr &graph_node, const std:
       GELOGE(ret, "[Call][PreRun] Failed, graph_id:%u, session_id:%" PRIu64 ".", graph_node->GetGraphId(), session_id);
       return ret;
     }
+    GE_ASSERT_SUCCESS(BuildOm2PackageIfNeeded(graph_node, ge_root_model));
     graph_node->SetBuildFlag(true);
     GE_ASSERT_NOTNULL(graph_rebuild_state_ctrl_);
     graph_rebuild_state_ctrl_->SetGraphBuildEnd(graph_node->GetGraphId());
@@ -5140,6 +5174,7 @@ Status GraphManager::CompileGraph(uint32_t graph_id, uint64_t session_id, const 
   const auto ret = PreRun(graph_node, ge_tensor_inputs, ge_root_model, session_id);
   GE_ASSERT_SUCCESS(ret, "[Call][PreRun] Failed, graph_id:%u, session_id:%" PRIu64 ".", graph_node->GetGraphId(),
                     session_id);
+  GE_ASSERT_SUCCESS(BuildOm2PackageIfNeeded(graph_node, ge_root_model));
 
   graph_node->SetBuildFlag(true);
   GE_ASSERT_NOTNULL(graph_rebuild_state_ctrl_);
