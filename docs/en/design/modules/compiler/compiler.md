@@ -313,8 +313,6 @@ Auto fusion executes after precision adjustment and before format adjustment, ti
 
 Auto fusion subsystem (`compiler/graph/optimize/autofuse/`) contains complete subdirectory structure: `ascendc/` (AscendC operator fusion), `ascir/`, `att/`, `codegen/`, `compiler/`, `optimize/` etc, indicating it not only makes fusion decisions, but also involves code generation of fused operators — this is a complete path from operator classification to code generation.
 
-For scenarios such as `Broadcast/Reshape -> Reduce`, where broadcast recovery in post-processing depends on the original axis information before reduce, the current `reduce_original_axis/repeats` information is still stored once per fused node. Auto fusion therefore applies a conservative decision constraint: if both candidate nodes carry reduce original-axis information and their axes or repeats are inconsistent, fusion is rejected to avoid multiple reduce nodes sharing one original-axis record and causing incorrect broadcast recovery.
-
 ## 4. Engine Partitioning
 
 ### 4.1 Necessity of Engine Partitioning

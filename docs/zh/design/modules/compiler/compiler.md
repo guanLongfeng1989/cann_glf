@@ -316,8 +316,6 @@ Python 层会自动创建 ES `GraphBuilder`、图输入、图输出和 pattern c
 
 自动融合子系统（`compiler/graph/optimize/autofuse/`）包含完整的子目录结构：`ascendc/`（AscendC 算子融合）、`ascir/`、`att/`、`codegen/`、`compiler/`、`optimize/` 等，表明它不仅做融合决策，还涉及融合后算子的代码生成——这是一条从算子分类到代码生成的完整路径。
 
-对于 `Broadcast/Reshape -> Reduce` 这类需要在后处理阶段按 reduce 前原始轴信息反推 broadcast 的场景，当前 `reduce_original_axis/repeats` 仍按融合节点保存一份信息。自动融合在决策阶段采用保守约束：如果两个候选节点都携带 reduce 原始轴信息且轴或 repeats 不一致，则拒绝融合，避免融合后多个 reduce 共用同一份原始轴信息导致 broadcast 反推错误。
-
 ## 4. 引擎分区
 
 ### 4.1 引擎分区的必要性
