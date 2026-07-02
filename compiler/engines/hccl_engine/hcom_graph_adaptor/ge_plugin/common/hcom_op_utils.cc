@@ -866,6 +866,15 @@ HcclResult HcomOpUtils::GetTaskNumFromCrackSize(const ge::Node &node, u32 tensor
 }
 
 HcclResult HcomOpUtils::GetHcclCommNameFromConfig(std::string &commName) {
+  // 仅支持离线编译且 1952(MC62) 芯片，其余场景不支持
+  std::string socVersion;
+  if ((!IsOfflineCompilation()) ||
+      (ge::GetThreadLocalContext().GetOption(ge::SOC_VERSION, socVersion) != ge::GRAPH_SUCCESS) ||
+      (socVersion.find("MC62") == std::string::npos)) {
+    HCCL_ERROR("[GetHcclCommNameFromConfig] not support, only offline compilation with MC62 chip is supported.");
+    return HCCL_E_NOT_SUPPORT;
+  }
+
   commName.clear();
   string commConfig;
 
