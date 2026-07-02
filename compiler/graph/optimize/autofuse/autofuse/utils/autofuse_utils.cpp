@@ -577,13 +577,13 @@ Status AutofuseUtils::SerializeAndPackComputeGraph(const ComputeGraphPtr &comput
   auto root_graph = GraphUtils::FindRootGraph(node->GetOwnerComputeGraph());
   GE_ASSERT_NOTNULL(root_graph);
   const auto shape_env_attr = root_graph->GetAttrsGroup<ShapeEnvAttr>();
-  GE_ASSERT_NOTNULL(shape_env_attr);
-  auto sub_graph_env_attr = compute_graph->GetOrCreateAttrsGroup<ge::ShapeEnvAttr>();
-  GE_ASSERT_NOTNULL(sub_graph_env_attr);
-  *sub_graph_env_attr = *shape_env_attr;
-  if (isHash) {
-    // hash场景删除symbolic_to_value及value_to_symbol字符
-    sub_graph_env_attr->ClearSymbolValueInfo();
+  // hash场景的output仅用于计算图hash值，只关心图结构，不依赖符号源/符号值信息；
+  // 且 HashCopyGraph 作为独立根图无 ShapeEnvAttr，故 hash 场景不强校验，允许为空。
+  if (!isHash) {
+    GE_ASSERT_NOTNULL(shape_env_attr);
+    auto sub_graph_env_attr = compute_graph->GetOrCreateAttrsGroup<ge::ShapeEnvAttr>();
+    GE_ASSERT_NOTNULL(sub_graph_env_attr);
+    *sub_graph_env_attr = *shape_env_attr;
   }
   // 序列化compute graph
   proto::GraphDef graph_proto;
@@ -606,11 +606,13 @@ Status AutofuseUtils::SerializeAndPackComputeGraph(const ComputeGraphPtr &comput
     output_attr_array.push_back(ori_symbols);
   }
 
-  for (const auto &sym_2_src : shape_env_attr->GetAllSym2Src()) {
-    std::string sym_str(sym_2_src.first.Serialize().get());
-    symbol_info[sym_str.c_str()] = sym_2_src.second->GetSourceStr();
-    GELOGD("Serial symbol_to_source, symbol: %s, source: %s", sym_str.c_str(),
-           sym_2_src.second->GetSourceStr().c_str());
+  if (!isHash) {
+    for (const auto &sym_2_src : shape_env_attr->GetAllSym2Src()) {
+      std::string sym_str(sym_2_src.first.Serialize().get());
+      symbol_info[sym_str.c_str()] = sym_2_src.second->GetSourceStr();
+      GELOGD("Serial symbol_to_source, symbol: %s, source: %s", sym_str.c_str(),
+             sym_2_src.second->GetSourceStr().c_str());
+    }
   }
 
   nlohmann::json json_obj;
