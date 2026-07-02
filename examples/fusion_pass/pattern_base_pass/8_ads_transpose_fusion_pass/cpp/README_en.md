@@ -3,6 +3,8 @@
 ## Description
 
 This example demonstrates how to implement **Data + Transpose fusion** using `PatternFusionPass`.
+It also provides `FuseTransposeIntoExtendConv2DPass` to remove
+`ExtendConv2D.y0 -> Transpose(NCHW->NHWC)` at `kAfterOriginGraphOptimize` stage.
 
 On Ascend AI processors, many operators (e.g., Conv2D) prefer NHWC format. If the model input is
 in NCHW format followed by an NCHW→NHWC Transpose, this pass removes the Transpose and changes
@@ -32,11 +34,36 @@ The `verify_format.sh` script analyzes the Data node's default format. Key findi
 After registering this pass at `kBeforeInferShape`, removing Transpose and changing Data format
 to NHWC, GE's InferFormat sees `Data(NHWC) → NextOp(NHWC)` - format matches, no TransData needed.
 
+### ExtendConv2D + Transpose Fusion Rule
+
+`FuseTransposeIntoExtendConv2DPass` handles the `Conv_1752` topology from `conv_transpose2.pbtxt`:
+
+- `conv1` has 5 connected inputs: x(input0), filter(input1), bias(input2), scale0(input4), scale1(input7)
+- `conv2` has 3 external inputs: filter(input1), bias(input2), scale0(input4), with input0 fed by `conv1.y1`
+- Unconnected optional inputs use `EsTensorLike(nullptr)` placeholders in the pattern
+
+```
+Before:
+
+ExtendConv2D(conv1).y0 -> Transpose([0,2,3,1]) -> consumers
+ExtendConv2D(conv1).y1 --------------------------> ExtendConv2D(conv2).input0
+
+After:
+
+ExtendConv2D(new_conv1, NHWC).y0 ---------> consumers
+ExtendConv2D(new_conv1, NHWC).y1 ---------> ExtendConv2D(new_conv2, NHWC).input0
+```
+
+The pass runs at `kAfterOriginGraphOptimize`. Its replacement copies key attributes from the original
+`conv1/conv2` and changes `data_format` to `NHWC`. Pattern outputs and replacement outputs are aligned:
+`{transpose, conv2.y0}` maps to `{new_conv1.y0, new_conv2.y0}`.
+
 ## Directory Structure
 
 ```
 ├── src
-│   ├──data_transpose_fusion_pass.cpp         // pass implementation
+│   ├──data_transpose_fusion_pass.cpp         // Data + Transpose pass implementation
+│   ├──conv_transpose_fusion_pass.cpp         // ExtendConv2D + Transpose pass implementation
 ├── CMakeLists.txt                             // build script
 ├── data
 |   ├──gen_onnx.py                             // ONNX export script
