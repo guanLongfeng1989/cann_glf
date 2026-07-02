@@ -374,6 +374,7 @@ void ParseOpAttrJsonToMapInternal(const ge::JsonFile &op_attr_json,
     }
   }
 }
+}  // namespace
 
 class Om2ModelExecutor::Impl {
  public:
@@ -608,48 +609,6 @@ class Om2ModelExecutor::Impl {
         reinterpret_cast<RunAsyncFunc>(mmDlsym(run_model_info_.so_handle, "Om2ModelRunAsync"));
     GE_ASSERT_NOTNULL(run_model_info_.run_async_func);
     return ge::SUCCESS;
-  }
-
-  ge::Status CreateModel(ge::ModelData &model_data, ge::ReadonlyByteBuffer &weight_buf,
-                         std::vector<KernelBinInfo> &kernel_bin_info, const ge::JsonFile &constants_json,
-                         const Om2ModelLoadArg &load_arg, uint64_t session_id, std::vector<void *> &constants) {
-    GE_ASSERT_TRUE(has_model_);
-    GE_ASSERT_TRUE(load_arg.device_id >= 0, "[OM2][Check] Invalid device id.");
-    device_id_ = load_arg.device_id;
-    std::vector<const char *> bin_files(kernel_bin_info.size());
-    std::vector<const void *> bin_data(kernel_bin_info.size());
-    std::vector<size_t> bin_sizes(kernel_bin_info.size());
-    void *work_ptr = nullptr;
-    for (auto i = 0U; i < kernel_bin_info.size(); ++i) {
-      bin_files[i] = kernel_bin_info[i].file.c_str();
-      bin_data[i] = kernel_bin_info[i].data.get();
-      bin_sizes[i] = kernel_bin_info[i].data_size;
-    }
-    session_id_ = session_id;
-    GE_ASSERT_SUCCESS(PrepareWorkPtr(load_arg, work_ptr));
-    GE_ASSERT_SUCCESS(PrepareConstants(model_data, weight_buf, constants_json, load_arg, constants));
-    GE_ASSERT_SUCCESS(run_model_info_.create_func(
-        &run_model_info_.model_handle, &run_model_info_.rt_model_handle, bin_files.data(), bin_data.data(),
-        bin_sizes.data(), static_cast<int>(bin_data.size()), constants.empty() ? nullptr : constants.data(), work_ptr,
-        &session_id_, load_arg.model_id, dump_manager_.get()));
-    return ge::GRAPH_SUCCESS;
-  }
-
-  ge::Status CreateAndLoadModel(ge::ModelData &model_data, ge::ReadonlyByteBuffer &weight_buf,
-                                std::vector<KernelBinInfo> &kernel_bin_info, const ge::JsonFile &constants_json,
-                                const Om2ModelLoadArg &load_arg, uint64_t session_id) {
-    // The generated model consumes this pointer array during create/load, so keep it alive until LoadModel returns.
-    std::vector<void *> constants;
-    GE_ASSERT_SUCCESS(
-        CreateModel(model_data, weight_buf, kernel_bin_info, constants_json, load_arg, session_id, constants));
-    GE_ASSERT_SUCCESS(InitModelDumpInfo(load_arg));
-    ReportModelLoadBegin();
-    GE_ASSERT_SUCCESS(LoadModel());
-    ReportModelLoadEnd();
-    GE_ASSERT_SUCCESS(DispatchDumpInfo());
-    weight_buf.reset(nullptr);
-    kernel_bin_info.clear();
-    return ge::GRAPH_SUCCESS;
   }
 
   ge::Status PrepareConstantsFromStruct(const gert::Om2ConstantsConfig &constants_config,
@@ -973,29 +932,6 @@ class Om2ModelExecutor::Impl {
       owned_buffers_.push_back(inner_work_ptr);
     }
     work_ptr = inner_work_ptr;
-    return ge::SUCCESS;
-  }
-
-  ge::Status PrepareConstants(const ge::ModelData &model_data, const ge::ReadonlyByteBuffer &weight_buf,
-                              const ge::JsonFile &constants_json, const Om2ModelLoadArg &load_arg,
-                              std::vector<void *> &constants) {
-    std::vector<Om2ConstItem> const_items;
-    size_t internal_weight_size = 0U;
-    GE_ASSERT_SUCCESS(ParseConstItems(constants_json, const_items, internal_weight_size));
-    if (const_items.empty()) {
-      return ge::SUCCESS;
-    }
-    ClassifiedConstItems classified_items;
-    GE_ASSERT_SUCCESS(ClassifyConstItems(const_items, classified_items));
-    constants.resize(classified_items.max_index + 1U, nullptr);
-    std::map<std::string, ge::FileConstantMem> user_file_const_mems;
-    GE_ASSERT_SUCCESS(BuildUserFileConstMemMap(load_arg.file_constant_mems, user_file_const_mems));
-    GE_ASSERT_SUCCESS(
-        PrepareInternalConsts(weight_buf, load_arg, classified_items.internal_consts, internal_weight_size, constants));
-    GE_ASSERT_SUCCESS(
-        PrepareCombinedConsts(model_data, user_file_const_mems, classified_items.combined_consts, constants));
-    GE_ASSERT_SUCCESS(
-        PrepareIndividualConsts(model_data, user_file_const_mems, classified_items.individual_consts, constants));
     return ge::SUCCESS;
   }
 
