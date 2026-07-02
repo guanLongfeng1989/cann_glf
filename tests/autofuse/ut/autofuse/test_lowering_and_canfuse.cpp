@@ -91,8 +91,7 @@ uint8_t AscSubgraphNodeCount(const NodePtr &AscNode, const string &node_type) {
 }
 
 NodePtr CreateReduceNodeWithOriginalAxis(const ComputeGraphPtr &graph, const std::string &name,
-                                         const std::vector<int64_t> &axis,
-                                         const std::vector<Expression> &repeats) {
+                                         const std::vector<int64_t> &axis, const std::vector<Expression> &repeats) {
   auto tensor_desc = std::make_shared<GeTensorDesc>();
   tensor_desc->SetShape(GeShape({1, 1, 1}));
   tensor_desc->SetFormat(FORMAT_ND);
