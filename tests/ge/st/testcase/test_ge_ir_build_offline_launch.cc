@@ -43,6 +43,7 @@
 #include "graph_metadef/common/ge_common/util.h"
 #include "ge_running_env/ge_running_env_faker.h"
 #include "init_ge.h"
+#include "register/optimization_option_registry.h"
 #include "tests/depends/mmpa/src/mmpa_stub.h"
 #include "utils/bench_env.h"
 #include "utils/mock_ops_kernel_builder.h"
@@ -117,6 +118,7 @@ void MockGenerateTask() {
 }
 
 void PrepareCleanAclgrphBuildForSt() {
+  aclgrphBuildFinalize();
   ge::GEFinalize();
   BenchEnv::Init();
 }
@@ -130,21 +132,61 @@ std::map<AscendString, AscendString> MakeOfflineLaunchMobileInitOptionsForSt() {
   return init_options;
 }
 
+std::map<std::string, std::string> SnapshotMutableGlobalOptionsForMobileSt() {
+  auto &global_options_mutex = GetGlobalOptionsMutex();
+  const std::lock_guard<std::mutex> lock(global_options_mutex);
+  return GetMutableGlobalOptions();
+}
+
+void RestoreMutableGlobalOptionsForMobileSt(const std::map<std::string, std::string> &global_options) {
+  auto &global_options_mutex = GetGlobalOptionsMutex();
+  const std::lock_guard<std::mutex> lock(global_options_mutex);
+  GetMutableGlobalOptions() = global_options;
+}
+
+void RefreshOptimizationOptionsForMobileSt() {
+  (void)GetThreadLocalContext().GetOo().Initialize(GetThreadLocalContext().GetAllOptions(),
+                                                   OptionRegistry::GetInstance().GetRegisteredOptTable());
+}
+
+void MergeOfflineLaunchMobileInitOptionsForSt(const std::map<AscendString, AscendString> &init_options) {
+  auto &global_options_mutex = GetGlobalOptionsMutex();
+  const std::lock_guard<std::mutex> lock(global_options_mutex);
+  auto &global_options = GetMutableGlobalOptions();
+  for (const auto &option : init_options) {
+    if ((option.first.GetString() != nullptr) && (option.second.GetString() != nullptr)) {
+      global_options[option.first.GetString()] = option.second.GetString();
+    }
+  }
+  GetThreadLocalContext().SetGlobalOption(global_options);
+  RefreshOptimizationOptionsForMobileSt();
+}
+
 struct ScopedGeOptionsForMobileSt {
   ScopedGeOptionsForMobileSt()
       : graph_options(GetThreadLocalContext().GetAllGraphOptions()),
         session_options(GetThreadLocalContext().GetAllSessionOptions()),
-        global_options(GetThreadLocalContext().GetAllGlobalOptions()) {}
+        global_options(GetThreadLocalContext().GetAllGlobalOptions()),
+        mutable_global_options(SnapshotMutableGlobalOptionsForMobileSt()) {
+    RestoreMutableGlobalOptionsForMobileSt({});
+    (void)GetThreadLocalContext().SetGraphOption({});
+    (void)GetThreadLocalContext().SetSessionOption({});
+    (void)GetThreadLocalContext().SetGlobalOption({});
+    RefreshOptimizationOptionsForMobileSt();
+  }
 
   ~ScopedGeOptionsForMobileSt() {
+    RestoreMutableGlobalOptionsForMobileSt(mutable_global_options);
     (void)GetThreadLocalContext().SetGraphOption(graph_options);
     (void)GetThreadLocalContext().SetSessionOption(session_options);
     (void)GetThreadLocalContext().SetGlobalOption(global_options);
+    RefreshOptimizationOptionsForMobileSt();
   }
 
   std::map<std::string, std::string> graph_options;
   std::map<std::string, std::string> session_options;
   std::map<std::string, std::string> global_options;
+  std::map<std::string, std::string> mutable_global_options;
 };
 
 struct ScopedFileForMobileSt {
@@ -596,10 +638,11 @@ bool IsExpectedMobilePartitionTypeForSt(const uint32_t type) {
 
 graphStatus InitializeOfflineLaunchMobileBuildForSt() {
   auto init_options = MakeOfflineLaunchMobileInitOptionsForSt();
+  GeRunningEnvFaker env;
+  env.InstallDefault();
   const auto ret = aclgrphBuildInitialize(init_options);
   if (ret == SUCCESS) {
-    GeRunningEnvFaker env;
-    env.InstallDefault();
+    MergeOfflineLaunchMobileInitOptionsForSt(init_options);
   }
   return ret;
 }
