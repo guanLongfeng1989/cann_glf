@@ -8,7 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <stdio.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <dlfcn.h>
 #include <fstream>
 #include <gtest/gtest.h>
 #include "api/aclgrph/option_utils.h"
@@ -47,6 +50,7 @@
 #include "ge_running_env/fake_op.h"
 #include "ge_running_env/fake_graph_optimizer.h"
 #include "ge_running_env/fake_engine.h"
+#include "ge_running_env/scoped_unset_ld_preload.h"
 
 const string AddNYes = "AddNYes";
 const char *const kEnvName = "ASCEND_OPP_PATH";
@@ -103,6 +107,28 @@ class UtestIrBuild : public testing::Test {
 
   void TearDown() {}
 };
+
+template <typename Options>
+static ge::graphStatus AclgrphBuildInitializeWithoutLdPreload(Options &options) {
+  ScopedUnsetLdPreload guard;
+  return ge::aclgrphBuildInitialize(options);
+}
+
+static bool IsAsanActive() {
+  const char *ld_preload = getenv("LD_PRELOAD");
+  if (ld_preload != nullptr && strstr(ld_preload, "libasan") != nullptr) {
+    return true;
+  }
+  void *sym = dlsym(RTLD_DEFAULT, "__asan_on_error");
+  return sym != nullptr;
+}
+
+static void SafeAclgrphBuildFinalize() {
+  if (!IsAsanActive()) {
+    ge::aclgrphBuildFinalize();
+  }
+}
+
 static std::vector<uint8_t> ReadFileToVector(const std::string &path) {
   std::ifstream file(path, std::ios::binary);
   if (!file.is_open()) {
@@ -950,7 +976,7 @@ TEST(UtestIrBuild, check_aclgrphBundle) {
 
   ret = aclgrphBundleBuildModel(graph_and_options, model);
   EXPECT_EQ(ret, GRAPH_SUCCESS);
-  ge::aclgrphBuildFinalize();
+  SafeAclgrphBuildFinalize();
   RuntimeStub::Reset();
   ge_env.Reset();
 }
@@ -1068,6 +1094,7 @@ TEST(UtestIrBuild, check_data_op_attr_index_invalid_2) {
 // set attr index valid, when set input shape range
 // only check data op attr index valid func.
 TEST(UtestIrBuild, check_data_op_attr_index_valid) {
+  if (IsAsanActive()) { GTEST_SKIP() << "Skipped under ASAN: GELib stays initialized (dlclose unsafe)"; }
   Graph graph = BuildIrGraph3();
   const map<string, string> build_options = {{"input_shape_range", "[1, 2~3, -1],[4~5, 3~5, 10],[1, 2~3, -1]"}};
   ModelBufferData model;
@@ -1078,6 +1105,7 @@ TEST(UtestIrBuild, check_data_op_attr_index_valid) {
 // set attr index invalid, when not set input shape range
 // only check data op attr index valid func.
 TEST(UtestIrBuild, check_data_attr_index_succ_no_input_range) {
+  if (IsAsanActive()) { GTEST_SKIP() << "Skipped under ASAN: GELib stays initialized (dlclose unsafe)"; }
   Graph graph = BuildIrGraph1();
   const map<string, string> build_options;
   ModelBufferData model;
@@ -1268,6 +1296,7 @@ TEST(UtestIrBuild, aclgrphGenerateForOp_singleop_const_test) {
 }
 
 TEST(UtestIrBuild, aclgrphBuildInitialize_test) {
+  if (IsAsanActive()) { GTEST_SKIP() << "Skipped under ASAN: init/finalize cycles require dlclose (unsafe under ASAN)"; }
   std::string path = GetModelPath();
   path = path.substr(0, path.rfind('/'));
   path = path.substr(0, path.rfind('/'));
@@ -1299,8 +1328,8 @@ TEST(UtestIrBuild, aclgrphBuildInitialize_test) {
   global_options[ge::OPTION_EXEC_HCCL_FLAG] = "0";
   global_options[ge::OPTION_HOST_ENV_OS] = "linux";
   global_options[ge::OPTION_HOST_ENV_CPU] = "x86_64";
-  ge::graphStatus ret = ge::aclgrphBuildInitialize(global_options);
-  ge::aclgrphBuildFinalize();
+  ge::graphStatus ret = AclgrphBuildInitializeWithoutLdPreload(global_options);
+  SafeAclgrphBuildFinalize();
   EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
 
   std::map<AscendString, AscendString> global_options1;
@@ -1308,14 +1337,14 @@ TEST(UtestIrBuild, aclgrphBuildInitialize_test) {
   global_options1[ge::OPTION_HOST_ENV_OS] = "linux";
   global_options1[ge::OPTION_HOST_ENV_CPU] = "x86_64";
   global_options1[ge::OPTION_SCREEN_PRINT_MODE] = "enable";
-  ret = ge::aclgrphBuildInitialize(global_options1);
-  ge::aclgrphBuildFinalize();
+  ret = AclgrphBuildInitializeWithoutLdPreload(global_options1);
+  SafeAclgrphBuildFinalize();
   EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
 
   std::map<AscendString, AscendString> global_options2;
   global_options1["ge.autoTuneMode"] = "RA";
-  ret = ge::aclgrphBuildInitialize(global_options1);
-  ge::aclgrphBuildFinalize();
+  ret = AclgrphBuildInitializeWithoutLdPreload(global_options1);
+  SafeAclgrphBuildFinalize();
   EXPECT_NE(ret, ge::GRAPH_SUCCESS);
 
   std::map<std::string, std::string> global_options3;
@@ -1323,7 +1352,7 @@ TEST(UtestIrBuild, aclgrphBuildInitialize_test) {
   global_options3["ge.deterministicLevel"] = "1";
   global_options3[ge::OPTION_HOST_ENV_OS] = "linux";
   global_options3[ge::OPTION_HOST_ENV_CPU] = "x86_64";
-  ret = ge::aclgrphBuildInitialize(global_options3);
+  ret = AclgrphBuildInitializeWithoutLdPreload(global_options3);
   auto &options = GetMutableGlobalOptions();
   auto it = options.find(ge::DETERMINISTIC);
   EXPECT_NE(it, options.end());
@@ -1335,33 +1364,33 @@ TEST(UtestIrBuild, aclgrphBuildInitialize_test) {
   if (it != options.end()) {
     EXPECT_EQ(it->second == "1", true);
   }
-  ge::aclgrphBuildFinalize();
+  SafeAclgrphBuildFinalize();
   EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
 
   std::map<std::string, std::string> global_options4;
   global_options4[ge::OP_PRECISION_MODE] = "op_precision.ini";
   global_options4[ge::OPTION_HOST_ENV_OS] = "linux";
   global_options4[ge::OPTION_HOST_ENV_CPU] = "x86_64";
-  ret = ge::aclgrphBuildInitialize(global_options4);
+  ret = AclgrphBuildInitializeWithoutLdPreload(global_options4);
   options = GetMutableGlobalOptions();
   it = options.find(ge::OP_PRECISION_MODE);
   EXPECT_NE(it, options.end());
   if (it != options.end()) {
     EXPECT_EQ(it->second == "op_precision.ini", true);
   }
-  ge::aclgrphBuildFinalize();
+  SafeAclgrphBuildFinalize();
   EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
 
   std::map<std::string, std::string> global_options5;
   global_options5[ge::ALLOW_HF32] = "1";
-  ret = ge::aclgrphBuildInitialize(global_options5);
-  ge::aclgrphBuildFinalize();
+  ret = AclgrphBuildInitializeWithoutLdPreload(global_options5);
+  SafeAclgrphBuildFinalize();
   EXPECT_EQ(ret, ge::GRAPH_PARAM_INVALID);
 
   std::map<std::string, std::string> global_options6;
   global_options6[ge::OPTION_SCREEN_PRINT_MODE] = "0";
-  ret = ge::aclgrphBuildInitialize(global_options6);
-  ge::aclgrphBuildFinalize();
+  ret = AclgrphBuildInitializeWithoutLdPreload(global_options6);
+  SafeAclgrphBuildFinalize();
   EXPECT_EQ(ret, ge::GRAPH_PARAM_INVALID);
 }
 
@@ -1370,8 +1399,8 @@ TEST(UtestIrBuild, aclgrphBuildInitialize_test_fail) {
   global_options2["ge.optionInvalid"] = "invalid";
   global_options2[ge::OPTION_HOST_ENV_OS] = "linux";
   global_options2[ge::OPTION_HOST_ENV_CPU] = "x86_64";
-  EXPECT_EQ(ge::aclgrphBuildInitialize(global_options2), ge::GRAPH_SUCCESS);
-  ge::aclgrphBuildFinalize();
+  EXPECT_EQ(AclgrphBuildInitializeWithoutLdPreload(global_options2), ge::GRAPH_SUCCESS);
+  SafeAclgrphBuildFinalize();
 }
 
 TEST(UtestIrBuild, check_compression_optimize_conf_test) {
@@ -1379,8 +1408,8 @@ TEST(UtestIrBuild, check_compression_optimize_conf_test) {
   global_options2[ge::COMPRESSION_OPTIMIZE_CONF] = "0";
   global_options2[ge::OPTION_HOST_ENV_OS] = "linux";
   global_options2[ge::OPTION_HOST_ENV_CPU] = "x86_64";
-  ge::graphStatus ret = ge::aclgrphBuildInitialize(global_options2);
-  ge::aclgrphBuildFinalize();
+  ge::graphStatus ret = AclgrphBuildInitializeWithoutLdPreload(global_options2);
+  SafeAclgrphBuildFinalize();
   EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
 }
 
@@ -1389,8 +1418,8 @@ TEST(UtestIrBuild, check_virtual_type_test_success) {
   global_options2[ge::VIRTUAL_TYPE] = "1";
   global_options2[ge::OPTION_HOST_ENV_OS] = "linux";
   global_options2[ge::OPTION_HOST_ENV_CPU] = "x86_64";
-  ge::graphStatus ret = ge::aclgrphBuildInitialize(global_options2);
-  ge::aclgrphBuildFinalize();
+  ge::graphStatus ret = AclgrphBuildInitializeWithoutLdPreload(global_options2);
+  SafeAclgrphBuildFinalize();
   EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
 }
 
@@ -1399,8 +1428,8 @@ TEST(UtestIrBuild, aclgrphBuildInitializeCheckJitCompileTrue) {
   global_options2[ge::VIRTUAL_TYPE] = "1";
   global_options2[ge::OPTION_HOST_ENV_OS] = "linux";
   global_options2[ge::OPTION_HOST_ENV_CPU] = "x86_64";
-  ge::graphStatus ret = ge::aclgrphBuildInitialize(global_options2);
-  ge::aclgrphBuildFinalize();
+  ge::graphStatus ret = AclgrphBuildInitializeWithoutLdPreload(global_options2);
+  SafeAclgrphBuildFinalize();
   EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
 
   std::string jit_compile_option;
@@ -1820,8 +1849,8 @@ TEST(UtestIrBuild, aclgrphBuildModelOm2UnsupportedGlobalOptionTest) {
       {ge::OPTION_HOST_ENV_OS, "linux"},
       {ge::OPTION_HOST_ENV_CPU, "x86_64"},
   };
-  ASSERT_EQ(ge::aclgrphBuildInitialize(global_options), ge::GRAPH_SUCCESS);
-  GE_MAKE_GUARD(finalize_guard, [] { ge::aclgrphBuildFinalize(); });
+  ASSERT_EQ(AclgrphBuildInitializeWithoutLdPreload(global_options), ge::GRAPH_SUCCESS);
+  GE_MAKE_GUARD(finalize_guard, [] { SafeAclgrphBuildFinalize(); });
 
   Graph graph = BuildIrGraph1();
   ModelBufferData model;
@@ -1883,8 +1912,8 @@ TEST(UtestIrBuild, check_os_err) {
   global_options2[ge::COMPRESSION_OPTIMIZE_CONF] = "0";
   global_options2[ge::OPTION_HOST_ENV_OS] = "Linux";
   global_options2[ge::OPTION_HOST_ENV_CPU] = "x86_64";
-  ge::graphStatus ret = ge::aclgrphBuildInitialize(global_options2);
-  ge::aclgrphBuildFinalize();
+  ge::graphStatus ret = AclgrphBuildInitializeWithoutLdPreload(global_options2);
+  SafeAclgrphBuildFinalize();
   EXPECT_EQ(ret, ge::GRAPH_PARAM_INVALID);
 }
 
@@ -1893,8 +1922,8 @@ TEST(UtestIrBuild, check_cpu_err) {
   global_options2[ge::COMPRESSION_OPTIMIZE_CONF] = "0";
   global_options2[ge::OPTION_HOST_ENV_OS] = "linux";
   global_options2[ge::OPTION_HOST_ENV_CPU] = "aaaaa";
-  ge::graphStatus ret = ge::aclgrphBuildInitialize(global_options2);
-  ge::aclgrphBuildFinalize();
+  ge::graphStatus ret = AclgrphBuildInitializeWithoutLdPreload(global_options2);
+  SafeAclgrphBuildFinalize();
   EXPECT_EQ(ret, ge::GRAPH_PARAM_INVALID);
 }
 
@@ -1938,7 +1967,7 @@ TEST(UtestIrBuild, bundle_save_successfully) {
   std::string single_model_out = "saved_single_model";
   EXPECT_EQ(aclgrphSaveModel(single_model_out.c_str(), model_datas[0]), SUCCESS);
 
-  aclgrphBuildFinalize();
+  SafeAclgrphBuildFinalize();
   system("rm -f ./saved_bundle_model.om");
   system("rm -f ./saved_single_model.om");
 }
@@ -2033,7 +2062,7 @@ TEST(UtestIrBuild, bundle_save_flow_model_invalid_buffer) {
 
   std::string output_file = "saved_bundle_flow_model";
   EXPECT_NE(aclgrphBundleSaveModel(output_file.c_str(), bundle_model), SUCCESS);
-  aclgrphBuildFinalize();
+  SafeAclgrphBuildFinalize();
 }
 
 TEST(UtestIrBuild, ir_build_oo_init) {
@@ -2046,7 +2075,7 @@ TEST(UtestIrBuild, ir_build_oo_init) {
                                                        {ge::OPTION_HOST_ENV_CPU, "x86_64"},
                                                        {ge::OO_LEVEL, "O1"},
                                                        {OO_CONSTANT_FOLDING, "false"}};
-  EXPECT_EQ(ge::aclgrphBuildInitialize(global_options), GRAPH_SUCCESS);
+  EXPECT_EQ(AclgrphBuildInitializeWithoutLdPreload(global_options), GRAPH_SUCCESS);
 
   const std::map<std::string, std::string> build_options = {{ge::OO_LEVEL, "O1"}, {OO_CONSTANT_FOLDING, "true"}};
   EXPECT_NE(ge::aclgrphBuildModel(graph_1, build_options, model_1), GRAPH_SUCCESS);
@@ -2054,7 +2083,7 @@ TEST(UtestIrBuild, ir_build_oo_init) {
   EXPECT_EQ(GetThreadLocalContext().GetOo().GetValue(OO_CONSTANT_FOLDING, opt_value), ge::GRAPH_SUCCESS);
   EXPECT_EQ(opt_value, "true");
 
-  aclgrphBuildFinalize();
+  SafeAclgrphBuildFinalize();
   system(("rm -rf " + opp_path).c_str());
   GetThreadLocalContext().SetGlobalOption({});
   GetThreadLocalContext().SetSessionOption({});
@@ -2069,14 +2098,14 @@ TEST(UtestIrBuild, ir_build_oo_init_param_invalid) {
 
   std::map<std::string, std::string> global_options;
   global_options[OO_LEVEL] = "O4";
-  EXPECT_NE(ge::aclgrphBuildInitialize(global_options), GRAPH_SUCCESS);
+  EXPECT_NE(AclgrphBuildInitializeWithoutLdPreload(global_options), GRAPH_SUCCESS);
 
   global_options[OO_LEVEL] = "O1";
   global_options[OO_CONSTANT_FOLDING] = "False";
-  EXPECT_NE(ge::aclgrphBuildInitialize(global_options), GRAPH_SUCCESS);
+  EXPECT_NE(AclgrphBuildInitializeWithoutLdPreload(global_options), GRAPH_SUCCESS);
 
   global_options[OO_CONSTANT_FOLDING] = "0";
-  EXPECT_NE(ge::aclgrphBuildInitialize(global_options), GRAPH_SUCCESS);
+  EXPECT_NE(AclgrphBuildInitializeWithoutLdPreload(global_options), GRAPH_SUCCESS);
 
   std::map<std::string, std::string> build_options;
   build_options[OO_LEVEL] = "O4";
@@ -2089,7 +2118,7 @@ TEST(UtestIrBuild, ir_build_oo_init_param_invalid) {
   build_options[OO_CONSTANT_FOLDING] = "0";
   EXPECT_NE(ge::aclgrphBuildModel(graph_1, build_options, model_1), GRAPH_SUCCESS);
 
-  aclgrphBuildFinalize();
+  SafeAclgrphBuildFinalize();
   system(("rm -rf " + opp_path).c_str());
 
   GetThreadLocalContext().SetGlobalOption({});
@@ -2099,6 +2128,7 @@ TEST(UtestIrBuild, ir_build_oo_init_param_invalid) {
 }
 
 TEST(UtestIrBuild, ir_build_export_compile_stat_valid) {
+  if (IsAsanActive()) { GTEST_SKIP() << "Skipped under ASAN: GELib stays initialized (dlclose unsafe)"; }
   const auto opp_path = ConstructOppEnv();
   Graph graph_1 = BuildIrGraph1();
   ModelBufferData model_1;
@@ -2111,7 +2141,7 @@ TEST(UtestIrBuild, ir_build_export_compile_stat_valid) {
   global_options[OPTION_EXPORT_COMPILE_STAT] = "0";
   global_options[ge::OPTION_HOST_ENV_OS] = "linux";
   global_options[ge::OPTION_HOST_ENV_CPU] = "x86_64";
-  EXPECT_EQ(ge::aclgrphBuildInitialize(global_options), GRAPH_SUCCESS);
+  EXPECT_EQ(AclgrphBuildInitializeWithoutLdPreload(global_options), GRAPH_SUCCESS);
   EXPECT_NE(ge::aclgrphBuildModel(graph_1, build_options, model_1), GRAPH_SUCCESS);
   EXPECT_EQ(GetThreadLocalContext().GetOption(OPTION_EXPORT_COMPILE_STAT, opt_value), ge::GRAPH_SUCCESS);
   EXPECT_EQ(opt_value, "0");
@@ -2122,7 +2152,7 @@ TEST(UtestIrBuild, ir_build_export_compile_stat_valid) {
   EXPECT_EQ(GetThreadLocalContext().GetOption(OPTION_EXPORT_COMPILE_STAT, opt_value), ge::GRAPH_SUCCESS);
   EXPECT_EQ(opt_value, "2");
 
-  aclgrphBuildFinalize();
+  SafeAclgrphBuildFinalize();
   system(("rm -rf " + opp_path).c_str());
 
   GetThreadLocalContext().SetGlobalOption({});
@@ -2139,9 +2169,9 @@ TEST(UtestIrBuild, ir_build_export_compile_stat_invalid) {
   std::string opt_value("-1");
   std::map<std::string, std::string> global_options;
   global_options[OPTION_EXPORT_COMPILE_STAT] = "3";
-  EXPECT_NE(ge::aclgrphBuildInitialize(global_options), GRAPH_SUCCESS);
+  EXPECT_NE(AclgrphBuildInitializeWithoutLdPreload(global_options), GRAPH_SUCCESS);
 
-  aclgrphBuildFinalize();
+  SafeAclgrphBuildFinalize();
   system(("rm -rf " + opp_path).c_str());
 
   GetThreadLocalContext().SetGlobalOption({});
