@@ -452,6 +452,7 @@ raw options 示例：
 | `exclude_wait_points` | 字符串数组 | wait point 黑名单。若某 input 的任一 first consumer 节点名命中，则该 input 整体不进入 plan。 |
 | `min_first_consumer_topo` / `max_first_consumer_topo` | 非负整数 | group 范围过滤。保留 first consumer topo 在范围内的 group。 |
 | `min_group_bytes` / `max_group_bytes` | 非负整数 | group 字节数过滤；`max_group_bytes=0` 表示不限制。 |
+| `manual_plan.planned_ranges` | 对象数组 | 专家模式完整计划。每个 range 使用 `[begin,end)` 指定连续 base group 合并为一个 planned group；未覆盖的 base group 保持 legacy。 |
 
 组合规则：
 
@@ -460,7 +461,8 @@ raw options 示例：
 - 配置任一 include 字段时，input 需要命中 input 白名单或 wait point 白名单之一，才可进入 plan。
 - wait point 白名单只决定 input 是否进入 plan，不会裁剪 wait point 集合；一个 input 进入 plan 后，其所有 first consumer 都会添加 wait，保证正确性。
 - topo/bytes 范围字段在重新成组后生效，与 input/wait 过滤结果为“与”关系。
-- 不暴露 group index 配置，避免 group 合并策略变化或过滤后重编号导致配置漂移。
+- 配置 `manual_plan` 时，跳过默认 DP，完全按 `planned_ranges` 生成 planned group；range 之外的 base group 不进入 planned plan。
+- `manual_plan.planned_ranges` 的 group index 对应 DFX 日志中的 `default dp group[i]` 或 plan 构建前 base group 顺序。range 必须满足 `begin < end`、边界不超过 base group 数、不同 range 不重叠；运行期仍保留 merge-H2D prepared 保护。
 
 示例配置：
 
@@ -472,6 +474,27 @@ raw options 示例：
   "include_input_indexes": [181, 254, 250],
   "exclude_input_names": ["_arg_imported/fsm0Ck1QGl_0_254_0_arg"]
 }
+```
+
+专家模式完整计划示例：
+
+```json
+{
+  "manual_plan": {
+    "planned_ranges": [
+      { "begin": 0, "end": 2 },
+      { "begin": 4, "end": 5 }
+    ]
+  }
+}
+```
+
+该配置表示：
+
+```text
+base group 0,1 合并为一个 planned group；
+base group 4 单独作为一个 planned group；
+base group 2,3 保持模型执行前 legacy 同步 H2D。
 ```
 
 ### Run 接口影响
@@ -632,6 +655,149 @@ worker 按 copy group 执行同步 `aclrtMemcpy` 或同步 `aclrtMemcpyBatch`，
 - [x] 已按 `docs/guidelines/cross_feature_check.md` 覆盖静态 Shape、动态 Shape、动态 Shape 静态子图、离线和在线场景。
 - [x] 已检查 `known_shape_runtime.md`、`known_shape_executor.md`、`zero_copy.md`、`memory-constraints.md`、`stream_allocator.md`、`rt2_runtime.md` 和 `graph_split.md` 的相关约束。
 - [x] 本简化版保留外部评审需要的信息，省略实现切片、代码证据和性能观测明细。
+
+# 附录：单流 DP 状态转移示例
+
+本节用 5 个候选 H2D group 说明默认 DP 如何同时支持“多段 planned”和“中间夹 legacy”，以及剪枝如何影响状态集合。
+
+假设候选 group 为：
+
+```text
+g0, g1, g2, g3, g4
+```
+
+DP 桶含义：
+
+```text
+dp[i] = 已经处理完前 i 个 group 后，保留下来的候选状态集合
+```
+
+每个状态记录：
+
+```text
+sync_us               主线程 legacy 同步 H2D 累计耗时
+worker_us             worker planned H2D + event 累计耗时
+max_delay_us          planned H2D 到 wait point 时暴露出的最大拖尾
+planned_group_ranges  已选择的 planned 连续区间
+```
+
+初始状态：
+
+```text
+dp[0] = { sync=0, worker=0, max_delay=0, ranges=[] }
+```
+
+从 `dp[0]` 出发，可以生成：
+
+```text
+legacy g0      -> dp[1]
+planned [0,1)  -> dp[1]
+planned [0,2)  -> dp[2]
+planned [0,3)  -> dp[3]
+planned [0,4)  -> dp[4]
+planned [0,5)  -> dp[5]
+```
+
+如果目标路径选择 `planned [0,2)`，则状态进入 `dp[2]`：
+
+```text
+sync=0
+worker=cost([0,2)) + event([0,2))
+ranges=[[0,2)]
+```
+
+当外层循环走到 `g2` 时，DP 会遍历 `dp[2]` 中所有未被剪枝的状态。对上述状态继续转移：
+
+```text
+legacy g2      -> dp[3]
+planned [2,3)  -> dp[3]
+planned [2,4)  -> dp[4]
+planned [2,5)  -> dp[5]
+```
+
+若选择 `legacy g2`，进入 `dp[3]`：
+
+```text
+sync=cost(g2)
+worker=cost([0,2)) + event([0,2))
+ranges=[[0,2)]
+```
+
+继续选择 `legacy g3`，进入 `dp[4]`：
+
+```text
+sync=cost(g2) + cost(g3)
+worker=cost([0,2)) + event([0,2))
+ranges=[[0,2)]
+```
+
+最后从 `dp[4]` 选择 `planned [4,5)`，进入 `dp[5]`：
+
+```text
+sync=cost(g2) + cost(g3)
+worker=cost([0,2)) + event([0,2)) + cost([4,5)) + event([4,5))
+ranges=[[0,2), [4,5)]
+```
+
+因此，当前 DP 支持如下解：
+
+```text
+planned [0,2) + legacy g2 + legacy g3 + planned [4,5)
+```
+
+但不支持把不连续 group 合成同一个 planned group，例如：
+
+```text
+planned group = g0 + g2 + g4
+```
+
+#### 多状态和剪枝
+
+`dp[i]` 通常不是唯一状态，而是一组 Pareto 状态。外层循环到 `i` 时，代码会对 `dp[i]` 中每个状态分别执行转移，生成新状态后放入目标桶并立即剪枝。
+
+例如 `dp[2]` 中同时存在：
+
+```text
+状态 A:
+sync=0
+worker=120
+max_delay=0
+ranges=[[0,2)]
+
+状态 B:
+sync=40
+worker=60
+max_delay=0
+ranges=[[0,1)]
+```
+
+对 `g2` 转移时，A 和 B 都会继续扩展：
+
+```text
+A + legacy g2      -> dp[3]
+A + planned [2,3)  -> dp[3]
+A + planned [2,4)  -> dp[4]
+
+B + legacy g2      -> dp[3]
+B + planned [2,3)  -> dp[3]
+B + planned [2,4)  -> dp[4]
+```
+
+新状态加入目标桶时按三维支配关系剪枝：
+
+```text
+lhs.sync_us >= rhs.sync_us
+lhs.worker_us >= rhs.worker_us
+lhs.max_delay_us >= rhs.max_delay_us
+```
+
+如果新状态三项都不优于已有状态，则丢弃；如果新状态三项都不差于某些旧状态，则删除旧状态。若目标桶状态数超过上限，再按当前目标函数：
+
+```text
+sync_us + max_delay_us
+```
+
+保留成本较小的前 N 个状态。这样可以在 `sync_us`、`worker_us` 和 `max_delay_us` 之间保留必要 tradeoff，同时避免状态数爆炸。
 
 # 变更历史
 
