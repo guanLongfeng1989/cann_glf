@@ -175,6 +175,7 @@ std::shared_ptr<GraphNode> GraphNode::Fork(uint32_t forked_graph_id) {
   graph_node->is_saved_net_output_tensor_info_flag_ = this->is_saved_net_output_tensor_info_flag_;
   graph_node->ge_tensor_descs_ = this->ge_tensor_descs_;
   graph_node->group_2_communication_nodes_ = this->group_2_communication_nodes_;
+  graph_node->is_om2_mode_ = this->is_om2_mode_;
   return graph_node;
 }
 
