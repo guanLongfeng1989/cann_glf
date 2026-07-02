@@ -2,7 +2,9 @@
 
 ## 功能描述
 
-本样例演示如何使用 `PatternFusionPass` 实现 **Data + Transpose 融合**。
+本样例演示如何使用 `PatternFusionPass` 实现 **Data + Transpose 融合**，并额外提供
+`FuseTransposeIntoExtendConv2DPass` 演示在 `kAfterOriginGraphOptimize` 阶段消除
+`ExtendConv2D.y0 -> Transpose(NCHW->NHWC)` 的场景。
 
 在昇腾 AI 处理器上，许多算子（如 Conv2D）更倾向于使用 NHWC 格式。若模型输入为 NCHW 格式，
 且紧跟一个 NCHW→NHWC 的 Transpose，本 pass 可以删除该 Transpose 并将 Data 节点的输出格式
@@ -32,11 +34,36 @@ Data(NCHW)                  Data(NHWC)
 在 `kBeforeInferShape` 阶段注册本 pass，删除 Transpose 并修改 Data 格式为 NHWC 后，
 GE 的 InferFormat 流程会看到 `Data(NHWC) → NextOp(NHWC)`，格式一致，无需插 TransData。
 
+### ExtendConv2D + Transpose 融合规则
+
+`FuseTransposeIntoExtendConv2DPass` 处理 `conv_transpose2.pbtxt` 中 `Conv_1752` 的固定拓扑：
+
+- `conv1` 只连接 5 个输入：x(input0)、filter(input1)、bias(input2)、scale0(input4)、scale1(input7)
+- `conv2` 只连接 3 个外部输入：filter(input1)、bias(input2)、scale0(input4)，其 input0 由 `conv1.y1` 提供
+- 未连接的可选输入在 pattern 中用 `EsTensorLike(nullptr)` 占位
+
+```
+Before:
+
+ExtendConv2D(conv1).y0 -> Transpose([0,2,3,1]) -> consumers
+ExtendConv2D(conv1).y1 --------------------------> ExtendConv2D(conv2).input0
+
+After:
+
+ExtendConv2D(new_conv1, NHWC).y0 ---------> consumers
+ExtendConv2D(new_conv1, NHWC).y1 ---------> ExtendConv2D(new_conv2, NHWC).input0
+```
+
+该 pass 注册在 `kAfterOriginGraphOptimize`，replacement 中会复制原 `conv1/conv2` 的关键属性
+并将 `data_format` 改为 `NHWC`。Pattern 输出与 replacement 输出一一对应：
+`{transpose, conv2.y0}` 对应 `{new_conv1.y0, new_conv2.y0}`。
+
 ## 目录结构
 
 ```
 ├── src
-│   ├──data_transpose_fusion_pass.cpp         // pass 实现文件
+│   ├──data_transpose_fusion_pass.cpp         // Data + Transpose pass 实现文件
+│   ├──conv_transpose_fusion_pass.cpp         // ExtendConv2D + Transpose pass 实现文件
 ├── CMakeLists.txt                             // 编译脚本
 ├── data
 |   ├──gen_onnx.py                             // ONNX 导出脚本
