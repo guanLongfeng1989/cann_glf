@@ -269,33 +269,24 @@ ge::Status RtMemcpyH2D(void *dst, size_t dst_size, const void *src, size_t size)
   return ge::SUCCESS;
 }
 
-ge::Status ParseConstItems(const ge::JsonFile &constants_json, std::vector<Om2ConstItem> &const_items,
+ge::Status ParseConstItems(const gert::Om2ConstantsConfig &config, std::vector<Om2ConstItem> &const_items,
                            size_t &internal_weight_size) {
   const_items.clear();
-  internal_weight_size = 0U;
-  if (!constants_json.IsValid()) {
-    return ge::SUCCESS;
-  }
-  (void)constants_json.Get("internal_weight_size", internal_weight_size);
-  ge::JsonFile::json consts_json;
-  if (!constants_json.Get("consts", consts_json) || !consts_json.is_object()) {
-    return ge::SUCCESS;
-  }
-  for (auto iter = consts_json.begin(); iter != consts_json.end(); ++iter) {
-    ge::JsonFile const_item_json(iter.value());
+  internal_weight_size = config.internal_weight_size;
+
+  for (const auto &[key, meta] : config.consts) {
     Om2ConstItem const_item;
-    GE_ASSERT_TRUE(const_item_json.Get("index", const_item.index));
-    GE_ASSERT_TRUE(const_item_json.Get("type", const_item.type));
-    if (const_item.type == "INTERNAL") {
-      (void)const_item_json.Get("file_name", const_item.file_name);
-    } else {
-      GE_ASSERT_TRUE(const_item_json.Get("file_name", const_item.file_name));
+    const_item.index = meta.index;
+    const_item.type = meta.type;
+    const_item.file_name = meta.file_name;
+    if (const_item.type != "INTERNAL") {
       GE_ASSERT_TRUE(!const_item.file_name.empty());
     }
-    GE_ASSERT_TRUE(const_item_json.Get("offset", const_item.offset));
-    GE_ASSERT_TRUE(const_item_json.Get("size", const_item.size));
+    const_item.offset = static_cast<size_t>(meta.offset);
+    const_item.size = static_cast<size_t>(meta.size);
     const_items.emplace_back(const_item);
   }
+
   return ge::SUCCESS;
 }
 
@@ -382,24 +373,6 @@ void ParseOpAttrJsonToMapInternal(const ge::JsonFile &op_attr_json,
     }
   }
 }
-
-ge::JsonFile Om2ConstantsConfigToJson(const gert::Om2ConstantsConfig &config) {
-  ge::JsonFile json_file;
-  (void)json_file.Set("internal_weight_size", config.internal_weight_size);
-  auto const_json_object = ge::JsonFile::json::object();
-  for (const auto &[key, meta] : config.consts) {
-    ge::JsonFile const_info;
-    (void)const_info.Set("index", meta.index);
-    (void)const_info.Set("type", meta.type);
-    (void)const_info.Set("file_name", meta.file_name);
-    (void)const_info.Set("offset", meta.offset);
-    (void)const_info.Set("size", meta.size);
-    const_json_object[key] = const_info.Raw();
-  }
-  (void)json_file.Set("consts", const_json_object);
-  return json_file;
-}
-}  // namespace
 
 class Om2ModelExecutor::Impl {
  public:
@@ -680,11 +653,9 @@ class Om2ModelExecutor::Impl {
   ge::Status PrepareConstantsFromStruct(const gert::Om2ConstantsConfig &constants_config,
                                         const ge::ReadonlyByteBuffer &weight_buf,
                                         const Om2ModelLoadArg &load_arg, std::vector<void *> &constants) {
-    // Convert Om2ConstantsConfig to JsonFile for compatibility with existing parsing logic
-    const auto constants_json = Om2ConstantsConfigToJson(constants_config);
     std::vector<Om2ConstItem> const_items;
     size_t internal_weight_size = 0U;
-    GE_ASSERT_SUCCESS(ParseConstItems(constants_json, const_items, internal_weight_size));
+    GE_ASSERT_SUCCESS(ParseConstItems(constants_config, const_items, internal_weight_size));
     if (const_items.empty()) {
       return ge::SUCCESS;
     }
