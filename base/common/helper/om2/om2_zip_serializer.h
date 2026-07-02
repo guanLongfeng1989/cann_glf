@@ -14,12 +14,21 @@
 #include <string>
 #include <vector>
 #include <cstdint>
+#include <map>
 
 #include "ge/ge_ir_build.h"
 #include "framework/common/ge_types.h"
 #include "common/om2/om2_model_data.h"
 
+namespace gert {
+struct Om2ModelData;
+}  // namespace gert
+
 namespace ge {
+
+// 辅助函数：将 JSON 字符串解析为 op_attr_map
+Status DeserializeJsonToOpAttrMap(const std::string &json_str,
+                                   std::map<std::string, std::map<std::string, std::string>> &op_attr_map);
 
 class Om2ZipSerializer {
  public:
