@@ -66,12 +66,12 @@ Status LoadAndRunFileCodeGenerator::BuildLoadBody(std::vector<BodyItem> &body, c
     if (task_code_builder->SupportsTableDriven()) {
       // 表驱动模式：调用 DispatchOp
       const auto stream_id = static_cast<int64_t>(task_code_builder->GetHeader().stream_id);
-      body.push_back(ChkStatus(
-          ast_.Call("DispatchOp",
-                    {ast_.Var("OpDef", "kOpDefs")[static_cast<int64_t>(op_idx)].Addr(),
-                     ast_.InitList({total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_,
-                                    func_handles_.Attr("data")(), stream_list_[stream_id], model_id_, instance_handle_,
-                                    mem_event_id_mem_map_, dev_dynamic_mem_ptrs_, overflow_addr_})})));
+      body.push_back(ChkStatus(ast_.Call(
+          "DispatchOp",
+          {ast_.Var("OpDef", "kOpDefs")[static_cast<int64_t>(op_idx)].Addr(),
+           ast_.InitList({total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_,
+                          func_handles_.Attr("data")(), stream_list_[stream_id], model_id_, instance_handle_,
+                          mem_event_id_mem_map_, dev_dynamic_mem_ptrs_, overflow_addr_, so_handles_.Addr()})})));
       op_idx++;
     } else {
       // RenderDistribution 模式：直接生成代码
