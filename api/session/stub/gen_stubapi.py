@@ -72,6 +72,7 @@ RETURN_STATEMENTS = {
     "bool": "    return false;",
     "ge::AscendString": '    return "";',
     "CompiledGraphSummaryPtr": "    return nullptr;",
+    "StatusFactory*": "    static StatusFactory instance;\n    return &instance;",
 }
 
 """
@@ -95,6 +96,7 @@ white_list_for_debug = [
     "tensorflow_parser.h",
     "caffe_parser.h",
     "ge_api_v2.h",
+    "ge_api_error_codes.h",
 ]
 include_dir_key_words = ["ge", "graph", "parser"]
 DEBUG = True
@@ -216,7 +218,12 @@ class H2CC(object):
         if return_type.startswith(("std::map", "std::set", "std::vector")):
             return_type = "std::map"
         if return_type.endswith("*") or (len(all_items) > start + 1 and all_items[start + 1].startswith("*")):
-            return_type = "Ptr"
+            lookup_type = return_type if return_type.endswith("*") else return_type + "*"
+            if RETURN_STATEMENTS.__contains__(lookup_type):
+                function_def += RETURN_STATEMENTS[lookup_type]
+                return_type = ""
+            else:
+                return_type = "Ptr"
         if len(all_items) > start + 1 and all_items[start + 1].startswith("&"):
             return_type += "&"
         if RETURN_STATEMENTS.__contains__(return_type):

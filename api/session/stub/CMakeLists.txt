@@ -14,17 +14,20 @@ add_custom_command(
     OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/stub_ge_ir_build.cc
            ${CMAKE_CURRENT_BINARY_DIR}/stub_ge_api.cc
            ${CMAKE_CURRENT_BINARY_DIR}/stub_ge_api_v2.cc
+           ${CMAKE_CURRENT_BINARY_DIR}/stub_ge_api_error_codes.cc
     COMMAND echo "Generating stub files."
             && ${HI_PYTHON} ${CMAKE_CURRENT_LIST_DIR}/gen_stubapi.py ${AIR_CODE_DIR}/inc/external ${CMAKE_CURRENT_BINARY_DIR}
             && mv ge_ir_build.cc stub_ge_ir_build.cc
             && mv ge_api.cc stub_ge_api.cc
             && mv ge_api_v2.cc stub_ge_api_v2.cc
+            && mv ge_api_error_codes.cc stub_ge_api_error_codes.cc
             &&  echo "Generating stub files end."
 )
 
 add_custom_target(ge_stub
     DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/stub_ge_ir_build.cc
             ${CMAKE_CURRENT_BINARY_DIR}/stub_ge_api.cc
+            ${CMAKE_CURRENT_BINARY_DIR}/stub_ge_api_error_codes.cc
 )
 
 ##################################################################
@@ -62,7 +65,7 @@ target_include_directories(atc_stub_ge_compiler PRIVATE
 add_library(fwk_stub_ge_runner_v2 SHARED
     stub_ge_api_v2.cc
     stub_ge_ir_build.cc
-    ${CMAKE_CURRENT_LIST_DIR}/stub_status_factory.cc
+    stub_ge_api_error_codes.cc
 )
 
 add_dependencies(fwk_stub_ge_runner_v2 ge_stub)
@@ -98,7 +101,7 @@ target_include_directories(fwk_stub_ge_runner_v2 PRIVATE
 add_library(fwk_stub_ge_runner SHARED
     stub_ge_api.cc
     stub_ge_ir_build.cc
-    ${CMAKE_CURRENT_LIST_DIR}/stub_status_factory.cc
+    stub_ge_api_error_codes.cc
 )
 
 add_dependencies(fwk_stub_ge_runner ge_stub)
