@@ -64,6 +64,9 @@ file(GLOB_RECURSE OM2_SRCS CONFIGURE_DEPENDS
         "common/helper/om2/*.cc"
         "common/helper/om2_package_helper.cc"
 )
+# Om2TensorDesc is defined in runtime/om2/ but used by Om2ModelData in base/common/om2/
+# Include it in ge_common to resolve linker symbols
+list(APPEND OM2_SRCS "${AIR_CODE_DIR}/runtime/om2/om2_tensor_desc.cc")
 
 set(SRC_BASE_LIST
     "common/context/ctx.cc"

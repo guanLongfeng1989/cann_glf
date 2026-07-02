@@ -1,0 +1,83 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#ifndef AIR_CXX_BASE_COMMON_OM2_OM2_MODEL_DATA_H_
+#define AIR_CXX_BASE_COMMON_OM2_OM2_MODEL_DATA_H_
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "common/om2/codegen/om2_codegen_types.h"
+#include "common/helper/om2/json_file.h"
+#include "framework/common/om2_tensor_desc.h"
+
+namespace gert {
+
+/// Kernel 二进制信息
+struct Om2KernelBinary {
+  std::string name;
+  std::vector<uint8_t> data;
+};
+
+/// Codegen 产物（源码 + .so）
+struct Om2CodegenOutput {
+  ge::Om2CodegenArtifacts source_artifacts;  // 生成的 .cpp/.h/Makefile 源码
+  ge::Om2CodegenArtifact so_artifact;        // 编译后的 .so 二进制
+  std::vector<ge::Om2ConstMeta> const_metas; // codegen 产生的常量元数据
+};
+
+/// 模型元数据
+struct Om2ModelMeta {
+  std::string model_name;
+  std::string root_graph_name;
+  size_t work_size = 0U;
+  std::vector<ge::Om2TensorDesc> input_desc;
+  std::vector<ge::Om2TensorDesc> output_desc;
+  std::vector<ge::Om2TensorDesc> input_desc_v2;
+  std::vector<ge::Om2TensorDesc> output_desc_v2;
+  std::vector<std::vector<int64_t>> dynamic_batch_info;
+  int32_t dynamic_type = 0;
+  std::vector<std::string> dynamic_output_shape;
+  std::vector<std::string> user_designate_shape_order;
+  std::vector<std::vector<int64_t>> origin_input_dims;
+};
+
+/// Constants 配置
+struct Om2ConstantsConfig {
+  size_t internal_weight_size = 0;
+  std::unordered_map<std::string, ge::Om2ConstMeta> consts;
+};
+
+/// Debug 信息
+struct Om2DebugInfo {
+  ge::JsonFile op_attr_json;
+  std::string onnx_graph_pbtxt;
+  std::string ge_proto_txt;
+  std::string onnx_entry_name;  // ZIP entry path for onnx pbtxt
+  std::string ge_proto_entry_name;  // ZIP entry path for ge proto txt
+};
+
+/// OM2 模型统一数据结构
+struct Om2ModelData {
+  Om2CodegenOutput codegen_output;
+  Om2ModelMeta model_meta;
+  Om2ConstantsConfig constants_config;
+  std::vector<uint8_t> weight_data;
+  std::vector<Om2KernelBinary> kernel_binaries;
+  Om2DebugInfo debug_info;
+  ge::JsonFile manifest;
+};
+
+}  // namespace gert
+
+#endif  // AIR_CXX_BASE_COMMON_OM2_OM2_MODEL_DATA_H_

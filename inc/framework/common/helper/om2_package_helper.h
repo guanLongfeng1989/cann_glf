@@ -16,6 +16,19 @@
 #include <memory>
 
 namespace ge {
+class JsonFile;
+}
+
+namespace gert {
+struct Om2ModelData;
+struct Om2CodegenOutput;
+struct Om2KernelBinary;
+struct Om2ModelMeta;
+struct Om2ConstantsConfig;
+struct Om2DebugInfo;
+}  // namespace gert
+
+namespace ge {
 class ZipArchiveWriter;
 
 class GE_FUNC_VISIBILITY Om2PackageHelper : public ModelSaveHelper {
@@ -29,6 +42,8 @@ class GE_FUNC_VISIBILITY Om2PackageHelper : public ModelSaveHelper {
 
   Status SaveToOmModel(const GeModelPtr &ge_model, const std::string &output_file, ModelBufferData &model,
                        const GeRootModelPtr &ge_root_model = nullptr) override;
+
+  Status BuildOm2ModelData(const GeModelPtr &ge_model, gert::Om2ModelData &model_data);
 
   void SetSaveMode(const bool val) override;
 
@@ -60,6 +75,18 @@ class GE_FUNC_VISIBILITY Om2PackageHelper : public ModelSaveHelper {
   static Status SaveManifest(std::shared_ptr<ZipArchiveWriter> &zip_writer, const GeRootModelPtr &ge_root_model);
   static Status SaveCodegenArtifacts(std::shared_ptr<ZipArchiveWriter> &zip_writer, const GeModelPtr &ge_model,
                                      const size_t model_index, std::vector<Om2ConstMeta> &const_metas);
+
+  static Status BuildCodegenOutput(const GeModelPtr &ge_model, gert::Om2CodegenOutput &output);
+  static Status BuildWeightData(const GeModelPtr &ge_model, std::vector<uint8_t> &weight_data);
+  static Status BuildKernelBinaries(const GeModelPtr &ge_model, std::vector<gert::Om2KernelBinary> &kernel_binaries);
+  static Status BuildModelMeta(const GeModelPtr &ge_model, gert::Om2ModelMeta &model_meta);
+  static Status BuildConstantsConfig(const GeModelPtr &ge_model, const std::vector<Om2ConstMeta> &const_metas,
+                                     gert::Om2ConstantsConfig &config);
+  static Status BuildDebugInfo(const GeModelPtr &ge_model, gert::Om2DebugInfo &debug_info);
+  static Status BuildManifest(const GeRootModelPtr &ge_root_model, JsonFile &manifest);
+  static Status SerializeOm2ModelDataToZip(const gert::Om2ModelData &model_data, ModelBufferData &model,
+                                           const GeRootModelPtr &ge_root_model, const std::string &writer_path,
+                                           bool is_offline);
 
  private:
   bool is_offline_{true};

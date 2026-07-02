@@ -23,6 +23,8 @@
 #include "hybrid/common/npu_memory_allocator.h"
 #include "graph/utils/tensor_adapter.h"
 #include "acl/acl_rt.h"
+#include "framework/runtime/om2_model_executor.h"
+#include "om2/om2_model_manager.h"
 
 namespace ge {
 namespace {
@@ -138,6 +140,9 @@ Status ModelExecutor::LoadGraph(const GeRootModelPtr &ge_root_model, const Graph
                                 const aclrtStream stream) {
   GE_CHECK_NOTNULL(graph_node);
   GE_CHECK_NOTNULL(ge_root_model);
+  if (graph_node->IsOm2Mode()) {
+    return LoadOm2Graph(ge_root_model, graph_node, stream);
+  }
   return ModelLoad(ge_root_model, graph_node, stream);
 }
 
@@ -151,14 +156,30 @@ Status ModelExecutor::LoadGraph(const GeRootModelPtr &ge_root_model, const Graph
 Status ModelExecutor::UnloadGraph(const GeRootModelPtr &ge_root_model, const uint32_t graph_id) {
   GE_CHECK_NOTNULL(ge_root_model);
   GE_CHK_ACL_RET(aclrtSetDevice(static_cast<int32_t>(GetContext().DeviceId())));
+
+  GraphNodePtr graph_node;
+  {
+    const std::lock_guard<std::mutex> lk(mutex_);
+    auto it = graph_nodes_.find(graph_id);
+    if (it != graph_nodes_.end()) {
+      graph_node = it->second;
+    }
+  }
+
+  Status unload_ret;
+  if (graph_node != nullptr && graph_node->IsOm2Mode()) {
+    unload_ret = UnloadOm2Graph(graph_id);
+  } else {
+    unload_ret = UnloadModel(ge_root_model, graph_id);
+  }
+
   RemoveGraphNode(graph_id);
-  const Status ret = UnloadModel(ge_root_model, graph_id);
-  if (ret != SUCCESS) {
+  if (unload_ret != SUCCESS) {
     GELOGW("[GraphExecutor] unload model failed, graph_id=%u.", graph_id);
   }
 
   GE_CHK_ACL_RET(aclrtResetDevice(static_cast<int32_t>(GetContext().DeviceId())));
-  return ret;
+  return unload_ret;
 }
 
 Status ModelExecutor::UnloadModel(const GeRootModelPtr &ge_root_model, const uint32_t graph_id) {
@@ -322,6 +343,10 @@ Status ModelExecutor::RunGraphWithStream(const GraphNodePtr &graph_node, const G
 Status ModelExecutor::ExecuteGraphWithStream(const GraphNodePtr &graph_node, const GraphId graph_id,
                                              aclrtStream const stream, const std::vector<gert::Tensor> &inputs,
                                              std::vector<gert::Tensor> &outputs) {
+  GE_CHECK_NOTNULL(graph_node);
+  if (graph_node->IsOm2Mode()) {
+    return RunOm2Graph(graph_node, graph_id, stream, inputs, outputs);
+  }
   auto ge_root_model = graph_node->GetGeRootModel();
   GE_CHECK_NOTNULL(ge_root_model);
   auto model_id = ge_root_model->GetModelId();
@@ -909,6 +934,85 @@ Status ModelExecutor::PaRemapped(const GraphNodePtr &graph_node, const uint64_t 
     return PARAM_INVALID;
   }
   return ModelManager::GetInstance().PaRemapped(model_id, va, new_pa, len, cross_ranges);
+}
+
+Status ModelExecutor::LoadOm2Graph(const GeRootModelPtr &ge_root_model,
+                                    const GraphNodePtr &graph_node,
+                                    const aclrtStream stream) {
+  // NOTE: Load 阶段不需要 stream。stream 在 Execute 阶段通过 RunOm2Graph 传递给 RunAsync。
+  // OM1 路径中 ModelLoad 也不使用 stream 参数（仅 MallocFixedFeatureMemoryIfNeed 使用）。
+  (void)stream;
+  GE_ASSERT_TRUE(ge_root_model->HasOm2ModelData());
+  const auto &model_data = ge_root_model->GetOm2ModelData();
+
+  const uint32_t model_id = ge_root_model->GetModelId();
+  const uint32_t graph_id = graph_node->GetGraphId();
+
+  // NOTE: OM2 路径不需要调用 MallocFixedFeatureMemoryIfNeed。
+  // OM1 路径中 MallocFixedFeatureMemoryIfNeed 用于为 DavinciModel 分配固定特征内存，
+  // 而 OM2 的 .so 内部管理内存布局（工作内存、权重内存等），由 Om2ModelExecutor 在 Load 阶段自行分配。
+  // 因此 OM2 路径跳过此步骤，也无需对应的 FreeFixedFeatureMemoryIfNeed。
+
+  gert::Om2ModelLoadArg load_arg;
+  load_arg.device_id = static_cast<int32_t>(GetContext().DeviceId());
+  load_arg.model_id = model_id;
+
+  const ge::Status ret = Om2ModelManager::GetInstance().LoadModel(
+      model_id, model_data, load_arg, session_id_);
+  if (ret == SUCCESS) {
+    std::lock_guard<std::mutex> lock(om2_map_mutex_);
+    om2_graph_to_model_map_[graph_id] = model_id;
+    graph_node->SetLoaded();
+    AddGraphNode(graph_id, graph_node);
+  }
+  return ret;
+}
+
+Status ModelExecutor::RunOm2Graph(const GraphNodePtr &graph_node,
+                                   uint32_t graph_id,
+                                   const aclrtStream stream,
+                                   const std::vector<gert::Tensor> &inputs,
+                                   std::vector<gert::Tensor> &outputs) {
+  uint32_t model_id;
+  {
+    std::lock_guard<std::mutex> lock(om2_map_mutex_);
+    auto it = om2_graph_to_model_map_.find(graph_id);
+    if (it == om2_graph_to_model_map_.end()) {
+      GELOGE(GE_GRAPH_GRAPH_NOT_EXIST, "OM2 graph %u not loaded", graph_id);
+      return GE_GRAPH_GRAPH_NOT_EXIST;
+    }
+    model_id = it->second;
+  }
+
+  std::vector<gert::Tensor *> input_ptrs;
+  std::vector<gert::Tensor *> output_ptrs;
+  // NOTE: RunAsync 仅读取 input tensor 的地址和数据，不会修改其内容。
+  // const_cast 与 OM1 路径 ExecuteGraphWithStream 保持一致。
+  for (const auto &t : inputs) {
+    input_ptrs.push_back(const_cast<gert::Tensor *>(&t));
+  }
+  for (auto &t : outputs) {
+    output_ptrs.push_back(&t);
+  }
+
+  const ge::Status ret = Om2ModelManager::GetInstance().RunModel(
+      model_id, stream, input_ptrs, output_ptrs);
+  graph_node->SetRunFlag(false);
+  return ret;
+}
+
+Status ModelExecutor::UnloadOm2Graph(uint32_t graph_id) {
+  uint32_t model_id;
+  {
+    std::lock_guard<std::mutex> lock(om2_map_mutex_);
+    auto it = om2_graph_to_model_map_.find(graph_id);
+    if (it == om2_graph_to_model_map_.end()) {
+      return SUCCESS;  // idempotent
+    }
+    model_id = it->second;
+    om2_graph_to_model_map_.erase(it);
+  }
+  return Om2ModelManager::GetInstance().UnloadModel(model_id);
 }
 
 }  // namespace ge
