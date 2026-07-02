@@ -450,7 +450,7 @@ Status DeserializeJsonToOpAttrMap(const std::string &json_str,
 
     return ge::SUCCESS;
   } catch (const nlohmann::json::exception &e) {
-    GELOGE("[OM2] Failed to parse op_attr.json: %s", e.what());
+    GELOGE(ge::FAILED, "[OM2] Failed to parse op_attr.json: %s", e.what());
     return ge::FAILED;
   }
 }

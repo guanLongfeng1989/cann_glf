@@ -60,7 +60,7 @@ struct Om2ConstantsConfig {
 
 /// Debug 信息
 struct Om2DebugInfo {
-  ge::JsonFile op_attr_json;
+  std::map<std::string, std::map<std::string, std::string>> op_attr_map;  // 使用 map 直接存储，避免 JSON 解析开销
   std::string onnx_graph_pbtxt;
   std::string ge_proto_txt;
   std::string onnx_entry_name;  // ZIP entry path for onnx pbtxt
