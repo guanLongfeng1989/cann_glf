@@ -80,6 +80,7 @@ struct InputH2DOverlapDpEstimation {
 struct InputH2DOverlapConfig {
   bool enabled = false;
   bool has_plan_filter = false;
+  bool has_manual_plan = false;
   int64_t min_first_consumer_topo = kInputH2DOverlapConfigUnsetInt;
   int64_t max_first_consumer_topo = kInputH2DOverlapConfigUnsetInt;
   uint64_t min_group_bytes = 0U;
@@ -90,6 +91,7 @@ struct InputH2DOverlapConfig {
   std::unordered_set<std::string> exclude_input_names;
   std::unordered_set<std::string> include_wait_points;
   std::unordered_set<std::string> exclude_wait_points;
+  std::vector<std::pair<size_t, size_t>> manual_planned_ranges;
   InputH2DOverlapDpEstimation dp_estimation;
 };
 
@@ -297,11 +299,25 @@ Status CheckInputH2DOverlapConfigKeys(const nlohmann::json &json_obj) {
       "exclude_input_names",
       "include_wait_points",
       "exclude_wait_points",
+      "manual_plan",
       "dp_estimation",
   };
   for (auto iter = json_obj.begin(); iter != json_obj.end(); ++iter) {
     if (kSupportedConfigKeys.find(iter.key()) == kSupportedConfigKeys.end()) {
       GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapConfig] unsupported key:%s.", iter.key().c_str());
+      return PARAM_INVALID;
+    }
+  }
+  return SUCCESS;
+}
+
+Status CheckInputH2DOverlapManualPlanKeys(const nlohmann::json &json_obj) {
+  static const std::unordered_set<std::string> kSupportedConfigKeys = {
+      "planned_ranges",
+  };
+  for (auto iter = json_obj.begin(); iter != json_obj.end(); ++iter) {
+    if (kSupportedConfigKeys.find(iter.key()) == kSupportedConfigKeys.end()) {
+      GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapManualPlan] unsupported key:%s.", iter.key().c_str());
       return PARAM_INVALID;
     }
   }
@@ -372,6 +388,22 @@ Status GetConfigDouble(const nlohmann::json &json_obj, const char *const key, do
   return SUCCESS;
 }
 
+Status GetConfigSizeT(const nlohmann::json &json_obj, const char *const key, size_t &value) {
+  int64_t int_value = 0;
+  if (!json_obj.contains(key)) {
+    GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapConfig] manual range misses %s.", key);
+    return PARAM_INVALID;
+  }
+  GE_CHK_STATUS_RET(GetConfigInt64(json_obj, key, int_value), "[Get][InputH2DOverlapConfigSizeT] failed.");
+  value = static_cast<size_t>(int_value);
+  if (static_cast<int64_t>(value) != int_value) {
+    GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapConfig] %s:%" PRId64 " is out of size_t range.",
+           key, int_value);
+    return PARAM_INVALID;
+  }
+  return SUCCESS;
+}
+
 Status GetConfigUint32Set(const nlohmann::json &json_obj, const char *const key, std::unordered_set<uint32_t> &values) {
   values.clear();
   if (!json_obj.contains(key)) {
@@ -421,6 +453,56 @@ Status GetConfigStringSet(const nlohmann::json &json_obj, const char *const key,
     }
     (void)values.emplace(value);
   }
+  return SUCCESS;
+}
+
+Status LoadInputH2DOverlapManualPlan(const nlohmann::json &json_obj, InputH2DOverlapConfig &config) {
+  if (!json_obj.contains("manual_plan")) {
+    return SUCCESS;
+  }
+  const auto &manual_json = json_obj.at("manual_plan");
+  if (!manual_json.is_object()) {
+    GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapConfig] manual_plan must be an object.");
+    return PARAM_INVALID;
+  }
+  GE_CHK_STATUS_RET(CheckInputH2DOverlapManualPlanKeys(manual_json),
+                    "[Check][InputH2DOverlapManualPlanKeys] failed.");
+  if (!manual_json.contains("planned_ranges")) {
+    GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapConfig] manual_plan misses planned_ranges.");
+    return PARAM_INVALID;
+  }
+  const auto &ranges_json = manual_json.at("planned_ranges");
+  if (!ranges_json.is_array()) {
+    GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapConfig] manual_plan.planned_ranges must be an array.");
+    return PARAM_INVALID;
+  }
+  config.manual_planned_ranges.clear();
+  for (const auto &range_json : ranges_json) {
+    if (!range_json.is_object()) {
+      GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapConfig] manual planned range must be an object.");
+      return PARAM_INVALID;
+    }
+    for (auto iter = range_json.begin(); iter != range_json.end(); ++iter) {
+      if ((iter.key() != "begin") && (iter.key() != "end")) {
+        GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapConfig] manual planned range has unsupported key:%s.",
+               iter.key().c_str());
+        return PARAM_INVALID;
+      }
+    }
+    size_t begin = 0U;
+    size_t end = 0U;
+    GE_CHK_STATUS_RET(GetConfigSizeT(range_json, "begin", begin),
+                      "[Get][InputH2DOverlapManualPlan] begin failed.");
+    GE_CHK_STATUS_RET(GetConfigSizeT(range_json, "end", end),
+                      "[Get][InputH2DOverlapManualPlan] end failed.");
+    if (begin >= end) {
+      GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapConfig] invalid manual planned range:[%zu,%zu).",
+             begin, end);
+      return PARAM_INVALID;
+    }
+    config.manual_planned_ranges.emplace_back(begin, end);
+  }
+  config.has_manual_plan = true;
   return SUCCESS;
 }
 
@@ -503,18 +585,19 @@ Status LoadInputH2DOverlapConfig(const std::string &config_path, InputH2DOverlap
                     "[Get][InputH2DOverlapConfig] include_wait_points failed.");
   GE_CHK_STATUS_RET(GetConfigStringSet(json_obj, "exclude_wait_points", config.exclude_wait_points),
                     "[Get][InputH2DOverlapConfig] exclude_wait_points failed.");
+  GE_CHK_STATUS_RET(LoadInputH2DOverlapManualPlan(json_obj, config), "[Load][InputH2DOverlapManualPlan] failed.");
   GE_CHK_STATUS_RET(LoadInputH2DOverlapDpEstimation(json_obj, config.dp_estimation),
                     "[Load][InputH2DOverlapDpEstimation] failed.");
   config.enabled = true;
   config.has_plan_filter = HasInputH2DOverlapPlanFilter(config);
   GELOGI("[InputH2DOverlap] loaded config:%s, include_input_index:%zu, exclude_input_index:%zu, "
-         "include_input_name:%zu, exclude_input_name:%zu, include_wait:%zu, exclude_wait:%zu, "
+         "include_input_name:%zu, exclude_input_name:%zu, include_wait:%zu, exclude_wait:%zu, manual_range:%zu, "
          "min_topo:%" PRId64 ", max_topo:%" PRId64 ", min_bytes:%" PRIu64
          ", max_bytes:%" PRIu64 ".",
          config_path.c_str(), config.include_input_indexes.size(), config.exclude_input_indexes.size(),
          config.include_input_names.size(), config.exclude_input_names.size(), config.include_wait_points.size(),
-         config.exclude_wait_points.size(), config.min_first_consumer_topo, config.max_first_consumer_topo,
-         config.min_group_bytes, config.max_group_bytes);
+         config.exclude_wait_points.size(), config.manual_planned_ranges.size(), config.min_first_consumer_topo,
+         config.max_first_consumer_topo, config.min_group_bytes, config.max_group_bytes);
   return SUCCESS;
 }
 
@@ -768,6 +851,53 @@ InputH2DOverlapCopyGroup MergeInputH2DOverlapCopyGroupRange(const InputH2DOverla
     merged_group.wait_points.emplace_back(stream_and_wait_point.second);
   }
   return merged_group;
+}
+
+Status ApplyInputH2DOverlapManualPlan(const std::string &graph_name,
+                                      const InputH2DOverlapConfig &config,
+                                      InputH2DOverlapCopyGroupPlan &group_plan) {
+  if (!config.has_manual_plan) {
+    return SUCCESS;
+  }
+  const size_t before_group_count = group_plan.groups.size();
+  const size_t before_input_count = group_plan.InputCount();
+  const size_t before_wait_point_count = group_plan.WaitPointCount();
+  auto planned_ranges = config.manual_planned_ranges;
+  std::sort(planned_ranges.begin(), planned_ranges.end());
+
+  size_t previous_end = 0U;
+  std::vector<InputH2DOverlapCopyGroup> planned_groups;
+  planned_groups.reserve(planned_ranges.size());
+  for (const auto &range : planned_ranges) {
+    if ((range.first >= range.second) || (range.second > group_plan.groups.size())) {
+      GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapManualPlan] invalid planned range:[%zu,%zu), "
+             "base_group_count:%zu, graph:%s.",
+             range.first, range.second, group_plan.groups.size(), graph_name.c_str());
+      return PARAM_INVALID;
+    }
+    if (range.first < previous_end) {
+      GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapManualPlan] overlapped planned range:[%zu,%zu), "
+             "previous_end:%zu, graph:%s.",
+             range.first, range.second, previous_end, graph_name.c_str());
+      return PARAM_INVALID;
+    }
+    auto merged_group = MergeInputH2DOverlapCopyGroupRange(group_plan, range.first, range.second);
+    const auto inputs = BuildInputH2DOverlapInputSummary(merged_group);
+    const auto wait_points = BuildInputH2DOverlapWaitSummary(merged_group);
+    GELOGI("[InputH2DOverlap] manual plan range:[%zu,%zu), input_count:%zu, wait_point_count:%zu, "
+           "bytes:%" PRIu64 ", inputs:%s, wait_points:%s.",
+           range.first, range.second, merged_group.inputs.size(), merged_group.wait_points.size(),
+           GetInputH2DOverlapCopyGroupBytes(merged_group), inputs.c_str(), wait_points.c_str());
+    planned_groups.emplace_back(std::move(merged_group));
+    previous_end = range.second;
+  }
+
+  group_plan.groups = std::move(planned_groups);
+  GELOGI("[InputH2DOverlap] manual plan admits copy groups, graph:%s, group_count:%zu->%zu, "
+         "input_count:%zu->%zu, wait_point_count:%zu->%zu.",
+         graph_name.c_str(), before_group_count, group_plan.groups.size(), before_input_count,
+         group_plan.InputCount(), before_wait_point_count, group_plan.WaitPointCount());
+  return SUCCESS;
 }
 
 std::unordered_set<size_t> GetPlannedGroupIndexes(const InputH2DOverlapDpState &state) {
@@ -1094,7 +1224,10 @@ Status BuildPendingPlanIfEnabled(
   GE_ASSERT_SUCCESS(SelectInputs(candidate_plan, copy_infos, group_plan),
                     "[Select][InputH2DOverlapInputs] failed.");
   ApplyInputH2DOverlapConfig(overlap_config, group_plan);
-  if (!overlap_config.has_plan_filter) {
+  if (overlap_config.has_manual_plan) {
+    GE_CHK_STATUS_RET(ApplyInputH2DOverlapManualPlan(compute_graph->GetName(), overlap_config, group_plan),
+                      "[Apply][InputH2DOverlapManualPlan] failed.");
+  } else if (!overlap_config.has_plan_filter) {
     ApplyInputH2DOverlapDefaultDp(compute_graph->GetName(), overlap_config.dp_estimation, group_plan);
   }
   if (group_plan.empty()) {
