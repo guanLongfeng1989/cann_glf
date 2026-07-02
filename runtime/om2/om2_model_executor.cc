@@ -367,11 +367,9 @@ class Om2ModelExecutor::Impl {
     GE_ASSERT_SUCCESS(LoadSoFromBuffer(om2_data.codegen_output.so_artifact));
     GE_ASSERT_TRUE(!run_model_info_.so_file.empty(), "[OM2] Om2 compiled so not found in Om2ModelData.");
 
-    // Set up op_attr_json from debug_info
-    if (om2_data.debug_info.op_attr_json.IsValid()) {
-      run_model_info_.op_attr_json = om2_data.debug_info.op_attr_json;
-    } else {
-      run_model_info_.op_attr_json = ge::JsonFile(ge::JsonFile::json::object());
+    // Set up op_attr_map from debug_info
+    if (!om2_data.debug_info.op_attr_map.empty()) {
+      run_model_info_.op_attr_map = om2_data.debug_info.op_attr_map;
     }
 
     // Create a non-owning ReadonlyByteBuffer from the weight_data vector
