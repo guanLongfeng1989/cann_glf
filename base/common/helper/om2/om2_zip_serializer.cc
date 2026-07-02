@@ -12,6 +12,7 @@
 
 #include <cstring>
 #include <unordered_set>
+#include <map>
 
 #include "common/ge_common/ge_types.h"
 #include "common/helper/om2/json_file.h"
@@ -19,11 +20,26 @@
 #include "common/helper/om2/zip_archive_writer.h"
 #include "common/om2/om2_model_data.h"
 #include "graph/utils/type_utils.h"
+#include "nlohmann/json.hpp"
 
 namespace ge {
 
 namespace {
 // ---------- Serialization helpers ----------
+
+std::string SerializeOpAttrMapToJson(const std::map<std::string, std::map<std::string, std::string>> &op_attr_map) {
+  nlohmann::json json_obj = nlohmann::json::object();
+
+  for (const auto &[op_name, attrs] : op_attr_map) {
+    nlohmann::json op_attrs = nlohmann::json::object();
+    for (const auto &[attr_name, value] : attrs) {
+      op_attrs[attr_name] = value;
+    }
+    json_obj[op_name] = op_attrs;
+  }
+
+  return json_obj.dump();
+}
 
 Status SerializeCodegenArtifacts(const gert::Om2ModelData &model_data,
                                   const std::shared_ptr<ZipArchiveWriter> &zip_writer) {
@@ -143,12 +159,14 @@ Status SerializeModelMeta(const gert::Om2ModelData &model_data,
 Status SerializeDebugInfo(const gert::Om2ModelData &model_data,
                            const std::shared_ptr<ZipArchiveWriter> &zip_writer) {
   const size_t model_index = 0UL;
-  // op_attr.json
-  const auto op_attr_json_str = model_data.debug_info.op_attr_json.Dump();
-  const auto op_attr_entry_path =
-      FormatOm2Path(OM2_OP_ATTR_PATH_FORMAT, std::to_string(model_index).c_str());
-  GE_ASSERT_TRUE(
-      zip_writer->WriteBytes(op_attr_entry_path, op_attr_json_str.data(), op_attr_json_str.size(), false));
+  // op_attr.json - 使用 map 直接序列化，避免 JSON 解析开销
+  if (!model_data.debug_info.op_attr_map.empty()) {
+    const auto op_attr_json_str = SerializeOpAttrMapToJson(model_data.debug_info.op_attr_map);
+    const auto op_attr_entry_path =
+        FormatOm2Path(OM2_OP_ATTR_PATH_FORMAT, std::to_string(model_index).c_str());
+    GE_ASSERT_TRUE(
+        zip_writer->WriteBytes(op_attr_entry_path, op_attr_json_str.data(), op_attr_json_str.size(), false));
+  }
 
   // onnx pbtxt
   GE_ASSERT_TRUE(zip_writer->WriteBytes(model_data.debug_info.onnx_entry_name,
