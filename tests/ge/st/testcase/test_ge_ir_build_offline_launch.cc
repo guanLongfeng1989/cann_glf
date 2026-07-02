@@ -24,7 +24,6 @@
 #include <utility>
 #include <vector>
 
-#include "api/gelib/gelib.h"
 #include "common/opskernel/ops_kernel_info_types.h"
 #include "engines/custom_engine/custom_ops_kernel_builder.h"
 #include "exe_graph/runtime/offline_launch_context.h"
@@ -43,6 +42,7 @@
 #include "graph/utils/graph_utils_ex.h"
 #include "graph_metadef/common/ge_common/util.h"
 #include "ge_running_env/ge_running_env_faker.h"
+#include "init_ge.h"
 #include "tests/depends/mmpa/src/mmpa_stub.h"
 #include "utils/bench_env.h"
 #include "utils/mock_ops_kernel_builder.h"
@@ -112,6 +112,13 @@ void MockGenerateTask() {
   };
 
   MockForGenerateTask("AiCoreLib", aicore_func);
+}
+
+void PrepareCleanAclgrphBuildForSt() {
+  ge::GEFinalize();
+  BenchEnv::Init();
+  GeRunningEnvFaker env;
+  env.InstallDefault();
 }
 
 struct ScopedGeOptionsForMobileSt {
@@ -568,17 +575,12 @@ class GeIrBuildOfflineLaunchTest : public testing::Test {
 
   void TearDown() {
     OpsKernelBuilderRegistry::GetInstance().Unregister("AiCoreLib");
-    GeRunningEnvFaker env;
-    env.InstallDefault();
+    ReInitGe();
   }
 };
 
 TEST_F(GeIrBuildOfflineLaunchTest, OfflineLaunchMobileBuildDoesNotWriteCustomOpsPartition) {
-  BenchEnv::Init();
-  std::shared_ptr<GELib> ge_lib = GELib::GetInstance();
-  if (ge_lib != nullptr) {
-    ge_lib->init_flag_ = false;
-  }
+  PrepareCleanAclgrphBuildForSt();
   ScopedGeOptionsForMobileSt ge_options_guard;
   const std::string output_file = "online";
   const std::string omc_file = output_file + "c";
@@ -631,11 +633,7 @@ TEST_F(GeIrBuildOfflineLaunchTest, OfflineLaunchMobileBuildDoesNotWriteCustomOps
 }
 
 TEST_F(GeIrBuildOfflineLaunchTest, OfflineLaunchMobileBuildSupportsWorkspaceProbeAndFinalTaskGeneration) {
-  BenchEnv::Init();
-  std::shared_ptr<GELib> ge_lib = GELib::GetInstance();
-  if (ge_lib != nullptr) {
-    ge_lib->init_flag_ = false;
-  }
+  PrepareCleanAclgrphBuildForSt();
   ScopedGeOptionsForMobileSt ge_options_guard;
   const std::string output_file = "online";
   const std::string omc_file = output_file + "c";
@@ -683,11 +681,7 @@ TEST_F(GeIrBuildOfflineLaunchTest, OfflineLaunchMobileBuildFailsForInvalidLaunch
   };
 
   for (const auto &invalid_case : invalid_cases) {
-    BenchEnv::Init();
-    std::shared_ptr<GELib> ge_lib = GELib::GetInstance();
-    if (ge_lib != nullptr) {
-      ge_lib->init_flag_ = false;
-    }
+    PrepareCleanAclgrphBuildForSt();
     ScopedGeOptionsForMobileSt ge_options_guard;
     ScopedRealCustomOpsKernelBuilderForSt custom_builder_guard;
     RegisterArgUpdateableOpForSt(invalid_case.op_type, invalid_case.creator);
@@ -711,11 +705,7 @@ TEST_F(GeIrBuildOfflineLaunchTest, OfflineLaunchMobileBuildFailsForInvalidLaunch
 }
 
 TEST_F(GeIrBuildOfflineLaunchTest, OfflineLaunchMobileBuildExercisesCopyAndMoveSemantics) {
-  BenchEnv::Init();
-  std::shared_ptr<GELib> ge_lib = GELib::GetInstance();
-  if (ge_lib != nullptr) {
-    ge_lib->init_flag_ = false;
-  }
+  PrepareCleanAclgrphBuildForSt();
   ScopedGeOptionsForMobileSt ge_options_guard;
   ScopedRealCustomOpsKernelBuilderForSt custom_builder_guard;
   RegisterArgUpdateableOpForSt(kOfflineLaunchCopyMoveOpType, []() -> std::unique_ptr<BaseCustomOp> {
@@ -739,11 +729,7 @@ TEST_F(GeIrBuildOfflineLaunchTest, OfflineLaunchMobileBuildExercisesCopyAndMoveS
 }
 
 TEST_F(GeIrBuildOfflineLaunchTest, OfflineLaunchMobileBuildFailsWhenDeclareOfflineLaunchFails) {
-  BenchEnv::Init();
-  std::shared_ptr<GELib> ge_lib = GELib::GetInstance();
-  if (ge_lib != nullptr) {
-    ge_lib->init_flag_ = false;
-  }
+  PrepareCleanAclgrphBuildForSt();
   ScopedGeOptionsForMobileSt ge_options_guard;
   ScopedRealCustomOpsKernelBuilderForSt custom_builder_guard;
   RegisterArgUpdateableOpForSt(kOfflineLaunchDeclareFailOpType, []() -> std::unique_ptr<BaseCustomOp> {
@@ -768,11 +754,7 @@ TEST_F(GeIrBuildOfflineLaunchTest, OfflineLaunchMobileBuildFailsWhenDeclareOffli
 }
 
 TEST_F(GeIrBuildOfflineLaunchTest, OfflineLaunchMobileBuildExercisesAttachedStreamQueryInterfaces) {
-  BenchEnv::Init();
-  std::shared_ptr<GELib> ge_lib = GELib::GetInstance();
-  if (ge_lib != nullptr) {
-    ge_lib->init_flag_ = false;
-  }
+  PrepareCleanAclgrphBuildForSt();
   ScopedGeOptionsForMobileSt ge_options_guard;
   ScopedRealCustomOpsKernelBuilderForSt custom_builder_guard;
   RegisterArgUpdateableOpForSt(kOfflineLaunchStreamQueryOpType, []() -> std::unique_ptr<BaseCustomOp> {
