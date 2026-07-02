@@ -421,6 +421,40 @@ Status DeserializeModelMeta(const SimpleZipArchiveReader &reader,
   return SUCCESS;
 }
 
+Status DeserializeJsonToOpAttrMap(const std::string &json_str,
+                                   std::map<std::string, std::map<std::string, std::string>> &op_attr_map) {
+  try {
+    nlohmann::json json_obj = nlohmann::json::parse(json_str);
+
+    if (!json_obj.is_object()) {
+      GELOGW("[OM2] op_attr.json root is not an object");
+      return ge::FAILED;
+    }
+
+    for (auto &[op_name, attrs] : json_obj.items()) {
+      if (!attrs.is_object()) {
+        GELOGW("[OM2] op_attr for %s is not an object", op_name.c_str());
+        continue;
+      }
+
+      std::map<std::string, std::string> op_attrs;
+      for (auto &[attr_name, value] : attrs.items()) {
+        if (value.is_string()) {
+          op_attrs[attr_name] = value.get<std::string>();
+        } else {
+          op_attrs[attr_name] = value.dump();
+        }
+      }
+      op_attr_map[op_name] = op_attrs;
+    }
+
+    return ge::SUCCESS;
+  } catch (const nlohmann::json::exception &e) {
+    GELOGE("[OM2] Failed to parse op_attr.json: %s", e.what());
+    return ge::FAILED;
+  }
+}
+
 Status DeserializeDebugInfo(const SimpleZipArchiveReader &reader,
                              const std::vector<std::string> &entries,
                              gert::Om2ModelData &model_data) {
@@ -429,8 +463,8 @@ Status DeserializeDebugInfo(const SimpleZipArchiveReader &reader,
     if (entry == op_attr_entry) {
       std::string json_str;
       GE_ASSERT_SUCCESS(ExtractEntryToString(reader, entry, json_str));
-      model_data.debug_info.op_attr_json =
-          JsonFile(reinterpret_cast<const uint8_t *>(json_str.data()), json_str.size());
+      // 使用 map 直接反序列化，避免 JSON 解析开销
+      GE_ASSERT_SUCCESS(DeserializeJsonToOpAttrMap(json_str, model_data.debug_info.op_attr_map));
       break;
     }
   }
