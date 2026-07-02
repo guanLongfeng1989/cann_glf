@@ -521,7 +521,6 @@ Status DataFlowGraphAutoDeployer::GetDeployLogicDeviceForInvoke(
 
 Status DataFlowGraphAutoDeployer::GetDeployLogicDeviceFromBatchInfo(
     std::map<std::string, std::pair<std::string, std::string>> &deploy_logic_device_map,
-    std::set<std::string> &logic_device_ids,
     std::map<std::string, std::vector<std::pair<std::string, std::string>>> &invoke_deploy_map,
     const std::vector<CompileConfigJson::FlowNodeBatchDeployInfo> &batch_deploy_info_list,
     const bool dynamic_schedule_enable) {
@@ -533,10 +532,8 @@ Status DataFlowGraphAutoDeployer::GetDeployLogicDeviceFromBatchInfo(
       }
       auto &deploy_logic_device = deploy_logic_device_map[flow_node];
       deploy_logic_device.first = batch_deploy_info.logic_device_list;
-      (void)logic_device_ids.insert(batch_deploy_info.logic_device_list);
       if (dynamic_schedule_enable) {
         deploy_logic_device.second = batch_deploy_info.redundant_logic_device_list;
-        (void)logic_device_ids.insert(batch_deploy_info.redundant_logic_device_list);
         // redundant instance will be deployed
         if (!deploy_logic_device.second.empty()) {
           deploy_logic_device.first.append(",");
@@ -576,7 +573,6 @@ Status DataFlowGraphAutoDeployer::GetConfigDeployInfo(
   GELOGI("read deploy info from file[%s] success.", deploy_info_file.c_str());
   dynamic_schedule_enable = deploy_config.dynamic_schedule_enable;
 
-  std::set<std::string> logic_device_ids;
   // expand and merge config.
   GE_CHK_STATUS_RET(ExpandRangeConfig(deploy_config.batch_deploy_info_list), "expand range config failed.");
   for (const auto &deploy_info : deploy_config.deploy_info_list) {
@@ -586,11 +582,10 @@ Status DataFlowGraphAutoDeployer::GetConfigDeployInfo(
       return FAILED;
     }
     deploy_logic_device_map[deploy_info.flow_node_name].first = deploy_info.logic_device_id;
-    (void)logic_device_ids.insert(deploy_info.logic_device_id);
   }
 
   GE_CHK_STATUS_RET(
-      GetDeployLogicDeviceFromBatchInfo(deploy_logic_device_map, logic_device_ids, invoke_deploy_map,
+      GetDeployLogicDeviceFromBatchInfo(deploy_logic_device_map, invoke_deploy_map,
                                         deploy_config.batch_deploy_info_list, deploy_config.dynamic_schedule_enable),
       "Get deploy logic device from batch info failed in file[%s].", deploy_info_str.c_str());
   if (!deploy_config.keep_logic_device_order) {

@@ -35,7 +35,6 @@ class DataFlowGraphAutoDeployer {
       const bool dynamic_schedule_enable);
   static Status GetDeployLogicDeviceFromBatchInfo(
       std::map<std::string, std::pair<std::string, std::string>> &deploy_logic_device_map,
-      std::set<std::string> &logic_device_ids,
       std::map<std::string, std::vector<std::pair<std::string, std::string>>> &invoke_deploy_map,
       const std::vector<CompileConfigJson::FlowNodeBatchDeployInfo> &batch_deploy_info_list,
       const bool dynamic_schedule_enable);
