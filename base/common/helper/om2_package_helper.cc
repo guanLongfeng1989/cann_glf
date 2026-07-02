@@ -1066,22 +1066,22 @@ Status Om2PackageHelper::BuildDebugInfo(const GeModelPtr &ge_model, gert::Om2Deb
   const auto &graph = ge_model->GetGraph();
   GE_ASSERT_NOTNULL(graph);
 
-  // Build op_attr_json
-  auto op_attr_object = JsonFile::json::object();
+  // Build op_attr_map
   for (const auto &node : graph->GetNodes(graph->GetGraphUnknownFlag())) {
     const auto &op_desc = node->GetOpDesc();
     GE_ASSERT_NOTNULL(op_desc);
     std::vector<std::string> original_op_names;
     if (AttrUtils::GetListStr(op_desc, ATTR_NAME_DATA_DUMP_ORIGIN_OP_NAMES, original_op_names)) {
-      auto attr_value_object = JsonFile::json::object();
-      attr_value_object["type"] = "LIST_STRING";
-      attr_value_object["value"] = original_op_names;
-      auto op_attr_entry = JsonFile::json::object();
-      op_attr_entry[ATTR_NAME_DATA_DUMP_ORIGIN_OP_NAMES] = attr_value_object;
-      op_attr_object[op_desc->GetName()] = op_attr_entry;
+      std::map<std::string, std::string> op_attrs;
+      // Serialize the LIST_STRING value as "[N]value[N]value..." format
+      std::string serialized_value;
+      for (const auto &op_name : original_op_names) {
+        serialized_value += "[" + std::to_string(op_name.size()) + "]" + op_name;
+      }
+      op_attrs[ATTR_NAME_DATA_DUMP_ORIGIN_OP_NAMES] = serialized_value;
+      debug_info.op_attr_map[op_desc->GetName()] = op_attrs;
     }
   }
-  debug_info.op_attr_json = JsonFile(op_attr_object);
 
   // Build onnx_graph_pbtxt
   ge::Model model("GE", "");
