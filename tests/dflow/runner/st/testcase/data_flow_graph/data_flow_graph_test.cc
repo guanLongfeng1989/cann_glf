@@ -2729,7 +2729,7 @@ TEST_F(DataFlowGraphTest, DataFlowInfoGetUserData_Failed_InvalidParams) {
  * 预期结果：
  * 1. 模型Build成功
  */
-TEST_F(DataFlowGraphTest, Build_with_batch_deploy_info_and_mem_cfg) {
+TEST_F(DataFlowGraphTest, Build_with_batch_deploy_info_success) {
   constexpr const char *file_name = "./st_data_flow_deploy_info.json";
   std::ofstream json_file(file_name);
   std::string content = R"(
