@@ -316,12 +316,10 @@ OfflineLaunchTask::Builder &OfflineLaunchTask::Builder::SetBlockDim(const uint32
   if (task_.impl_ == nullptr) {
     return *this;
   }
-
   if (block_dim == 0U) {
     task_.SetStatus(ge::GRAPH_FAILED);
     return *this;
   }
-
   task_.impl_->block_dim = block_dim;
   return *this;
 }
@@ -345,8 +343,8 @@ OfflineLaunchTask::Builder &OfflineLaunchTask::Builder::SetStreamId(const uint32
   if (task_.impl_ == nullptr) {
     return *this;
   }
-  task_.impl_->stream_id = stream_id;
   task_.impl_->has_stream_id = true;
+  task_.impl_->stream_id = stream_id;
   return *this;
 }
 
