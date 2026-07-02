@@ -59,7 +59,9 @@ constexpr const char *kOfflineLaunchDeclareFailOpType = "StOfflineLaunchDeclareF
 constexpr const char *kOfflineLaunchStreamQueryOpType = "StOfflineLaunchStreamQueryOp";
 constexpr const char *kOfflineLaunchMobileTargetOs = "linux";
 constexpr const char *kOfflineLaunchMobileTargetCpu = "x86_64";
+constexpr const char *kAscendOppPathEnv = "ASCEND_OPP_PATH";
 constexpr const char *kAscendCustomOppPathEnv = "ASCEND_CUSTOM_OPP_PATH";
+constexpr const char *kOfflineLaunchMobileOppPath = "st_offline_launch_mobile_opp";
 constexpr const char *kOfflineLaunchMobileCustomSoName = "libst_offline_launch_mobile_should_not_pack.so";
 constexpr const char *kOfflineLaunchMobileCustomSoPayloadMarker = "ST_OFFLINE_LAUNCH_MOBILE_CUSTOM_SO_PAYLOAD_MARKER";
 constexpr size_t kMobileModelFileHeaderSize = 256U;
@@ -117,8 +119,15 @@ void MockGenerateTask() {
 void PrepareCleanAclgrphBuildForSt() {
   ge::GEFinalize();
   BenchEnv::Init();
-  GeRunningEnvFaker env;
-  env.InstallDefault();
+}
+
+std::map<AscendString, AscendString> MakeOfflineLaunchMobileInitOptionsForSt() {
+  std::map<AscendString, AscendString> init_options;
+  init_options.emplace(ge::OPTION_EXEC_HCCL_FLAG, "0");
+  init_options.emplace(ge::OPTION_HOST_ENV_OS, kOfflineLaunchMobileTargetOs);
+  init_options.emplace(ge::OPTION_HOST_ENV_CPU, kOfflineLaunchMobileTargetCpu);
+  init_options.emplace(ge::configure_option::SOC_VERSION, "KirinX90");
+  return init_options;
 }
 
 struct ScopedGeOptionsForMobileSt {
@@ -192,6 +201,25 @@ class ScopedDirForMobileSt {
   }
 
   std::string dir_path_;
+};
+
+class ScopedOfflineLaunchOppForSt {
+ public:
+  ScopedOfflineLaunchOppForSt() : opp_dir_guard_(kOfflineLaunchMobileOppPath), opp_env_guard_(kAscendOppPathEnv) {
+    const std::string supported_host_dir = std::string(kOfflineLaunchMobileOppPath) + "/built-in/op_proto/lib/" +
+                                           kOfflineLaunchMobileTargetOs + "/" + kOfflineLaunchMobileTargetCpu;
+    ready_ = (CreateDirectory(supported_host_dir) == 0) &&
+             (mmSetEnv(kAscendOppPathEnv, kOfflineLaunchMobileOppPath, 1) == EN_OK);
+  }
+
+  bool IsReady() const {
+    return ready_;
+  }
+
+ private:
+  ScopedDirForMobileSt opp_dir_guard_;
+  ScopedEnvVarForMobileSt opp_env_guard_;
+  bool ready_ = false;
 };
 
 class ScopedRealCustomOpsKernelBuilderForSt {
@@ -565,6 +593,16 @@ bool IsExpectedMobilePartitionTypeForSt(const uint32_t type) {
          (type == kMobileAippCustomInfoPartition) || (type == kMobileEncryptInfoPartition) ||
          (type == kMobileWeightInfoPartition);
 }
+
+graphStatus InitializeOfflineLaunchMobileBuildForSt() {
+  auto init_options = MakeOfflineLaunchMobileInitOptionsForSt();
+  const auto ret = aclgrphBuildInitialize(init_options);
+  if (ret == SUCCESS) {
+    GeRunningEnvFaker env;
+    env.InstallDefault();
+  }
+  return ret;
+}
 }  // namespace
 
 class GeIrBuildOfflineLaunchTest : public testing::Test {
@@ -582,6 +620,8 @@ class GeIrBuildOfflineLaunchTest : public testing::Test {
 TEST_F(GeIrBuildOfflineLaunchTest, OfflineLaunchMobileBuildDoesNotWriteCustomOpsPartition) {
   PrepareCleanAclgrphBuildForSt();
   ScopedGeOptionsForMobileSt ge_options_guard;
+  ScopedOfflineLaunchOppForSt opp_guard;
+  ASSERT_TRUE(opp_guard.IsReady());
   const std::string output_file = "online";
   const std::string omc_file = output_file + "c";
   ScopedFileForMobileSt output_file_guard({output_file, omc_file, output_file + ".om"});
@@ -602,14 +642,9 @@ TEST_F(GeIrBuildOfflineLaunchTest, OfflineLaunchMobileBuildDoesNotWriteCustomOps
     return std::make_unique<StOfflineLaunchMobileOp>();
   });
   RegisterOfflineLaunchInferForSt(kOfflineLaunchMobileOpType);
-  ScopedRealCustomOpsKernelBuilderForSt custom_builder_guard;
 
-  std::map<AscendString, AscendString> init_options;
-  init_options.emplace(ge::OPTION_EXEC_HCCL_FLAG, "0");
-  init_options.emplace(ge::OPTION_HOST_ENV_OS, kOfflineLaunchMobileTargetOs);
-  init_options.emplace(ge::OPTION_HOST_ENV_CPU, kOfflineLaunchMobileTargetCpu);
-  init_options.emplace(ge::configure_option::SOC_VERSION, "KirinX90");
-  ASSERT_EQ(aclgrphBuildInitialize(init_options), SUCCESS);
+  ASSERT_EQ(InitializeOfflineLaunchMobileBuildForSt(), SUCCESS);
+  ScopedRealCustomOpsKernelBuilderForSt custom_builder_guard;
 
   auto graph = BuildOfflineLaunchMobileGraphForSt();
   std::map<AscendString, AscendString> build_options;
@@ -635,24 +670,21 @@ TEST_F(GeIrBuildOfflineLaunchTest, OfflineLaunchMobileBuildDoesNotWriteCustomOps
 TEST_F(GeIrBuildOfflineLaunchTest, OfflineLaunchMobileBuildSupportsWorkspaceProbeAndFinalTaskGeneration) {
   PrepareCleanAclgrphBuildForSt();
   ScopedGeOptionsForMobileSt ge_options_guard;
+  ScopedOfflineLaunchOppForSt opp_guard;
+  ASSERT_TRUE(opp_guard.IsReady());
   const std::string output_file = "online";
   const std::string omc_file = output_file + "c";
   ScopedFileForMobileSt output_file_guard({output_file, omc_file, output_file + ".om"});
   (void)std::remove(output_file.c_str());
   (void)std::remove(omc_file.c_str());
   (void)std::remove((output_file + ".om").c_str());
-  ScopedRealCustomOpsKernelBuilderForSt custom_builder_guard;
   RegisterArgUpdateableOpForSt(kOfflineLaunchWorkspaceOpType, []() -> std::unique_ptr<BaseCustomOp> {
     return std::make_unique<StOfflineLaunchWorkspaceOp>();
   });
   RegisterOfflineLaunchInferForSt(kOfflineLaunchWorkspaceOpType);
 
-  std::map<AscendString, AscendString> init_options;
-  init_options.emplace(ge::OPTION_EXEC_HCCL_FLAG, "0");
-  init_options.emplace(ge::OPTION_HOST_ENV_OS, kOfflineLaunchMobileTargetOs);
-  init_options.emplace(ge::OPTION_HOST_ENV_CPU, kOfflineLaunchMobileTargetCpu);
-  init_options.emplace(ge::configure_option::SOC_VERSION, "KirinX90");
-  ASSERT_EQ(aclgrphBuildInitialize(init_options), SUCCESS);
+  ASSERT_EQ(InitializeOfflineLaunchMobileBuildForSt(), SUCCESS);
+  ScopedRealCustomOpsKernelBuilderForSt custom_builder_guard;
 
   auto graph = BuildOfflineLaunchMobileGraphForSt(kOfflineLaunchWorkspaceOpType);
   std::map<AscendString, AscendString> build_options;
@@ -683,16 +715,13 @@ TEST_F(GeIrBuildOfflineLaunchTest, OfflineLaunchMobileBuildFailsForInvalidLaunch
   for (const auto &invalid_case : invalid_cases) {
     PrepareCleanAclgrphBuildForSt();
     ScopedGeOptionsForMobileSt ge_options_guard;
-    ScopedRealCustomOpsKernelBuilderForSt custom_builder_guard;
+    ScopedOfflineLaunchOppForSt opp_guard;
+    ASSERT_TRUE(opp_guard.IsReady());
     RegisterArgUpdateableOpForSt(invalid_case.op_type, invalid_case.creator);
     RegisterOfflineLaunchInferForSt(invalid_case.op_type);
 
-    std::map<AscendString, AscendString> init_options;
-    init_options.emplace(ge::OPTION_EXEC_HCCL_FLAG, "0");
-    init_options.emplace(ge::OPTION_HOST_ENV_OS, kOfflineLaunchMobileTargetOs);
-    init_options.emplace(ge::OPTION_HOST_ENV_CPU, kOfflineLaunchMobileTargetCpu);
-    init_options.emplace(ge::configure_option::SOC_VERSION, "KirinX90");
-    ASSERT_EQ(aclgrphBuildInitialize(init_options), SUCCESS);
+    ASSERT_EQ(InitializeOfflineLaunchMobileBuildForSt(), SUCCESS);
+    ScopedRealCustomOpsKernelBuilderForSt custom_builder_guard;
 
     auto graph = BuildOfflineLaunchMobileGraphForSt(invalid_case.op_type);
     std::map<AscendString, AscendString> build_options;
@@ -707,18 +736,15 @@ TEST_F(GeIrBuildOfflineLaunchTest, OfflineLaunchMobileBuildFailsForInvalidLaunch
 TEST_F(GeIrBuildOfflineLaunchTest, OfflineLaunchMobileBuildExercisesCopyAndMoveSemantics) {
   PrepareCleanAclgrphBuildForSt();
   ScopedGeOptionsForMobileSt ge_options_guard;
-  ScopedRealCustomOpsKernelBuilderForSt custom_builder_guard;
+  ScopedOfflineLaunchOppForSt opp_guard;
+  ASSERT_TRUE(opp_guard.IsReady());
   RegisterArgUpdateableOpForSt(kOfflineLaunchCopyMoveOpType, []() -> std::unique_ptr<BaseCustomOp> {
     return std::make_unique<StOfflineLaunchCopyMoveOp>();
   });
   RegisterOfflineLaunchInferForSt(kOfflineLaunchCopyMoveOpType);
 
-  std::map<AscendString, AscendString> init_options;
-  init_options.emplace(ge::OPTION_EXEC_HCCL_FLAG, "0");
-  init_options.emplace(ge::OPTION_HOST_ENV_OS, kOfflineLaunchMobileTargetOs);
-  init_options.emplace(ge::OPTION_HOST_ENV_CPU, kOfflineLaunchMobileTargetCpu);
-  init_options.emplace(ge::configure_option::SOC_VERSION, "KirinX90");
-  ASSERT_EQ(aclgrphBuildInitialize(init_options), SUCCESS);
+  ASSERT_EQ(InitializeOfflineLaunchMobileBuildForSt(), SUCCESS);
+  ScopedRealCustomOpsKernelBuilderForSt custom_builder_guard;
 
   auto graph = BuildOfflineLaunchMobileGraphForSt(kOfflineLaunchCopyMoveOpType);
   std::map<AscendString, AscendString> build_options;
@@ -731,18 +757,15 @@ TEST_F(GeIrBuildOfflineLaunchTest, OfflineLaunchMobileBuildExercisesCopyAndMoveS
 TEST_F(GeIrBuildOfflineLaunchTest, OfflineLaunchMobileBuildFailsWhenDeclareOfflineLaunchFails) {
   PrepareCleanAclgrphBuildForSt();
   ScopedGeOptionsForMobileSt ge_options_guard;
-  ScopedRealCustomOpsKernelBuilderForSt custom_builder_guard;
+  ScopedOfflineLaunchOppForSt opp_guard;
+  ASSERT_TRUE(opp_guard.IsReady());
   RegisterArgUpdateableOpForSt(kOfflineLaunchDeclareFailOpType, []() -> std::unique_ptr<BaseCustomOp> {
     return std::make_unique<StOfflineLaunchDeclareFailOp>();
   });
   RegisterOfflineLaunchInferForSt(kOfflineLaunchDeclareFailOpType);
 
-  std::map<AscendString, AscendString> init_options;
-  init_options.emplace(ge::OPTION_EXEC_HCCL_FLAG, "0");
-  init_options.emplace(ge::OPTION_HOST_ENV_OS, kOfflineLaunchMobileTargetOs);
-  init_options.emplace(ge::OPTION_HOST_ENV_CPU, kOfflineLaunchMobileTargetCpu);
-  init_options.emplace(ge::configure_option::SOC_VERSION, "KirinX90");
-  ASSERT_EQ(aclgrphBuildInitialize(init_options), SUCCESS);
+  ASSERT_EQ(InitializeOfflineLaunchMobileBuildForSt(), SUCCESS);
+  ScopedRealCustomOpsKernelBuilderForSt custom_builder_guard;
 
   auto graph = BuildOfflineLaunchMobileGraphForSt(kOfflineLaunchDeclareFailOpType);
   std::map<AscendString, AscendString> build_options;
@@ -756,18 +779,15 @@ TEST_F(GeIrBuildOfflineLaunchTest, OfflineLaunchMobileBuildFailsWhenDeclareOffli
 TEST_F(GeIrBuildOfflineLaunchTest, OfflineLaunchMobileBuildExercisesAttachedStreamQueryInterfaces) {
   PrepareCleanAclgrphBuildForSt();
   ScopedGeOptionsForMobileSt ge_options_guard;
-  ScopedRealCustomOpsKernelBuilderForSt custom_builder_guard;
+  ScopedOfflineLaunchOppForSt opp_guard;
+  ASSERT_TRUE(opp_guard.IsReady());
   RegisterArgUpdateableOpForSt(kOfflineLaunchStreamQueryOpType, []() -> std::unique_ptr<BaseCustomOp> {
     return std::make_unique<StOfflineLaunchStreamQueryOp>();
   });
   RegisterOfflineLaunchInferForSt(kOfflineLaunchStreamQueryOpType);
 
-  std::map<AscendString, AscendString> init_options;
-  init_options.emplace(ge::OPTION_EXEC_HCCL_FLAG, "0");
-  init_options.emplace(ge::OPTION_HOST_ENV_OS, kOfflineLaunchMobileTargetOs);
-  init_options.emplace(ge::OPTION_HOST_ENV_CPU, kOfflineLaunchMobileTargetCpu);
-  init_options.emplace(ge::configure_option::SOC_VERSION, "KirinX90");
-  ASSERT_EQ(aclgrphBuildInitialize(init_options), SUCCESS);
+  ASSERT_EQ(InitializeOfflineLaunchMobileBuildForSt(), SUCCESS);
+  ScopedRealCustomOpsKernelBuilderForSt custom_builder_guard;
 
   auto graph = BuildOfflineLaunchMobileGraphForSt(kOfflineLaunchStreamQueryOpType);
   std::map<AscendString, AscendString> build_options;
