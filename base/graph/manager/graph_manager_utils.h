@@ -272,6 +272,8 @@ class GraphNode {
   bool IsFeatureBaseRefreshable() const {
     return is_feature_base_refreshable_;
   }
+  bool IsOm2Mode() const { return is_om2_mode_; }
+  void SetOm2Mode(bool mode) { is_om2_mode_ = mode; }
   void SetConstMemoryBase(const void *const memory, const size_t size) {
     const_mem_ = std::make_pair(memory, size);
   }
@@ -432,6 +434,7 @@ class GraphNode {
   std::map<uint32_t, std::pair<uint64_t, uint64_t>> frozen_index_to_node_info_;  // input_index-<addr,len>
   std::map<std::string, std::vector<std::string>> group_2_communication_nodes_;
   std::mutex run_mutex_;
+  bool is_om2_mode_{false};
 };
 
 using GraphNodePtr = std::shared_ptr<GraphNode>;
