@@ -12,9 +12,9 @@
 #include "exe_graph/runtime/offline_launch_context.h"
 #include "exe_graph/runtime/offline_launch_task.h"
 
-#include <cstring>
 #include <limits>
 #include <new>
+#include <securec.h>
 #include <string>
 #include <utility>
 #include <vector>
@@ -46,7 +46,9 @@ struct StubAnnotatedKernelArgsImpl {
 void AppendSlot(const uint64_t value, StubAnnotatedKernelArgsImpl &impl) {
   const auto old_size = impl.args.size();
   impl.args.resize(old_size + kKernelArgSlotSize);
-  (void)std::memcpy(impl.args.data() + old_size, &value, sizeof(value));
+  if (memcpy_s(impl.args.data() + old_size, kKernelArgSlotSize, &value, sizeof(value)) != EOK) {
+    impl.status = ge::GRAPH_FAILED;
+  }
 }
 
 bool IsValidIrIndex(const uint32_t index) {
@@ -144,7 +146,10 @@ ge::graphStatus AnnotatedKernelArgs::AppendArg(const uint64_t value) {
     return ge::GRAPH_FAILED;
   }
   ge::ArgDesc arg = {ge::AddrType::CUSTOM_VALUE, kCustomValueWidthBit64, false, {0}};
-  (void)std::memcpy(arg.reserved, &value, sizeof(value));
+  if (memcpy_s(arg.reserved, sizeof(arg.reserved), &value, sizeof(value)) != EOK) {
+    impl->status = ge::GRAPH_FAILED;
+    return impl->status;
+  }
   impl->arg_descs.emplace_back(arg);
   AppendSlot(value, *impl);
   return impl->status;

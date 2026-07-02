@@ -994,6 +994,28 @@ Status GraphBuilder::RefreshOffsetAfterAppendWs(const ComputeGraphPtr &comp_grap
   return SUCCESS;
 }
 
+static void AddCustomOmcAppendWsRefreshNodes(const ComputeGraphPtr &comp_graph,
+                                             const std::map<int64_t, std::vector<NodePtr>> &append_ws_stm_nodes,
+                                             std::vector<Node *> &refresh_nodes) {
+  bool has_custom_omc_append_ws = false;
+  for (const auto &stm_nodes : append_ws_stm_nodes) {
+    for (const auto &node : stm_nodes.second) {
+      if (IsCustomOmcAppendWsNode(node)) {
+        has_custom_omc_append_ws = true;
+        AddRefreshNodeOnce(node.get(), refresh_nodes);
+      }
+    }
+  }
+  if (!has_custom_omc_append_ws) {
+    return;
+  }
+  for (const auto &node : comp_graph->GetAllNodes()) {
+    if (IsCustomKernelNode(node)) {
+      AddRefreshNodeOnce(node.get(), refresh_nodes);
+    }
+  }
+}
+
 Status GraphBuilder::ProcessAppendWs(const ModelPtr &model_ptr, const ComputeGraphPtr &comp_graph,
                                      std::vector<Node *> &refresh_nodes) const {
   std::map<int64_t, std::vector<NodePtr>> append_ws_stm_nodes;
@@ -1032,22 +1054,7 @@ Status GraphBuilder::ProcessAppendWs(const ModelPtr &model_ptr, const ComputeGra
   GE_ASSERT_SUCCESS(UpdateMemAfterAppendWs(model_ptr, append_ws_stm_max, append_ws_stm_nodes, last_append_ws_size));
   GE_ASSERT_SUCCESS(
       RefreshOffsetAfterAppendWs(comp_graph, origin_memory_size, zero_copy_size, last_append_ws_size, refresh_nodes));
-  bool has_custom_omc_append_ws = false;
-  for (const auto &stm_nodes : append_ws_stm_nodes) {
-    for (const auto &node : stm_nodes.second) {
-      if (IsCustomOmcAppendWsNode(node)) {
-        has_custom_omc_append_ws = true;
-        AddRefreshNodeOnce(node.get(), refresh_nodes);
-      }
-    }
-  }
-  if (has_custom_omc_append_ws) {
-    for (const auto &node : comp_graph->GetAllNodes()) {
-      if (IsCustomKernelNode(node)) {
-        AddRefreshNodeOnce(node.get(), refresh_nodes);
-      }
-    }
-  }
+  AddCustomOmcAppendWsRefreshNodes(comp_graph, append_ws_stm_nodes, refresh_nodes);
   return SUCCESS;
 }
 

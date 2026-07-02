@@ -10,9 +10,9 @@
 
 #include "exe_graph/runtime/annotated_kernel_args.h"
 
-#include <cstring>
 #include <limits>
 #include <new>
+#include <securec.h>
 
 #include "annotated_kernel_args_impl.h"
 #include "graph/utils/args_format_desc_utils.h"
@@ -23,7 +23,11 @@ void AppendSlot(const uint64_t value, internal::AnnotatedKernelArgsImpl &impl) {
   const auto old_size = impl.args.size();
   impl.args.resize(old_size + internal::kKernelArgSlotSize);
   static_assert(sizeof(value) == internal::kKernelArgSlotSize, "kernel arg slot must be 8 bytes");
-  (void)std::memcpy(impl.args.data() + old_size, &value, sizeof(value));
+  auto ret = memcpy_s(impl.args.data() + old_size, internal::kKernelArgSlotSize, &value, sizeof(value));
+  if (ret != EOK) {
+    GELOGE("Append kernel arg slot failed, memcpy_s failed, ret=%d", ret);
+    impl.status = ge::GRAPH_FAILED;
+  }
 }
 
 bool IsValidIrIndex(const uint32_t index) {

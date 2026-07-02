@@ -55,6 +55,10 @@ constexpr const char_t *kCustomOmcAppendWs = "_custom_omc_append_ws";
 constexpr const char_t *kAppendWs = "_append_ws";
 constexpr size_t kWorkspaceAlignment = 512U;
 
+bool IsMobileSocVersion(const std::string &soc_version) {
+  return (soc_version == "KirinX90") || (soc_version == "Kirin9030");
+}
+
 void GetStorageShape(const GeTensorDesc &tensor_desc, gert::StorageShape &storage_shape) {
   const auto &storage_dims = tensor_desc.GetShape().GetDims();
   for (const auto &dim : storage_dims) {
@@ -414,6 +418,32 @@ Status CheckOfflineLaunchTaskPlan(const OpDescPtr &op_desc, const std::vector<ge
   return SUCCESS;
 }
 
+struct OfflineLaunchCapture {
+  std::vector<std::unique_ptr<uint8_t[]>> input_tensor_holders;
+  std::vector<std::unique_ptr<uint8_t[]>> output_tensor_holders;
+  std::vector<gert::OfflineLaunchTask> launch_tasks;
+  std::vector<uint32_t> attached_streams;
+};
+
+Status GetOfflineLaunchOp(const OpDescPtr &op_desc, ArgUpdateableOp *&offline_launch_op) {
+  auto *const base_custom_op = CustomOpFactory::CreateOrGetCustomOp(AscendString(op_desc->GetTypePtr()));
+  GE_ASSERT_NOTNULL(base_custom_op, "Create custom op failed, op_name:%s, op_type:%s", op_desc->GetNamePtr(),
+                    op_desc->GetTypePtr());
+  offline_launch_op = dynamic_cast<ArgUpdateableOp *>(base_custom_op);
+  GE_ASSERT_NOTNULL(offline_launch_op, "Custom op does not implement ArgUpdateableOp, op_name:%s, op_type:%s",
+                    op_desc->GetNamePtr(), op_desc->GetTypePtr());
+  return SUCCESS;
+}
+
+Status GetCustomOpStreamId(const OpDescPtr &op_desc, uint32_t &stream_id) {
+  GE_ASSERT_TRUE((op_desc->GetStreamId() >= 0) &&
+                     (op_desc->GetStreamId() <= static_cast<int64_t>(std::numeric_limits<uint32_t>::max())),
+                 "Custom op stream id %ld is invalid, op_name:%s, op_type:%s", op_desc->GetStreamId(),
+                 op_desc->GetNamePtr(), op_desc->GetTypePtr());
+  stream_id = static_cast<uint32_t>(op_desc->GetStreamId());
+  return SUCCESS;
+}
+
 Status SetArgsOffset(const size_t slot_count, domi::KernelContext *const kernel_context) {
   GE_ASSERT_NOTNULL(kernel_context);
   GE_ASSERT_TRUE(slot_count <= ((static_cast<size_t>(std::numeric_limits<uint16_t>::max()) / kKernelArgSlotSize) + 1U),
@@ -492,6 +522,77 @@ Status FillKernelTask(const Node &node, const gert::OfflineLaunchTask &launch_ta
   return SUCCESS;
 }
 
+Status DeclareOfflineLaunchTaskPlan(const OpDescPtr &op_desc, ArgUpdateableOp &offline_launch_op,
+                                    OmcWorkspaceAllocator &workspace_allocator, const uint32_t stream_id,
+                                    OfflineLaunchCapture &capture) {
+  std::vector<void *> inputs = GetHoldersRawPtr(capture.input_tensor_holders);
+  inputs.push_back(&workspace_allocator);
+  inputs.push_back(ValueToPtr(stream_id));
+
+  auto workspace_mems = std::make_shared<std::vector<gert::GertMemBlock *>>();
+  std::vector<void *> outputs = GetHoldersRawPtr(capture.output_tensor_holders);
+  outputs.push_back(workspace_mems.get());
+  outputs.push_back(&capture.launch_tasks);
+  outputs.push_back(&capture.attached_streams);
+
+  auto offline_context_holder =
+      gert::KernelRunContextBuilder().Inputs(std::move(inputs)).Outputs(std::move(outputs)).Build(op_desc);
+  auto *const offline_context =
+      reinterpret_cast<gert::OfflineLaunchContext *>(offline_context_holder.GetKernelContext());
+  GE_ASSERT_NOTNULL(offline_context, "Create offline launch context failed, op_name:%s, op_type:%s",
+                    op_desc->GetNamePtr(), op_desc->GetTypePtr());
+  const auto declare_ret = offline_launch_op.DeclareOfflineLaunch(*offline_context);
+  if (declare_ret != GRAPH_SUCCESS) {
+    GELOGE(GRAPH_FAILED, "Declare offline launch failed, op_name:%s, op_type:%s", op_desc->GetNamePtr(),
+           op_desc->GetTypePtr());
+    return GRAPH_FAILED;
+  }
+  return CheckOfflineLaunchTaskPlan(op_desc, capture.launch_tasks, capture.attached_streams, stream_id);
+}
+
+Status UpdateOfflineLaunchWorkspaceAttrs(const OpDescPtr &op_desc, const OmcWorkspaceAllocator &workspace_allocator,
+                                         const OmcWorkspaceAllocator::Mode workspace_mode) {
+  if (workspace_mode == OmcWorkspaceAllocator::Mode::kFinal) {
+    return CheckFinalWorkspaceCount(op_desc, workspace_allocator);
+  }
+  const auto &append_ws = workspace_allocator.GetProbeWorkspaceSizes();
+  if (append_ws.empty()) {
+    return SUCCESS;
+  }
+  GE_ASSERT_TRUE(AttrUtils::SetListInt(op_desc, kAppendWs, append_ws), "Set %s failed for custom op %s(%s).", kAppendWs,
+                 op_desc->GetNamePtr(), op_desc->GetTypePtr());
+  GE_ASSERT_TRUE(AttrUtils::SetBool(op_desc, kCustomOmcAppendWs, true), "Set %s failed for custom op %s(%s).",
+                 kCustomOmcAppendWs, op_desc->GetNamePtr(), op_desc->GetTypePtr());
+  return SUCCESS;
+}
+
+Status GenerateOfflineLaunchTask(const Node &node, const OpDescPtr &op_desc, RunContext &context,
+                                 std::vector<domi::TaskDef> &tasks) {
+  GE_ASSERT_SUCCESS(CheckStaticShape(op_desc));
+  ArgUpdateableOp *offline_launch_op = nullptr;
+  GE_ASSERT_SUCCESS(GetOfflineLaunchOp(op_desc, offline_launch_op));
+
+  OfflineLaunchCapture capture;
+  GE_ASSERT_SUCCESS(ConstructInputTensors(op_desc, context, capture.input_tensor_holders));
+  GE_ASSERT_SUCCESS(ConstructOutputTensors(op_desc, context, capture.output_tensor_holders));
+  const auto workspace_mode = IsCustomOmcWorkspaceFinalMode(op_desc) ? OmcWorkspaceAllocator::Mode::kFinal
+                                                                     : OmcWorkspaceAllocator::Mode::kProbe;
+  OmcWorkspaceAllocator workspace_allocator(op_desc, context, workspace_mode);
+  uint32_t stream_id = 0U;
+  GE_ASSERT_SUCCESS(GetCustomOpStreamId(op_desc, stream_id));
+  const auto launch_task_plan_ret =
+      DeclareOfflineLaunchTaskPlan(op_desc, *offline_launch_op, workspace_allocator, stream_id, capture);
+  if (launch_task_plan_ret != SUCCESS) {
+    return launch_task_plan_ret;
+  }
+  GE_ASSERT_SUCCESS(UpdateOfflineLaunchWorkspaceAttrs(op_desc, workspace_allocator, workspace_mode));
+
+  domi::TaskDef task_def = {};
+  GE_ASSERT_SUCCESS(FillKernelTask(node, capture.launch_tasks[0], task_def));
+  tasks.push_back(task_def);
+  return SUCCESS;
+}
+
 Status FillBasicCustomKernelTask(const Node &node, domi::TaskDef &task_def) {
   const auto op_desc = node.GetOpDesc();
   GE_ASSERT_NOTNULL(op_desc);
@@ -500,6 +601,16 @@ Status FillBasicCustomKernelTask(const Node &node, domi::TaskDef &task_def) {
   task_def.set_sqe_num(kMaxCustomOpSqeNum);
   domi::KernelDef *kernel_def = task_def.mutable_kernel();
   kernel_def->mutable_context()->set_op_index(op_desc->GetId());
+  return SUCCESS;
+}
+
+Status GenerateBasicCustomKernelTask(const Node &node, const OpDescPtr &op_desc, const std::string &soc_version,
+                                     std::vector<domi::TaskDef> &tasks) {
+  GELOGI("Custom op %s(%s) generate basic custom kernel task, not OMC scenario, soc_version: %s", op_desc->GetNamePtr(),
+         op_desc->GetTypePtr(), soc_version.c_str());
+  domi::TaskDef task_def = {};
+  GE_ASSERT_SUCCESS(FillBasicCustomKernelTask(node, task_def));
+  tasks.push_back(task_def);
   return SUCCESS;
 }
 }  // namespace
@@ -542,83 +653,10 @@ Status CustomOpsKernelBuilder::GenerateTask(const Node &node, RunContext &contex
 
   std::string soc_version;
   (void)ge::GetContext().GetOption(ge::SOC_VERSION, soc_version);
-  const bool is_mobile_soc_version = (soc_version == "KirinX90") || (soc_version == "Kirin9030");
-  if (!is_mobile_soc_version) {
-    GELOGI("Custom op %s(%s) generate basic custom kernel task, not OMC scenario, soc_version: %s",
-           op_desc->GetNamePtr(), op_desc->GetTypePtr(), soc_version.c_str());
-    domi::TaskDef task_def = {};
-    GE_ASSERT_SUCCESS(FillBasicCustomKernelTask(node, task_def));
-    tasks.push_back(task_def);
-    return SUCCESS;
+  if (!IsMobileSocVersion(soc_version)) {
+    return GenerateBasicCustomKernelTask(node, op_desc, soc_version, tasks);
   }
-
-  GE_ASSERT_SUCCESS(CheckStaticShape(op_desc));
-
-  auto *const base_custom_op_ptr = CustomOpFactory::CreateOrGetCustomOp(AscendString(op_desc->GetTypePtr()));
-  GE_ASSERT_NOTNULL(base_custom_op_ptr, "Create custom op failed, op_name:%s, op_type:%s", op_desc->GetNamePtr(),
-                    op_desc->GetTypePtr());
-  auto *const offline_launch_op_ptr = dynamic_cast<ArgUpdateableOp *>(base_custom_op_ptr);
-  GE_ASSERT_NOTNULL(offline_launch_op_ptr, "Custom op does not implement ArgUpdateableOp, op_name:%s, op_type:%s",
-                    op_desc->GetNamePtr(), op_desc->GetTypePtr());
-
-  std::vector<std::unique_ptr<uint8_t[]>> input_tensor_holders;
-  std::vector<std::unique_ptr<uint8_t[]>> output_tensor_holders;
-  GE_ASSERT_SUCCESS(ConstructInputTensors(op_desc, context, input_tensor_holders));
-  GE_ASSERT_SUCCESS(ConstructOutputTensors(op_desc, context, output_tensor_holders));
-
-  const auto workspace_mode = IsCustomOmcWorkspaceFinalMode(op_desc) ? OmcWorkspaceAllocator::Mode::kFinal
-                                                                     : OmcWorkspaceAllocator::Mode::kProbe;
-  OmcWorkspaceAllocator workspace_allocator(op_desc, context, workspace_mode);
-
-  std::vector<void *> inputs = GetHoldersRawPtr(input_tensor_holders);
-  inputs.push_back(&workspace_allocator);
-  GE_ASSERT_TRUE((op_desc->GetStreamId() >= 0) &&
-                     (op_desc->GetStreamId() <= static_cast<int64_t>(std::numeric_limits<uint32_t>::max())),
-                 "Custom op stream id %ld is invalid, op_name:%s, op_type:%s", op_desc->GetStreamId(),
-                 op_desc->GetNamePtr(), op_desc->GetTypePtr());
-  uint32_t stream_id = static_cast<uint32_t>(op_desc->GetStreamId());
-  inputs.push_back(ValueToPtr(stream_id));
-
-  auto workspace_mems = std::make_shared<std::vector<gert::GertMemBlock *>>();
-  std::vector<gert::OfflineLaunchTask> launch_tasks;
-  std::vector<uint32_t> attached_streams;
-  std::vector<void *> outputs = GetHoldersRawPtr(output_tensor_holders);
-  outputs.push_back(workspace_mems.get());
-  outputs.push_back(&launch_tasks);
-  outputs.push_back(&attached_streams);
-
-  auto offline_context_holder =
-      gert::KernelRunContextBuilder().Inputs(std::move(inputs)).Outputs(std::move(outputs)).Build(op_desc);
-  auto *const offline_context =
-      reinterpret_cast<gert::OfflineLaunchContext *>(offline_context_holder.GetKernelContext());
-  GE_ASSERT_NOTNULL(offline_context, "Create offline launch context failed, op_name:%s, op_type:%s",
-                    op_desc->GetNamePtr(), op_desc->GetTypePtr());
-  const auto declare_ret = offline_launch_op_ptr->DeclareOfflineLaunch(*offline_context);
-  if (declare_ret != GRAPH_SUCCESS) {
-    GELOGE(GRAPH_FAILED, "Declare offline launch failed, op_name:%s, op_type:%s", op_desc->GetNamePtr(),
-           op_desc->GetTypePtr());
-    return GRAPH_FAILED;
-  }
-  const auto launch_task_check_ret = CheckOfflineLaunchTaskPlan(op_desc, launch_tasks, attached_streams, stream_id);
-  if (launch_task_check_ret != SUCCESS) {
-    return launch_task_check_ret;
-  }
-  if (workspace_mode == OmcWorkspaceAllocator::Mode::kProbe) {
-    const auto &append_ws = workspace_allocator.GetProbeWorkspaceSizes();
-    if (!append_ws.empty()) {
-      GE_ASSERT_TRUE(AttrUtils::SetListInt(op_desc, kAppendWs, append_ws), "Set %s failed for custom op %s(%s).",
-                     kAppendWs, op_desc->GetNamePtr(), op_desc->GetTypePtr());
-      GE_ASSERT_TRUE(AttrUtils::SetBool(op_desc, kCustomOmcAppendWs, true), "Set %s failed for custom op %s(%s).",
-                     kCustomOmcAppendWs, op_desc->GetNamePtr(), op_desc->GetTypePtr());
-    }
-  } else {
-    GE_ASSERT_SUCCESS(CheckFinalWorkspaceCount(op_desc, workspace_allocator));
-  }
-
-  domi::TaskDef task_def = {};
-  GE_ASSERT_SUCCESS(FillKernelTask(node, launch_tasks[0], task_def));
-  tasks.push_back(task_def);
-  return SUCCESS;
+  return GenerateOfflineLaunchTask(node, op_desc, context, tasks);
 }
 }  // namespace custom
 }  // namespace ge
