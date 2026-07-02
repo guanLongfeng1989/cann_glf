@@ -25,7 +25,7 @@ void AppendSlot(const uint64_t value, internal::AnnotatedKernelArgsImpl &impl) {
   static_assert(sizeof(value) == internal::kKernelArgSlotSize, "kernel arg slot must be 8 bytes");
   auto ret = memcpy_s(impl.args.data() + old_size, internal::kKernelArgSlotSize, &value, sizeof(value));
   if (ret != EOK) {
-    GELOGE("Append kernel arg slot failed, memcpy_s failed, ret=%d", ret);
+    GELOGE(FAILED, "Append kernel arg slot failed, memcpy_s failed, ret=%d", ret);
     impl.status = ge::GRAPH_FAILED;
   }
 }
