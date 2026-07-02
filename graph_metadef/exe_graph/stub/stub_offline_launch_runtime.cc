@@ -258,14 +258,14 @@ void OfflineLaunchTask::SetDefaultStreamId(const uint32_t stream_id) {
   }
 }
 
+OfflineLaunchTask::Builder::Builder() {
+  task_.SetStatus(ge::GRAPH_SUCCESS);
+}
+
 void OfflineLaunchTask::SetStatus(const ge::graphStatus status) {
   if (impl_ != nullptr) {
     impl_->status = status;
   }
-}
-
-OfflineLaunchTask::Builder::Builder() {
-  task_.SetStatus(ge::GRAPH_SUCCESS);
 }
 
 OfflineLaunchTask::OfflineLaunchTask() : impl_(new (std::nothrow) internal::OfflineLaunchTaskImpl()) {}
@@ -312,6 +312,18 @@ OfflineLaunchTask::~OfflineLaunchTask() {
   impl_ = nullptr;
 }
 
+OfflineLaunchTask::Builder &OfflineLaunchTask::Builder::SetBlockDim(const uint32_t block_dim) {
+  if (task_.impl_ == nullptr) {
+    return *this;
+  }
+  if (block_dim == 0U) {
+    task_.SetStatus(ge::GRAPH_FAILED);
+    return *this;
+  }
+  task_.impl_->block_dim = block_dim;
+  return *this;
+}
+
 OfflineLaunchTask::Builder &OfflineLaunchTask::Builder::SetKernel(const char *const kernel_name,
                                                                   const void *const bin_data, const size_t bin_size) {
   if (task_.impl_ == nullptr) {
@@ -327,29 +339,12 @@ OfflineLaunchTask::Builder &OfflineLaunchTask::Builder::SetKernel(const char *co
   return *this;
 }
 
-OfflineLaunchTask::Builder &OfflineLaunchTask::Builder::SetBlockDim(const uint32_t block_dim) {
-  if (task_.impl_ == nullptr) {
-    return *this;
-  }
-  if (block_dim == 0U) {
-    task_.SetStatus(ge::GRAPH_FAILED);
-    return *this;
-  }
-  task_.impl_->block_dim = block_dim;
-  return *this;
-}
-
 OfflineLaunchTask::Builder &OfflineLaunchTask::Builder::SetStreamId(const uint32_t stream_id) {
   if (task_.impl_ == nullptr) {
     return *this;
   }
   task_.impl_->stream_id = stream_id;
   task_.impl_->has_stream_id = true;
-  return *this;
-}
-
-OfflineLaunchTask::Builder &OfflineLaunchTask::Builder::SetArgs(AnnotatedKernelArgs &&args) {
-  (void)task_.SetArgs(std::move(args));
   return *this;
 }
 
@@ -363,11 +358,9 @@ OfflineLaunchTask OfflineLaunchTask::Builder::Build() {
   return std::move(task_);
 }
 
-const char *OfflineLaunchTask::GetKernelName() const {
-  if ((impl_ == nullptr) || impl_->kernel_name.empty()) {
-    return "";
-  }
-  return impl_->kernel_name.c_str();
+OfflineLaunchTask::Builder &OfflineLaunchTask::Builder::SetArgs(AnnotatedKernelArgs &&args) {
+  (void)task_.SetArgs(std::move(args));
+  return *this;
 }
 
 const uint8_t *OfflineLaunchTask::GetKernelBinData() const {
@@ -377,18 +370,18 @@ const uint8_t *OfflineLaunchTask::GetKernelBinData() const {
   return impl_->kernel_bin.data();
 }
 
+const char *OfflineLaunchTask::GetKernelName() const {
+  if ((impl_ == nullptr) || impl_->kernel_name.empty()) {
+    return "";
+  }
+  return impl_->kernel_name.c_str();
+}
+
 size_t OfflineLaunchTask::GetKernelBinSize() const {
   if (impl_ == nullptr) {
     return 0U;
   }
   return impl_->kernel_bin.size();
-}
-
-const uint8_t *OfflineLaunchTask::GetArgsData() const {
-  if ((impl_ == nullptr) || impl_->args_data.empty()) {
-    return nullptr;
-  }
-  return impl_->args_data.data();
 }
 
 size_t OfflineLaunchTask::GetArgsSize() const {
@@ -398,11 +391,11 @@ size_t OfflineLaunchTask::GetArgsSize() const {
   return impl_->args_data.size();
 }
 
-const ge::ArgDesc *OfflineLaunchTask::GetArgDescs() const {
-  if ((impl_ == nullptr) || impl_->arg_descs.empty()) {
+const uint8_t *OfflineLaunchTask::GetArgsData() const {
+  if ((impl_ == nullptr) || impl_->args_data.empty()) {
     return nullptr;
   }
-  return impl_->arg_descs.data();
+  return impl_->args_data.data();
 }
 
 size_t OfflineLaunchTask::GetArgDescCount() const {
@@ -412,11 +405,22 @@ size_t OfflineLaunchTask::GetArgDescCount() const {
   return impl_->arg_descs.size();
 }
 
+const ge::ArgDesc *OfflineLaunchTask::GetArgDescs() const {
+  if ((impl_ == nullptr) || impl_->arg_descs.empty()) {
+    return nullptr;
+  }
+  return impl_->arg_descs.data();
+}
+
 uint32_t OfflineLaunchTask::GetBlockDim() const {
   if (impl_ == nullptr) {
     return 0U;
   }
   return impl_->block_dim;
+}
+
+bool OfflineLaunchTask::HasStreamId() const {
+  return (impl_ != nullptr) && impl_->has_stream_id;
 }
 
 uint32_t OfflineLaunchTask::GetStreamId() const {
@@ -431,9 +435,5 @@ ge::graphStatus OfflineLaunchTask::GetStatus() const {
     return ge::GRAPH_FAILED;
   }
   return impl_->status;
-}
-
-bool OfflineLaunchTask::HasStreamId() const {
-  return (impl_ != nullptr) && impl_->has_stream_id;
 }
 }  // namespace gert

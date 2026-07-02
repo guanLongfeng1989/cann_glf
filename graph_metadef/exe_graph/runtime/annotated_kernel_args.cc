@@ -84,14 +84,6 @@ AnnotatedKernelArgs::~AnnotatedKernelArgs() {
   impl_ = nullptr;
 }
 
-ge::graphStatus AnnotatedKernelArgs::GetStatus() const {
-  const auto *impl = static_cast<const internal::AnnotatedKernelArgsImpl *>(impl_);
-  if (impl == nullptr) {
-    return ge::GRAPH_FAILED;
-  }
-  return impl->status;
-}
-
 ge::graphStatus AnnotatedKernelArgs::AppendArg(const InputAddr &addr) {
   auto *impl = static_cast<internal::AnnotatedKernelArgsImpl *>(impl_);
   if (impl == nullptr) {
@@ -144,6 +136,14 @@ ge::graphStatus AnnotatedKernelArgs::AppendArg(const uint64_t value) {
     return impl->status;
   }
   AppendSlot(value, *impl);
+  return impl->status;
+}
+
+ge::graphStatus AnnotatedKernelArgs::GetStatus() const {
+  const auto *impl = static_cast<const internal::AnnotatedKernelArgsImpl *>(impl_);
+  if (impl == nullptr) {
+    return ge::GRAPH_FAILED;
+  }
   return impl->status;
 }
 }  // namespace gert
