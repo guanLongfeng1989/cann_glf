@@ -68,8 +68,6 @@ ge::graphStatus AppendAddrArg(const ge::AddrType addr_type, const uint32_t index
 
 }  // namespace
 
-AnnotatedKernelArgs::AnnotatedKernelArgs() : impl_(new (std::nothrow) StubAnnotatedKernelArgsImpl()) {}
-
 AnnotatedKernelArgs::AnnotatedKernelArgs(const AnnotatedKernelArgs &other)
     : impl_(new (std::nothrow) StubAnnotatedKernelArgsImpl()) {
   const auto *other_impl = static_cast<const StubAnnotatedKernelArgsImpl *>(other.impl_);
@@ -80,6 +78,8 @@ AnnotatedKernelArgs::AnnotatedKernelArgs(const AnnotatedKernelArgs &other)
     impl->status = ge::GRAPH_FAILED;
   }
 }
+
+AnnotatedKernelArgs::AnnotatedKernelArgs() : impl_(new (std::nothrow) StubAnnotatedKernelArgsImpl()) {}
 
 AnnotatedKernelArgs::AnnotatedKernelArgs(AnnotatedKernelArgs &&other) noexcept : impl_(other.impl_) {
   other.impl_ = nullptr;
@@ -270,6 +270,10 @@ void OfflineLaunchTask::SetStatus(const ge::graphStatus status) {
 
 OfflineLaunchTask::OfflineLaunchTask() : impl_(new (std::nothrow) internal::OfflineLaunchTaskImpl()) {}
 
+OfflineLaunchTask::OfflineLaunchTask(OfflineLaunchTask &&other) noexcept : impl_(other.impl_) {
+  other.impl_ = nullptr;
+}
+
 OfflineLaunchTask::OfflineLaunchTask(const OfflineLaunchTask &other)
     : impl_(new (std::nothrow) internal::OfflineLaunchTaskImpl()) {
   if ((impl_ != nullptr) && (other.impl_ != nullptr)) {
@@ -279,8 +283,13 @@ OfflineLaunchTask::OfflineLaunchTask(const OfflineLaunchTask &other)
   }
 }
 
-OfflineLaunchTask::OfflineLaunchTask(OfflineLaunchTask &&other) noexcept : impl_(other.impl_) {
-  other.impl_ = nullptr;
+OfflineLaunchTask &OfflineLaunchTask::operator=(OfflineLaunchTask &&other) noexcept {
+  if (this != &other) {
+    delete impl_;
+    impl_ = other.impl_;
+    other.impl_ = nullptr;
+  }
+  return *this;
 }
 
 OfflineLaunchTask &OfflineLaunchTask::operator=(const OfflineLaunchTask &other) {
@@ -298,15 +307,6 @@ OfflineLaunchTask &OfflineLaunchTask::operator=(const OfflineLaunchTask &other) 
   return *this;
 }
 
-OfflineLaunchTask &OfflineLaunchTask::operator=(OfflineLaunchTask &&other) noexcept {
-  if (this != &other) {
-    delete impl_;
-    impl_ = other.impl_;
-    other.impl_ = nullptr;
-  }
-  return *this;
-}
-
 OfflineLaunchTask::~OfflineLaunchTask() {
   delete impl_;
   impl_ = nullptr;
@@ -316,10 +316,12 @@ OfflineLaunchTask::Builder &OfflineLaunchTask::Builder::SetBlockDim(const uint32
   if (task_.impl_ == nullptr) {
     return *this;
   }
+
   if (block_dim == 0U) {
     task_.SetStatus(ge::GRAPH_FAILED);
     return *this;
   }
+
   task_.impl_->block_dim = block_dim;
   return *this;
 }
@@ -349,8 +351,8 @@ OfflineLaunchTask::Builder &OfflineLaunchTask::Builder::SetStreamId(const uint32
 }
 
 OfflineLaunchTask OfflineLaunchTask::Builder::Build() {
-  if ((task_.impl_ == nullptr) || (task_.impl_->status != ge::GRAPH_SUCCESS) || task_.impl_->kernel_name.empty() ||
-      task_.impl_->kernel_bin.empty() || (task_.impl_->block_dim == 0U) || task_.impl_->args_data.empty()) {
+  if ((task_.impl_ == nullptr) || (task_.impl_->status != ge::GRAPH_SUCCESS) || task_.impl_->kernel_bin.empty() ||
+      task_.impl_->kernel_name.empty() || (task_.impl_->block_dim == 0U) || task_.impl_->args_data.empty()) {
     task_.SetStatus(ge::GRAPH_FAILED);
     return std::move(task_);
   }
@@ -423,17 +425,17 @@ bool OfflineLaunchTask::HasStreamId() const {
   return (impl_ != nullptr) && impl_->has_stream_id;
 }
 
-uint32_t OfflineLaunchTask::GetStreamId() const {
-  if (impl_ == nullptr) {
-    return 0U;
-  }
-  return impl_->stream_id;
-}
-
 ge::graphStatus OfflineLaunchTask::GetStatus() const {
   if (impl_ == nullptr) {
     return ge::GRAPH_FAILED;
   }
   return impl_->status;
+}
+
+uint32_t OfflineLaunchTask::GetStreamId() const {
+  if (impl_ == nullptr) {
+    return 0U;
+  }
+  return impl_->stream_id;
 }
 }  // namespace gert
