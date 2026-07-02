@@ -367,13 +367,34 @@ else()
 endif()
 
 ##############################################################
+######### for graph_base stub #############
+set(STUB_BASE_HEADER_LIST
+    ${GE_METADEF_INC_DIR}/external/hcom/hcom_topo_info.h
+    ${GE_METADEF_INC_DIR}/graph/args_format_desc.h
+    ${GE_METADEF_INC_DIR}/external/graph/operator.h
+    ${GE_METADEF_INC_DIR}/graph/ge_tensor.h
+    ${GE_METADEF_INC_DIR}/external/graph/graph_buffer.h
+)
+
+if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
+    list(APPEND STUB_BASE_HEADER_LIST
+        ${METADEF_INC_PATH}/graph/types.h
+        ${METADEF_INC_PATH}/graph/tensor.h
+    )
+else ()
+    list(APPEND STUB_BASE_HEADER_LIST
+        ${METADEF_DIR}/inc/external/graph/types.h
+        ${METADEF_DIR}/inc/external/graph/tensor.h
+    )
+endif ()
+
+######### for graph stub #############
 set(STUB_HEADER_LIST
     ${GE_METADEF_INC_DIR}/external/graph/attr_value.h
     ${GE_METADEF_INC_DIR}/external/graph/gnode.h
     ${GE_METADEF_INC_DIR}/external/graph/graph.h
     ${GE_METADEF_INC_DIR}/external/graph/inference_context.h
     ${GE_METADEF_INC_DIR}/external/graph/operator_factory.h
-    ${GE_METADEF_INC_DIR}/external/hcom/hcom_topo_info.h
     ${GE_METADEF_INC_DIR}/graph/custom_op_factory.h
     ${GE_METADEF_INC_DIR}/graph/utils/op_desc_utils.h
     ${GE_METADEF_INC_DIR}/graph/utils/op_desc_utils_ex.h
@@ -384,7 +405,6 @@ set(STUB_HEADER_LIST
     ${GE_METADEF_INC_DIR}/graph/shape_refiner.h
     ${GE_METADEF_INC_DIR}/graph/opsproto_manager.h
     ${GE_METADEF_INC_DIR}/graph/runtime_inference_context.h
-    ${GE_METADEF_INC_DIR}/graph/args_format_desc.h
     ${GE_METADEF_INC_DIR}/graph/ir_definitions_recover.h
     ${CMAKE_CURRENT_LIST_DIR}/../third_party/transformer/src/axis_constants.h
     ${GE_METADEF_INC_DIR}/common/screen_printer.h
@@ -395,33 +415,26 @@ set(STUB_HEADER_LIST
 if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
     list(APPEND STUB_HEADER_LIST
         ${METADEF_INC_PATH}/graph/ascend_string.h
-        ${METADEF_INC_PATH}/graph/types.h
     )
 else ()
     list(APPEND STUB_HEADER_LIST
         ${METADEF_DIR}/inc/external/graph/ascend_string.h
-        ${METADEF_DIR}/inc/external/graph/types.h
     )
 endif ()
 
-# 当前开放的sample样例中仅链接libgraph桩包，考虑兼容性，将libgraph_base里的内容也打到libgraph桩包内。
-# ascend031下会同时使用libgraph桩包和libgraph_base编译和执行样例，而这些符号会影响对libgraph_base的链接，
-# 故目前先做隔离，在ascend031下不将这些打到libgraph桩包内。
-if (NOT "${PRODUCT}" STREQUAL "ascend031")
-    list(APPEND STUB_HEADER_LIST
-        ${GE_METADEF_INC_DIR}/external/graph/operator.h
-        ${GE_METADEF_INC_DIR}/graph/ge_tensor.h
-    )
-    if (BUILD_OPEN_PROJECT OR ENABLE_OPEN_SRC)
-        list(APPEND STUB_HEADER_LIST
-            ${METADEF_INC_PATH}/graph/tensor.h
-        )
-    else ()
-        list(APPEND STUB_HEADER_LIST
-            ${METADEF_DIR}/inc/external/graph/tensor.h
-        )
-    endif ()
-endif ()
+list(TRANSFORM STUB_BASE_HEADER_LIST
+    REPLACE "^.*/([^/]+)\\.h$" "${CMAKE_CURRENT_BINARY_DIR}/stub_\\1.cc"
+    OUTPUT_VARIABLE STUB_BASE_SRC_LIST
+)
+
+add_custom_command(
+    OUTPUT ${STUB_BASE_SRC_LIST}
+    COMMAND echo "Generating graph_base stub files."
+            && ${HI_PYTHON} ${GE_METADEF_DIR}/../tests/graph_metadef/stub/gen_stubapi.py ${CMAKE_CURRENT_BINARY_DIR} ${STUB_BASE_HEADER_LIST}
+            && echo "Generating graph_base stub files end."
+)
+
+add_custom_target(graph_base_stub DEPENDS ${STUB_BASE_SRC_LIST})
 
 list(TRANSFORM STUB_HEADER_LIST
     REPLACE "^.*/([^/]+)\\.h$" "${CMAKE_CURRENT_BINARY_DIR}/stub_\\1.cc"
@@ -438,6 +451,64 @@ add_custom_command(
 add_custom_target(graph_stub DEPENDS ${STUB_SRC_LIST})
 
 #############################################################
+
+############ stub/libgraph_base.so ############
+add_library(atc_stub_graph_base SHARED ${STUB_BASE_SRC_LIST})
+
+add_dependencies(atc_stub_graph_base graph_base_stub)
+
+target_include_directories(atc_stub_graph_base PRIVATE
+    ${CMAKE_CURRENT_LIST_DIR}
+    ${CMAKE_BINARY_DIR}
+    ${METADEF_DIR}
+    ${GE_METADEF_DIR}
+    ${AIR_CODE_DIR}/inc
+    ${AIR_CODE_DIR}/inc/graph_metadef
+    ${TOP_DIR}/runtime/include/external
+    ${TOP_DIR}/runtime/include/external/acl
+)
+
+target_compile_options(atc_stub_graph_base PRIVATE
+    -Wfloat-equal
+    -fno-common
+    -Werror=return-type
+    -Wno-unused-parameter
+)
+
+target_link_libraries(atc_stub_graph_base
+    PRIVATE
+        ge_intf_pub_Os
+        mmpa_headers
+        c_sec
+        slog_headers
+        error_manager_headers
+        runtime_headers
+        $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
+        -ldl
+        ge_metadef_headers
+)
+
+set_target_properties(atc_stub_graph_base PROPERTIES
+    OUTPUT_NAME graph_base
+    LIBRARY_OUTPUT_DIRECTORY atc_stub
+)
+
+############ stub/libgraph_base.a ############
+if (NOT ENABLE_OPEN_SRC)
+    target_clone(atc_stub_graph_base atc_stub_graph_base_static STATIC)
+
+    add_dependencies(atc_stub_graph_base_static graph_base_stub)
+
+    target_compile_options(atc_stub_graph_base_static PRIVATE
+        -ffunction-sections
+        -fdata-sections
+    )
+
+    set_target_properties(atc_stub_graph_base_static PROPERTIES
+        OUTPUT_NAME graph_base
+        ARCHIVE_OUTPUT_DIRECTORY atc_stub
+    )
+endif ()
 
 ############ stub/libgraph.so ############
 add_library(atc_stub_graph SHARED ${STUB_SRC_LIST}
@@ -483,6 +554,10 @@ set_target_properties(atc_stub_graph PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY atc_stub
 )
 
+if (NOT "${PRODUCT}" STREQUAL "ascend031")
+    target_link_libraries(atc_stub_graph PUBLIC atc_stub_graph_base)
+endif ()
+
 ############ stub/libgraph.a ############
 if (NOT ENABLE_OPEN_SRC)
     target_clone(atc_stub_graph atc_stub_graph_static STATIC)
@@ -498,6 +573,10 @@ if (NOT ENABLE_OPEN_SRC)
         OUTPUT_NAME graph
         ARCHIVE_OUTPUT_DIRECTORY atc_stub
     )
+
+    if (NOT "${PRODUCT}" STREQUAL "ascend031")
+        target_link_libraries(atc_stub_graph_static PUBLIC atc_stub_graph_base_static)
+    endif ()
 endif ()
 
 
@@ -543,11 +622,66 @@ set_target_properties(fwk_stub_graph PROPERTIES
     OUTPUT_NAME graph
     LIBRARY_OUTPUT_DIRECTORY fwk_stub
 )
+
+############ fwk_stub/libgraph_base.so ############
+add_library(fwk_stub_graph_base SHARED ${STUB_BASE_SRC_LIST})
+
+add_dependencies(fwk_stub_graph_base graph_base_stub)
+
+target_compile_options(fwk_stub_graph_base PRIVATE
+    -Wfloat-equal
+    -fno-common
+    -Wno-unused-parameter
+)
+
+target_include_directories(fwk_stub_graph_base PRIVATE
+    ${CMAKE_CURRENT_LIST_DIR}
+    ${CMAKE_BINARY_DIR}
+    ${METADEF_DIR}
+    ${GE_METADEF_DIR}
+    ${AIR_CODE_DIR}/inc
+    ${TOP_DIR}/runtime/include/external
+    ${TOP_DIR}/runtime/include/external/acl
+)
+
+target_link_libraries(fwk_stub_graph_base
+    PRIVATE
+        ge_intf_pub
+        static_mmpa
+        c_sec
+        error_manager_headers
+        runtime_headers
+        -Wl,--no-as-needed
+        slog
+        json
+        -Wl,--as-needed
+        $<$<NOT:$<STREQUAL:${TARGET_SYSTEM_NAME},Android>>:-lrt>
+        -ldl
+        ge_metadef_headers
+)
+
+set_target_properties(fwk_stub_graph_base PROPERTIES
+    OUTPUT_NAME graph_base
+    LIBRARY_OUTPUT_DIRECTORY fwk_stub
+)
+
+if (NOT "${PRODUCT}" STREQUAL "ascend031")
+    target_link_libraries(fwk_stub_graph PUBLIC fwk_stub_graph_base)
+endif ()
+
 add_subdirectory(expression)
 
 ############ install ############
+install(TARGETS atc_stub_graph_base ${INSTALL_OPTIONAL}
+    LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}/${CMAKE_SYSTEM_PROCESSOR}/stub
+)
+
 install(TARGETS atc_stub_graph ${INSTALL_OPTIONAL}
     LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}/${CMAKE_SYSTEM_PROCESSOR}/stub
+)
+
+install(TARGETS fwk_stub_graph_base ${INSTALL_OPTIONAL}
+    LIBRARY DESTINATION ${INSTALL_LIBRARY_DIR}/${CMAKE_SYSTEM_PROCESSOR}/fwk_stub
 )
 
 install(TARGETS fwk_stub_graph ${INSTALL_OPTIONAL}
