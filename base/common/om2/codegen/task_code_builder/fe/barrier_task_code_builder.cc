@@ -10,6 +10,7 @@
 
 #include "barrier_task_code_builder.h"
 
+#include "common/om2/codegen/task_code_builder/task_code_builder_util.h"
 #include "common/om2/codegen/task_code_builder_factory.h"
 #include "common/ge_common/debug/ge_log.h"
 
@@ -22,9 +23,10 @@ Status BarrierTaskCodeBuilder::Contribute(TaskSemanticContributeContext &context
 
   barrier_task_info_.logicIdNum = static_cast<uint8_t>(barrier_task_def.logic_id_num());
   barrier_info_count_ = barrier_task_def.barrier_info_size();
-  if (barrier_info_count_ > static_cast<int32_t>(RT_CMO_MAX_BARRIER_NUM)) {
-    GELOGE(PARAM_INVALID, "Barrier info size %d exceeds max %d", barrier_info_count_,
-           static_cast<int32_t>(RT_CMO_MAX_BARRIER_NUM));
+  if ((barrier_task_info_.logicIdNum != static_cast<uint8_t>(barrier_info_count_)) ||
+      (barrier_info_count_ > static_cast<int32_t>(RT_CMO_MAX_BARRIER_NUM))) {
+    GELOGE(PARAM_INVALID, "Invalid barrier task: logicIdNum %u, barrier_info_count %d, max %d",
+           barrier_task_info_.logicIdNum, barrier_info_count_, static_cast<int32_t>(RT_CMO_MAX_BARRIER_NUM));
     return PARAM_INVALID;
   }
 
@@ -37,29 +39,7 @@ Status BarrierTaskCodeBuilder::Contribute(TaskSemanticContributeContext &context
   GELOGI("BarrierTaskCodeBuilder: logicIdNum[%u], barrier_info_count[%d], stream_id[%u]", barrier_task_info_.logicIdNum,
          barrier_info_count_, header_.stream_id);
 
-  return SUCCESS;
-}
-
-Status BarrierTaskCodeBuilder::RenderDistribution(std::vector<BodyItem> &items) {
-  items.push_back(
-      ast_.Comment("============================= " + header_.op_name + " (Barrier) ==============================="));
-
-  std::vector<Arg> cmo_info_init;
-  cmo_info_init.reserve(static_cast<size_t>(barrier_info_count_));
-  for (int32_t i = 0; i < barrier_info_count_; ++i) {
-    cmo_info_init.push_back(ast_.InitList({ast_.StaticCast("uint16_t", barrier_task_info_.cmoInfo[i].cmoType),
-                                           ast_.UInt(static_cast<uint64_t>(barrier_task_info_.cmoInfo[i].logicId))}));
-  }
-
-  auto barrier_info_var = ast_.Var("rtBarrierTaskInfo_t", "barrier_info");
-  items.push_back(ast_.VarDecl(
-      barrier_info_var,
-      ast_.InitList({ast_.StaticCast("uint8_t", barrier_task_info_.logicIdNum), ast_.InitList(cmo_info_init)})));
-
-  items.push_back(
-      ChkStatus(ast_.Call("KernelBarrierTaskDistribute",
-                          {barrier_info_var, stream_list_[static_cast<int32_t>(header_.stream_id)], ast_.UInt(0)})));
-
+  GE_ASSERT_SUCCESS(AssembleBuildData());
   return SUCCESS;
 }
 
@@ -77,7 +57,48 @@ Status BarrierTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) 
        ChkRt(RtGeneralCtrl(inputs[0].Addr(), ast_.StaticCast("uint32_t", 3), "RT_GNL_CTRL_TYPE_BARRIER_TSK")),
        ast_.Return("ACL_SUCCESS")}));
 
+  // dispatch function
+  std::vector<BodyItem> body;
+  auto op = ast_.Var("const OpDef *", "op");
+  auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+  body.push_back(
+      ChkStatus(ast_.Call("KernelBarrierTaskDistribute",
+                          {
+                              op.Arrow("dispatch_info").Attr("barrier").Attr("info"),
+                              ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("barrier").Attr("stream_id")],
+                              ast_.UInt(0),
+                          })));
+  GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::RenderDispatchFunc(ast_, kDispatchFuncName, body, items));
   return SUCCESS;
+}
+
+Status BarrierTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) {
+  // build_data_ 已在 Contribute 中通过 AssembleBuildData 填充
+  fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
+  fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
+  std::vector<Arg> cmo_info;
+  for (const auto &info : build_data_.cmo_info) {
+    cmo_info.push_back(ast_.InitList({static_cast<int64_t>(info.cmo_type), static_cast<int64_t>(info.logic_id)}));
+  }
+  fields.push_back(
+      {"dispatch_info",
+       ast_.DesignatedInit(
+           {{"barrier", ast_.InitList({build_data_.stream_id,
+                                       ast_.InitList({build_data_.logic_id_num, ast_.InitList(cmo_info)})})}})});
+  return SUCCESS;
+}
+
+Status BarrierTaskCodeBuilder::AssembleBuildData() {
+  build_data_.stream_id = header_.stream_id;
+  build_data_.logic_id_num = static_cast<uint32_t>(barrier_task_info_.logicIdNum);
+  for (int32_t i = 0; i < barrier_task_info_.logicIdNum; i++) {
+    build_data_.cmo_info.push_back({barrier_task_info_.cmoInfo[i].cmoType, barrier_task_info_.cmoInfo[i].logicId});
+  }
+  return SUCCESS;
+}
+
+std::string BarrierTaskCodeBuilder::GetFuncName() const {
+  return kDispatchFuncName;
 }
 
 REGISTER_TASK_CODE_BUILDER(MODEL_TASK_BARRIER, BarrierTaskCodeBuilder);
