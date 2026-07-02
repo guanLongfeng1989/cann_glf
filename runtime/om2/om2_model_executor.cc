@@ -486,15 +486,9 @@ class Om2ModelExecutor::Impl {
       }
       if (IsFileNameEndsWith(file_name, "op_attr.json")) {
         auto buff_data = archive.ExtractToMem(file_name, buff_size);
-        if (buff_data == nullptr || buff_size == 0U) {
-          GELOGW("[OM2] op_attr.json not found, using empty json content.");
-          run_model_info_.op_attr_json = ge::JsonFile(ge::JsonFile::json::object());
-        } else {
-          run_model_info_.op_attr_json = ge::JsonFile(buff_data.get(), buff_size);
-          if (!run_model_info_.op_attr_json.IsValid()) {
-            GELOGW("[OM2] op_attr.json is not valid, using empty json content.");
-            run_model_info_.op_attr_json = ge::JsonFile(ge::JsonFile::json::object());
-          }
+        if (buff_data != nullptr && buff_size != 0U) {
+          std::string json_str(reinterpret_cast<const char*>(buff_data.get()), buff_size);
+          GE_ASSERT_SUCCESS(DeserializeJsonToOpAttrMap(json_str, run_model_info_.op_attr_map));
         }
         continue;
       }
