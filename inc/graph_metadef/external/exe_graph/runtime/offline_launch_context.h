@@ -59,12 +59,12 @@ class OfflineLaunchContext : public ExtendedKernelContext {
     return GetDynamicInputPointer<Tensor>(ir_index, 0);
   }
 
-  const Tensor *GetOptionalInputTensor(size_t ir_index) const {
-    return GetDynamicInputPointer<Tensor>(ir_index, 0);
-  }
-
   const Tensor *GetDynamicInputTensor(size_t ir_index, size_t relative_index) const {
     return GetDynamicInputPointer<Tensor>(ir_index, relative_index);
+  }
+
+  const Tensor *GetOptionalInputTensor(size_t ir_index) const {
+    return GetDynamicInputPointer<Tensor>(ir_index, 0);
   }
 
   const Tensor *GetRequiredOutputTensor(size_t ir_index) const {
@@ -94,20 +94,20 @@ class OfflineLaunchContext : public ExtendedKernelContext {
   enum class AdditionalOutputIndex : uint32_t { kWorkSpace = 0U, kLaunchTasks, kAttachedStreams, kNum };
 
  protected:
-  int64_t GetAdditionalInputStartIndex() const {
-    const auto compute_node_info = GetComputeNodeInfo();
-    if (compute_node_info == nullptr) {
-      return -1;
-    }
-    return compute_node_info->GetInputsNum();
-  }
-
   int64_t GetAdditionalOutputStartIndex() const {
     const auto compute_node_info = GetComputeNodeInfo();
     if (compute_node_info == nullptr) {
       return -1;
     }
     return compute_node_info->GetOutputsNum();
+  }
+
+  int64_t GetAdditionalInputStartIndex() const {
+    const auto compute_node_info = GetComputeNodeInfo();
+    if (compute_node_info == nullptr) {
+      return -1;
+    }
+    return compute_node_info->GetInputsNum();
   }
 };
 
