@@ -1593,10 +1593,6 @@ DeployPlan::SubmodelInfo &DeployPlannerBase::MutableSubmodelInfo(const std::stri
   }
 }
 
-bool DeployPlannerBase::IsHeadOrTail(const std::string &name) const {
-  return (name == head_model_queue_info_.model_name) || (name == tail_model_queue_info_.model_name);
-}
-
 const std::string &DeployPlannerBase::GetSubmodelType(const std::string &name) {
   if (name == head_model_queue_info_.model_name || name == tail_model_queue_info_.model_name) {
     return PNE_ID_CPU;
