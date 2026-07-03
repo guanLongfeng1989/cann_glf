@@ -749,11 +749,13 @@ Status GraphManager::CreateGraphNode(uint32_t graph_id, const Graph &graph,
   ParseOption(options, TUNING_PATH, options_.tuning_path);
   ParseOption(options, BUILD_INNER_MODEL, options_.build_inner_model);
   graph_node->SetOptions(options);
-  const auto &opts = graph_node->GetOptions();
-  auto opt_it = opts.find("ge.om2BuildMode");
-  if (opt_it != opts.end() && opt_it->second == "1") {
+
+  // 通过环境变量 ENABLE_RUNTIME_OM2 控制是否启用 OM2 在线接口
+  const char *om2_build_mode = std::getenv("ENABLE_RUNTIME_OM2");
+  if (om2_build_mode != nullptr && std::string(om2_build_mode) == "1") {
     graph_node->SetOm2Mode(true);
   }
+
   graph_node->SetGraph(graph_ptr);
   graph_node->IncreaseLoadCount();
   AddGraphNode(graph_id, graph_node);
