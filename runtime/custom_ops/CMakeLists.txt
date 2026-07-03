@@ -51,6 +51,7 @@ target_link_libraries(ge_python_custom_op_runtime
         ge_intf_pub
         c_sec_headers
         c_sec
+        runtime_headers
         graph
         register
         unified_dlog
