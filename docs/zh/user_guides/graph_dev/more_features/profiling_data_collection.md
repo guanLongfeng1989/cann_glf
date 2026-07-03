@@ -63,7 +63,7 @@ Atlas 200I/500 A2 推理产品不支持该特性。
   std::vector<ge::Tensor> inputs;
   std::vector<ge::Tensor> outputs;
   ProfAicoreEvents *aicore_events = NULL;
-  ProfilingAicoreMetrics aicore_metrics = ProfilingAicoreMetrics::kAicoreArithmeticUtilization;  
+  ProfilingAicoreMetrics aicore_metrics = ProfilingAicoreMetrics::kAicoreArithmeticUtilization;
   ge::aclgrphProfConfig *pro_config = ge::aclgrphProfCreateConfig(deviceid_list, device_nums, aicore_metrics, aicore_events, data_type_config);
 
   ge::aclgrphProfStart(pro_config);          // 开始Profiling

@@ -15,7 +15,7 @@
 ## 函数原型
 
 ```c++
-REG_FUSION_PASS(pass_class) 
+REG_FUSION_PASS(pass_class)
 ```
 
 ## 参数说明
