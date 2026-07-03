@@ -49,6 +49,8 @@ target_include_directories(ge_python_custom_op_runtime SYSTEM PRIVATE
 target_link_libraries(ge_python_custom_op_runtime
     PRIVATE
         ge_intf_pub
+        c_sec_headers
+        c_sec
         graph
         register
         unified_dlog
@@ -108,6 +110,8 @@ target_include_directories(ge_python_custom_op_bridge SYSTEM PRIVATE
 target_link_libraries(ge_python_custom_op_bridge
     PRIVATE
         ge_intf_pub
+        c_sec_headers
+        c_sec
         register
         graph
         unified_dlog
