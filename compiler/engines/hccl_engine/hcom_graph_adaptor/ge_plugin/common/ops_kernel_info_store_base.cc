@@ -177,4 +177,21 @@ HcclResult HCCLOpsKernelInfoStore::GetWorkSpaceTaskInfo(const ge::GETaskKernelHc
   return HCCL_SUCCESS;
 }
 
+HcclResult HCCLOpsKernelInfoStore::GetAllStreamsFromTaskInfo(const ge::GETaskInfo &task, rtStream_t &mainStream,
+                                                           std::vector<rtStream_t> &subStreams,
+                                                           std::vector<void *> &attachedStreams) {
+  HcclResult ret = GetStreamMainFromTaskInfo(task, mainStream);
+  CHK_PRT_RET(ret != HCCL_SUCCESS,
+              HCCL_ERROR("[Get][AllStreams] get main stream failed, ret[%d].", ret), ret);
+
+  if (!task.kernelHcclInfo.empty()) {
+    ret = GetStreamsFromTaskInfo(task.kernelHcclInfo[0], subStreams);
+    CHK_PRT_RET(ret != HCCL_SUCCESS,
+                HCCL_ERROR("[Get][AllStreams] get sub streams failed, ret[%d].", ret), ret);
+  }
+
+  attachedStreams = task.rt_attached_streams;
+  return HCCL_SUCCESS;
+}
+
 }  // namespace hccl

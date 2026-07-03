@@ -53,6 +53,11 @@ class HCCLOpsKernelInfoStore : public ge::OpsKernelInfoStore {
                                                 std::vector<void *> &globalWorkSpaceAddr);
   HcclResult GetStreamsFromTaskInfo(const ge::GETaskKernelHcclInfo &hcclInfo, std::vector<rtStream_t> &streams) const;
   HcclResult GetWorkSpaceTaskInfo(const ge::GETaskKernelHcclInfo &hcclInfo, void **workSpace, uint64_t &memSize) const;
+
+  // 从 GETaskInfo 中一次性获取主流、从流、附属流
+  HcclResult GetAllStreamsFromTaskInfo(const ge::GETaskInfo &task, rtStream_t &mainStream,
+                                       std::vector<rtStream_t> &subStreams,
+                                       std::vector<void *> &attachedStreams);
 };
 }  // namespace hccl
 #endif  // OPS_KERNEL_INFO_STORE__BASEH
