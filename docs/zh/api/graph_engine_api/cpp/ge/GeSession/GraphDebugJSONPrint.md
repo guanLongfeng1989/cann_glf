@@ -51,9 +51,9 @@ Status GraphDebugJSONPrint(const uint32_t graph_id, uint32_t flags, AscendString
 ## 调用示例
 
 ```c++
-ge::GeSession session; 
+ge::GeSession session;
 uint32_t graph_id = 1; //假设graph已经加载
 uint32_t flags = 0;
 ge::AscendString json_result;
-ge::Status ret = session.GraphDebugJSONPrint(graphId, flags, json_result);
+ge::Status ret = session.GraphDebugJSONPrint(graph_id, flags, json_result);
 ```

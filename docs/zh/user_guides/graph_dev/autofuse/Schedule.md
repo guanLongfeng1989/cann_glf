@@ -85,7 +85,7 @@ add.y.strides = {1};
 
 切分方式的设计与算子实现特性紧密关联，为了实现对多样化算子的系统性切分策略枚举，首先基于算子的实现特性将其抽象为9种compute\_type（如下图中的compute类和view类算子）。同一compute\_type类别的算子具有相似的计算逻辑与数据访问模式，因此可以共享一套tiling切分策略框架。
 
-**图 1**  Tiling切分策略  
+**图 1**  Tiling切分策略
 ![图1](../figures/tiling_split_strategy.png "Tiling切分策略")
 
 为具象化这一策略框架，我们对算子的轴进行归一化分组，将所有轴统一划分为（xgroup、ygroup、rgroup）三个维度集合，具体定义如下：
@@ -137,12 +137,12 @@ max.y.strides = [1, 0]
 
 abs是一个elewise算子，每个轴在计算上并无差异，因此只要内存连续，可以将多根轴合并成一根轴进行切分：例如[图2](#fig2)所示，先在轴上做block切分，15被分到3个block上，block0为紫色的部分，在block0内再进行tiling分块，此时tiling块未占满block0分配的部分，因此还需要在block内加一个for循环。
 
-**图 2**  elewise类算子切分<a id="fig2"></a>  
+**图 2**  elewise类算子切分<a id="fig2"></a>
 ![图2](../figures/elewise_op_split.png "elewise类算子切分")
 
 reduce类的切分较为复杂，实现上需要双切分：行方向上是elewise轴，列方向上是reduce轴；首先在行方向上分block，block内写循环，然后在列方向上再加一层for循环。
 
-**图 3**  reduce类算子切分  
+**图 3**  reduce类算子切分
 ![图3](../figures/reduce_op_split.png "reduce类算子切分")
 
 通过TilingGroup的合并规则:
@@ -224,20 +224,20 @@ for (node in all nodes) {
   for (input in node.inputs) {
     input->sch.depends--;
     if (input->sch.depends == 0) {
-        Enque(input->opt.reuse_id); // 标记为freeTensor，可以被后续节点复用
-    } 
+        Enqueue(input->opt.reuse_id); // 标记为freeTensor，可以被后续节点复用
+    }
   }
 }
 ```
 
 对于部分API来说，输出可以直接复用输入，针对这一类API，可以采用Inplace复用，即输出直接复用输入内存。如下图所示，Inplace复用前需要3块内存：
 
-**图 4**  内存复用前  
+**图 4**  内存复用前
 ![图4](../figures/memory_reuse_before.png "内存复用前")
 
 Inplace复用后只需要2块内存：
 
-**图 5**  内存复用后  
+**图 5**  内存复用后
 ![图5](../figures/memory_reuse_after.png "内存复用后")
 
 ## 多模版生成
