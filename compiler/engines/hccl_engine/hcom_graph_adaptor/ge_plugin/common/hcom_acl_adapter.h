@@ -35,6 +35,7 @@ HcclResult hrtMemAsyncCopy(void *dst, uint64_t destMax, const void *src, uint64_
 HcclResult hrtMemSyncCopy(void *dst, uint64_t destMax, const void *src, uint64_t count, HcclRtMemcpyKind kind);
 
 HcclResult hrtStreamGetMode(rtStream_t const stream, uint64_t *const stmMode);
+HcclResult hrtGetStreamId(rtStream_t const stream, int32_t &streamId);
 
 HcclResult hrtFree(void *devPtr);
 
