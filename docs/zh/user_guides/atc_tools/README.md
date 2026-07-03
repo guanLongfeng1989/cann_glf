@@ -1,4 +1,4 @@
-# ATC离线模型编译工具用户指南\_开源整改
+# ATC离线模型编译工具用户指南
 
 - [学习向导](overview/learning_guide.md)
 - [ATC概述](overview/atc_overview.md)
