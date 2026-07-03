@@ -1,11 +1,11 @@
-/**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+﻿/**
+聽* Copyright (c) 2025 Huawei Technologies Co., Ltd.
+聽* This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+聽* CANN Open Software License Agreement Version 2.0 (the "License").
+聽* Please refer to the License for details. You may not use this file except in compliance with the License.
+聽* THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+聽* INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+聽* See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include "ops_kernel_info_store_base.h"
@@ -19,6 +19,7 @@
 #include "hccl/hcom.h"
 #include "auto_tuning_hcom_ops_kernel_builder.h"
 #include "hcom_op_utils.h"
+#include "hcom_acl_adapter.h"
 
 using namespace std;
 
@@ -29,18 +30,15 @@ HCCLOpsKernelInfoStore::~HCCLOpsKernelInfoStore() {}
 
 // initialize opsKernelInfoStore
 ge::Status HCCLOpsKernelInfoStore::Initialize([[maybe_unused]] const map<string, string> &options) {
-  // 直接返回, 有单独的初始化接口
-  return ge::SUCCESS;
+  // 鐩存帴杩斿洖, 鏈夊崟鐙殑鍒濆鍖栨帴鍙?  return ge::SUCCESS;
 }
 
 // close opsKernelInfoStore
 ge::Status HCCLOpsKernelInfoStore::Finalize() {
-  // 直接返回, 有单独的销毁接口
-  return ge::SUCCESS;
+  // 鐩存帴杩斿洖, 鏈夊崟鐙殑閿€姣佹帴鍙?  return ge::SUCCESS;
 }
 
-// 检查HCCL是否支持传入的算子类型
-bool HCCLOpsKernelInfoStore::CheckSupported(const ge::OpDescPtr &opDescPtr, std::string &unSupportedReason) const {
+// 妫€鏌CCL鏄惁鏀寔浼犲叆鐨勭畻瀛愮被鍨?bool HCCLOpsKernelInfoStore::CheckSupported(const ge::OpDescPtr &opDescPtr, std::string &unSupportedReason) const {
   CHK_PRT_RET(!opDescPtr,
               HCCL_ERROR("[Check][Supported]errNo[0x%016llx] opDescPtr failed. null ptr.", HCOM_ERROR_CODE(HCCL_E_PTR)),
               false);
@@ -67,13 +65,12 @@ HcclResult HCCLOpsKernelInfoStore::CheckSupportedOP(const std::string &sCollecti
   }
 }
 
-// 返回HCCL算子信息库支持的算子
+// 杩斿洖HCCL绠楀瓙淇℃伅搴撴敮鎸佺殑绠楀瓙
 void HCCLOpsKernelInfoStore::GetAllOpsKernelInfo(std::map<string, ge::OpInfo> &infos) const {
   ge::OpInfo opinfo;
   HCCL_INFO("get all hccl ops kernel info start.");
   opinfo.engine = HCCL_OPS_ENGIN;
-  // computeCost , flagPartial, flagAsync暂时返回固定值
-  opinfo.computeCost = COMPUTE_COST_NUM;
+  // computeCost , flagPartial, flagAsync鏆傛椂杩斿洖鍥哄畾鍊?  opinfo.computeCost = COMPUTE_COST_NUM;
   opinfo.flagPartial = false;
   opinfo.flagAsync = false;
   HcclResult ret = SetCustomKernelInfo(opinfo, infos);
@@ -174,6 +171,23 @@ HcclResult HCCLOpsKernelInfoStore::GetWorkSpaceTaskInfo(const ge::GETaskKernelHc
   memSize = hcclInfo.workSpaceMemSize;
   HCCL_INFO("get input address[0x%016llx] len[%llu] from task info success.", (uintptr_t)hcclInfo.workSpaceAddr,
             hcclInfo.workSpaceMemSize);
+  return HCCL_SUCCESS;
+}
+
+HcclResult HCCLOpsKernelInfoStore::GetAllStreamsFromTaskInfo(const ge::GETaskInfo &task, rtStream_t &mainStream,
+                                                           std::vector<rtStream_t> &subStreams,
+                                                           std::vector<void *> &attachedStreams) {
+  HcclResult ret = GetStreamMainFromTaskInfo(task, mainStream);
+  CHK_PRT_RET(ret != HCCL_SUCCESS,
+              HCCL_ERROR("[Get][AllStreams] get main stream failed, ret[%d].", ret), ret);
+
+  if (!task.kernelHcclInfo.empty()) {
+    ret = GetStreamsFromTaskInfo(task.kernelHcclInfo[0], subStreams);
+    CHK_PRT_RET(ret != HCCL_SUCCESS,
+                HCCL_ERROR("[Get][AllStreams] get sub streams failed, ret[%d].", ret), ret);
+  }
+
+  attachedStreams = task.rt_attached_streams;
   return HCCL_SUCCESS;
 }
 

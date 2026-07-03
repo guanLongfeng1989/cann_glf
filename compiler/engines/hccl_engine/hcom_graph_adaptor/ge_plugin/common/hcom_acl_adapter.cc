@@ -141,6 +141,22 @@ HcclResult hrtStreamGetMode(rtStream_t const stream, uint64_t *const stmMode) {
 }
 
 HcclResult hrtFree(void *devPtr) {
+
+HcclResult hrtGetStreamId(rtStream_t const stream, int32_t &streamId) {
+#ifndef HCCD
+  CHK_PTR_NULL(stream);
+  streamId = -1;
+  rtError_t ret = aclrtStreamGetId(stream, &streamId);
+  CHK_PRT_RET(ret != ACL_SUCCESS,
+              HCCL_ERROR("[Get][StreamId] aclrtStreamGetId failed, ret[%d].", ret),
+              HCCL_E_RUNTIME);
+  HCCL_DEBUG("get streamId[%d] success.", streamId);
+  return HCCL_SUCCESS;
+#else
+  HCCL_ERROR("[Get][StreamId] does not support this interface.");
+  return HCCL_E_NOT_SUPPORT;
+#endif
+}
 #ifndef HCCD
   CHK_PTR_NULL(devPtr);
 
