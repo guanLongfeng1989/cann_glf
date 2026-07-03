@@ -28,7 +28,7 @@ static bool CanFuse(const std::vector<GNode> &nodes_before_fuse, AscendString &f
 | 参数名 | 输入/输出 | 说明 |
 | --- | --- | --- |
 | nodes_before_fuse | 输入 | 融合前节点列表（列表内所有节点需连通）。 |
-| failed_reason | 输入 | 不支持融合的原因 |
+| failed_reason | 输出 | 不支持融合的原因 |
 
 ## 返回值说明
 
