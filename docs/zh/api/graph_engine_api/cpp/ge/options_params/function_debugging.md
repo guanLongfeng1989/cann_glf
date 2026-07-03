@@ -24,7 +24,7 @@
 
     dump数据存储路径优先级为：NPU\_COLLECT\_PATH\>ASCEND\_WORK\_PATH\>默认路径（指当前脚本执行路径的extra-info目录）
 
-- 2：开启Lite execption dump（L0 exception dump），dump异常算子的输入输出数据、workspace信息、Tiling信息。
+- 2：开启Lite exception dump（L0 exception dump），dump异常算子的输入输出数据、workspace信息、Tiling信息。
 
     dump数据存储路径优先级为：ASCEND\_WORK\_PATH\>默认路径（指当前脚本执行路径的/extra-info/data-dump/<device\_id\>目录）
 
@@ -38,7 +38,7 @@
 配置示例：
 
 ```c++
-std::map<ge::AscendString, ge::AscendString> ge_options = {"ge.exec.enable_exception_dump", "0"}, 
+std::map<ge::AscendString, ge::AscendString> ge_options = {"ge.exec.enable_exception_dump", "0"},
 ```
 
 **必选/可选**：可选
