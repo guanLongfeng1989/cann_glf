@@ -3411,7 +3411,7 @@ HcclResult HcomOpsKernelInfoStore::HcomAicpuStreamRegister(ge::GETaskInfo &task)
   // 获取aicpuStream
   rtStream_t aicpuStream;
   CHK_RET(GetHcclUnfoldStream(group, streamMode, aicpuStream));
-   // 将group对应的aicpu kernel流注册给GE
+  // 将group对应的aicpu kernel流注册给GE
   u32 geRet = ge::HcomTopoInfo::Instance().SetGroupOrderedStream(devId, group.c_str(), aicpuStream);
   CHK_PRT_RET(
       geRet != ge::GRAPH_SUCCESS,
