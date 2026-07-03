@@ -3224,6 +3224,51 @@ ge::Status HcomOpsKernelInfoStore::LoadTask(ge::GETaskInfo &task) {
       HCCL_ERROR("[Load][Task]errNo[0x%016llx] load task failed. (get tag vector info fail)", HCOM_ERROR_CODE(ret)),
       ge::INTERNAL_ERROR);
 
+  // 获取主流、从流、附属流，用于打印 tag 与 streamId 的对应关系
+  rtStream_t mainStream = nullptr;
+  std::vector<rtStream_t> subStreams;
+  std::vector<void *> attachedStreams;
+  ret = GetAllStreamsFromTaskInfo(task, mainStream, subStreams, attachedStreams);
+  CHK_PRT_RET(ret != HCCL_SUCCESS,
+              HCCL_ERROR("[Load][Task]errNo[0x%016llx] load task failed. (get all streams fail)", HCOM_ERROR_CODE(ret)),
+              ge::INTERNAL_ERROR);
+
+  // 将所有 streamId 拼接为字符串，一条日志打印 tag 与全部 streamId 的对应关系
+  // 拼接全部 tag（循环执行场景下会有多个），一条日志打印 tag 与全部 streamId 的对应关系
+  std::string allTags;
+  for (size_t i = 0; i < tagVec.size(); i++) {
+    if (i > 0) { allTags += ","; }
+    allTags += tagVec[i];
+  }
+  int32_t mainStreamId = -1;
+  ret = hrtGetStreamId(mainStream, mainStreamId);
+  CHK_PRT_RET(ret != HCCL_SUCCESS,
+              HCCL_ERROR("[Load][Task]errNo[0x%016llx] get main stream id failed.", HCOM_ERROR_CODE(ret)),
+              ge::INTERNAL_ERROR);
+  std::string subStreamIds;
+  for (size_t i = 0; i < subStreams.size(); i++) {
+    int32_t id = -1;
+    ret = hrtGetStreamId(subStreams[i], id);
+    CHK_PRT_RET(ret != HCCL_SUCCESS,
+                HCCL_ERROR("[Load][Task]errNo[0x%016llx] get sub stream id failed.", HCOM_ERROR_CODE(ret)),
+                ge::INTERNAL_ERROR);
+    if (i > 0) { subStreamIds += ","; }
+    subStreamIds += std::to_string(id);
+  }
+  std::string attachedStreamIds;
+  for (size_t i = 0; i < attachedStreams.size(); i++) {
+    int32_t id = -1;
+    ret = hrtGetStreamId(reinterpret_cast<rtStream_t>(attachedStreams[i]), id);
+    CHK_PRT_RET(ret != HCCL_SUCCESS,
+                HCCL_ERROR("[Load][Task]errNo[0x%016llx] get attached stream id failed.", HCOM_ERROR_CODE(ret)),
+                ge::INTERNAL_ERROR);
+    if (i > 0) { attachedStreamIds += ","; }
+    attachedStreamIds += std::to_string(id);
+  }
+  HCCL_INFO("LoadTask tag[%s] opType[%s] taskID[%u], mainStreamId[%d], subStreamIds[%s], attachedStreamIds[%s].",
+            allTags.c_str(), sCollectiveType.c_str(), task.id,
+            mainStreamId, subStreamIds.c_str(), attachedStreamIds.c_str());
+
   std::unique_lock<std::mutex> taskIdLock(taskIDtoTagMutex_);
   CHK_PRT_RET(taskIDtoTag_.find(task.id) != taskIDtoTag_.end(),
               HCCL_ERROR("[Load][Task]load task failed. (task id [%u] already exists)", task.id), ge::INTERNAL_ERROR);
