@@ -135,13 +135,7 @@ class MockRuntimeNoLeaks : public RuntimeStub {
   std::vector<void *> mem_bufs_;
 };
 
-class MockMasterModelDeployer : public MasterModelDeployer {
- public:
-  MOCK_CONST_METHOD2(DeployLocalExchangePlan, Status(const deployer::FlowRoutePlan &, ExchangeRoute &));
-  MOCK_METHOD3(DeployRemoteVarManager,
-               Status(const DeployPlan &, const std::map<int32_t, std::vector<ConstSubmodelInfoPtr>> &,
-                      MasterModelDeployer::DeployedModel &));
-};
+class MockMasterModelDeployer : public MasterModelDeployer {};
 }  // namespace
 
 class MasterModelDeployerTest : public testing::Test {
