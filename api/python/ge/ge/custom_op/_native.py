@@ -26,7 +26,17 @@ __all__ = [
 
 from importlib import import_module
 
-_native = import_module("ge.custom_op._ge_custom_op_native")
+from ._artifact_utils import find_prebuilt_artifact, load_native_module
+
+
+def _load_native_module():
+    artifact = find_prebuilt_artifact()
+    if artifact is not None:
+        return load_native_module(artifact.native_path)
+    return import_module("ge.custom_op._ge_custom_op_native")
+
+
+_native = _load_native_module()
 
 EagerOpExecutionContext = _native.EagerOpExecutionContext
 KernelArgs = _native.KernelArgs

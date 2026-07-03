@@ -19,6 +19,7 @@
 #include "graph_metadef/graph/debug/ge_util.h"
 
 namespace ge {
+namespace custom_op {
 namespace {
 struct PythonCustomOpRuntimeEntry {
   explicit PythonCustomOpRuntimeEntry(PythonCustomOpDescriptor d, PythonCustomOpCallbacks cb)
@@ -99,14 +100,6 @@ class PythonCustomOpRuntimeRegistryImpl {
 
   void Clear() {
     std::lock_guard<std::mutex> lock(mutex_);
-    for (const auto &item : descriptor_key_to_runtime_entry_) {
-      const auto &runtime_entry = item.second;
-      std::lock_guard<std::mutex> runtime_lock(runtime_entry->mutex);
-      if (runtime_entry->active_adapter_count != 0U) {
-        GELOGW("Python custom op runtime descriptor key[%s] is still in use.", item.first.c_str());
-        return;
-      }
-    }
     descriptor_key_to_runtime_entry_.clear();
   }
 
@@ -263,4 +256,5 @@ graphStatus PythonCustomOpAdapter::ReportUnsupported(CustomOpCapability capabili
 void ClearPythonCustomOpRuntimeRegistry() {
   PythonCustomOpRuntimeRegistry::GetInstance().Clear();
 }
+}  // namespace custom_op
 }  // namespace ge
