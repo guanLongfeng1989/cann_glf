@@ -164,7 +164,7 @@ op_debug_config=ccec_g,oom
 
 配置示例如下，test0.cfg文件中增加如下信息：
 
-```texxt
+```text
 op_debug_config=ccec_g,oom
 op_debug_list=GatherV2,opType::ReduceSum
 ```
