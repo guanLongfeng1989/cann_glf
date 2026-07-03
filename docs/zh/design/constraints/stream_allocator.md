@@ -107,7 +107,7 @@
 
 4. **流连续性**：按引擎优先级排序后刷新流ID，保证流ID从0开始连续，消除空的流引用
 
-5. **Auto Multi-Stream 兼容**：动态shape多流允许通过 `ge.autoMultistreamParallelMode` 开启，但不支持配置`cv`。动态流分配先执行按引擎复用和 StreamLabel 的既有规则，再运行自定义 Stream Pass；支持LoadBalance和MainStream两种算法，由于该pass会改写stream id，需要按节点实际使用的 stream_id 重新连续化，并重建 stream_id 到节点列表的映射。后续 Event 插入必须基于该最终 stream_id，保证跨流依赖同步正确
+5. **Auto Multi-Stream 兼容**：动态shape多流允许通过 `ge.autoMultistreamParallelMode` 开启。`cv` 模式通过 CV 分流标记参与动态多流分配；LoadBalance 和 MainStream 等 DAG 模式会先执行按引擎复用和 StreamLabel 的既有规则，再运行自定义 Stream Pass。由于 DAG pass 会改写 stream id，需要按节点实际使用的 stream_id 重新连续化，并重建 stream_id 到节点列表的映射。后续 Event 插入必须基于该最终 stream_id，保证跨流依赖同步正确
 
 **同步机制设计**
 
@@ -156,7 +156,7 @@
 
 2. **动态shape约束**：
    - 多流开启时，ac_parallel_enable值只能是"0"、"1"、空
-   - 动态shape多流与 `ge.autoMultistreamParallelMode` 可以同时开启，优先按照`ge.autoMultistreamParallelMode`的配置进行动态shape流分配；非 `cv` 模式必须在所有可能改写节点 stream_id 的自定义 Stream Pass 之后重新连续化
+   - 动态shape多流与 `ge.autoMultistreamParallelMode` 可以同时开启，优先按照`ge.autoMultistreamParallelMode`的配置进行动态shape流分配；LoadBalance/MainStream 等 DAG 模式必须在所有可能改写节点 stream_id 的自定义 Stream Pass 之后重新连续化，`cv` 模式保持引擎优先级连续化结果
    - AICPU引擎的流分配考虑并行场景
    - 特定节点（Data、NetOutput等）必须在主流
    - 子图节点必须在主流
