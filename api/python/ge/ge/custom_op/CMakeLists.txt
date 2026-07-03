@@ -38,6 +38,8 @@ target_link_libraries(_ge_custom_op_native PRIVATE
         $<BUILD_INTERFACE:slog_headers>
         $<BUILD_INTERFACE:mmpa_headers>
         $<BUILD_INTERFACE:pybind_options>
+        c_sec_headers
+        c_sec
         graph
         lowering
         register
