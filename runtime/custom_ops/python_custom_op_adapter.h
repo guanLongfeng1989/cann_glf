@@ -18,6 +18,7 @@
 #include "graph/custom_op_cast.h"
 
 namespace ge {
+namespace custom_op {
 struct PythonCustomOpDescriptor {
   std::string descriptor_key;
   std::string op_type;
@@ -113,6 +114,7 @@ class PythonCustomOpAdapter final : public EagerExecuteOp,
 };
 
 void ClearPythonCustomOpRuntimeRegistry();
+}  // namespace custom_op
 }  // namespace ge
 
 #endif  // CANN_GRAPH_ENGINE_RUNTIME_CUSTOM_OPS_PYTHON_CUSTOM_OP_ADAPTER_H_

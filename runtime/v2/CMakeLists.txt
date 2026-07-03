@@ -10,9 +10,7 @@
 
 file(GLOB_RECURSE RUNTIME2_SRCS CONFIGURE_DEPENDS
         "${AIR_CODE_DIR}/runtime/v2/*.cc"
-        "${AIR_CODE_DIR}/runtime/v2/*.c"
-        "${AIR_CODE_DIR}/runtime/custom_ops/*.cc"
-        "${AIR_CODE_DIR}/runtime/custom_ops/*.c")
+        "${AIR_CODE_DIR}/runtime/v2/*.c")
 
 set(GERT_INCLUDING_PATH
         ${AIR_CODE_DIR}/base
