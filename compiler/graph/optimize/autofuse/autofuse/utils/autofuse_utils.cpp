@@ -966,4 +966,46 @@ std::string AutofuseUtils::SimplifyNodeName(const std::string &node_name) {
     return ProcessGeneralFormat(parts);
   }
 }
+
+std::vector<ge::Expression> AutofuseUtils::GetSymbolicOrConstFallback(const NodePtr &curr_node, int input_idx,
+                                                                      const std::vector<int64_t> &fallback_list,
+                                                                      const std::string &name) {
+  do {
+    if (!curr_node || !curr_node->GetOpDesc()) {
+      break;
+    }
+
+    const auto input_desc = curr_node->GetOpDesc()->GetInputDescPtr(input_idx);
+    if (!input_desc) {
+      break;
+    }
+    GELOGD("input_desc is valid for input_idx: %d.", name.c_str(), input_idx);
+
+    const auto sym_attr = input_desc->GetAttrsGroup<SymbolicDescAttr>();
+    if (!sym_attr) {
+      GELOGD("GetAttrsGroup<SymbolicDescAttr>() IS NULL!", name.c_str());
+      break;
+    }
+    GELOGD("fetched 'SymbolicDescAttr' successfully.", name.c_str());
+
+    const auto sym_val_ptr = sym_attr->symbolic_tensor.GetSymbolicValue();
+    if (!sym_val_ptr) {
+      GELOGD("GetSymbolicValue() IS NULL!", name.c_str());
+      break;
+    }
+    GELOGD("Found expressions for '%s', size: %zu", name.c_str(), sym_val_ptr->size());
+    return *sym_val_ptr;
+  } while (false);
+
+  // 符号获取失败，退回到静态常量列表
+  GELOGI("Failed ALL symbolic methods for '%s', fallback to const_list (size: %zu)", name.c_str(),
+         fallback_list.size());
+  std::vector<ge::Expression> res_exprs;
+  res_exprs.reserve(fallback_list.size());
+  for (const auto val : fallback_list) {
+    res_exprs.push_back(ge::Symbol(val));
+  }
+  return res_exprs;
+}
+
 }  // namespace ge
