@@ -866,15 +866,6 @@ HcclResult HcomOpUtils::GetTaskNumFromCrackSize(const ge::Node &node, u32 tensor
 }
 
 HcclResult HcomOpUtils::GetHcclCommNameFromConfig(std::string &commName) {
-  // 仅支持离线编译且 1952(MC62) 芯片，其余场景不支持
-  std::string socVersion;
-  if ((!IsOfflineCompilation()) ||
-      (ge::GetThreadLocalContext().GetOption(ge::SOC_VERSION, socVersion) != ge::GRAPH_SUCCESS) ||
-      (socVersion.find("MC62") == std::string::npos)) {
-    HCCL_ERROR("[GetHcclCommNameFromConfig] not support, only offline compilation with MC62 chip is supported.");
-    return HCCL_E_NOT_SUPPORT;
-  }
-
   commName.clear();
   string commConfig;
 
@@ -882,6 +873,17 @@ HcclResult HcomOpUtils::GetHcclCommNameFromConfig(std::string &commName) {
     HCCL_INFO("[GetHcclCommNameFromConfig] no cluster config option found");
     return HCCL_SUCCESS;
   }
+
+   // 仅支持离线编译且 1952(MC62) 芯片，其余场景不支持
+  std::string socVersion;
+  if (ge::GetThreadLocalContext().GetOption(ge::SOC_VERSION, socVersion) != ge::GRAPH_SUCCESS) {
+    HCCL_ERROR("[GetHcclCommNameFromConfig] get socVersion failed.");
+    return HCCL_E_INTERNAL;
+  }
+ 	if ((!IsOfflineCompilation()) ||(socVersion.find("MC62") == std::string::npos)) {
+ 	  HCCL_ERROR("[GetHcclCommNameFromConfig] not support, only offline compilation with MC62 chip is supported.");
+ 	  return HCCL_E_NOT_SUPPORT;
+ 	}
 
   nlohmann::json commConfigJsom;
   HcclResult ret = SalParseInformation(commConfigJsom, commConfig);
@@ -979,6 +981,15 @@ HcclResult HcomOpUtils::GetRankIdsFromGroupList(const std::string &groupName, st
 
   // V2和旧的json格式上有差异，当前主要使用的是最新的V2格式json文件，优先判断尝试解析V2格式
   if (ge::GetThreadLocalContext().GetOption(ge::OPTION_EXEC_HCOM_GROUPLIST_V2, groupListString) == ge::GRAPH_SUCCESS) {
+    std::string socVersion;
+    if (ge::GetThreadLocalContext().GetOption(ge::SOC_VERSION, socVersion) != ge::GRAPH_SUCCESS) {
+      HCCL_ERROR("[GetHcclCommNameFromConfig] get socVersion failed.");
+      return HCCL_E_INTERNAL;
+    }
+    if ((!IsOfflineCompilation()) ||(socVersion.find("MC62") == std::string::npos)) {
+ 	    HCCL_ERROR("[GetHcclCommNameFromConfig] not support, only offline compilation with MC62 chip is supported.");
+ 	    return HCCL_E_NOT_SUPPORT;
+ 	  }
     CHK_RET(GetRankIdsFromGroupListV2(groupName, groupListString, rankIds));
     return HCCL_SUCCESS;
   }
