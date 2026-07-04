@@ -202,4 +202,4 @@ class DataTransposeFusionPass : public FusionBasePass {
   }
 };
 
-REG_FUSION_PASS(DataTransposeFusionPass).Stage(CustomPassStage::kBeforeInferShape);
+REG_FUSION_PASS(DataTransposeFusionPass).Stage(CustomPassStage::kAfterInferShape);
