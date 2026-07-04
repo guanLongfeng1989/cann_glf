@@ -357,6 +357,114 @@ planned 输入；而 merge-H2D 本身倾向把小输入按 `input_fusion_size` �
 merge-H2D；运行期 `prepared` 机制兜住少量同时命中 plan 和 merge-H2D 的输入，保证不打碎 merge block、
 不重复 worker 拷贝。
 
+#### JD model1 网络
+
+JD model1 是基于 `ExecuteGraphWithStreamAsync` 的真实网络用例，本轮使用 host placement 输入验证
+worker 方案。测试执行 100 轮，`DebugFreq=100`，单线程执行，`MaxQPS=20000`，对比关闭 overlap 与
+默认 DP 开启 overlap 的端到端耗时和 profiling 汇总。
+
+| 场景 | 配置 | 平均 session run time | profiling 汇总 `h2d+d2h+execute` | H2D/InputCopy 区间 | ModelExecute/NN 区间 | D2H 区间 |
+| --- | --- | ---: | ---: | --- | --- | --- |
+| Baseline | 关闭 overlap | 9.390 ms | 2.817 ms | 约 2.65-2.94 ms | 稳态约 14-35 us，首轮约 256 us | 稳态约 0.14-0.27 us |
+| Default DP | `ge.compile.inputH2DOverlap=1` | 8.353 ms | 1.714 ms | 约 1.63-1.84 ms | 稳态约 16-35 us，首轮约 214 us | 稳态约 0.12-0.28 us |
+
+相比关闭 overlap，默认 DP 在该次实测中端到端 `avg session run time` 下降约 `1.037 ms`，收益约
+`11.0%`。该用例使用 `ExecuteGraphWithStreamAsync`，用户代码在接口返回后自行同步执行流；这个口径
+等价于 `RunGraphAsync` 中 `DavinciModel` 执行加内部同步的完成边界。profiling 汇总
+`h2d+d2h+execute` 只作为阶段拆分观测，不作为跨接口收益口径。`ModelExecute/NN` 区间在该用例中
+只有几十微秒量级，不能单独代表用户可见模型执行完成时间；端到端结论应以
+`ExecuteGraphWithStreamAsync` 调用到用户执行流同步完成的 session run time 为准。
+
+默认 DP 选择和执行期 worker summary 如下：
+
+| 指标 | 观测值 | 说明 |
+| --- | ---: | --- |
+| `base_group_count / input_count` | 377 / 377 | 编译期输入 copy base group 数。 |
+| `planned_group_count / planned_base_group_count` | 4 / 163 | DP 选择 4 段 planned range，覆盖 163 个 base group。 |
+| legacy group/input | 214 / 214 | 未 planned 输入仍在模型执行前走 legacy 同步 H2D。 |
+| legacy bytes | 828,096 B | 约 808.7 KiB，占 legacy + planned copy bytes 约 80.1%。 |
+| `planned_bytes / copy_bytes` | 211,552 / 206,336 B | worker 实际拷贝约 201.5 KiB planned 输入。 |
+| `copy_call_count` | 4 | worker 侧 4 次 batch H2D。 |
+| `batch_copy_call_count / batch_copy_item_count` | 4 / 163 | 4 个 planned group 均通过 batch copy 覆盖。 |
+| `record_event_count` | 4 | 模型内需要等待的 planned group 数。 |
+| worker `host_memcpy_sync_us` | 约 3.17-3.35 ms | worker 线程内同步 H2D 耗时，大部分未暴露到端到端。 |
+| worker `max_copy_bytes` | 56,320 B | 单个 planned group 的最大实际拷贝字节数。 |
+
+该数据说明：JD model1 上默认 DP 已经拿到正向收益，但当前 planned 数据量并不大。收益主要来自把
+163 个小输入从主执行线程模型执行前的 legacy copy 中移到 worker，降低主线程 H2D/InputCopy 区间；
+worker 侧约 `3.2 ms` 的 H2D 成本大部分被模型执行期间的等待窗口覆盖。另一方面，legacy 仍保留
+214 个 input、约 `0.79 MiB`，说明默认 DP 仍偏保守，后续还有通过配置扩大 planned 后段范围的空间。
+
+当前日志中的建模参数为：
+
+| 参数 | 取值 | 含义 |
+| --- | ---: | --- |
+| `h2d_small_threshold` | 65,536 B | 小于该阈值的 group 按固定小拷贝成本估计。 |
+| `h2d_small_us` | 6 us | 小 group legacy H2D 固定估值。 |
+| `h2d_item_us` | 16 us | planned/worker 路径 per item 固定额外成本估值。 |
+| `event_us` | 1 us | planned group record/wait 相关固定事件成本估值。 |
+
+该用例中很多单 input group 为 1056 B 或 544 B，小于 `h2d_small_threshold`，legacy 估值为 `6 us`，
+planned 估值约为 `h2d_small_us + h2d_item_us = 22 us`。实测正收益说明这批小输入放到 worker 后，
+虽然 worker 侧累计耗时不低，但主执行线程的同步 H2D 减少能够转化为端到端收益。
+
+建议后续配置实验优先做 planned 起点 A/B，而不是一开始全量 planned：
+
+| 方案 | 配置思路 | 预期观察 |
+| --- | --- | --- |
+| A | 默认 DP | 作为当前基线。 |
+| B | manual plan 覆盖 `[200,377)` | 比默认 DP 多纳入一段后段输入，观察 session run time 是否继续下降。 |
+| C | manual plan 覆盖 `[180,377)` | 进一步扩大 planned 后缀，观察是否出现 wait 拖尾。 |
+| D | manual plan 覆盖 `[160,377)` | 验证更激进 planned 后缀的边界。 |
+
+若不使用 manual plan，而是调默认 DP 建模参数，优先尝试降低 `h2d_item_us` 到 `10 us` 或 `8 us`，
+也可以小幅提高 `compute_op_us` 到 `3-4 us`。这会让 DP 对小输入 planned 更积极。调参后仍需同时观察
+`avg session run time`、`h2d+d2h+execute`、worker `host_memcpy_sync_us` 和新增 `EVENT_WAIT`，避免把
+首批 consumer 过早的输入纳入 planned 后造成同步链拖尾。
+
+#### JD model7 网络
+
+JD model7 是另一个基于 `ExecuteGraphWithStreamAsync` 的真实网络用例，本轮同样使用 host placement
+输入验证 worker 方案。测试执行 100 轮，单线程执行，对比关闭 overlap 与默认 DP 开启 overlap 的端到端
+耗时和 profiling 阶段拆分。
+
+| 场景 | 配置 | 平均 session run time | H2D/InputCopy 区间 | ModelExecute/NN 区间 | D2H 区间 |
+| --- | --- | ---: | --- | --- | --- |
+| Baseline | 关闭 overlap | 5.523 ms | 稳态约 0.52-0.62 ms，首轮约 0.71 ms | 稳态约 14-56 us，首轮约 236 us | 稳态约 0.16-0.28 us |
+| Default DP | `ge.compile.inputH2DOverlap=1` | 5.473 ms | 稳态约 0.41-0.55 ms，首轮约 0.57 ms | 稳态约 16-56 us，首轮约 250 us | 稳态约 0.18-0.35 us |
+
+相比关闭 overlap，默认 DP 在该次实测中端到端 `avg session run time` 下降约 `0.050 ms`，收益约
+`0.9%`。该网络本身 H2D/InputCopy 区间较短，默认 overlap 能降低主执行线程 H2D，但端到端收益被较小的
+绝对 H2D 占比限制，整体表现为轻微正收益、接近持平。
+
+默认 DP 选择和执行期 worker summary 如下：
+
+| 指标 | 观测值 | 说明 |
+| --- | ---: | --- |
+| `base_group_count / input_count` | 68 / 68 | 编译期输入 copy base group 数。 |
+| `planned_group_count / planned_base_group_count` | 2 / 24 | DP 选择 2 段 planned range，覆盖 24 个 base group。 |
+| legacy group/input | 44 / 44 | 未 planned 输入仍在模型执行前走 legacy 同步 H2D。 |
+| legacy bytes | 276,032 B | 约 269.6 KiB。 |
+| `planned_bytes / copy_bytes` | 488,544 / 487,776 B | worker 实际拷贝约 476.3 KiB planned 输入。 |
+| `copy_call_count` | 2 | worker 侧 2 次 batch H2D。 |
+| `batch_copy_call_count / batch_copy_item_count` | 2 / 24 | 2 个 planned group 均通过 batch copy 覆盖。 |
+| `record_event_count` | 2 | 模型内需要等待的 planned group 数。 |
+| worker `host_memcpy_sync_us` | 约 0.47-0.68 ms | worker 线程内同步 H2D 耗时。 |
+| worker `max_copy_bytes` | 422,240 B | 单个 planned group 的最大实际拷贝字节数。 |
+
+编译期默认 DP 选择的 planned range 为：
+
+| planned range | base group range | input count | bytes | wait point | 建模结论 |
+| --- | --- | ---: | ---: | --- | --- |
+| 0 | `[44,64)` | 20 | 422,880 B | `lambda_2/concat` | `estimate_exposed_delay_us=0`，预计可被前序计算覆盖。 |
+| 1 | `[64,68)` | 4 | 65,664 B | `lambda_1/concat_replace` | `estimate_exposed_delay_us=6 us`，存在轻微暴露延迟。 |
+
+该数据说明：JD model7 的默认 DP 已经把后段较大的 embedding 输入放入 worker，模型执行前 H2D 区间从约
+`0.56 ms` 降到约 `0.46 ms`。但 baseline H2D 总量不大，且 planned worker H2D 本身约 `0.5-0.7 ms`，
+收益窗口有限。后续配置调优应以 no-regression 为主，不建议大幅扩大 planned 范围到早期 consumer；
+如果要验证边界，可以优先排除第二段 `[64,68)` 或提高 planned 起点，只保留 `[44,64)`，观察
+`lambda_1/concat_replace` 对应 wait 是否消失且端到端是否更稳定。
+
 #### 单流 DP 默认策略
 
 默认策略在单 compute stream 场景下使用 DP，自动决定哪些输入保留模型执行前同步 H2D，哪些输入进入 planned H2D，以及 planned 输入如何成组。配置文件仍可用于 profiling 后人工收窄 planned 范围，也可只配置 `dp_estimation` 调整估算参数。
@@ -375,7 +483,8 @@ Minimize:
 
 - Compute1 依赖模型执行前同步 H2D，不能遮盖自身依赖的输入拷贝。
 - H2Dgroup_i 只能被其 first consumer 之前的 Compute_i 遮盖。
-- planned wait point 必须在单 logical stream 上；多流场景暂不启用 DP 默认策略，继续使用用户配置。
+- default DP 使用编译期 `stream_num_ <= 1` 作为保守单流判断；多流或含附属流场景打印 warning 并回退 legacy，不生成 planned plan。
+- planned wait point 必须在单 logical stream 上；manual plan 不受 default DP 的单流建模限制，由用户基于 profiling 配置。
 - batch copy 仍按 item 粒度估算成本，不按 group 总字节一次性估算，避免低估小块多 item 网络。
 
 可配置的估计值包括：

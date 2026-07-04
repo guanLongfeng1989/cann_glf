@@ -119,6 +119,10 @@ class StreamAllocator {
     return split_stream_id_to_logic_stream_id_;
   }
 
+  int64_t GetStreamNum() const {
+    return stream_num_;
+  }
+
  private:
   Status PreProcessOfInsertSyncNodes();
   Status InsertSyncNodesWithNotify();
