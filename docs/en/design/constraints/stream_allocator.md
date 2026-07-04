@@ -107,7 +107,7 @@ Default is single stream, if enable multi-stream then allocate stream according 
 
 4. **Stream Continuity**: Refresh stream IDs after sorting by engine priority, ensure stream IDs start from 0 and are continuous, eliminating empty stream references
 
-5. **Auto Multi-Stream Compatibility**: Dynamic shape multi-stream can be enabled through `ge.autoMultistreamParallelMode`, but does not support configuring `cv`. Dynamic stream allocation first executes existing rules based on engine reuse and StreamLabel, then runs custom Stream Pass; LoadBalance and MainStream algorithms are supported. Because this pass may rewrite stream id, stream IDs need to be made continuous again according to the stream_id actually used by nodes, and the mapping from stream_id to node list needs to be rebuilt. Subsequent Event insertion must be based on this final stream_id to ensure correct cross-stream dependency synchronization
+5. **Auto Multi-Stream Compatibility**: Dynamic shape multi-stream can be enabled through `ge.autoMultistreamParallelMode`. The `cv` mode participates in dynamic multi-stream allocation through the CV allocation marker. DAG modes such as LoadBalance and MainStream first execute existing rules based on engine reuse and StreamLabel, then run the custom Stream Pass. Because the DAG pass may rewrite stream id, stream IDs need to be made continuous again according to the stream_id actually used by nodes, and the mapping from stream_id to node list needs to be rebuilt. Subsequent Event insertion must be based on this final stream_id to ensure correct cross-stream dependency synchronization
 
 **Constraints and Boundary Conditions**
 
@@ -119,7 +119,7 @@ Default is single stream, if enable multi-stream then allocate stream according 
 
 2. **Dynamic Shape Constraints**:
    - When multi-stream is enabled, ac_parallel_enable value can only be "0", "1" or empty
-   - Dynamic shape multi-stream and `ge.autoMultistreamParallelMode` can be enabled together. Dynamic shape stream allocation follows the `ge.autoMultistreamParallelMode` configuration first; non-`cv` mode must refresh stream IDs to be continuous after all custom Stream Passes that may rewrite node stream_id
+   - Dynamic shape multi-stream and `ge.autoMultistreamParallelMode` can be enabled together. Dynamic shape stream allocation follows the `ge.autoMultistreamParallelMode` configuration first; DAG modes such as LoadBalance/MainStream must refresh stream IDs to be continuous after all custom Stream Passes that may rewrite node stream_id, while `cv` mode keeps the engine-priority continuity result
    - AICPU engine stream allocation considers parallel scenarios
    - Specific nodes (Data, NetOutput, etc.) must be on main stream
    - Subgraph nodes must be on main stream
