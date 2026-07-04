@@ -73,7 +73,11 @@ Status SerializeConstantsConfig(const gert::Om2ModelData &model_data,
   JsonFile json_file;
   (void)json_file.Set("internal_weight_size", model_data.constants_config.internal_weight_size);
   auto const_json_object = JsonFile::json::object();
-  for (const auto &[const_key, const_meta] : model_data.constants_config.consts) {
+  for (const auto &const_meta : model_data.constants_config.consts) {
+    std::string const_key = const_meta.op_name.empty() ? const_meta.file_name : const_meta.op_name;
+    if (const_key.empty()) {
+      const_key = "constant_" + std::to_string(const_meta.index);
+    }
     JsonFile const_info;
     (void)const_info.Set("index", const_meta.index);
     (void)const_info.Set("type", const_meta.type);
@@ -331,13 +335,12 @@ Status DeserializeConstantsConfig(const SimpleZipArchiveReader &reader,
         if (val.contains("op_name")) {
           meta.op_name = val["op_name"].get<std::string>();
         }
-        model_data.constants_config.consts[key] = meta;
+        model_data.constants_config.consts.push_back(meta);
       }
     }
-    // 恢复 const_metas 顺序：按 index 排序，避免 unordered_map 迭代顺序不确定
+    // 恢复 const_metas 顺序：按 index 排序
     std::vector<std::pair<size_t, ge::Om2ConstMeta>> indexed_metas;
-    for (const auto &[key, meta] : model_data.constants_config.consts) {
-      (void)key;
+    for (const auto &meta : model_data.constants_config.consts) {
       indexed_metas.emplace_back(meta.index, meta);
     }
     std::sort(indexed_metas.begin(), indexed_metas.end(),

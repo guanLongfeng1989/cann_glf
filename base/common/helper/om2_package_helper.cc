@@ -1031,11 +1031,7 @@ Status Om2PackageHelper::BuildConstantsConfig(const GeModelPtr &ge_model, const 
   config.internal_weight_size = has_internal_const ? ge_model->GetWeightSize() : 0U;
 
   for (const auto &const_meta : const_metas) {
-    std::string const_key = const_meta.op_name.empty() ? const_meta.file_name : const_meta.op_name;
-    if (const_key.empty()) {
-      const_key = "constant_" + std::to_string(const_meta.index);
-    }
-    config.consts[const_key] = const_meta;
+    config.consts.push_back(const_meta);
   }
 
   GELOGI("[OM2] Successfully built constants config, internal_weight_size=%zu, consts count=%zu",

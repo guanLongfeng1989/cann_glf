@@ -274,7 +274,7 @@ ge::Status ParseConstItems(const gert::Om2ConstantsConfig &config, std::vector<O
   const_items.clear();
   internal_weight_size = config.internal_weight_size;
 
-  for (const auto &[key, meta] : config.consts) {
+  for (const auto &meta : config.consts) {
     Om2ConstItem const_item;
     const_item.index = meta.index;
     const_item.type = meta.type;
