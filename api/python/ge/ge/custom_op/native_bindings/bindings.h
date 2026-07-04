@@ -16,7 +16,6 @@
 namespace ge {
 namespace python_custom_op_native {
 
-void BindRuntimeTypes(py::module_ &m);
 void BindEagerOpExecutionContext(py::module_ &m);
 
 }  // namespace python_custom_op_native
