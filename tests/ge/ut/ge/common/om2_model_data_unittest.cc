@@ -151,7 +151,7 @@ TEST_F(Om2ModelDataTest, PopulateConstantsConfig) {
   const1.file_name = "weight0.bin";
   const1.offset = 0;
   const1.size = 1024;
-  model_data.constants_config.consts["weight0"] = const1;
+  model_data.constants_config.consts.push_back(const1);
 
   ge::Om2ConstMeta const2;
   const2.index = 1;
@@ -159,13 +159,13 @@ TEST_F(Om2ModelDataTest, PopulateConstantsConfig) {
   const2.file_name = "bias0.bin";
   const2.offset = 1024;
   const2.size = 1024;
-  model_data.constants_config.consts["bias0"] = const2;
+  model_data.constants_config.consts.push_back(const2);
 
   // Verify
   EXPECT_EQ(model_data.constants_config.internal_weight_size, 2048);
   EXPECT_EQ(model_data.constants_config.consts.size(), 2U);
-  EXPECT_EQ(model_data.constants_config.consts.at("weight0").size, 1024);
-  EXPECT_EQ(model_data.constants_config.consts.at("bias0").size, 1024);
+  EXPECT_EQ(model_data.constants_config.consts[0].size, 1024);
+  EXPECT_EQ(model_data.constants_config.consts[1].size, 1024);
 }
 
 // Test populating weight data
