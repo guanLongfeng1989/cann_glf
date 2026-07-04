@@ -55,7 +55,7 @@ struct Om2ModelMeta {
 /// Constants 配置
 struct Om2ConstantsConfig {
   size_t internal_weight_size = 0;
-  std::unordered_map<std::string, ge::Om2ConstMeta> consts;
+  std::vector<ge::Om2ConstMeta> consts;
 };
 
 /// Debug 信息
