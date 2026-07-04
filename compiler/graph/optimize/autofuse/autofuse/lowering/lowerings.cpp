@@ -26,8 +26,6 @@
 #include "autofuser.h"
 #include "lowerings.h"
 
-#include "backend/backend_spec.h"
-
 namespace ge {
 using namespace autofuse;
 namespace {
