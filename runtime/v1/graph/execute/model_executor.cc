@@ -14,6 +14,7 @@
 #include "graph/ge_context.h"
 #include "common/compile_profiling/ge_call_wrapper.h"
 #include "common/model/external_allocator_manager.h"
+#include "common/om2/om2_utils.h"
 #include "graph/manager/graph_var_manager.h"
 #include "graph/manager/mem_manager.h"
 #include "graph/manager/active_memory_allocator.h"
@@ -140,7 +141,7 @@ Status ModelExecutor::LoadGraph(const GeRootModelPtr &ge_root_model, const Graph
                                 const aclrtStream stream) {
   GE_CHECK_NOTNULL(graph_node);
   GE_CHECK_NOTNULL(ge_root_model);
-  if (graph_node->IsOm2Mode()) {
+  if (IsOm2OnlineMode()) {
     return LoadOm2Graph(ge_root_model, graph_node, stream);
   }
   return ModelLoad(ge_root_model, graph_node, stream);
@@ -167,7 +168,7 @@ Status ModelExecutor::UnloadGraph(const GeRootModelPtr &ge_root_model, const uin
   }
 
   Status unload_ret;
-  if (graph_node != nullptr && graph_node->IsOm2Mode()) {
+  if (graph_node != nullptr && IsOm2OnlineMode()) {
     unload_ret = UnloadOm2Graph(graph_id);
   } else {
     unload_ret = UnloadModel(ge_root_model, graph_id);
@@ -344,7 +345,7 @@ Status ModelExecutor::ExecuteGraphWithStream(const GraphNodePtr &graph_node, con
                                              aclrtStream const stream, const std::vector<gert::Tensor> &inputs,
                                              std::vector<gert::Tensor> &outputs) {
   GE_CHECK_NOTNULL(graph_node);
-  if (graph_node->IsOm2Mode()) {
+  if (IsOm2OnlineMode()) {
     return RunOm2Graph(graph_node, graph_id, stream, inputs, outputs);
   }
   auto ge_root_model = graph_node->GetGeRootModel();
