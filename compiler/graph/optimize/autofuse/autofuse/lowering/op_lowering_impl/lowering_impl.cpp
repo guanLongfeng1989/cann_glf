@@ -747,8 +747,8 @@ graphStatus LowerReduction(const NodePtr &node, loop::ReduceType reduce_type) {
   // 检查是否需要跳过lowering：当输入tensor的dim>1，并且尾轴和倒数第二个轴不同时为A轴或者R轴
   // 判断尾轴大小乘以dtypesize < 64时，返回true（跳过lowering）
   // 调用函数内未调用记录宏，故此处需要
-  LOWERING_WARN_RECORD_REASON(!ShouldSkipLoweringForSmallLastAxis(node, src_dims, reduce_axes_u, reduce_anchor), node,
-                              "Last axis is too small");
+  //LOWERING_WARN_RECORD_REASON(!ShouldSkipLoweringForSmallLastAxis(node, src_dims, reduce_axes_u, reduce_anchor), node,
+                              //"Last axis is too small");
 
   (void)loop::StoreReduction(reduce_type, out_anchor, loop::Load(reduce_anchor), src_dims, reduce_axes_u);
   return GRAPH_SUCCESS;
