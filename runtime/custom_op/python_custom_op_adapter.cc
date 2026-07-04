@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "runtime/custom_ops/python_custom_op_adapter.h"
+#include "runtime/custom_op/python_custom_op_adapter.h"
 
 #include <map>
 #include <mutex>

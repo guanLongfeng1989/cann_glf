@@ -12,61 +12,44 @@
 #define METADEF_CXX_INC_GRAPH_CUSTOM_OP_CAST_H_
 
 #include "graph/custom_op.h"
+#include "graph/custom_op_capability.h"
 
 namespace ge {
-enum class CustomOpCapability : uint32_t {
-  kEagerExecute = 1U << 0U,
-  kCompilable = 1U << 1U,
-  kShapeInfer = 1U << 2U,
-  kPortable = 1U << 3U,
-  kArgsUpdater = 1U << 4U,
-};
-
-using CustomOpCapabilityMask = uint32_t;
-
 class CustomOpCapabilityProvider {
  public:
   virtual ~CustomOpCapabilityProvider() = default;
   virtual bool HasCapability(CustomOpCapability capability) const = 0;
 };
 
-template<typename T>
+template <typename T>
 struct CustomOpCapabilityTrait;
 
-template<>
+template <>
 struct CustomOpCapabilityTrait<EagerExecuteOp> {
   static constexpr CustomOpCapability kCapability = CustomOpCapability::kEagerExecute;
 };
 
-template<>
+template <>
 struct CustomOpCapabilityTrait<CompilableOp> {
   static constexpr CustomOpCapability kCapability = CustomOpCapability::kCompilable;
 };
 
-template<>
+template <>
 struct CustomOpCapabilityTrait<ShapeInferOp> {
   static constexpr CustomOpCapability kCapability = CustomOpCapability::kShapeInfer;
 };
 
-template<>
+template <>
 struct CustomOpCapabilityTrait<PortableOp> {
   static constexpr CustomOpCapability kCapability = CustomOpCapability::kPortable;
 };
 
-template<>
+template <>
 struct CustomOpCapabilityTrait<ArgsUpdater> {
   static constexpr CustomOpCapability kCapability = CustomOpCapability::kArgsUpdater;
 };
 
-inline bool HasCustomOpCapability(CustomOpCapabilityMask capabilities, CustomOpCapability capability) {
-  return (capabilities & static_cast<CustomOpCapabilityMask>(capability)) != 0U;
-}
-
-inline void AddCustomOpCapability(CustomOpCapabilityMask &capabilities, CustomOpCapability capability) {
-  capabilities |= static_cast<CustomOpCapabilityMask>(capability);
-}
-
-template<typename T>
+template <typename T>
 T *CustomOpCast(BaseCustomOp *op) {
   if (op == nullptr) {
     return nullptr;
@@ -78,7 +61,7 @@ T *CustomOpCast(BaseCustomOp *op) {
   return dynamic_cast<T *>(op);
 }
 
-template<typename T>
+template <typename T>
 const T *CustomOpCast(const BaseCustomOp *op) {
   if (op == nullptr) {
     return nullptr;

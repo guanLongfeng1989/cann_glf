@@ -43,7 +43,7 @@
 #include "graph/fusion/pass/pass_plugin_loader.h"
 #include "proto/ge_api.pb.h"
 #include "register/op_registry.h"
-#include "runtime/custom_ops/custom_op_loader.h"
+#include "runtime/custom_op/custom_op_loader.h"
 #include "runtime/v2/core/debug/kernel_tracing.h"
 #include "session/session_manager.h"
 #include "session/ge_session_impl.h"

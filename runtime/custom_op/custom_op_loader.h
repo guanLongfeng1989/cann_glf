@@ -8,18 +8,17 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef CANN_GRAPH_ENGINE_RUNTIME_CUSTOM_OPS_PYTHON_CUSTOM_OP_BRIDGE_LOADER_H_
-#define CANN_GRAPH_ENGINE_RUNTIME_CUSTOM_OPS_PYTHON_CUSTOM_OP_BRIDGE_LOADER_H_
+#ifndef CANN_GRAPH_ENGINE_RUNTIME_CUSTOM_OP_CUSTOM_OP_LOADER_H_
+#define CANN_GRAPH_ENGINE_RUNTIME_CUSTOM_OP_CUSTOM_OP_LOADER_H_
 
 #include "ge/ge_api_types.h"
 
 namespace ge {
 namespace custom_op {
-bool NeedLoadPythonCustomOps();
-Status LoadPythonCustomOps();
-void UnloadPythonCustomOps();
-void ShutdownPythonCustomOpsForProcess();
+Status LoadCustomOps();
+Status UnloadCustomOps();
+Status ShutdownCustomOpsForProcess();
 }  // namespace custom_op
 }  // namespace ge
 
-#endif  // CANN_GRAPH_ENGINE_RUNTIME_CUSTOM_OPS_PYTHON_CUSTOM_OP_BRIDGE_LOADER_H_
+#endif  // CANN_GRAPH_ENGINE_RUNTIME_CUSTOM_OP_CUSTOM_OP_LOADER_H_

@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "runtime/custom_ops/python_custom_op_bridge_loader.h"
+#include "runtime/custom_op/python_custom_op_bridge_loader.h"
 
 #include <dlfcn.h>
 #include <dirent.h>
@@ -28,8 +28,8 @@
 #include "graph/custom_op_factory.h"
 #include "graph_metadef/graph/utils/file_utils.h"
 #include "mmpa/mmpa_api.h"
-#include "runtime/custom_ops/python_custom_op_adapter.h"
-#include "runtime/custom_ops/python_custom_op_bridge_c_api.h"
+#include "runtime/custom_op/python_custom_op_adapter.h"
+#include "runtime/custom_op/python_custom_op_bridge_c_api.h"
 
 namespace ge {
 namespace custom_op {

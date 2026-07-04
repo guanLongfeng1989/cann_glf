@@ -8,13 +8,13 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "runtime/custom_ops/custom_op_loader.h"
+#include "runtime/custom_op/custom_op_loader.h"
 
 #include <mutex>
 
 #include "framework/common/debug/ge_log.h"
 #include "register/op_lib_register_impl.h"
-#include "runtime/custom_ops/python_custom_op_bridge_loader.h"
+#include "runtime/custom_op/python_custom_op_bridge_loader.h"
 
 namespace ge {
 namespace custom_op {

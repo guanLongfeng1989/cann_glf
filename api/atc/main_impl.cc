@@ -53,7 +53,7 @@
 #include "graph_metadef/graph/utils/file_utils.h"
 #include "register/optimization_option_registry.h"
 #include "register/amct_registry.h"
-#include "runtime/custom_ops/custom_op_loader.h"
+#include "runtime/custom_op/custom_op_loader.h"
 
 namespace {
 using json = nlohmann::json;

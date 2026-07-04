@@ -8,48 +8,18 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef CANN_GRAPH_ENGINE_RUNTIME_CUSTOM_OPS_PYTHON_CUSTOM_OP_ADAPTER_H_
-#define CANN_GRAPH_ENGINE_RUNTIME_CUSTOM_OPS_PYTHON_CUSTOM_OP_ADAPTER_H_
+#ifndef CANN_GRAPH_ENGINE_RUNTIME_CUSTOM_OP_PYTHON_CUSTOM_OP_ADAPTER_H_
+#define CANN_GRAPH_ENGINE_RUNTIME_CUSTOM_OP_PYTHON_CUSTOM_OP_ADAPTER_H_
 
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "graph/custom_op_cast.h"
+#include "runtime/custom_op/python_custom_op_bridge_types.h"
 
 namespace ge {
 namespace custom_op {
-struct PythonCustomOpDescriptor {
-  std::string descriptor_key;
-  std::string op_type;
-  CustomOpCapabilityMask capabilities{0U};
-};
-
-using PythonCustomOpHolderCreateFn = void *(*)(const PythonCustomOpDescriptor *desc);
-using PythonCustomOpHolderDestroyFn = void (*)(void *holder);
-using PythonCustomOpExecuteFn = graphStatus (*)(const void *holder, gert::EagerOpExecutionContext *ctx);
-
-struct PythonCustomOpCallbacks {
-  PythonCustomOpHolderCreateFn create{nullptr};
-  PythonCustomOpHolderDestroyFn destroy{nullptr};
-  PythonCustomOpExecuteFn execute{nullptr};
-
-  bool IsValid(CustomOpCapabilityMask capabilities) const {
-    // todo supported_capabilities 不要写死
-    const auto supported_capabilities = static_cast<CustomOpCapabilityMask>(CustomOpCapability::kEagerExecute);
-    if ((capabilities == 0U) || ((capabilities & (~supported_capabilities)) != 0U)) {
-      return false;
-    }
-    if ((create == nullptr) || (destroy == nullptr)) {
-      return false;
-    }
-    if (HasCustomOpCapability(capabilities, CustomOpCapability::kEagerExecute) && (execute == nullptr)) {
-      return false;
-    }
-    return true;
-  }
-};
-
 class PythonCustomOpRuntimeRegistry {
  public:
   static PythonCustomOpRuntimeRegistry &GetInstance();
@@ -117,4 +87,4 @@ void ClearPythonCustomOpRuntimeRegistry();
 }  // namespace custom_op
 }  // namespace ge
 
-#endif  // CANN_GRAPH_ENGINE_RUNTIME_CUSTOM_OPS_PYTHON_CUSTOM_OP_ADAPTER_H_
+#endif  // CANN_GRAPH_ENGINE_RUNTIME_CUSTOM_OP_PYTHON_CUSTOM_OP_ADAPTER_H_

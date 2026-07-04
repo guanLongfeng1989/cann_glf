@@ -60,7 +60,7 @@
 #include "graph/utils/type_utils.h"
 #include "graph/fusion/pass/pass_plugin_loader.h"
 #include "common/python_runtime/ge_python_runtime_manager.h"
-#include "runtime/custom_ops/custom_op_loader.h"
+#include "runtime/custom_op/custom_op_loader.h"
 #include "graph/operator_factory_impl.h"
 #include "base/err_msg.h"
 #include "base/err_mgr.h"

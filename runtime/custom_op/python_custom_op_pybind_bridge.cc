@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "runtime/custom_ops/python_custom_op_bridge_c_api.h"
+#include "runtime/custom_op/python_custom_op_bridge_c_api.h"
 
 #include "Python.h"
 #ifdef ASCEND_CI_LIMITED_PY37
@@ -26,7 +26,7 @@
 #include "common/ge_common/debug/ge_log.h"
 #include "pybind11/embed.h"
 #include "pybind11/stl.h"
-#include "runtime/custom_ops/python_custom_op_adapter.h"
+#include "runtime/custom_op/python_custom_op_bridge_types.h"
 
 #undef PYBIND11_CHECK_PYTHON_VERSION
 #define PYBIND11_CHECK_PYTHON_VERSION

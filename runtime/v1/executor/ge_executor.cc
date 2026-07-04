@@ -28,7 +28,7 @@
 #include "graph_metadef/common/plugin/plugin_manager.h"
 #include "graph/opsproto_manager.h"
 #include "base/registry/opp_package_utils.h"
-#include "runtime/custom_ops/custom_op_loader.h"
+#include "runtime/custom_op/custom_op_loader.h"
 #include "host_cpu_engine/host_cpu_engine.h"
 #include "rt_external_base.h"
 #include "common/profiling/command_handle.h"

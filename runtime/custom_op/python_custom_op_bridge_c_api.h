@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef CANN_GRAPH_ENGINE_RUNTIME_CUSTOM_OPS_PYTHON_CUSTOM_OP_BRIDGE_C_API_H_
-#define CANN_GRAPH_ENGINE_RUNTIME_CUSTOM_OPS_PYTHON_CUSTOM_OP_BRIDGE_C_API_H_
+#ifndef CANN_GRAPH_ENGINE_RUNTIME_CUSTOM_OP_PYTHON_CUSTOM_OP_BRIDGE_C_API_H_
+#define CANN_GRAPH_ENGINE_RUNTIME_CUSTOM_OP_PYTHON_CUSTOM_OP_BRIDGE_C_API_H_
 
 #include "ge/ge_api_error_codes.h"
 
@@ -43,4 +43,4 @@ constexpr const char *kPythonCustomOpBridgeGetApiSymbol = "GeGetPythonCustomOpBr
 extern "C" __attribute__((visibility("default"))) const ge::custom_op::PythonCustomOpBridgeApi *
 GeGetPythonCustomOpBridgeApi();
 
-#endif  // CANN_GRAPH_ENGINE_RUNTIME_CUSTOM_OPS_PYTHON_CUSTOM_OP_BRIDGE_C_API_H_
+#endif  // CANN_GRAPH_ENGINE_RUNTIME_CUSTOM_OP_PYTHON_CUSTOM_OP_BRIDGE_C_API_H_
