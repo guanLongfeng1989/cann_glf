@@ -90,7 +90,7 @@ int64_t CountBitNum(const int64_t num) {
     return count;
   }
   for (uint64_t n = num; n > 0; n >>= 1) {
-    count += (n & 1L);
+    count += (n & 1ULL);
   }
   return count;
 }
@@ -105,27 +105,29 @@ Status AppendNewAxis(const std::pair<int64_t, int64_t> &ellipsis_mask_range, con
   const size_t begin_len = index_input.start_indexes.size();
   int64_t new_axis_num = 0L;
   for (size_t i = 0UL; i < begin_len; ++i) {
-    if ((static_cast<size_t>(new_axis_mask) & (1 << i)) > 0) {
+    if ((static_cast<uint64_t>(new_axis_mask) & (1ULL << i)) > 0) {
       new_axis_num++;
     }
   }
-  int64_t mask_pos = 0L;
-  for (size_t i = 0UL; i < input_dims.size();) {
-    if ((static_cast<size_t>(new_axis_mask) & (1 << mask_pos)) > 0) {
-      if (IsInEllipsisMaskRange(ellipsis_mask_range, static_cast<int64_t>(input_append_axis_shape.size()))) {
-        input_append_axis_shape.emplace_back(input_dims[i++]);
-        index_input.is_new_axis.emplace_back(false);
-      } else {
-        new_axis_num--;
-        input_append_axis_shape.emplace_back(Symbol(1));
-        index_input.is_new_axis.emplace_back(true);
-        mask_pos++;
-      }
-    } else {
+  uint64_t mask_pos = 0ULL;
+  size_t i = 0UL;
+  while (i < input_dims.size()) {
+    const bool has_new_axis = ((static_cast<uint64_t>(new_axis_mask) & (1ULL << mask_pos)) > 0);
+    if (!has_new_axis) {
       input_append_axis_shape.emplace_back(input_dims[i++]);
       index_input.is_new_axis.emplace_back(false);
       mask_pos++;
+      continue;
     }
+    if (IsInEllipsisMaskRange(ellipsis_mask_range, static_cast<int64_t>(input_append_axis_shape.size()))) {
+      input_append_axis_shape.emplace_back(input_dims[i++]);
+      index_input.is_new_axis.emplace_back(false);
+      continue;
+    }
+    new_axis_num--;
+    input_append_axis_shape.emplace_back(Symbol(1));
+    index_input.is_new_axis.emplace_back(true);
+    mask_pos++;
   }
   while (0L != new_axis_num) {
     input_append_axis_shape.emplace_back(Symbol(1));
@@ -143,7 +145,7 @@ std::pair<int64_t, int64_t> GetEllipsisMaskRange(const StridedSliceAttr &strided
   const int64_t ellipsis_mask_num = input_size + bit_count - slice_dim_num + 1;
   int64_t pos = 0L;
   for (; pos < slice_dim_num; pos++) {
-    if ((static_cast<uint64_t>(strided_slice_attr.ellipsis_mask) & (1UL << static_cast<uint64_t>(pos))) > 0) {
+    if ((static_cast<uint64_t>(strided_slice_attr.ellipsis_mask) & (1ULL << static_cast<uint64_t>(pos))) > 0) {
       break;
     }
   }
@@ -185,7 +187,7 @@ void GetShrinkAxisIndex(const int64_t shrink_axis_mask, const std::pair<int64_t,
                         const int64_t index_size, std::set<int64_t> &shrink_axis_indexes) {
   int64_t bit_pos = 0L;
   for (int64_t i = 0L; i < index_size; i++) {
-    if ((static_cast<size_t>(shrink_axis_mask) & (1 << static_cast<size_t>(bit_pos))) > 0) {
+    if ((static_cast<uint64_t>(shrink_axis_mask) & (1ULL << static_cast<uint64_t>(bit_pos))) > 0) {
       if (IsInEllipsisMaskRange(ellipsis_mask_range, i)) {
         continue;
       }
@@ -260,7 +262,7 @@ Status FillMissionIndex(const std::pair<int64_t, int64_t> &ellipsis_mask_range,
 
 Status HandleBeginEndMask(const StridedSliceAttr &strided_slice_attr, const std::vector<Expression> &input_dims,
                           const std::pair<int64_t, int64_t> &ellipsis_mask_range, StrdedSliceIndexInputs &index_input) {
-  int64_t mask_pos = 0L;
+  uint64_t mask_pos = 0ULL;
   for (size_t i = 0UL; i < index_input.start_indexes.size(); i++) {
     if (IsInEllipsisMaskRange(ellipsis_mask_range, static_cast<int64_t>(i))) {
       if (static_cast<int64_t>(i) == ellipsis_mask_range.first) {
@@ -270,10 +272,10 @@ Status HandleBeginEndMask(const StridedSliceAttr &strided_slice_attr, const std:
     }
     int64_t strides_value = 0L;
     GE_ASSERT_TRUE(index_input.strides_indexes[i].GetConstValue(strides_value));
-    if ((static_cast<uint64_t>(strided_slice_attr.begin_mask) & (1 << mask_pos)) > 0) {
+    if ((static_cast<uint64_t>(strided_slice_attr.begin_mask) & (1ULL << mask_pos)) > 0) {
       index_input.start_indexes[i] = (strides_value > 0) ? Symbol(0) : input_dims[i] - Symbol(1);
     }
-    if ((static_cast<uint64_t>(strided_slice_attr.end_mask) & (1 << mask_pos)) > 0) {
+    if ((static_cast<uint64_t>(strided_slice_attr.end_mask) & (1ULL << mask_pos)) > 0) {
       index_input.end_indexes[i] = (strides_value > 0) ? input_dims[i] : Symbol(0);
     }
     mask_pos++;
