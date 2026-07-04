@@ -21,6 +21,7 @@
 using namespace ge;
 using namespace fusion;
 
+namespace {
 constexpr int64_t kTransposeDataInput = 0;
 constexpr int64_t kTransposePermInput = 1;
 constexpr int64_t kTransposeOutput = 0;
@@ -145,6 +146,8 @@ bool DeleteTransposeAndRelink(const GraphPtr &graph, const GNodePtr &transpose_n
   }
   return true;
 }
+
+}  // namespace
 
 /*
 |o>-----------------------------------------------

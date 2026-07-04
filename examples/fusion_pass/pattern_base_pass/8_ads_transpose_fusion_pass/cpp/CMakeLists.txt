@@ -47,6 +47,8 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${INCLUDE_DIR}
     ${INCLUDE_DIR}/external
     ${CMAKE_CURRENT_BINARY_DIR}/es_output/include/es_all
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../inc/external
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../inc/graph_metadef/external
 )
 
 target_link_directories(${PROJECT_NAME} PRIVATE
