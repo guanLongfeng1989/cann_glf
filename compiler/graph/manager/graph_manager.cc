@@ -22,6 +22,7 @@
 #include "common/checker.h"
 #include "common/math/ge_math_util.h"
 #include "common/memory/mem_type_utils.h"
+#include "common/om2/om2_utils.h"
 #include "common/thread_pool/thread_pool.h"
 #include "common/dump/dump_manager.h"
 #include "common/file_constant_utils/file_constant_utils.h"
@@ -448,7 +449,7 @@ Status OptimizeTensorMove(ge::ComputeGraphPtr &compute_graph) {
 
 ge::Status BuildOm2PackageIfNeeded(const GraphNodePtr &graph_node,
                                     const GeRootModelPtr &ge_root_model) {
-  if (!graph_node->IsOm2Mode()) {
+  if (!IsOm2OnlineMode()) {
     return ge::SUCCESS;
   }
   GE_ASSERT_NOTNULL(ge_root_model);
@@ -749,12 +750,6 @@ Status GraphManager::CreateGraphNode(uint32_t graph_id, const Graph &graph,
   ParseOption(options, TUNING_PATH, options_.tuning_path);
   ParseOption(options, BUILD_INNER_MODEL, options_.build_inner_model);
   graph_node->SetOptions(options);
-
-  // 通过环境变量 ENABLE_RUNTIME_OM2 控制是否启用 OM2 在线接口
-  const char *om2_build_mode = std::getenv("ENABLE_RUNTIME_OM2");
-  if (om2_build_mode != nullptr && std::string(om2_build_mode) == "1") {
-    graph_node->SetOm2Mode(true);
-  }
 
   graph_node->SetGraph(graph_ptr);
   graph_node->IncreaseLoadCount();
