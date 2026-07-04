@@ -8,29 +8,29 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-add_library(ge_python_custom_op_runtime SHARED
+add_library(custom_op_runtime SHARED
     "custom_op_loader.cc"
     "python_custom_op_adapter.cc"
     "python_custom_op_bridge_loader.cc"
 )
 
-target_compile_definitions(ge_python_custom_op_runtime PRIVATE
+target_compile_definitions(custom_op_runtime PRIVATE
     PROTOBUF_INLINE_NOT_IN_HEADERS=0
     google=ascend_private
     $<$<STREQUAL:${ENABLE_TEST},True>:FUNC_VISIBILITY>
 )
 
-target_compile_options(ge_python_custom_op_runtime PRIVATE
+target_compile_options(custom_op_runtime PRIVATE
     ${AIR_COMMON_DYNAMIC_COMPILE_OPTION}
 )
 
-target_include_directories(ge_python_custom_op_runtime PRIVATE
+target_include_directories(custom_op_runtime PRIVATE
     ${AIR_CODE_DIR}
     ${AIR_CODE_DIR}/compiler
     ${AIR_CODE_DIR}/inc/graph_metadef
 )
 
-target_include_directories(ge_python_custom_op_runtime SYSTEM PRIVATE
+target_include_directories(custom_op_runtime SYSTEM PRIVATE
     ${AIR_CODE_DIR}/base
     ${AIR_CODE_DIR}/inc
     ${AIR_CODE_DIR}/inc/external
@@ -46,7 +46,7 @@ target_include_directories(ge_python_custom_op_runtime SYSTEM PRIVATE
     ${TOP_DIR}/runtime/include/external/acl/error_codes
 )
 
-target_link_libraries(ge_python_custom_op_runtime
+target_link_libraries(custom_op_runtime
     PRIVATE
         ge_intf_pub
         c_sec_headers
