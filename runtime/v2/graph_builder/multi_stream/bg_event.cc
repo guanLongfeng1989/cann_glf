@@ -298,22 +298,10 @@ ValueHolderPtr SendEvents(int64_t logic_stream_id, const std::vector<int64_t> &l
   return SplitSendEvents(logic_stream_id, logic_event_ids, global_data).record_holder;
 }
 
-WaitEventHolders SplitWaitEvents(int64_t logic_stream_id, const std::vector<int64_t> &logic_event_ids,
-                                 LoweringGlobalData &global_data) {
-  auto inputs = PrepareEventInputs(logic_stream_id, logic_event_ids, global_data);
-  auto wait_holder = ValueHolder::CreateVoid<bg::ValueHolder>(
-      "WaitEvent", {inputs[static_cast<size_t>(SendEventsInput::kStream)],
-                    inputs[static_cast<size_t>(SendEventsInput::kLogicEventIds)],
-                    inputs[static_cast<size_t>(SendEventsInput::kAllEvents)],
-                    inputs[static_cast<size_t>(SendEventsInput::kAllRtEvents)]});
-  auto apply_holder = ValueHolder::CreateVoid<bg::ValueHolder>("ApplyWaitEventMemoryState", inputs);
-  (void)ValueHolder::AddDependency(wait_holder, apply_holder);
-  return {wait_holder, apply_holder};
-}
-
 ValueHolderPtr WaitEvents(int64_t logic_stream_id, const std::vector<int64_t> &logic_event_ids,
                           LoweringGlobalData &global_data) {
-  return SplitWaitEvents(logic_stream_id, logic_event_ids, global_data).apply_holder;
+  return ValueHolder::CreateVoid<bg::ValueHolder>("WaitEvents",
+                                                  PrepareEventInputs(logic_stream_id, logic_event_ids, global_data));
 }
 
 HyperStatus LoweringAccessMemCrossStream(const ge::NodePtr &curr_compute_node,
