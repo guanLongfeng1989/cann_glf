@@ -13,6 +13,7 @@
 #include <condition_variable>
 #include <memory>
 #include <gtest/gtest.h>
+#include <cstdlib>
 #include "ge/ge_api.h"
 #include "graph/debug/ge_attr_define.h"
 #include "framework/common/framework_types_internal.h"
@@ -166,6 +167,7 @@ class HeterogeneousRuntimeTest : public testing::Test {
     std::string st_dir_path = ge::PathUtils::Join({ge::EnvPath().GetAirBasePath(), "/tests/dflow/runner/st/"});
     auto real_path = st_dir_path + "st_run_data/json/helper_runtime/host/numa_config.json";
     setenv("RESOURCE_CONFIG_PATH", real_path.c_str(), 1);
+    setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   }
   void TearDown() {
     ExecutionRuntime::FinalizeExecutionRuntime();
@@ -174,6 +176,7 @@ class HeterogeneousRuntimeTest : public testing::Test {
     mock_method = nullptr;
     RuntimeStub::Reset();
     unsetenv("RESOURCE_CONFIG_PATH");
+    unsetenv("AUTOFUSE_FLAGS");
   }
 };
 

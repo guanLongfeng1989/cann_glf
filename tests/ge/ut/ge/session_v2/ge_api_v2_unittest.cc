@@ -1285,6 +1285,7 @@ TEST_F(UtestGeApiV2, run_graph_with_stream_with_dynamic) {
 }
 
 TEST_F(UtestGeApiV2, run_graph_with_stream_with_multi_batch) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   vector<gert::Tensor> inputs(1);
   vector<gert::Tensor> outputs(1);
   std::vector<uint8_t> data({1, 2, 3, 4});
@@ -1334,9 +1335,11 @@ TEST_F(UtestGeApiV2, run_graph_with_stream_with_multi_batch) {
   EXPECT_EQ(GEFinalizeV2(), SUCCESS);
   RuntimeStub::Reset();
   ge_env.Reset();
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestGeApiV2, CompileGraph_Success_MultiGraphParallelCompile) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   vector<gert::Tensor> inputs(1);
   vector<gert::Tensor> outputs(1);
   std::vector<uint8_t> data({1, 2, 3, 4});
@@ -1388,9 +1391,11 @@ TEST_F(UtestGeApiV2, CompileGraph_Success_MultiGraphParallelCompile) {
   EXPECT_EQ(GEFinalizeV2(), SUCCESS);
   RuntimeStub::Reset();
   ge_env.Reset();
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestGeApiV2, GetCompiledGraph_Success) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   vector<gert::Tensor> inputs(1);
   vector<gert::Tensor> outputs(1);
   std::vector<uint8_t> data({1, 2, 3, 4});
@@ -1432,9 +1437,11 @@ TEST_F(UtestGeApiV2, GetCompiledGraph_Success) {
   EXPECT_EQ(session.GetCompiledModel(graph_id, model_buffer), SUCCESS);
   RuntimeStub::Reset();
   ge_env.Reset();
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestGeApiV2, GetCompiledGraph_Failed_InvalidOption) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   vector<gert::Tensor> inputs(1);
   vector<gert::Tensor> outputs(1);
   std::vector<uint8_t> data({1, 2, 3, 4});
@@ -1477,6 +1484,7 @@ TEST_F(UtestGeApiV2, GetCompiledGraph_Failed_InvalidOption) {
   EXPECT_NE(session.GetCompiledModel(graph_id, model_buffer), SUCCESS);
   RuntimeStub::Reset();
   ge_env.Reset();
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestGeApiV2, GetCompiledGraph_Failed_NotCompiled) {
@@ -1636,6 +1644,7 @@ TEST_F(UtestGeApiV2, Session_oo_init_param_invalid) {
 }
 
 TEST_F(UtestGeApiV2, RunGraph_Success_CallBack) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   std::map<AscendString, AscendString> options;
   options[ge::OPTION_HOST_ENV_OS] = "linux";
   options[ge::OPTION_HOST_ENV_CPU] = "x86_64";
@@ -1678,9 +1687,11 @@ TEST_F(UtestGeApiV2, RunGraph_Success_CallBack) {
   EXPECT_EQ(call_count, 1U);
   RuntimeStub::Reset();
   ge_env.Reset();
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestGeApiV2, RunGraphAsync_Success_WithCompileAndLoad) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   std::map<AscendString, AscendString> options;
   options[ge::OPTION_HOST_ENV_OS] = "linux";
   options[ge::OPTION_HOST_ENV_CPU] = "x86_64";
@@ -1731,6 +1742,7 @@ TEST_F(UtestGeApiV2, RunGraphAsync_Success_WithCompileAndLoad) {
   EXPECT_EQ(call_count, 1U);
   RuntimeStub::Reset();
   ge_env.Reset();
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestGeApiV2, RunGraphAsync_Success_OnlyAdd) {
@@ -1767,6 +1779,7 @@ TEST_F(UtestGeApiV2, RunGraphAsync_Success_OnlyAdd) {
 }
 
 TEST_F(UtestGeApiV2, RunGraphAsync_Success_WithOnlyCompile) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   std::map<AscendString, AscendString> options;
   options[ge::OPTION_HOST_ENV_OS] = "linux";
   options[ge::OPTION_HOST_ENV_CPU] = "x86_64";
@@ -1816,9 +1829,11 @@ TEST_F(UtestGeApiV2, RunGraphAsync_Success_WithOnlyCompile) {
   EXPECT_EQ(call_count, 1U);
   RuntimeStub::Reset();
   ge_env.Reset();
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestGeApiV2, RunGraphAsync_Success_WithOnlyLoad) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   std::map<AscendString, AscendString> options;
   options[ge::OPTION_HOST_ENV_OS] = "linux";
   options[ge::OPTION_HOST_ENV_CPU] = "x86_64";
@@ -1869,9 +1884,11 @@ TEST_F(UtestGeApiV2, RunGraphAsync_Success_WithOnlyLoad) {
   EXPECT_EQ(call_count, 1U);
   RuntimeStub::Reset();
   ge_env.Reset();
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestGeApiV2, RunGraph_Success_WithCompileAndLoadGraph) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   std::map<AscendString, AscendString> options;
   options[ge::OPTION_HOST_ENV_OS] = "linux";
   options[ge::OPTION_HOST_ENV_CPU] = "x86_64";
@@ -1906,9 +1923,11 @@ TEST_F(UtestGeApiV2, RunGraph_Success_WithCompileAndLoadGraph) {
   EXPECT_EQ(session.RunGraph(1, inputs, outputs), SUCCESS);
   RuntimeStub::Reset();
   ge_env.Reset();
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestGeApiV2, RunGraph_Success_OnlyAdd) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   std::map<AscendString, AscendString> options;
   options[ge::OPTION_HOST_ENV_OS] = "linux";
   options[ge::OPTION_HOST_ENV_CPU] = "x86_64";
@@ -1941,6 +1960,7 @@ TEST_F(UtestGeApiV2, RunGraph_Success_OnlyAdd) {
   EXPECT_EQ(session.RunGraph(1, inputs, outputs), SUCCESS);
   RuntimeStub::Reset();
   ge_env.Reset();
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestGeApiV2, RunGraph_Success_WithOnlyLoadGraph) {

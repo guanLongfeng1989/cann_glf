@@ -353,6 +353,7 @@ TEST_F(UtestNanoModelSaveHelper, GenHostFuncExeom) {
 }
 
 TEST_F(UtestNanoModelSaveHelper, GenSwitchByIndexExeom) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   /**
    *       Data    Data
    *         \      /
@@ -538,9 +539,11 @@ TEST_F(UtestNanoModelSaveHelper, GenSwitchByIndexExeom) {
   system("rm -rf outputfile.exeom");
   system("rm -rf outputfile.dbg");
   unsetenv("LD_LIBRARY_PATH");
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestNanoModelSaveHelper, GenLabelGotoExExeom) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   /**
    *       Data
    *         \
@@ -688,6 +691,7 @@ TEST_F(UtestNanoModelSaveHelper, GenLabelGotoExExeom) {
     EXPECT_NE(nano_model_helper.SaveToExeOmModel(ge_model, output_file, model), SUCCESS);
   }
   unsetenv("LD_LIBRARY_PATH");
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestNanoModelSaveHelper, GenExeomSubGraph) {

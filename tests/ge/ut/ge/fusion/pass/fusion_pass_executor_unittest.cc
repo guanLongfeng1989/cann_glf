@@ -1681,6 +1681,7 @@ TEST_F(UtestFusionPassExecutor, PythonPassBridgeCApi_LoadsConfiguredNativeModule
 }
 
 TEST_F(UtestFusionPassExecutor, PythonFusionBasePass_PybindBridge_RunSuccess) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   EnsureSharedPybindPassFile();
   const auto &marker_file = GetSharedPybindMarkerFilePath();
   (void)remove(marker_file.c_str());
@@ -1695,9 +1696,11 @@ TEST_F(UtestFusionPassExecutor, PythonFusionBasePass_PybindBridge_RunSuccess) {
   EXPECT_EQ(pass_executor.RunPasses(target_compute_graph, CustomPassStage::kAfterInferShape), SUCCESS);
   EXPECT_EQ(pass_executor.RunPasses(target_compute_graph, CustomPassStage::kAfterInferShape), SUCCESS);
   EXPECT_EQ(ReadFile(marker_file), expected_graph_name + "|PythonPybindBridgePass");
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestFusionPassExecutor, PythonFusionBasePass_PybindBridge_RunFailedOnPythonException) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   EnsureSharedPybindPassFile();
   ScopedEnvVar scoped_py_pass_path(kEnvPythonPassPath, GetSharedPybindPassFilePath());
   ASSERT_EQ(RegisterPythonPassesFromPlugin(), SUCCESS);
@@ -1706,9 +1709,11 @@ TEST_F(UtestFusionPassExecutor, PythonFusionBasePass_PybindBridge_RunFailedOnPyt
   auto target_compute_graph = gert::ShareGraph::BuildSingleNodeGraph();
   FusionPassExecutor pass_executor;
   EXPECT_EQ(pass_executor.RunPasses(target_compute_graph, CustomPassStage::kAfterBuiltinFusionPass), FAILED);
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestFusionPassExecutor, PythonPatternFusionPass_PybindBridge_RunSuccess) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   EnsureSharedPybindPatternPassFile();
   const auto &marker_file = GetSharedPybindPatternMarkerFilePath();
   (void)remove(marker_file.c_str());
@@ -1744,9 +1749,11 @@ TEST_F(UtestFusionPassExecutor, PythonPatternFusionPass_PybindBridge_RunSuccess)
   EXPECT_EQ(add_node_count, 0U);
   EXPECT_EQ(const_node_count, 0U);
   EXPECT_EQ(pass_executor.RunPasses(target_compute_graph, CustomPassStage::kAfterInferShape), SUCCESS);
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestFusionPassExecutor, PythonPatternFusionPass_PybindBridge_MatcherConfigTakesEffect) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   EnsureSharedPybindPatternMatcherConfigPassFile();
   const auto &marker_file = GetSharedPybindPatternMatcherConfigMarkerFilePath();
   (void)remove(marker_file.c_str());
@@ -1781,9 +1788,11 @@ TEST_F(UtestFusionPassExecutor, PythonPatternFusionPass_PybindBridge_MatcherConf
   }
   EXPECT_EQ(add_node_count, 1U);
   EXPECT_EQ(const_node_count, 1U);
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestFusionPassExecutor, PythonDecomposePass_PybindBridge_RunSuccess) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   EnsureSharedPybindDecomposePassFile();
   const auto &marker_file = GetSharedPybindDecomposeMarkerFilePath();
   (void)remove(marker_file.c_str());
@@ -1816,6 +1825,7 @@ TEST_F(UtestFusionPassExecutor, PythonDecomposePass_PybindBridge_RunSuccess) {
   }
   EXPECT_EQ(add_node_count, 0U);
   EXPECT_EQ(pass_executor.RunPasses(target_compute_graph, CustomPassStage::kAfterInferShape), SUCCESS);
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestFusionPassExecutor, PythonPatternFusionPass_CreateAndDestroy) {

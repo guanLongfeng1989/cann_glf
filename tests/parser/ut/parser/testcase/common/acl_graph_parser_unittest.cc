@@ -138,6 +138,7 @@ TEST_F(UtestAclGraphParser, test_CheckConflictIdentifier) {
 }
 
 TEST_F(UtestAclGraphParser, test_AddCustomAndConflictLayer) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   Status ret;
   char *custom_proto_file = "../parser/parser/caffe/caffe_parser_internal.h";
   ge::ProtoFileParser op;
@@ -148,9 +149,11 @@ TEST_F(UtestAclGraphParser, test_AddCustomAndConflictLayer) {
   custom_proto_file = "/dev/ge";
   ret = op.ProtoFileParser::AddCustomAndConflictLayer(custom_proto_file, write_tmp);
   EXPECT_EQ(ret, FAILED);
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestAclGraphParser, test_FindConflictLine) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   Status ret;
   ProtoFileParser op;
   int identifier = 0;
@@ -165,9 +168,11 @@ TEST_F(UtestAclGraphParser, test_FindConflictLine) {
   ret = op.FindConflictLine("../tests/parser/ut/parser/testcase/common/acl_graph_parser_unittest.cc", identifier,
                             dest_line);
   EXPECT_EQ(ret, SUCCESS);
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestAclGraphParser, test_ParseProtoFile) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   Status ret;
   ProtoFileParser op;
   std::string dest_line;
@@ -176,9 +181,11 @@ TEST_F(UtestAclGraphParser, test_ParseProtoFile) {
   string proto_file = "../tests/parser/ut/parser/testcase/tensorflow_parser_testcase/tensorflow_parser_unittest.cc";
   ret = op.ParseProtoFile(proto_file, identifier_op_map, op_identifier_map);
   EXPECT_EQ(ret, SUCCESS);
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestAclGraphParser, test_AddCustomAndConflictMessage) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   Status ret;
   ProtoFileParser op;
   std::ofstream write_tmp;
@@ -186,15 +193,18 @@ TEST_F(UtestAclGraphParser, test_AddCustomAndConflictMessage) {
   const char *proto_file = file.c_str();
   ret = op.AddCustomAndConflictMessage(proto_file, write_tmp);
   EXPECT_EQ(ret, SUCCESS);
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestAclGraphParser, test_RecordProtoMessage) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   Status ret;
   ProtoFileParser op;
   std::string file = "../parser/parser/caffe/caffe_parser_internal.h";
   const char *proto_file = file.c_str();
   ret = op.RecordProtoMessage(proto_file);
   EXPECT_EQ(ret, SUCCESS);
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestAclGraphParser, test_WriteCaffeProtoFile) {

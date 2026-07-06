@@ -2043,6 +2043,7 @@ TEST_F(UtestComputeGraph, SetGraphOutNodesInfo_RepeatSet_UpdateDataEdge) {
 }
 
 TEST_F(UtestComputeGraph, SetGraphTargetNodesInfo_RepeatSet) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   auto builder = ut::GraphBuilder("graph");
   const auto &node1 = builder.AddNode("node1", "node1", 1, 1);
   const auto &node2 = builder.AddNode("node2", "node2", 1, 1);
@@ -2057,6 +2058,7 @@ TEST_F(UtestComputeGraph, SetGraphTargetNodesInfo_RepeatSet) {
   ASSERT_EQ(net_output->GetInControlNodesSize(), 2U);
   ASSERT_EQ(net_output->GetInControlNodes().at(0), node1);
   ASSERT_EQ(net_output->GetInControlNodes().at(1), node2);
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestComputeGraph, SetGraphOutNodesInfo_SetGraphTargetNodesInfo_NodeIsBothOutputAndTarget) {

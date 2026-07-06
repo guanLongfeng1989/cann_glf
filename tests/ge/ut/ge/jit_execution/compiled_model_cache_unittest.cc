@@ -187,6 +187,7 @@ TEST_F(CompiledModelCacheUT, check_emplace_gep_option) {
  * the EO/EP/GEPs can be correctly loaded
  */
 TEST_F(CompiledModelCacheUT, check_restore_cache) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   /* initialize the ids, graph_keys and dirs */
   /* generate the mock user_graph */
   auto user_graph_ptr = JitShareGraph::AllNormalNodes();
@@ -220,6 +221,7 @@ TEST_F(CompiledModelCacheUT, check_restore_cache) {
   mocker.CheckMemObjResult(order_restore, cmc_restore);
 
   EXPECT_EQ(graph_manager.Finalize(), ge::SUCCESS);
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(CompiledModelCacheUT, check_restore_execution_order_dir_not_exist) {

@@ -1080,6 +1080,15 @@ std::string GetAutofuseFlagValue(const std::string &option) {
   return "";
 }
 
+bool IsDisableAutofuse() {
+  // 新的自动融合配置选项
+  if (GetAutofuseFlagValue(kAutoFuseEnableOption) == "false") {
+    GELOGI("Option --enable_autofuse=false is set in env AUTOFUSE_FLAGS, skip autofuse.");
+    return true;
+  }
+  return false;
+}
+
 Status CheckInsertOpConfParamValid(const std::string &insert_op_conf) {
   if ((!insert_op_conf.empty()) && (!CheckInputPathValid(insert_op_conf, "--insert_op_conf"))) {
     GELOGE(ge::PARAM_INVALID, "[Check][InputPath]file not found: %s", insert_op_conf.c_str());
@@ -1856,7 +1865,7 @@ Status CheckOptimizationOptionValid(const std::map<std::string, std::string> &op
   return SUCCESS;
 }
 bool EnableSliceSchedule() {
-  static const bool kSliceSheduleEnable = ((ge::GetAutofuseFlagValue(kAutoFuseEnableOption) == "true") &&
+  static const bool kSliceSheduleEnable = (!IsDisableAutofuse() &&
                                            (ge::GetAutofuseFlagValue(kSliceScheduleOption) == "true"));
   return kSliceSheduleEnable;
 }

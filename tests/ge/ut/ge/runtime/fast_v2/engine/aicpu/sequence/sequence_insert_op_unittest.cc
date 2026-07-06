@@ -527,6 +527,7 @@ TEST_F(SequenceInsertComputeTest, input_index_idx_addr_null) {
 }
 
 TEST_F(SequenceInsertComputeTest, int64_fail) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   uint64_t session_id = 1;
   uint64_t container_id = 1;
   uint32_t input_num = 3;
@@ -611,6 +612,7 @@ TEST_F(SequenceInsertComputeTest, int64_fail) {
           .Build();
   auto context = kernelHolder.GetContext<KernelContext>();
   ASSERT_EQ(sequenceInsertCompute->run_func(context), ge::PARAM_INVALID);
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(SequenceInsertComputeTest, output_null) {

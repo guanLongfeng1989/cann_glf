@@ -941,6 +941,7 @@ TEST_F(FlowModelCacheTest, save_and_load_flow_model_with_invalid_graph_key) {
 }
 
 TEST_F(FlowModelCacheTest, save_and_load_flow_model_with_udf) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   SetCacheDirOption("./ut_cache_dir");
   SetGraphKeyOption("graph_key_flow_model_with_udf1");
 
@@ -986,9 +987,11 @@ TEST_F(FlowModelCacheTest, save_and_load_flow_model_with_udf) {
     EXPECT_EQ(udf_model_num, 1);
     EXPECT_EQ(ge_root_model_num, 1);
   }
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(FlowModelCacheTest, save_and_load_flow_model_check_priority) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   SetCacheDirOption("./ut_cache_dir");
   SetGraphKeyOption("graph_key_flow_model_with_udf1");
   auto graph = FakeComputeGraph("root_graph");
@@ -1037,6 +1040,7 @@ TEST_F(FlowModelCacheTest, save_and_load_flow_model_check_priority) {
     EXPECT_EQ(ge_root_model_num, 1);
     EXPECT_EQ(load_flow_model->GetModelsEschedPriority(), models_esched_priority);
   }
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(FlowModelCacheTest, save_and_load_flow_model_compile_and_deploy) {
@@ -1145,6 +1149,7 @@ TEST_F(FlowModelCacheTest, load_and_save_flow_model) {
 }
 
 TEST_F(FlowModelCacheTest, save_and_load_sub_flow_model) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   auto graph = FakeComputeGraph("graph1");
   graph->SetExtAttr<std::string>("_graph_info_for_data_flow_cache", "graph_info");
   graph->SetExtAttr<std::string>("_udf_om_file_for_data_flow_cache", graph->GetName() + "/" + "test1_release.om");
@@ -1217,9 +1222,11 @@ TEST_F(FlowModelCacheTest, save_and_load_sub_flow_model) {
     EXPECT_NE(load_flow_model->GetModelRelation(), nullptr);
     ASSERT_EQ(load_flow_model->GetSubmodels().size(), 2);
   }
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(FlowModelCacheTest, save_and_load_sub_flow_model_manual_check) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   auto graph = FakeComputeGraph("graph1");
   graph->SetExtAttr<std::string>("_graph_info_for_data_flow_cache", "graph_info");
   FlowModelPtr flow_model = BuildFlowModelWithUdf("flow_model1", graph);
@@ -1298,9 +1305,11 @@ TEST_F(FlowModelCacheTest, save_and_load_sub_flow_model_manual_check) {
     matched = flow_model_cache_for_load.TryLoadCompileResultFromCache(compile_result);
     ASSERT_EQ(matched, false);
   }
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(FlowModelCacheTest, save_and_load_sub_flow_model_no_need) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   auto graph = FakeComputeGraph("graph1");
   graph->SetExtAttr<bool>("_is_built_in_for_data_flow", true);
   FlowModelCache flow_model_cache;
@@ -1323,9 +1332,11 @@ TEST_F(FlowModelCacheTest, save_and_load_sub_flow_model_no_need) {
   EXPECT_EQ(ret, SUCCESS);
   ret = flow_model_cache.TryLoadFlowModelFromCache(graph_no_cache, load_flow_model);
   EXPECT_EQ(ret, SUCCESS);
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(FlowModelCacheTest, save_and_load_sub_flow_model_failed) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   auto fake_graph2 = FakeComputeGraph("graph2");
   fake_graph2->SetExtAttr<std::string>("_graph_info_for_data_flow_cache", "graph_info");
   AttrUtils::SetStr(*fake_graph2, ATTR_NAME_PROCESS_NODE_ENGINE_ID, PNE_ID_NPU);
@@ -1372,6 +1383,7 @@ TEST_F(FlowModelCacheTest, save_and_load_sub_flow_model_failed) {
   EXPECT_EQ(ret, SUCCESS);
   auto cache_release_info = fake_graph3->TryGetExtAttr<std::string>("_cache_graph_info_for_data_flow_cache", "");
   EXPECT_EQ(cache_release_info, "");
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(FlowModelCacheTest, save_flow_model_open_lock_file_failed) {

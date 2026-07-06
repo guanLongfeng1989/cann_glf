@@ -384,6 +384,7 @@ TEST_F(SequenceEraseComputeTest, input_handle_addr_null) {
 }
 
 TEST_F(SequenceEraseComputeTest, int64_fail) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   uint64_t session_id = 1;
   uint64_t container_id = 1;
   uint32_t input_num = 2;
@@ -451,6 +452,7 @@ TEST_F(SequenceEraseComputeTest, int64_fail) {
           .Build();
   auto context = kernelHolder.GetContext<KernelContext>();
   ASSERT_EQ(sequenceEraseCompute->run_func(context), ge::PARAM_INVALID);
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(SequenceEraseComputeTest, output_null) {

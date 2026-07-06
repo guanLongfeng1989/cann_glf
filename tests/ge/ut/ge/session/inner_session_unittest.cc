@@ -702,6 +702,7 @@ TEST_F(UtestInnerSession, ForkGraph_GraphIdExists_Failed) {
 }
 
 TEST_F(UtestInnerSession, ForkAndLoadGraph_SUCCESS) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   GeRunningEnvFaker().InstallDefault();
   GeRunningEnvFaker ge_env;
   ge_env.Reset()
@@ -770,6 +771,7 @@ TEST_F(UtestInnerSession, ForkAndLoadGraph_SUCCESS) {
   rtstub.Clear();
   ge_env.InstallDefault();
   ge_env.Reset();
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestInnerSession, DumpDebugJSONPrint_graph_not_exist) {

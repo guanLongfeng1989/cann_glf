@@ -1202,6 +1202,7 @@ ge::graphStatus GetShapeInferShape(ge::Operator &op) {
 }
 
 TEST_F(UtestGeApi, run_graph_with_stream_with_multi_batch) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   vector<Tensor> inputs;
   vector<Tensor> outputs;
   ge::Tensor tensor1;
@@ -1340,6 +1341,7 @@ TEST_F(UtestGeApi, run_graph_with_stream_with_multi_batch) {
   EXPECT_EQ(GEFinalize(), SUCCESS);
   RuntimeStub::Reset();
   ge_env.Reset();
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestGeApi, GetSessionManager_test) {

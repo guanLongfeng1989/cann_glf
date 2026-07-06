@@ -78,6 +78,7 @@ TEST_F(StreamExecutorUT, GetOrCreateLoaded_ReturnDiffExecutor_WhenStreamDiff) {
   ASSERT_NE(e1, e2);
 }
 TEST_F(StreamExecutorUT, Erase_CreateNew_AfterErase) {
+  setenv("AUTOFUSE_FLAGS", "--enable_autofuse=false;", 1);
   auto graph = ShareGraph::BuildSingleNodeGraph();
   ge::AttrUtils::SetBool(graph, ge::ATTR_SINGLE_OP_SCENE, true);
   graph->TopologicalSorting();
@@ -99,6 +100,7 @@ TEST_F(StreamExecutorUT, Erase_CreateNew_AfterErase) {
   auto e2 = stream_executor->GetOrCreateLoaded((rtStream_t)1, {(rtStream_t)1, nullptr});
   ASSERT_NE(e2, nullptr);
   ASSERT_NE(e1, e2);
+  unsetenv("AUTOFUSE_FLAGS");
 }
 TEST_F(StreamExecutorUT, Erase_Success_EraseNotExists) {
   auto graph = ShareGraph::BuildSingleNodeGraph();
