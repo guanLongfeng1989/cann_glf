@@ -3441,15 +3441,12 @@ HcclResult HcomOpsKernelInfoStore::GetHcclUnfoldStream(const std::string &group,
   uint64_t size = sizeof(ThreadHandle);
   std::string socVersion{};
   if (ge::GetThreadLocalContext().GetOption(ge::SOC_VERSION, socVersion) != ge::GRAPH_SUCCESS) {
-    HCCL_ERROR("[HcomBaseFuns] IsUsingOpenSource get soc version failed");
+    HCCL_ERROR("[HcomOpsKernelInfoStore] GetHcclUnfoldStream get soc version failed");
     return HCCL_E_NOT_FOUND;
   }
   if (socVersion.find("Ascend950") == std::string::npos) {
     rtStream_t aicpuStream = nullptr;
-    HcclResult ret = HcomMc2AiCpuStreamAllocAndGet(group.c_str(), streamMode, &aicpuStream);
-    CHK_PRT_RET(ret != HCCL_SUCCESS, HCCL_ERROR("[HcomMc2AiCpuStreamAllocAndGet] error [%d]", ret), ret);
-    CHK_PRT_RET(aicpuStream == nullptr, HCCL_ERROR("%s group:%s aicpuStream is null", __func__, group.c_str()),
-                HCCL_E_PTR);
+    CHK_RET(HcomMc2AiCpuStreamAllocAndGet(group.c_str(), streamMode, &aicpuStream));
     unfoldStream = aicpuStream;
   } else {
     HCCL_INFO("Get Unfold Stream with Thread");
