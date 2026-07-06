@@ -10,7 +10,6 @@
 
 set(_ge_custom_op_native_sources
         ${CMAKE_CURRENT_SOURCE_DIR}/native_bindings/module.cc
-        ${CMAKE_CURRENT_SOURCE_DIR}/native_bindings/runtime_type_binding.cc
         ${CMAKE_CURRENT_SOURCE_DIR}/native_bindings/context_binding.cc
 )
 
@@ -30,6 +29,7 @@ target_include_directories(_ge_custom_op_native PRIVATE
         ${AIR_CODE_DIR}/inc/external
         ${METADEF_DIR}/inc/external
         ${METADEF_DIR}/pkg_inc
+        ${CMAKE_CURRENT_SOURCE_DIR}/..
         ${CMAKE_SOURCE_DIR}/inc/graph_metadef/external
 )
 
@@ -41,8 +41,11 @@ target_link_libraries(_ge_custom_op_native PRIVATE
         c_sec_headers
         c_sec
         graph
+        -Wl,--no-as-needed
         lowering
         register
+        opp_registry
+        -Wl,--as-needed
 )
 
 set_target_properties(_ge_custom_op_native
@@ -61,3 +64,5 @@ target_compile_options(_ge_custom_op_native PRIVATE
 target_link_options(_ge_custom_op_native PRIVATE
         $<$<CONFIG:Release>:-s>
 )
+
+add_dependencies(_ge_custom_op_native _ge_runtime_native)

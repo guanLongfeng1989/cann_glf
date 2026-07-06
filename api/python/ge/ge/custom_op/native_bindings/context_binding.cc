@@ -11,12 +11,15 @@
 #include "binding_utils.h"
 #include "bindings.h"
 #include "exe_graph/runtime/eager_op_execution_context.h"
+#include "runtime/native_bindings/runtime_type_wrappers.h"
 
 #include <stdexcept>
 
 namespace ge {
 namespace python_custom_op_native {
 namespace {
+namespace runtime_native = ::ge::python_runtime_native;
+
 class BorrowedEagerOpExecutionContext : public BorrowedPtr<gert::EagerOpExecutionContext> {
  public:
   using BorrowedPtr::BorrowedPtr;
@@ -54,18 +57,18 @@ class BorrowedEagerOpExecutionContext : public BorrowedPtr<gert::EagerOpExecutio
     if (tensor == nullptr) {
       throw std::runtime_error("Failed to make output reference input");
     }
-    return py::cast(BorrowedTensor(tensor, GetValidity()));
+    return py::cast(runtime_native::NativeTensor::Borrow(tensor, GetValidity()));
   }
 
   py::object MallocOutputTensor(size_t index, const py::object &shape_obj, const py::object &format_obj,
                                 int32_t dtype) const {
-    const auto &shape = shape_obj.cast<const BorrowedStorageShape &>();
-    const auto &format = format_obj.cast<const BorrowedStorageFormat &>();
+    const auto &shape = shape_obj.cast<const runtime_native::NativeStorageShape &>();
+    const auto &format = format_obj.cast<const runtime_native::NativeStorageFormat &>();
     auto *tensor = Get()->MallocOutputTensor(index, *shape.Get(), *format.Get(), static_cast<ge::DataType>(dtype));
     if (tensor == nullptr) {
       throw std::runtime_error("Failed to malloc output tensor");
     }
-    return py::cast(BorrowedTensor(tensor, GetValidity()));
+    return py::cast(runtime_native::NativeTensor::Borrow(tensor, GetValidity()));
   }
 
   uintptr_t MallocWorkSpace(size_t size) const {
@@ -83,7 +86,7 @@ class BorrowedEagerOpExecutionContext : public BorrowedPtr<gert::EagerOpExecutio
     if (kernel_args == nullptr) {
       throw std::runtime_error("Failed to malloc read-only device args");
     }
-    return py::cast(BorrowedKernelArgs(kernel_args, GetValidity()));
+    return py::cast(runtime_native::NativeKernelArgs::Borrow(kernel_args, GetValidity()));
   }
 
   uintptr_t GetStream() const {
@@ -92,7 +95,7 @@ class BorrowedEagerOpExecutionContext : public BorrowedPtr<gert::EagerOpExecutio
 
  private:
   py::object CastTensor(const gert::Tensor *tensor) const {
-    return py::cast(BorrowedTensor(const_cast<gert::Tensor *>(tensor), GetValidity()));
+    return py::cast(runtime_native::NativeTensor::Borrow(const_cast<gert::Tensor *>(tensor), GetValidity()));
   }
 
   py::object CastRequiredTensor(const gert::Tensor *tensor, const char *message) const {
@@ -128,7 +131,6 @@ void BindEagerOpExecutionContext(py::module_ &m) {
       .def("get_output_tensor", &BorrowedEagerOpExecutionContext::GetOutputTensor, py::arg("index"))
       .def("malloc_read_only_dev_args", &BorrowedEagerOpExecutionContext::MallocReadOnlyDevArgs, py::arg("host_args"))
       .def("get_stream", &BorrowedEagerOpExecutionContext::GetStream)
-      .def_property_readonly("stream", &BorrowedEagerOpExecutionContext::GetStream)
       .def("_invalidate", &BorrowedEagerOpExecutionContext::Invalidate);
   m.def("_borrow_eager_op_execution_context", &BorrowEagerOpExecutionContext, py::arg("ctx_handle"));
 }

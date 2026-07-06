@@ -16,15 +16,11 @@ from __future__ import annotations
 
 __all__ = [
     "EagerOpExecutionContext",
-    "KernelArgs",
-    "Shape",
-    "StorageFormat",
-    "StorageShape",
-    "Tensor",
-    "TensorPlacement",
 ]
 
 from importlib import import_module
+
+from ge.runtime import _native as _runtime_native  # noqa: F401
 
 from ._artifact_utils import find_prebuilt_artifact, load_native_module
 
@@ -39,9 +35,3 @@ def _load_native_module():
 _native = _load_native_module()
 
 EagerOpExecutionContext = _native.EagerOpExecutionContext
-KernelArgs = _native.KernelArgs
-Shape = _native.Shape
-StorageFormat = _native.StorageFormat
-StorageShape = _native.StorageShape
-Tensor = _native.Tensor
-TensorPlacement = _native.TensorPlacement

@@ -12,7 +12,6 @@
 
 namespace ge {
 PYBIND11_MODULE(_ge_custom_op_native, m) {
-  python_custom_op_native::BindRuntimeTypes(m);
   python_custom_op_native::BindEagerOpExecutionContext(m);
 }
 }  // namespace ge

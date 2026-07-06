@@ -110,7 +110,7 @@ target_link_libraries(atc_static PRIVATE
         ge_common_base
         davinci_executor
         gert
-        ge_python_custom_op_runtime
+        custom_op_runtime
         exe_graph
         lowering
         register
