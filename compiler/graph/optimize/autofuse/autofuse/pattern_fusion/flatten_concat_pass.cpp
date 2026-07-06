@@ -59,10 +59,16 @@ bool GetConcatNodeConcatDim(const NodePtr &concat_node, int64_t &node_concat_dim
     int32_t index = op_desc->GetInputIndexByName("concat_dim");
     auto op = ge::OpDescUtils::CreateOperatorFromNode(concat_node);
     const GeTensor *perm_tensor = ge::OpDescUtils::GetInputConstData(op, index);
-    GE_WARN_ASSERT(perm_tensor != nullptr, "concat dim input is not const data");
+    if (perm_tensor == nullptr) {
+      GELOGW("concat dim input is not const data");
+      return false;
+    }
 
     const auto &tensor_desc = perm_tensor->GetTensorDesc();
-    GE_ASSERT_TRUE((tensor_desc.GetShape().GetShapeSize() == 1) || (tensor_desc.GetShape().IsScalar()));
+    if (!((tensor_desc.GetShape().GetShapeSize() == 1) || (tensor_desc.GetShape().IsScalar()))) {
+      GELOGW("concat dim input shape is invalid");
+      return false;
+    }
 
     if (tensor_desc.GetDataType() == DT_INT32) {
       const auto *perm_data = reinterpret_cast<const int32_t *>(perm_tensor->GetData().data());

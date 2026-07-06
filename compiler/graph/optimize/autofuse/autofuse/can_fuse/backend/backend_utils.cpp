@@ -1066,7 +1066,10 @@ Status BackendUtils::FusedApplyViewOpSlice(AscTensorAttr *output_attr, const Nod
 
   TensorAttrInfo temp_pre_out_data_attr;
   AscTensorAttr *pre_output_attr = SliceGetDataPeerOutNodeAttr(node2, data_node);
-  GE_ASSERT_NOTNULL(pre_output_attr);
+  if (pre_output_attr == nullptr) {
+    REPORT_INNER_ERR_MSG("E19999", "Failed to get slice pre output attr, node:%s", node2->GetNamePtr());
+    return FAILED;
+  }
   temp_pre_out_data_attr.axis = pre_output_attr->axis;
   temp_pre_out_data_attr.repeats = pre_output_attr->repeats;
   temp_pre_out_data_attr.strides = pre_output_attr->strides;

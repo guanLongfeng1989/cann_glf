@@ -95,7 +95,10 @@ void ResolveTileMultiples(const T *buffer, const GeShape &shape, std::vector<int
 
 NodePtr AddValueNode(const ComputeGraphPtr &graph, const NodePtr &node, const GeShape &new_const_shape) {
   ConstGeTensorPtr value;
-  GE_ASSERT_TRUE(AttrUtils::GetTensor(node->GetOpDesc(), ATTR_NAME_WEIGHTS, value));
+  if (!AttrUtils::GetTensor(node->GetOpDesc(), ATTR_NAME_WEIGHTS, value) || (value == nullptr)) {
+    GELOGW("Failed to get const value from node %s", node->GetNamePtr());
+    return nullptr;
+  }
   const auto new_const_tensor = MakeShared<GeTensor>();
   GE_ASSERT_NOTNULL(new_const_tensor);
   new_const_tensor->MutableTensorDesc().Update(new_const_shape, FORMAT_ND, value->GetTensorDesc().GetDataType());
@@ -143,7 +146,9 @@ Status DecomposeConst(NodePtr &node, const GeShape &new_const_shape, const std::
   const ComputeGraphPtr &graph = node->GetOwnerComputeGraph();
   GE_ASSERT_NOTNULL(graph);
   auto new_const_node = AddValueNode(graph, node, new_const_shape);
-  GE_ASSERT_NOTNULL(new_const_node);
+  if (new_const_node == nullptr) {
+    return FAILED;
+  }
   GE_ASSERT_SUCCESS(UpdateSymShape(new_const_node, new_const_shape));
   GE_CHK_GRAPH_STATUS_RET(GraphUtils::MoveInCtrlEdges(node, new_const_node));
   GE_CHK_GRAPH_STATUS_RET(GraphUtils::MoveOutCtrlEdges(node, new_const_node));

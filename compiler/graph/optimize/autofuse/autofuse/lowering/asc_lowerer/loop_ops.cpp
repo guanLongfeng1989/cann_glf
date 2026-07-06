@@ -180,6 +180,10 @@ bool PointwiseOp::InferDataType(const std::vector<DataType> &input_dtypes,
 }
 
 CseVar LoadOp::Compute(const LoopCtx &ctx) const {
+  const auto owner_node = src_->GetOwnerNode();
+  if (owner_node == nullptr) {
+    return CseVar();
+  }
   const auto god_spec_iter = ctx.load_2_god_desc.find(this);
   if (god_spec_iter != ctx.load_2_god_desc.end()) {
     std::string buffer = BufferName(src_);
@@ -190,14 +194,28 @@ CseVar LoadOp::Compute(const LoopCtx &ctx) const {
   }
 
   const auto iter = ctx.load_2_index.find(this);
-  GE_WARN_ASSERT(iter != ctx.load_2_index.end(), "LoadOp %s has no index", src_->GetOwnerNode()->GetName().c_str());
+  if (iter == ctx.load_2_index.end()) {
+    GELOGW("LoadOp %s has no index", owner_node->GetName().c_str());
+    return CseVar();
+  }
   const auto &index = *iter->second;
   auto &loop_axis = ctx.loop_axis;
-  const auto desc = src_->GetOwnerNode()->GetOpDesc()->GetOutputDescPtr(src_->GetIdx());
+  const auto op_desc = owner_node->GetOpDesc();
+  if (op_desc == nullptr) {
+    return CseVar();
+  }
+  const auto desc = op_desc->GetOutputDescPtr(src_->GetIdx());
+  if (desc == nullptr) {
+    return CseVar();
+  }
   const auto sym_attr = desc->GetAttrsGroup<SymbolicDescAttr>();
-  GE_WARN_ASSERT(sym_attr != nullptr);
+  if (sym_attr == nullptr) {
+    return CseVar();
+  }
   const auto &dims = sym_attr->symbolic_tensor.GetOriginSymbolShape().GetDims();
-  GE_WARN_ASSERT(dims.size() == index.size());
+  if (dims.size() != index.size()) {
+    return CseVar();
+  }
 
   std::vector<Expression> strides = ContiguousStrides(dims);
   Expression load_index = Symbol(0);

@@ -1020,21 +1020,33 @@ bool CheckAllBranchesSupportBackward(const std::vector<std::vector<NodePtr>> &al
  */
 Status UpdateTopoIdsForMultiRefBackward(const NodePtr &merge_node, const std::vector<NodePtr> &bro_nodes,
                                         AscGraph &graph) {
-  int64_t merge_node_id = merge_node->GetOpDesc()->GetId();
+  const auto merge_op_desc = merge_node->GetOpDesc();
+  if (merge_op_desc == nullptr) {
+    return FAILED;
+  }
+  int64_t merge_node_id = merge_op_desc->GetId();
   size_t bro_nodes_count = bro_nodes.size();
 
   // 更新所有id大于merge_node_id的节点
   for (const auto &node : graph.GetAllNodes()) {
-    int64_t node_id = node->GetOpDesc()->GetId();
+    const auto op_desc = node->GetOpDesc();
+    if (op_desc == nullptr) {
+      return FAILED;
+    }
+    int64_t node_id = op_desc->GetId();
     if (node_id > merge_node_id) {
-      node->GetOpDesc()->SetId(node_id + bro_nodes_count);
+      op_desc->SetId(node_id + bro_nodes_count);
     }
   }
 
   // 更新新插入的Broadcast节点的id
   int64_t current_id = merge_node_id + 1;
   for (const auto &bro_node : bro_nodes) {
-    bro_node->GetOpDesc()->SetId(current_id++);
+    const auto bro_op_desc = bro_node->GetOpDesc();
+    if (bro_op_desc == nullptr) {
+      return FAILED;
+    }
+    bro_op_desc->SetId(current_id++);
   }
 
   return SUCCESS;

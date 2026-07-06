@@ -45,8 +45,11 @@ struct CandidateNodes {
 };
 
 Status GetCseKeyOffset(const NodePtr &node, std::stringstream &ss) {
-  GE_ASSERT_NOTNULL(node->GetOpDesc());
-  const auto &attr = node->GetOpDesc()->GetAttrsGroup<AscNodeAttr>();
+  const auto op_desc = node->GetOpDesc();
+  if (op_desc == nullptr) {
+    return FAILED;
+  }
+  const auto &attr = op_desc->GetAttrsGroup<AscNodeAttr>();
   GE_ASSERT_NOTNULL(attr);
   auto load_attr = dynamic_cast<ascir_op::Load::AscLoadIrAttrDef *>(attr->ir_attr.get());
   GE_ASSERT_NOTNULL(load_attr);
@@ -67,7 +70,11 @@ Status GetCseKeyGatherAxis(const NodePtr &node, std::stringstream &ss) {
 }
 
 Status GetCseKeyScalarValue(const NodePtr &node, std::stringstream &ss) {
-  const auto &attr = node->GetOpDesc()->GetAttrsGroup<AscNodeAttr>();
+  const auto op_desc = node->GetOpDesc();
+  if (op_desc == nullptr) {
+    return FAILED;
+  }
+  const auto &attr = op_desc->GetAttrsGroup<AscNodeAttr>();
   GE_ASSERT_NOTNULL(attr);
   const auto scalar_attr = dynamic_cast<ascir_op::Scalar::AscScalarIrAttrDef *>(attr->ir_attr.get());
   GE_ASSERT_NOTNULL(scalar_attr);

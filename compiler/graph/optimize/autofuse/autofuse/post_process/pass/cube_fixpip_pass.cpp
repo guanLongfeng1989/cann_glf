@@ -23,8 +23,11 @@
 namespace ge {
 namespace {
 Status SetReluAttr(const NodePtr &node) {
-  GE_ASSERT_NOTNULL(node->GetOpDesc());
-  const auto &attr = node->GetOpDesc()->GetAttrsGroup<AscNodeAttr>();
+  const auto op_desc = node->GetOpDesc();
+  if (op_desc == nullptr) {
+    return FAILED;
+  }
+  const auto &attr = op_desc->GetAttrsGroup<AscNodeAttr>();
   GE_ASSERT_NOTNULL(attr);
   if (node->GetType() == kMatMul) {
     auto mm_attr = dynamic_cast<ascir_op::MatMul::AscMatMulIrAttrDef *>(attr->ir_attr.get());
