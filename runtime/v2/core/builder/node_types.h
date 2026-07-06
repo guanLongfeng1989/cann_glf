@@ -124,6 +124,10 @@ inline bool IsCustomOpFuncNode(const char *const node_type) {
   return (strcmp(node_type, "ExecuteCustomOp") == 0);
 }
 
+inline bool IsCustomOpWithInferShapeNode(const char *const node_type) {
+  return (strcmp(node_type, "ExecuteCustomOpWithInferShape") == 0);
+}
+
 inline bool IsExecuteOpPrepareNode(const char *const node_type) {
   return (strcmp(node_type, "ExecuteOpPrepare") == 0);
 }
@@ -153,7 +157,14 @@ inline bool IsLaunchNode(const char *const node_type) {
   return IsAiCoreLaunchNode(node_type) || IsAiCpuLaunchNode(node_type) ||
          (strcmp(node_type, "StarsTaskLaunchKernel") == 0) || IsLaunchFFTSPlusTaskNode(node_type) ||
          IsHcomLaunchNode(node_type) || IsDavinciModelExecuteNode(node_type) || IsExecuteOpFuncNode(node_type) ||
-         IsExecuteOplaunchNode(node_type) || IsCustomOpFuncNode(node_type);
+         IsExecuteOplaunchNode(node_type) || IsCustomOpFuncNode(node_type) || IsCustomOpWithInferShapeNode(node_type);
+}
+
+inline bool IsMixedLaunchMemoryNode(const char *const node_type) {
+  return IsExecuteOpFuncNode(node_type) || IsCustomOpFuncNode(node_type) || IsCustomOpWithInferShapeNode(node_type) ||
+         (strcmp(node_type, "EnsureTensorAtOutMemory") == 0) || (strcmp(node_type, "AicpuFuseHost") == 0) ||
+         (strcmp(node_type, "CopyH2D") == 0) || (strcmp(node_type, "MakeSureTensorAtDevice") == 0) ||
+         (strcmp(node_type, "CopyFlowLaunch") == 0);
 }
 
 inline bool IsCalcSizeNode(const char *const node_type) {

@@ -47,6 +47,7 @@
 **具体原则：**
 
 - 新增kernel实现时，需要支持多线程调用。如果涉及处理临界资源（如内存相关kernel），需要给该kernel打上标记（通过kernel注册时注册ConcurrentCriticalSectionKey接口），以避免多线程执行场景下的资源竞争和异常。
+- RT2 多线程中应优先将内存申请/释放与异步 RTS/ACL 提交拆成独立 Kernel。必须保留混合 Kernel 时，应注册为 memory 临界区并纳入 `IsMixedLaunchMemoryNode`，由 `ExecTask` 在执行前等待 Launch 提交水位线；不得将这类 Kernel 放入 launch worker，避免 launch 线程自等待。
 
 ---
 

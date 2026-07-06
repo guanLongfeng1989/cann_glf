@@ -8,7 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <gtest/gtest.h>
+#include <atomic>
+#include <chrono>
 #include <future>
+#include <thread>
 #include "core/executor/multi_thread_topological/executor/schedule/scheduler/task_scheduler_factory.h"
 #include "core/executor/multi_thread_topological/executor/schedule/scheduler/task_scheduler.h"
 #include "core/executor/multi_thread_topological/executor/schedule/config/task_scheduler_config.h"
@@ -48,10 +51,27 @@ class TaskSchedulerUnitTest : public testing::Test {
 };
 
 bool g_memory_kernel_has_current_scheduler = false;
+std::atomic<bool> g_launch_kernel_finished{false};
+std::atomic<bool> g_mixed_kernel_started_before_launch_finished{false};
 
 UINT32 CheckCurrentSchedulerKernel(KernelRunContext *context) {
   (void)context;
   g_memory_kernel_has_current_scheduler = TaskScheduler::GetCurrentScheduler() != nullptr;
+  return ge::GRAPH_SUCCESS;
+}
+
+UINT32 SlowLaunchKernel(KernelRunContext *context) {
+  (void)context;
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  g_launch_kernel_finished.store(true, std::memory_order_release);
+  return ge::GRAPH_SUCCESS;
+}
+
+UINT32 CheckMixedKernelWaitLaunchSubmitted(KernelRunContext *context) {
+  (void)context;
+  if (!g_launch_kernel_finished.load(std::memory_order_acquire)) {
+    g_mixed_kernel_started_before_launch_finished.store(true, std::memory_order_release);
+  }
   return ge::GRAPH_SUCCESS;
 }
 
@@ -158,16 +178,15 @@ TEST_F(TaskSchedulerUnitTest, should_wait_until_launch_submitted_waterline_reach
   cfg.AddWorkers(1, ExecTaskType::LAUNCH, TaskThreadMode::LOW_LOAD, 1);
 
   FakeExecutionData executionData(10);
-  executionData.KernelAttr({{7, {"conv2d", "SyncStream"}}}).Chain({3, 7, 6}).StartNodes({3});
+  executionData.KernelAttr({{7, {"conv2d", "LaunchKernelWithHandle"}}}).Chain({3, 7, 6}).StartNodes({3});
 
   auto scheduler = TaskSchedulerFactory::GetInstance().Create(cfg);
   ASSERT_TRUE(scheduler != nullptr);
 
   ASSERT_EQ(ge::GRAPH_SUCCESS, scheduler->Prepare(TaskScheduler::ScheduleData{executionData.Data()}));
   auto waterline = scheduler->ReserveLaunchSubmittedWaterline(1U);
-  auto wait_result = std::async(std::launch::async, [&scheduler, waterline] {
-    return scheduler->WaitLaunchSubmitted(waterline);
-  });
+  auto wait_result =
+      std::async(std::launch::async, [&scheduler, waterline] { return scheduler->WaitLaunchSubmitted(waterline); });
   EXPECT_EQ(wait_result.wait_for(std::chrono::milliseconds(10)), std::future_status::timeout);
 
   ASSERT_EQ(kStatusSuccess, scheduler->Schedule());
@@ -218,6 +237,30 @@ TEST_F(TaskSchedulerUnitTest, should_expose_current_scheduler_to_worker_thread) 
   ASSERT_EQ(ge::GRAPH_SUCCESS, scheduler->Prepare(TaskScheduler::ScheduleData{executionData.Data()}));
   ASSERT_EQ(kStatusSuccess, scheduler->Schedule());
   EXPECT_TRUE(g_memory_kernel_has_current_scheduler);
+  delete scheduler;
+}
+
+TEST_F(TaskSchedulerUnitTest, mixed_kernel_should_wait_launch_submitted_before_execute) {
+  TaskSchedulerConfig cfg;
+  cfg.producer_cfg.type = TaskProducerType::KERNEL;
+  cfg.producer_cfg.thread_num = 3;
+  cfg.AddWorkers(1, ExecTaskType::MEMORY, TaskThreadMode::LOW_LOAD, 1);
+  cfg.AddWorkers(1, ExecTaskType::LAUNCH, TaskThreadMode::LOW_LOAD, 1);
+
+  FakeExecutionData execution_data(10);
+  execution_data.KernelAttr({{3, {"conv2d", "LaunchKernelWithHandle"}}, {7, {"conv2d", "ExecuteOpFunc"}}})
+      .Func(3, SlowLaunchKernel)
+      .Func(7, CheckMixedKernelWaitLaunchSubmitted)
+      .StartNodes({3, 7});
+
+  auto scheduler = TaskSchedulerFactory::GetInstance().Create(cfg);
+  ASSERT_TRUE(scheduler != nullptr);
+
+  g_launch_kernel_finished.store(false, std::memory_order_release);
+  g_mixed_kernel_started_before_launch_finished.store(false, std::memory_order_release);
+  ASSERT_EQ(ge::GRAPH_SUCCESS, scheduler->Prepare(TaskScheduler::ScheduleData{execution_data.Data()}));
+  ASSERT_EQ(kStatusSuccess, scheduler->Schedule());
+  EXPECT_FALSE(g_mixed_kernel_started_before_launch_finished.load(std::memory_order_acquire));
   delete scheduler;
 }
 
