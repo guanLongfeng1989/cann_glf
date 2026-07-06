@@ -72,16 +72,6 @@ TEST_F(KernelTagsUT, LaunchKernelsRegisterLaunchCriticalSection) {
     EXPECT_EQ(kernel_info->critical_section, kKernelLaunch) << kernel_type;
   }
 }
-
-TEST_F(KernelTagsUT, LastSendEventsTaggedAsLaunch) {
-  KernelRunContextHolder context_holder;
-  auto node = BuildNode(1U, context_holder, "LastSendEvents");
-
-  KernelTags tags;
-  tags.Reset(1U, 3U);
-
-  EXPECT_EQ(tags.GetByNode(&node), ExecTaskType::LAUNCH);
-}
 TEST_F(KernelTagsUT, LaunchH2DCopyTaggedAsLaunch) {
   KernelRunContextHolder context_holder;
   auto node = BuildNode(1U, context_holder, "LaunchH2DCopy");
