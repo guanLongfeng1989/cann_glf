@@ -3411,7 +3411,6 @@ HcclResult HcomOpsKernelInfoStore::HcomAicpuStreamRegister(ge::GETaskInfo &task)
   // 获取aicpuStream
   rtStream_t aicpuStream = nullptr;
   HcclResult ret = GetHcclUnfoldStream(group, streamMode, aicpuStream);
-  CHK_PRT_RET(ret != HCCL_SUCCESS, HCCL_ERROR("[GetHcclUnfoldStream] error [%d]", ret), ret);
   if (aicpuStream == nullptr) {
     if (orderedStreamCount_[devId][group] > 1) {
       orderedStreamCount_[devId][group]--;
