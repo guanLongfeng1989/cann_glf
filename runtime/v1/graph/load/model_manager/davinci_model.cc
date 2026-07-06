@@ -7674,6 +7674,7 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode,
 
   GE_IF_BOOL_EXEC(is_dump_to_std_enable_, davinci_model_stage_time_[kStageBeforeRtExecute] = std::chrono::system_clock::now());
   GE_IF_BOOL_EXEC(is_prof_enabled, SetProfileTime(ModelProcStage::MODEL_PRE_PROC_END));
+  bool model_execute_profile_started = false;
   if (!task_list_.empty()) {
     // used for debug resource manager
     if (GetDumpProperties().IsDumpOpen() || GetDumpProperties().IsOpDebugOpen()) {
@@ -7681,7 +7682,10 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode,
       GE_CHK_STATUS_RET(UpdateStepInfoWithStream(), "UpdateStepInfoWithStream failed");
     }
 
-    GE_IF_BOOL_EXEC(is_prof_enabled, SetProfileTime(ModelProcStage::MODEL_INFER_START));
+    if (is_prof_enabled) {
+      SetProfileTime(ModelProcStage::MODEL_INFER_START);
+      model_execute_profile_started = true;
+    }
     CANN_PROFILING_STEP_TRACE(model_id_, iterator_count_, 0U, rt_model_stream_);
     GetStageTimestampStart(kMdlExecute);
     aclError rt_ret;
@@ -7696,8 +7700,6 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode,
     GetStageTimestampEnd(kMdlExecute);
     CANN_PROFILING_STEP_TRACE(model_id_, iterator_count_, 1U, rt_model_stream_);
     GE_CHK_RT_EXEC(rt_ret, return RT_ERROR_TO_GE_STATUS(rt_ret));
-
-    GE_IF_BOOL_EXEC(is_prof_enabled, SetProfileTime(ModelProcStage::MODEL_INFER_END));
     iterator_count_++;
   }
   if (is_inner_model_stream_ &&
@@ -7718,6 +7720,9 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode,
     }
   }
   GE_IF_BOOL_EXEC(is_dump_to_std_enable_, davinci_model_stage_time_[kStageAfterRtExecute] = std::chrono::system_clock::now());
+  if (is_prof_enabled && model_execute_profile_started) {
+    SetProfileTime(ModelProcStage::MODEL_INFER_END);
+  }
   GE_IF_BOOL_EXEC(is_prof_enabled, SetProfileTime(ModelProcStage::MODEL_AFTER_PROC_START));
   GetStageTimestampStart(kCopyOutputData);
   ret = CopyOutputData(output_tensor);
@@ -7778,6 +7783,7 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode, 
 
   GE_IF_BOOL_EXEC(is_prof_enabled, SetProfileTime(ModelProcStage::MODEL_PRE_PROC_END));
 
+  bool model_execute_profile_started = false;
   if (!task_list_.empty()) {
     // used for debug resource manager
     if (GetDumpProperties().IsDumpOpen() || GetDumpProperties().IsOpDebugOpen()) {
@@ -7787,7 +7793,10 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode, 
       GE_CHK_STATUS_RET(UpdateStepInfoWithStream(), "UpdateStepInfoWithStream failed");
     }
     // tag_id 0 means step begin, 1 meas step end.
-    GE_IF_BOOL_EXEC(is_prof_enabled, SetProfileTime(ModelProcStage::MODEL_INFER_START));
+    if (is_prof_enabled) {
+      SetProfileTime(ModelProcStage::MODEL_INFER_START);
+      model_execute_profile_started = true;
+    }
     CANN_PROFILING_STEP_TRACE(model_id_, iterator_count_, 0U, rt_model_stream_);
 
     if (is_forbidden_stream_ && is_inner_model_stream_) {
@@ -7804,7 +7813,6 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode, 
       CANN_PROFILING_STEP_TRACE(model_id_, iterator_count_, 1U, rt_model_stream_);
       GE_CHK_RT_EXEC(rt_ret, return RT_ERROR_TO_GE_STATUS(rt_ret));
     }
-    GE_IF_BOOL_EXEC(is_prof_enabled, SetProfileTime(ModelProcStage::MODEL_INFER_END));
     iterator_count_++;
   }
   if ((is_prof_enabled || (ProfilingManager::Instance().ProfilingSubscribeOn()) || (!is_forbidden_stream_)) &&
@@ -7825,6 +7833,9 @@ Status DavinciModel::NnExecute(aclrtStream const stream, const bool async_mode, 
     }
   }
 
+  if (is_prof_enabled && model_execute_profile_started) {
+    SetProfileTime(ModelProcStage::MODEL_INFER_END);
+  }
   GE_IF_BOOL_EXEC(is_prof_enabled, SetProfileTime(ModelProcStage::MODEL_AFTER_PROC_START));
   output_data.index = input_data.index;
   output_data.model_id = model_id_;
