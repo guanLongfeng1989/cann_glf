@@ -3444,10 +3444,7 @@ HcclResult HcomOpsKernelInfoStore::GetHcclUnfoldStream(const std::string &group,
   }
   if (socVersion.find("Ascend950") == std::string::npos) {
     rtStream_t aicpuStream = nullptr;
-    HcclResult ret = HcomMc2AiCpuStreamAllocAndGet(group.c_str(), streamMode, &aicpuStream);
-    CHK_PRT_RET(ret != HCCL_SUCCESS, HCCL_ERROR("[HcomMc2AiCpuStreamAllocAndGet] error [%d]", ret), ret);
-    CHK_PRT_RET(aicpuStream == nullptr, HCCL_ERROR("%s group:%s aicpuStream is null", __func__, group.c_str()),
-                HCCL_E_PTR);
+    CHK_RET(HcomMc2AiCpuStreamAllocAndGet(group.c_str(), streamMode, &aicpuStream));
     unfoldStream = aicpuStream;
   } else {
     HCCL_INFO("Get Unfold Stream with Thread");
