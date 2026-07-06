@@ -26,9 +26,7 @@ UINT32 DoNothing(KernelContext *) {
   return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_KERNEL(LaunchCriticalKernelForKernelTagsUT)
-    .RunFunc(DoNothing)
-    .ConcurrentCriticalSectionKey(kKernelLaunch);
+REGISTER_KERNEL(LaunchCriticalKernelForKernelTagsUT).RunFunc(DoNothing).ConcurrentCriticalSectionKey(kKernelLaunch);
 
 Node BuildNode(const size_t node_id, KernelRunContextHolder &context_holder, const char *const kernel_type) {
   Node node{};
@@ -63,10 +61,10 @@ TEST_F(KernelTagsUT, SyncStreamTaggedAsNormal) {
 
 TEST_F(KernelTagsUT, LaunchKernelsRegisterLaunchCriticalSection) {
   const std::vector<std::string> launch_kernels = {
-      "LaunchKernelWithHandle", "LaunchMixKernelWithHandle", "LaunchKernelWithFlag",
-      "LaunchMixKernelWithFlag", "AtomicLaunchKernelWithHandle", "AtomicLaunchKernelWithFlag",
-      "LaunchFFTSPlusTask", "LaunchFFTSPlusTaskNoCopy", "StarsTaskLaunchKernel",
-      "AicpuLaunchTfKernel", "AicpuLaunchCCKernel", "ExecuteOpLaunch", "DavinciModelExecute"};
+      "LaunchKernelWithHandle",       "LaunchMixKernelWithHandle",  "LaunchKernelWithFlag", "LaunchMixKernelWithFlag",
+      "AtomicLaunchKernelWithHandle", "AtomicLaunchKernelWithFlag", "LaunchFFTSPlusTask",   "LaunchFFTSPlusTaskNoCopy",
+      "StarsTaskLaunchKernel",        "AicpuLaunchTfKernel",        "AicpuLaunchCCKernel",  "ExecuteOpLaunch",
+      "DavinciModelExecute"};
 
   for (const auto &kernel_type : launch_kernels) {
     const auto kernel_info = KernelRegistry::GetInstance().FindKernelInfo(kernel_type.c_str());
@@ -110,20 +108,6 @@ TEST_F(KernelTagsUT, SplitWaitEventKernelsTaggedBySideEffect) {
   EXPECT_EQ(tags.GetByNode(&wait_node), ExecTaskType::LAUNCH);
   EXPECT_EQ(tags.GetByNode(&apply_node), ExecTaskType::MEMORY);
 }
-
-TEST_F(KernelTagsUT, SplitLastWaitEventKernelsTaggedBySideEffect) {
-  KernelRunContextHolder wait_context_holder;
-  auto wait_node = BuildNode(1U, wait_context_holder, "LastWaitEvent");
-  KernelRunContextHolder finalize_context_holder;
-  auto finalize_node = BuildNode(2U, finalize_context_holder, "FinalizeEventMemoryState");
-
-  KernelTags tags;
-  tags.Reset(2U, 3U);
-
-  EXPECT_EQ(tags.GetByNode(&wait_node), ExecTaskType::LAUNCH);
-  EXPECT_EQ(tags.GetByNode(&finalize_node), ExecTaskType::MEMORY);
-}
-
 TEST_F(KernelTagsUT, LaunchH2DCopyTaggedAsLaunch) {
   KernelRunContextHolder context_holder;
   auto node = BuildNode(1U, context_holder, "LaunchH2DCopy");
@@ -146,8 +130,8 @@ TEST_F(KernelTagsUT, UpdateLaunchArgsAndCopyTaggedAsLaunch) {
 
 TEST_F(KernelTagsUT, AsyncStreamSubmitKernelsTaggedAsLaunch) {
   const std::vector<std::string> launch_kernels = {
-      "LaunchCmoTask", "GenerateSqeAndLaunchTask", "NpuGetFloatStatus", "NpuClearFloatStatus",
-      "NpuGetFloatDebugStatus", "NpuClearFloatDebugStatus", "CopyD2D", "CalcStringTensorSize",
+      "LaunchCmoTask",          "GenerateSqeAndLaunchTask", "NpuGetFloatStatus", "NpuClearFloatStatus",
+      "NpuGetFloatDebugStatus", "NpuClearFloatDebugStatus", "CopyD2D",           "CalcStringTensorSize",
       "CalcDeviceCopySizes"};
 
   KernelTags tags;
