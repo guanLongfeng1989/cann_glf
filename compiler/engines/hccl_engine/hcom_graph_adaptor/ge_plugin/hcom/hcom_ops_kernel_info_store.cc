@@ -3447,13 +3447,14 @@ HcclResult HcomOpsKernelInfoStore::GetHcclUnfoldStream(const std::string &group,
     CHK_RET(HcomMc2AiCpuStreamAllocAndGet(group.c_str(), streamMode, &aicpuStream));
     unfoldStream = aicpuStream;
   } else {
-    HCCL_INFO("Get Unfold Stream with Thread");
+    HCCL_INFO("[GetHcclUnfoldStream] Get Unfold Stream with Thread");
     string ctxName = group + "_unfold";
     void *ctx = nullptr;
     uint64_t ctxSize = sizeof(ThreadHandle);
     HcclResult ret = HcclEngineCtxGet(comm, ctxName.c_str(), CommEngine::COMM_ENGINE_CPU_TS, &ctx, &ctxSize);
     if (ret != HCCL_SUCCESS) {
       // ctx不存在，创建新thread并填充到新ctx中
+      HCCL_INFO("[GetHcclUnfoldStream] Create new thread for ctx:%s", ctxName.c_str());
       ThreadHandle threadHandle;
       ctxSize = sizeof(ThreadHandle);
       CHK_RET(HcclThreadAcquire(comm, CommEngine::COMM_ENGINE_CPU, 1, 0, &threadHandle));
