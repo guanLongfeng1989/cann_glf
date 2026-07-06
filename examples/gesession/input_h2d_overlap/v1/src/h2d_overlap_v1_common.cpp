@@ -42,12 +42,10 @@ GraphSpec GetGraphSpec(GraphKind graph_kind) {
 
 std::map<ge::AscendString, ge::AscendString> MakeGlobalOptions(const SampleOptions &options) {
   std::map<ge::AscendString, ge::AscendString> ge_options;
-  ge_options.emplace(ge::AscendString("ge.exec.deviceId"),
-                     ge::AscendString(std::to_string(kDeviceId).c_str()));
+  ge_options.emplace(ge::AscendString("ge.exec.deviceId"), ge::AscendString(std::to_string(kDeviceId).c_str()));
   ge_options.emplace(ge::AscendString("ge.graphRunMode"), ge::AscendString("0"));
   if (options.use_host_input_indexes) {
-    ge_options.emplace(ge::AscendString("ge.exec.hostInputIndexes"),
-                       ge::AscendString("0;1;2;3"));
+    ge_options.emplace(ge::AscendString("ge.exec.hostInputIndexes"), ge::AscendString("0;1;2;3"));
   }
 
   if (options.enable_profiling) {
@@ -57,8 +55,7 @@ std::map<ge::AscendString, ge::AscendString> MakeGlobalOptions(const SampleOptio
                       << "\",\"training_trace\":\"on\",\"task_trace\":\"on\","
                          "\"aicpu\":\"on\",\"aic_metrics\":\"PipeUtilization\","
                          "\"msproftx\":\"off\"}";
-    ge_options.emplace(ge::AscendString("ge.exec.profilingOptions"),
-                       ge::AscendString(profiling_options.str().c_str()));
+    ge_options.emplace(ge::AscendString("ge.exec.profilingOptions"), ge::AscendString(profiling_options.str().c_str()));
   }
   return ge_options;
 }
@@ -105,7 +102,7 @@ float ApplyComputeChain(float input, uint32_t depth) {
 
 void PrintCommonUsage(const char *program) {
   std::cout << "Usage: " << program
-            << " [--dim N] [--overlap auto|force|1|0] [--profiling 0|1]"
+            << " [--dim N] [--overlap 0|1|CONFIG_PATH] [--profiling 0|1]"
                " [--profiling-output DIR] [--iterations N] [--warmup-iterations N]\n";
 }
 
@@ -122,16 +119,14 @@ bool ParseCommonArgs(int argc, char *argv[], SampleOptions &options) {
       options.profiling_output = argv[++i];
     } else if ((arg == "--iterations") && (i + 1 < argc)) {
       const int64_t iterations = std::strtoll(argv[++i], nullptr, 10);
-      if ((iterations <= 0) ||
-          (iterations > static_cast<int64_t>(std::numeric_limits<uint32_t>::max()))) {
+      if ((iterations <= 0) || (iterations > static_cast<int64_t>(std::numeric_limits<uint32_t>::max()))) {
         std::cerr << "Invalid --iterations: " << iterations << "\n";
         return false;
       }
       options.iterations = static_cast<uint32_t>(iterations);
     } else if ((arg == "--warmup-iterations") && (i + 1 < argc)) {
       const int64_t warmup_iterations = std::strtoll(argv[++i], nullptr, 10);
-      if ((warmup_iterations < 0) ||
-          (warmup_iterations > static_cast<int64_t>(std::numeric_limits<uint32_t>::max()))) {
+      if ((warmup_iterations < 0) || (warmup_iterations > static_cast<int64_t>(std::numeric_limits<uint32_t>::max()))) {
         std::cerr << "Invalid --warmup-iterations: " << warmup_iterations << "\n";
         return false;
       }
@@ -151,22 +146,18 @@ bool ParseCommonArgs(int argc, char *argv[], SampleOptions &options) {
     return false;
   }
   if (options.warmup_iterations >= options.iterations) {
-    std::cerr << "--warmup-iterations must be less than --iterations, warmup="
-              << options.warmup_iterations << ", iterations=" << options.iterations << "\n";
+    std::cerr << "--warmup-iterations must be less than --iterations, warmup=" << options.warmup_iterations
+              << ", iterations=" << options.iterations << "\n";
     return false;
   }
   return true;
 }
 
 void PrintSampleSummary(const std::string &mode, const SampleOptions &options) {
-  const size_t per_tensor_bytes =
-      static_cast<size_t>(options.dim) * static_cast<size_t>(options.dim) * sizeof(float);
-  std::cout << "mode=" << mode << ", dim=" << options.dim
-            << ", host_input_count=" << kHostInputCount
-            << ", per_tensor_bytes=" << per_tensor_bytes
-            << ", overlap_option=" << options.overlap_option
-            << ", profiling=" << (options.enable_profiling ? "on" : "off")
-            << ", iterations=" << options.iterations
+  const size_t per_tensor_bytes = static_cast<size_t>(options.dim) * static_cast<size_t>(options.dim) * sizeof(float);
+  std::cout << "mode=" << mode << ", dim=" << options.dim << ", host_input_count=" << kHostInputCount
+            << ", per_tensor_bytes=" << per_tensor_bytes << ", overlap_option=" << options.overlap_option
+            << ", profiling=" << (options.enable_profiling ? "on" : "off") << ", iterations=" << options.iterations
             << ", warmup_iterations=" << options.warmup_iterations
             << ", measured_iterations=" << (options.iterations - options.warmup_iterations) << "\n";
 }
@@ -200,8 +191,7 @@ bool ShouldVerifyEveryIteration(const SampleOptions &options) {
   return options.iterations == 1U;
 }
 
-IterationStats::IterationStats(const SampleOptions &options)
-    : warmup_iterations_(options.warmup_iterations) {}
+IterationStats::IterationStats(const SampleOptions &options) : warmup_iterations_(options.warmup_iterations) {}
 
 void IterationStats::Record(uint32_t iteration, uint64_t elapsed_us) {
   if (iteration < warmup_iterations_) {
@@ -223,10 +213,8 @@ void IterationStats::PrintSummary(const std::string &mode) const {
     return;
   }
   std::cout << mode << " timing summary: warmup_iterations=" << warmup_iterations_
-            << ", measured_iterations=" << measured_iterations_
-            << ", avg_us=" << (total_us_ / measured_iterations_)
-            << ", min_us=" << min_us_
-            << ", max_us=" << max_us_ << "\n";
+            << ", measured_iterations=" << measured_iterations_ << ", avg_us=" << (total_us_ / measured_iterations_)
+            << ", min_us=" << min_us_ << ", max_us=" << max_us_ << "\n";
 }
 
 RuntimeGuard::~RuntimeGuard() {
@@ -357,8 +345,7 @@ bool TensorResources::MakeTensor(void *addr, ge::Placement placement, ge::Tensor
   desc.SetPlacement(placement);
   ge::Tensor data_tensor(desc);
   const auto noop_deleter = [](uint8_t *) {};
-  const ge::graphStatus ret =
-      data_tensor.SetData(reinterpret_cast<uint8_t *>(addr), bytes_, noop_deleter);
+  const ge::graphStatus ret = data_tensor.SetData(reinterpret_cast<uint8_t *>(addr), bytes_, noop_deleter);
   if (ret != ge::GRAPH_SUCCESS) {
     std::cerr << "Tensor::SetData failed, ret=" << ret << "\n";
     return false;
@@ -387,8 +374,7 @@ bool TensorResources::VerifyHostBuffer(const float *actual, size_t element_count
     return false;
   }
   if (element_count != element_count_) {
-    std::cerr << name << " verify failed: element count " << element_count
-              << " != expected " << element_count_ << "\n";
+    std::cerr << name << " verify failed: element count " << element_count << " != expected " << element_count_ << "\n";
     return false;
   }
 
@@ -408,26 +394,21 @@ bool TensorResources::VerifyHostBuffer(const float *actual, size_t element_count
       max_rel_diff = std::max(max_rel_diff, rel);
       max_diff_index = i;
     }
-    if (!std::isfinite(actual[i]) || !std::isfinite(expected) ||
-        ((diff > kAbsTolerance) && (rel > kRelTolerance))) {
-      std::cerr << name << " verify failed at index " << i
-                << ": actual=" << actual[i] << ", expected=" << expected
+    if (!std::isfinite(actual[i]) || !std::isfinite(expected) || ((diff > kAbsTolerance) && (rel > kRelTolerance))) {
+      std::cerr << name << " verify failed at index " << i << ": actual=" << actual[i] << ", expected=" << expected
                 << ", abs_diff=" << diff << ", rel_diff=" << rel << "\n";
       return false;
     }
   }
 
-  std::cout << name << " verify success, element_count=" << element_count_
-            << ", max_abs_diff=" << max_abs_diff
-            << ", max_rel_diff=" << max_rel_diff
-            << ", max_diff_index=" << max_diff_index << "\n";
+  std::cout << name << " verify success, element_count=" << element_count_ << ", max_abs_diff=" << max_abs_diff
+            << ", max_rel_diff=" << max_rel_diff << ", max_diff_index=" << max_diff_index << "\n";
   return true;
 }
 
 bool TensorResources::VerifyDeviceOutput(const std::string &name, GraphKind graph_kind) const {
   std::vector<float> host_output(element_count_);
-  const aclError ret = aclrtMemcpy(host_output.data(), bytes_, output_device_, bytes_,
-                                  ACL_MEMCPY_DEVICE_TO_HOST);
+  const aclError ret = aclrtMemcpy(host_output.data(), bytes_, output_device_, bytes_, ACL_MEMCPY_DEVICE_TO_HOST);
   if (ret != ACL_SUCCESS) {
     std::cerr << name << " verify failed: aclrtMemcpy D2H failed, aclError=" << ret << "\n";
     return false;
@@ -442,12 +423,11 @@ bool TensorResources::VerifyHostOutputs(const std::vector<ge::Tensor> &outputs, 
     return false;
   }
   if (outputs[0].GetSize() != bytes_) {
-    std::cerr << name << " verify failed: output bytes " << outputs[0].GetSize()
-              << " != expected " << bytes_ << "\n";
+    std::cerr << name << " verify failed: output bytes " << outputs[0].GetSize() << " != expected " << bytes_ << "\n";
     return false;
   }
-  return VerifyHostBuffer(reinterpret_cast<const float *>(outputs[0].GetData()),
-                          outputs[0].GetSize() / sizeof(float), name, graph_kind);
+  return VerifyHostBuffer(reinterpret_cast<const float *>(outputs[0].GetData()), outputs[0].GetSize() / sizeof(float),
+                          name, graph_kind);
 }
 
 void TensorResources::Release() {
@@ -477,8 +457,8 @@ ge::Graph BuildOverlapFriendlyGraph(int64_t dim, GraphKind graph_kind) {
   host_inputs.reserve(kHostInputCount);
   for (uint32_t i = 0; i < kHostInputCount; ++i) {
     const std::string name = "host_input_" + std::to_string(i);
-    host_inputs.emplace_back(graph_builder.CreateInput(static_cast<int64_t>(i), name.c_str(),
-                                                       ge::DT_FLOAT, ge::FORMAT_ND, shape));
+    host_inputs.emplace_back(
+        graph_builder.CreateInput(static_cast<int64_t>(i), name.c_str(), ge::DT_FLOAT, ge::FORMAT_ND, shape));
   }
 
   ge::es::EsTensorHolder current = AddComputeChain(host_inputs[0], spec.warmup_depth);
@@ -490,11 +470,10 @@ ge::Graph BuildOverlapFriendlyGraph(int64_t dim, GraphKind graph_kind) {
   return *graph;
 }
 
-bool PrepareGraph(ge::Session &session, const SampleOptions &options, void *load_stream,
-                  bool compile_and_load, GraphKind graph_kind) {
+bool PrepareGraph(ge::Session &session, const SampleOptions &options, void *load_stream, bool compile_and_load,
+                  GraphKind graph_kind) {
   ge::Graph graph = BuildOverlapFriendlyGraph(options.dim, graph_kind);
-  if (!CheckGeStatus(session.AddGraph(kGraphId, graph, MakeGraphOptions(options)),
-                     "Session::AddGraph")) {
+  if (!CheckGeStatus(session.AddGraph(kGraphId, graph, MakeGraphOptions(options)), "Session::AddGraph")) {
     return false;
   }
   if (!compile_and_load) {
