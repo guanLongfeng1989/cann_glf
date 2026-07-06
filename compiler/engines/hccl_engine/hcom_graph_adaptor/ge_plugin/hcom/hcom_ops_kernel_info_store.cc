@@ -3448,15 +3448,16 @@ HcclResult HcomOpsKernelInfoStore::GetHcclUnfoldStream(const std::string &group,
     unfoldStream = aicpuStream;
   } else {
     HCCL_INFO("Get Unfold Stream with Thread");
+    string ctxName = group + "_unfold";
     void *ctx = nullptr;
     uint64_t ctxSize = sizeof(ThreadHandle);
-    HcclResult ret = HcclEngineCtxGet(comm, group.c_str(), CommEngine::COMM_ENGINE_CPU_TS, &ctx, &ctxSize);
+    HcclResult ret = HcclEngineCtxGet(comm, ctxName.c_str(), CommEngine::COMM_ENGINE_CPU_TS, &ctx, &ctxSize);
     if (ret != HCCL_SUCCESS) {
       // ctx不存在，创建新thread并填充到新ctx中
       ThreadHandle threadHandle;
       ctxSize = sizeof(ThreadHandle);
       CHK_RET(HcclThreadAcquire(comm, CommEngine::COMM_ENGINE_CPU, 1, 0, &threadHandle));
-      CHK_RET(HcclEngineCtxCreate(comm, group.c_str(), CommEngine::COMM_ENGINE_CPU_TS, ctxSize, &ctx));
+      CHK_RET(HcclEngineCtxCreate(comm, ctxName.c_str(), CommEngine::COMM_ENGINE_CPU_TS, ctxSize, &ctx));
     }
     // 从ctx获取thread，再转换为stream
     ThreadHandle *threadPtr = reinterpret_cast<ThreadHandle *>(ctx);
