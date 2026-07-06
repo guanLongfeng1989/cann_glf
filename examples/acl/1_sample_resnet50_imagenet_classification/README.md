@@ -4,10 +4,12 @@
 
 该样例主要是基于Onnx ResNet-50网络（单输入、单Batch）实现图片分类的功能。
 
-在该样例中：
+该样例执行步骤：
+
 1.  先使用样例提供的脚本transfer_pic.py，将2张\*.jpg图片都转换为\*.bin格式，同时将图片从1024\*683的分辨率缩放为224\*224。
 2.  加载离线模型om文件，对2张图片进行同步推理，分别得到推理结果，再对推理结果进行处理，输出top5置信度的类别标识。
 
+**说明：**
 在加载离线模型前，提前将Onnx ResNet-50网络的模型文件转换为适配昇腾AI处理器的离线模型。
 
 ## 目录结构
@@ -52,13 +54,14 @@
     请注意，下文中的样例目录均指"examples/acl/1_sample_resnet50_imagenet_classification"目录。
 
 3.  准备ResNet-50模型。
-    1.  获取ResNet-50原始模型。
+
+    ### 3.1 获取ResNet-50原始模型
 
         您可以从以下链接中获取ResNet-50网络的模型文件，并以运行用户将获取的文件上传至开发环境的"样例目录/model"目录下。如果目录不存在，需要自行创建。
 
         -   ResNet-50网络的模型文件（\*.onnx）：单击[Link](https://github.com/onnx/models/blob/main/Computer_Vision/resnet50_Opset16_timm/resnet50_Opset16.onnx)下载该文件。
 
-    2.  将ResNet-50原始模型转换为适配昇腾AI处理器的离线模型（\*.om文件）。
+    ### 3.2 将ResNet-50原始模型转换为适配昇腾AI处理器的离线模型（\*.om文件）
 
         切换到样例目录，执行如下命令(以Atlas A2系列产品为例)：
 
@@ -78,14 +81,19 @@
             ```
 
 4.  准备测试图片。
-    1.  可以按照以下命令获取样例的输入图片，输入图片需要放置到"样例目录/data"目录下。如果目录不存在，需自行创建。如果wget失败，您也可以直接在浏览器中输入以下链接下载后上传至"样例目录/data"目录。
+
+    ### 4.1 获取测试图片
+
+    可以按照以下命令获取样例的输入图片，输入图片需要放置到"样例目录/data"目录下。如果目录不存在，需自行创建。如果wget失败，您也可以直接在浏览器中输入以下链接下载后上传至"样例目录/data"目录。
         ```
         cd "样例目录/data"
         wget https://obs-9be7.obs.cn-east-2.myhuaweicloud.com/models/aclsample/dog1_1024_683.jpg
         wget https://obs-9be7.obs.cn-east-2.myhuaweicloud.com/models/aclsample/dog2_1024_683.jpg
         ```
 
-    2.  切换到"样例目录/data"目录下，执行transfer_pic.py脚本，将\*.jpg转换为\*.bin，同时将图片从1024\*683的分辨率缩放为224\*224。在"样例目录/data"目录下生成2个\*.bin文件。
+    ### 4.2 转换测试图片
+
+    切换到"样例目录/data"目录下，执行transfer_pic.py脚本，将\*.jpg转换为\*.bin，同时将图片从1024\*683的分辨率缩放为224\*224。在"样例目录/data"目录下生成2个\*.bin文件。
 
         ```
         python3 ../scripts/transfer_pic.py
