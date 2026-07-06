@@ -226,6 +226,48 @@ DavinciModel::UpdateKnownNodeArgs(inputs, outputs)
 2. **冻结输入优化**：对于地址不变的输入（Frozen Inputs），在首次执行后从刷新列表中排除，避免不必要的地址更新
 3. **零拷贝支持**：用户提供的 I/O 缓冲区直接映射到设备 Kernel 参数，无需中间拷贝
 
+#### 5.3.3 自定义算子 Args 地址刷新策略
+
+自定义算子在 `CustomTaskInfo` 中下发。对于支持地址刷新的自定义算子，存在两类 args 刷新策略：
+
+| 策略 | 适用算子 | 刷新机制 |
+|------|----------|----------|
+| `kUpdateCallback` | 算子实现 `ArgsUpdater` | 执行前由 `UpdateArgsContext` 回调算子 `UpdateHostArgs`，算子自行重写 host args |
+| `kAnnotatedArgs` | 算子实现 `ArgUpdateableOp`，并通过 `AnnotatedKernelArgs` 描述地址槽位 | 加载/分发阶段调用 `DeclareOfflineLaunch` 构造 args 和槽位描述，注册到 `ModelArgsManager` RefreshInfos，执行前由表驱动刷新 |
+
+`kAnnotatedArgs` 的关键数据流如下：
+
+```
+CustomTaskInfo::Distribute()
+│
+├── ArgUpdateableOp::DeclareOfflineLaunch(OfflineLaunchContext)
+│     自定义算子构造一个或多个 OfflineLaunchTask 和 AnnotatedKernelArgs
+│
+├── OfflineLaunchTask::SetArgs(AnnotatedKernelArgs)
+│     提取 args 字节流和 ge::ArgDesc 槽位描述
+│
+├── CustomTaskInfo::MallocReadOnlyDevArgsImpl(...)
+│     为每个 OfflineLaunchTask 在 args 预留段分配 host/device args
+│     构建 AnnotatedArgsRefreshRecord，记录每个可刷新槽位的 byte_offset、allocation_id、offset
+│
+├── ModelArgsManager::IntegrateCustomOpArgs()
+│     调用 RegisterCustomOpRefreshInfos，将 annotated args slot 注册到 allocation_ids_to_model_args_refresh_infos_addr_all
+│
+└── ModelArgsManager::UpdateHostArgs(active_mem_base_addr)
+      表驱动刷新 host args 中对应槽位为 active_base[allocation_id] + offset
+```
+
+刷新资格由 `CustomOpRegistry::GetArgsRefreshStrategy()` 判定：`ArgsUpdater` 对应 `kUpdateCallback`，`ArgUpdateableOp` 对应 `kAnnotatedArgs`，同时实现两者时 `kUpdateCallback` 优先以兼容既有 callback 行为。`kAnnotatedArgs` 的 `CustomTaskInfo::UpdateHostArgs()` 不再刷新 args，也不回调算子；它只在分发阶段输出 slot 元数据，模型级刷新由 `ModelArgsManager` 统一完成。
+
+`kAnnotatedArgs` 遵循静态 shape 运行时约束：
+
+- 执行热路径不动态申请内存。`AnnotatedArgsRefreshRecord` 在 `Distribute()` 期间构建，执行前只由 `ModelArgsManager::UpdateHostArgs()` 遍历刷新表并重写 host args。
+- 运行时声明式分发允许一次 `DeclareOfflineLaunch()` 中多次 `AddLaunch()`，每个 launch 生成一份 args 分配结果和刷新记录；编译期 TaskDef 生成仍只支持单个真实 kernel launch。
+- 地址计算使用逻辑内存分配表和活跃基址表，刷新公式与现有 args 刷新一致，为 `active_mem_base_addr[allocation_id] + offset`。
+- `kAnnotatedArgs` 第一阶段只注册 64-bit 地址槽，即 `ArgsFormatPolicy::kAddrAll`；H2D 刷新复用现有统一拷贝流程，不打开 `UpdateModelParam_static_bin` custom reserved 段算子化刷新。
+- 对槽位偏移、allocation 越界和地址加法溢出做校验，失败时返回错误，不继续下发错误 args。
+- 不新增 OM 字段，不改变 `DavinciModelCreate`/`DavinciModelCreateV2` 的 KernelContext 输入，也不改变图拆分边界。
+
 ### 5.4 known_node_ 标志的影响
 
 `known_node_` 是区分独立静态模型和混合执行模式下已知形状子图的关键标志。设置此标志后（通过 `SetKnownNode(true)`），`DavinciModel` 的行为发生以下变化：
