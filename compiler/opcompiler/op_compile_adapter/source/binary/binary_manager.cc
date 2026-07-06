@@ -1595,7 +1595,7 @@ bool BinaryManager::CheckIsCanReuseOmBinaryCompileRes(const OpBuildTaskPtr &opTa
 }
 
 bool BinaryManager::ReuseOmBinaryCompileRes(const OpBuildTaskPtr &opTask, bool &hasOmKeyId) {
-  TE_DBGLOG("Process binary om file resuse. (Node = %s).", GetTaskNodeName(opTask).c_str());
+  TE_DBGLOG("Process binary om file reuse. (Node = %s).", GetTaskNodeName(opTask).c_str());
   if (!CheckIsCanReuseOmBinaryCompileRes(opTask)) {
     TE_DBGLOG("Node(%s) cat not reuse om BinaryCompileRes. Need to compile.", GetTaskNodeName(opTask).c_str());
     return false;
@@ -1639,7 +1639,7 @@ bool BinaryManager::MatchAndReuseBinRes(const OpBuildTaskPtr &opTask) {
   TE_DBGLOG("Binary om not matched. Continue to match binary kernel files. (Node = %s)",
             GetTaskNodeName(opTask).c_str());
 
-  TE_DBGLOG("Process binary kernel file resuse. (Node = %s)", GetTaskNodeName(opTask).c_str());
+  TE_DBGLOG("Process binary kernel file reuse. (Node = %s)", GetTaskNodeName(opTask).c_str());
   if (!CheckReuseBinaryCondition(opTask)) {
     DfxInfoManager::Instance().RecordStatistics(StatisticsType::BINARY_REUSE, RecordEventType::RESUE_CHECK_FAIL);
     return false;
@@ -1684,7 +1684,7 @@ bool BinaryManager::BackToSingleCheck(const OpBuildTaskPtr &opTask) {
 }
 
 bool BinaryManager::CanReuseBinaryKernel(const OpBuildTaskPtr &opTask) {
-  TE_DBGLOG("Start to process binary file resuse. (Node = %s).", GetTaskNodeName(opTask).c_str());
+  TE_DBGLOG("Start to process binary file reuse. (Node = %s).", GetTaskNodeName(opTask).c_str());
   TE_FUSION_TIMECOST_START(CanReuseBinaryKernel);
   DfxInfoManager::Instance().RecordStatistics(StatisticsType::BINARY_REUSE, RecordEventType::MATCH);
   if (!CheckConditionsForReuse(opTask)) {
