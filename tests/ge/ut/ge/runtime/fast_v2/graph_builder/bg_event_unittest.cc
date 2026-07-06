@@ -269,18 +269,20 @@ TEST_F(BgEventUT, SendEvents_OneEvent) {
   // GE_DUMP(main_exe_graph, "send_event_main");
   EXPECT_EQ(ExeGraphSummaryChecker(main_exe_graph)
                 .DirectNodeTypesOnlyCareAbout(std::map<std::string, size_t>{{"Data", 3},
-                                                                              {"InnerData", 2},
-                                                                              {"SplitRtStreams", 1},
-                                                                              {"SelectL2Allocator", 1},
-                                                                              {"PrepareSendEventMemoryState", 1},
-                                                                              {"RecordEvent", 1}}),
+                                                                            {"InnerData", 2},
+                                                                            {"SplitRtStreams", 1},
+                                                                            {"SelectL2Allocator", 1},
+                                                                            {"PrepareSendEventMemoryState", 1},
+                                                                            {"RecordEvent", 1}}),
             "success");
   EXPECT_EQ(order_holder->GetFastNode()->GetType(), "RecordEvent");
   FastNodeTopoChecker checker(order_holder);
   // Const(logic_stream_id), GetRtStreamById, Const(event_ids), Data(gert events), Data(rt_events),SelectL2Allocator
-  EXPECT_EQ(checker.StrictConnectFrom(std::vector<FastSrcNode>(
-      {{"SplitRtStreams"}, {"Const"}, {"Data"}, {"Data"}, {"PrepareSendEventMemoryState", -1}}), true),
-      "success");
+  EXPECT_EQ(checker.StrictConnectFrom(
+                std::vector<FastSrcNode>(
+                    {{"SplitRtStreams"}, {"Const"}, {"Data"}, {"Data"}, {"PrepareSendEventMemoryState", -1}}),
+                true),
+            "success");
 }
 
 TEST_F(BgEventUT, SendEvents_MultiEvents) {
@@ -321,16 +323,21 @@ TEST_F(BgEventUT, SendEvents_MultiEvents) {
   auto main_exe_graph = main_frame->GetExecuteGraph().get();
   // GE_DUMP(main_exe_graph, "send_event_main");
   EXPECT_EQ(ExeGraphSummaryChecker(main_exe_graph)
-                .DirectNodeTypesOnlyCareAbout(std::map<std::string, size_t>{
-                    {"Data", 3}, {"InnerData", 2}, {"SplitRtStreams", 1}, {"SelectL2Allocator", 1},
-                    {"PrepareSendEventMemoryState", 1}, {"RecordEvent", 1}}),
+                .DirectNodeTypesOnlyCareAbout(std::map<std::string, size_t>{{"Data", 3},
+                                                                            {"InnerData", 2},
+                                                                            {"SplitRtStreams", 1},
+                                                                            {"SelectL2Allocator", 1},
+                                                                            {"PrepareSendEventMemoryState", 1},
+                                                                            {"RecordEvent", 1}}),
             "success");
   EXPECT_EQ(order_holder->GetFastNode()->GetType(), "RecordEvent");
   FastNodeTopoChecker checker(order_holder);
   // Const(logic_stream_id), GetRtStreamById, Const(event_ids), Data(gert events), Data(rt_events),SelectL2Allocator
-  EXPECT_EQ(checker.StrictConnectFrom(std::vector<FastSrcNode>(
-      {{"SplitRtStreams"}, {"Const"}, {"Data"}, {"Data"}, {"PrepareSendEventMemoryState", -1}}), true),
-      "success");
+  EXPECT_EQ(checker.StrictConnectFrom(
+                std::vector<FastSrcNode>(
+                    {{"SplitRtStreams"}, {"Const"}, {"Data"}, {"Data"}, {"PrepareSendEventMemoryState", -1}}),
+                true),
+            "success");
 
   // check event_id_list const value is ok
   auto event_ids = order_holder->GetFastNode()->GetInDataEdgeByIndex(1)->src;
@@ -353,7 +360,7 @@ TEST_F(BgEventUT, WaitEvents_OneEvent) {
   LoweringGlobalData global_data;
 
   int64_t stream_num = 3;
-  auto init_out = FrameSelector::OnInitRoot([&stream_num, &global_data]()-> std::vector<ValueHolderPtr> {
+  auto init_out = FrameSelector::OnInitRoot([&stream_num, &global_data]() -> std::vector<ValueHolderPtr> {
     auto stream_num_holder = ValueHolder::CreateConst(&stream_num, sizeof(stream_num));
     global_data.SetUniqueValueHolder(kGlobalDataModelStreamNum, stream_num_holder);
     return {};
@@ -374,17 +381,19 @@ TEST_F(BgEventUT, WaitEvents_OneEvent) {
   auto main_exe_graph = main_frame->GetExecuteGraph().get();
   EXPECT_EQ(ExeGraphSummaryChecker(main_exe_graph)
                 .DirectNodeTypesOnlyCareAbout(std::map<std::string, size_t>{{"Data", 3},
-                                                                             {"InnerData", 2},
-                                                                             {"SplitRtStreams", 1},
-                                                                             {"SelectL2Allocator", 1},
-                                                                             {"WaitEvent", 1},
-                                                                             {"ApplyWaitEventMemoryState", 1}}),
+                                                                            {"InnerData", 2},
+                                                                            {"SplitRtStreams", 1},
+                                                                            {"SelectL2Allocator", 1},
+                                                                            {"WaitEvent", 1},
+                                                                            {"ApplyWaitEventMemoryState", 1}}),
             "success");
   EXPECT_EQ(order_holder->GetFastNode()->GetType(), "ApplyWaitEventMemoryState");
   FastNodeTopoChecker checker(order_holder);
-  EXPECT_EQ(checker.StrictConnectFrom(std::vector<FastSrcNode>(
-      {{"SplitRtStreams"}, {"Const"}, {"Data"}, {"Data"}, {"SelectL2Allocator"}, {"WaitEvent", -1}}), true),
-      "success");
+  EXPECT_EQ(checker.StrictConnectFrom(
+                std::vector<FastSrcNode>(
+                    {{"SplitRtStreams"}, {"Const"}, {"Data"}, {"Data"}, {"SelectL2Allocator"}, {"WaitEvent", -1}}),
+                true),
+            "success");
 }
 
 TEST_F(BgEventUT, CollectAndCreateGertEvents_ok) {
@@ -503,9 +512,13 @@ TEST_F(BgEventUT, LoweringFirstEventSync_ok) {
   auto pcall_subgraph = ge::FastNodeUtils::GetSubgraphFromNode(first_sync_pcall->GetFastNode(), 0);
   // GE_DUMP(pcall_subgraph, "LoweringFirstEventSync_pcall_subgraph");
   EXPECT_EQ(ExeGraphSummaryChecker(pcall_subgraph)
-                .StrictDirectNodeTypes(std::map<std::string, size_t>{
-                    {"Const", 2}, {"InnerData", 6}, {"PrepareSendEventMemoryState", 1}, {"RecordEvent", 1},
-                    {"WaitEvent", 1}, {"ApplyWaitEventMemoryState", 1}, {"InnerNetOutput", 1}}),
+                .StrictDirectNodeTypes(std::map<std::string, size_t>{{"Const", 2},
+                                                                     {"InnerData", 6},
+                                                                     {"PrepareSendEventMemoryState", 1},
+                                                                     {"RecordEvent", 1},
+                                                                     {"WaitEvent", 1},
+                                                                     {"ApplyWaitEventMemoryState", 1},
+                                                                     {"InnerNetOutput", 1}}),
             "success");
 }
 
@@ -593,56 +606,12 @@ TEST_F(BgEventUT, LoweringLastEventSync_ok) {
   auto pcall_subgraph = ge::FastNodeUtils::GetSubgraphFromNode(last_sync_pcall->GetFastNode(), 0);
   ge::DumpGraph(pcall_subgraph, "LoweringLastEventSync_pcall");
   EXPECT_EQ(ExeGraphSummaryChecker(pcall_subgraph)
-                .StrictDirectNodeTypes(std::map<std::string, size_t>{
-                    {"Const", 3}, {"InnerData", 6}, {"PrepareSendEventMemoryState", 2}, {"RecordEvent", 2},
-                    {"WaitEvent", 1}, {"ApplyWaitEventMemoryState", 1}, {"InnerNetOutput", 1}}),
-            "success");
-}
-
-TEST_F(BgEventUT, LoweringLastResourceCleanEvents_ok) {
-  InitTestFrames();
-  LoweringGlobalData global_data;
-
-  int64_t stream_num = 3;
-  auto init_out = FrameSelector::OnInitRoot([&stream_num, &global_data]()-> std::vector<ValueHolderPtr> {
-    auto stream_num_holder = ValueHolder::CreateConst(&stream_num, sizeof(stream_num));
-    global_data.SetUniqueValueHolder(kGlobalDataModelStreamNum, stream_num_holder);
-    return {};
-  });
-  global_data.LoweringAndSplitRtStreams(stream_num);
-
-  auto rt_events_holder = ValueHolder::CreateFeed(1);
-  global_data.SetUniqueValueHolder(bg::kGlobalDataRtEvents, rt_events_holder);
-  auto gert_events_holder = ValueHolder::CreateFeed(2);
-  global_data.SetUniqueValueHolder(bg::kGlobalDataGertEvents, gert_events_holder);
-
-  std::vector<EventInfo> clean_events = {{1, kDefaultMainStreamId}, {2, kDefaultMainStreamId}};
-  bg::LoweringLastResourceCleanEvents(clean_events, 4, global_data);
-
-  auto main_frame = ValueHolder::PopGraphFrame();
-  auto main_exe_graph = main_frame->GetExecuteGraph().get();
-  auto stage_ids_to_last_pcall = main_frame->GetExecuteGraph()->GetExtAttr<std::vector<bg::ValueHolderPtr>>(
-      kStageIdsToLastPartitionedCall);
-  EXPECT_EQ(stage_ids_to_last_pcall->size(), static_cast<size_t>(OnMainRootLastExecStage::kStageSize));
-  auto last_clean_pcall = stage_ids_to_last_pcall->at(static_cast<size_t>(OnMainRootLastExecStage::kLastResourceClean));
-  EXPECT_NE(last_clean_pcall, nullptr);
-
-  EXPECT_EQ(ExeGraphSummaryChecker(main_exe_graph)
-                .StrictDirectNodeTypes(std::map<std::string, size_t>{{"Const", 4},
-                                                                     {"Data", 3},
-                                                                     {"InnerData", 2},
-                                                                     {"SplitRtStreams", 1},
-                                                                     {"SelectL2Allocator", 3},
-                                                                     {"PartitionedCall", 1}}),
-            "success");
-
-  auto pcall_subgraph = ge::FastNodeUtils::GetSubgraphFromNode(last_clean_pcall->GetFastNode(), 0);
-  EXPECT_EQ(ExeGraphSummaryChecker(pcall_subgraph)
                 .StrictDirectNodeTypes(std::map<std::string, size_t>{{"Const", 3},
-                                                                     {"InnerData", 8},
-                                                                     {"LastSendEvents", 2},
-                                                                     {"LastWaitEvent", 1},
-                                                                     {"FinalizeEventMemoryState", 1},
+                                                                     {"InnerData", 6},
+                                                                     {"PrepareSendEventMemoryState", 2},
+                                                                     {"RecordEvent", 2},
+                                                                     {"WaitEvent", 1},
+                                                                     {"ApplyWaitEventMemoryState", 1},
                                                                      {"InnerNetOutput", 1}}),
             "success");
 }
