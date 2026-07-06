@@ -470,14 +470,14 @@ ge::Status AicpuGraphOptimizer::SetStreamLabelForOpsParallel(ge::ComputeGraph &g
       continue;
     }
 
-    const std::string lable = node->GetName();
-    auto status = SetStreamLabel(node, lable);
+    const std::string label = node->GetName();
+    auto status = SetStreamLabel(node, label);
     if (status != ge::SUCCESS) {
-      AICPUE_LOGW("[Set][Streamlabel] %s to op:%s(%s) failed.", lable.c_str(), node->GetName().c_str(),
+      AICPUE_LOGW("[Set][Streamlabel] %s to op:%s(%s) failed.", label.c_str(), node->GetName().c_str(),
                   op_type.c_str());
       return ge::FAILED;
     }
-    AICPUE_LOGD("[Set][Streamlabel] %s to op:%s(%s) success.", lable.c_str(), node->GetName().c_str(), op_type.c_str());
+    AICPUE_LOGD("[Set][Streamlabel] %s to op:%s(%s) success.", label.c_str(), node->GetName().c_str(), op_type.c_str());
   }
   return ge::SUCCESS;
 }
