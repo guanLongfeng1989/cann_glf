@@ -4,34 +4,57 @@ AIPP配置文件通过本章节给出的模板进行配置，内容需要满足p
 
 ## 模板使用整体约束
 
-1. **使用配置文件模板时，请将需要配置的参数去注释，并改为合适的值。**
-2. **模板中参数取值都为默认值，实际使用时，如果配置文件中某些参数未配置，则模型转换时自动设置成该模板中相应参数的默认值。**
-3. **静态AIPP场景下，input\_format属性为必选属性，其余属性均为可选配置，如果未配置，则模型转换时自动设置成该模板中相应参数的默认值。**
-4. **由于硬件处理逻辑的限制，配置文件中的参数有如下处理顺序要求：通道交换（rbuv\_swap\_switch）\>图像裁剪（crop ）\> 色域转换（通道交换） \> 数据减均值/归一化 \> 图像边缘填充（padding）。**
-5. AIPP当前支持色域转换、图像裁剪、减均值、乘系数、通道交换、单行模式的能力，**输入图片的类型仅支持RAW和UINT8格式**。
-6. 若输入图片为RGB（由R、G、B三个分量组成的图片），其对应的输入、输出通道顺序，从高地址到低地址依次为：\{R,G,B\}。
-7. 动态AIPP的参数每次推理需要计算，计算需要耗时，所以动态AIPP的性能比静态AIPP性能要差。
-8. 经过AIPP处理后的图片，统一采用NC1HWC0的五维数据格式进行存储：
+- **使用配置文件模板时，请将需要配置的参数去注释，并改为合适的值。**
+- **模板中参数取值都为默认值，实际使用时，如果配置文件中某些参数未配置，则模型转换时自动设置成该模板中相应参数的默认值。**
+- **静态AIPP场景下，input\_format属性为必选属性，其余属性均为可选配置，如果未配置，则模型转换时自动设置成该模板中相应参数的默认值。**
+- **由于硬件处理逻辑的限制，配置文件中的参数有如下处理顺序要求：通道交换（rbuv\_swap\_switch）\>图像裁剪（crop ）\> 色域转换（通道交换） \> 数据减均值/归一化 \> 图像边缘填充（padding）。**
+- AIPP当前支持色域转换、图像裁剪、减均值、乘系数、通道交换、单行模式的能力，**输入图片的类型仅支持RAW和UINT8格式**。
 
-    以原始模型要求的图片为RGB（由R、G、B三个分量组成的图片）为例进行说明，配置了AIPP功能场景下：
+<!-- npu="950,A3,910b,910,310p,310b" id3 -->
+- 抠图约束如下：
+  - 若input_format取值为YUV420SP_U8，load_start_pos_w、load_start_pos_h必须为偶数，Ascend 950PR/Ascend 950DT无偶数要求；若input_format取值为其他值，对load_start_pos_w、load_start_pos_h无约束。
+  - 若开启抠图功能，则src_image_size[W|H] >= crop_size[W|H]+load_start_pos[W|H]。
+<!-- end id3 -->
 
-    - Caffe/ONNX框架数据格式只能设置为NCHW（数据存储格式为RRRRRRGGGGGGBBBBBB）
-    - TensorFlow框架数据格式只能设置为NHWC（数据存储格式为RGBRGBRGBRGBRGBRGB）或NCHW（数据存储格式为RRRRRRGGGGGGBBBBBB）。
+<!-- @ref: ge/res/docs/zh/user_guides/atc_tools/AIPP/config_file_template_res.md#id3 -->
+
+- padding约束：
+  - AIPP经过padding后，输出的H和W要与模型需要的H和W保持一致。
+  <!-- @ref: ge/res/docs/zh/user_guides/atc_tools/AIPP/config_file_template_res.md#id4 -->
+  <!-- npu="910,310p" id4 -->
+  - 针对Atlas 推理系列产品、Atlas 训练系列产品，W取值要<=1080。
+  <!-- end id4 -->
+  <!-- npu="950,A3,910b,310b" id5 -->
+  - 针对Atlas 200I/500 A2 推理产品、Atlas A2 训练系列产品/Atlas A2 推理系列产品、Atlas A3 训练系列产品/Atlas A3 推理系列产品、Ascend 950PR/Ascend 950DT，W取值要<=4096。
+  <!-- end id5 -->
+<!-- npu="950,A3,910b,910,310p,310b" id1 -->
+- 该版本不支持raw_rgbir_to_f16_n配置项。
+<!-- end id1 -->
+- 若输入图片为RGB（由R、G、B三个分量组成的图片），其对应的输入、输出通道顺序，从高地址到低地址依次为：\{R,G,B\}。
+
+- 动态AIPP的参数每次推理需要计算，计算需要耗时，所以动态AIPP的性能比静态AIPP性能要差。
+
+- 经过AIPP处理后的图片，统一采用NC1HWC0的五维数据格式进行存储：
+
+  以原始模型要求的图片为RGB（由R、G、B三个分量组成的图片）为例进行说明，配置了AIPP功能场景下：
+
+  - Caffe/ONNX框架数据格式只能设置为NCHW（数据存储格式为RRRRRRGGGGGGBBBBBB）
+  - TensorFlow框架数据格式只能设置为NHWC（数据存储格式为RGBRGBRGBRGBRGBRGB）或NCHW（数据存储格式为RRRRRRGGGGGGBBBBBB）。
 
     实际提供的图片经过AIPP色域转换功能处理后，输出的离线模型中图片为RGB，并以NC1HWC0五维数据格式进行存储（关于NC1HWC0详细介绍请参见[关键概念](../overview/atc_overview.md#关键概念)）：若AIPP输出数据类型为FP16，则C0=16，从高位到低位依次为R,G,B，其余位数补0；C1=1。
 
-9. 模型转换是否开启AIPP功能，执行推理业务时，对输入图片数据的要求：
-    - 模型转换时开启AIPP：在进行推理业务时，输入图片数据要求为NHWC排布，该场景下最终与AIPP连接的输入节点的格式被强制改成NHWC，可能与模型转换命令中[--input\_format](../CLI_options/--input_format.md)参数指定的格式不一致。
-    - 模型转换时没有开启AIPP：在进行推理业务时，模型的Format需与输入图片的Format保持一致。例如，输入图片的Format为NHWC，但某模型默认的Format为NCHW，此时输入图片和模型的Format不一致，用户可在模型转换时指定[--input\_format](../CLI_options/--input_format.md)调整模型的Format，也可以选择符合模型要求的输入图片。
+- 模型转换是否开启AIPP功能，执行推理业务时，对输入图片数据的要求：
+  - 模型转换时开启AIPP：在进行推理业务时，输入图片数据要求为NHWC排布，该场景下最终与AIPP连接的输入节点的格式被强制改成NHWC，可能与模型转换命令中[--input\_format](../CLI_options/--input_format.md)参数指定的格式不一致。
+  - 模型转换时没有开启AIPP：在进行推理业务时，模型的Format需与输入图片的Format保持一致。例如，输入图片的Format为NHWC，但某模型默认的Format为NCHW，此时输入图片和模型的Format不一致，用户可在模型转换时指定[--input\_format](../CLI_options/--input_format.md)调整模型的Format，也可以选择符合模型要求的输入图片。
 
-10. 对于输入图像格式YUV420SP，根据UV分量顺序不同，YUV420SP又分为YUV420SP\_UV\(NV12\)和YUV420SP\_VU\(NV21\)，分别对应[色域转换配置说明](CSC_config.md)中的YUV420SP\_U8、YVU420SP\_U8，默认为YUV420SP\_UV\(NV12\)。
+- 对于输入图像格式YUV420SP，根据UV分量顺序不同，YUV420SP又分为YUV420SP\_UV\(NV12\)和YUV420SP\_VU\(NV21\)，分别对应[色域转换配置说明](CSC_config.md)中的YUV420SP\_U8、YVU420SP\_U8，默认为YUV420SP\_UV\(NV12\)。
 
-    对于AIPP配置文件中的input\_format参数，需始终配置为NV12格式（YUV420SP\_U8），通过rbuv\_swap\_switch参数控制实际提供给AIPP的图片格式：
+  对于AIPP配置文件中的input\_format参数，需始终配置为NV12格式（YUV420SP\_U8），通过rbuv\_swap\_switch参数控制实际提供给AIPP的图片格式：
 
-    - 若rbuv\_swap\_switch设置为false，则实际提供的图片格式为YUV420SP\_U8。
-    - 若rbuv\_swap\_switch设置为true，则实际提供的图片格式为YVU420SP\_U8。
+  - 若rbuv\_swap\_switch设置为false，则实际提供的图片格式为YUV420SP\_U8。
+  - 若rbuv\_swap\_switch设置为true，则实际提供的图片格式为YVU420SP\_U8。
 
-11. AIPP不同图像格式对应C轴取值约束。
+- AIPP不同图像格式对应C轴取值约束。
 
     **表 1**  不同图像格式对应C轴取值
 
@@ -42,7 +65,7 @@ AIPP配置文件通过本章节给出的模板进行配置，内容需要满足p
     | XRGB8888_U8 | C=4 |
     | YUV400_U8 | C=1 |
 
-12. AIPP针对各种图像格式的典型参数配置如下表所示。
+- AIPP针对各种图像格式的典型参数配置如下表所示。
 
     **表 2**  各种图像格式的典型参数配置
 
@@ -124,10 +147,6 @@ crop: false
 # 抠图起始位置水平、垂直方向坐标，抠图大小为网络输入定义的w和h
 # 类型：int32
 # 取值范围&约束： [0,4095]
-
-<!-- npu="950,A3,910b,910,310p,310b" id3 -->
-# 对于YUV420SP_U8类型的图像：要求取值为偶数
-<!-- end id3 -->
 # 说明：load_start_pos_w<src_image_size_w，load_start_pos_h<src_image_size_h
 load_start_pos_w: 0
 load_start_pos_h: 0
@@ -138,15 +157,6 @@ load_start_pos_h: 0
 crop_size_w: 0
 crop_size_h: 0
 说明：若开启抠图功能，并且没有配置padding，该场景下crop_size_w和crop_size_h才能取值为0或不配置，此时抠图大小（crop_size[W|H]）的宽和高取值来自模型文件--input_shape中的宽和高，并且--input_shape中的宽和高取值范围为[1,4096]。
-
-# 抠图约束如下：
-
-<!-- npu="950,A3,910b,910,310p,310b" id4 -->
-# 若input_format取值为YUV420SP_U8，load_start_pos_w、load_start_pos_h必须为偶数
-<!-- end id4 -->
-# 若input_format取值为其他值，对load_start_pos_w、load_start_pos_h无约束。
-# 若开启抠图功能，则src_image_size[W|H] >= crop_size[W|H]+load_start_pos[W|H]。
-
 
 #================================== resize参数设置 ================================
 # AIPP处理图片时是否支持缩放，保留字段，暂不支持该功能
@@ -177,14 +187,6 @@ top_padding_size: 0
 bottom_padding_size: 0
 # 说明：AIPP经过padding后，输出的H和W要与模型需要的H和W保持一致
 
-
-<!-- @ref: ge/res/docs/zh/user_guides/atc_tools/AIPP/config_file_template_res.md#id1 -->
-<!-- npu="910,310p" id1 -->
-# 针对Atlas 推理系列产品、Atlas 训练系列产品，W取值要<=1080。
-<!-- end id1 -->
-<!-- npu="950,A3,910b,310b" id2 -->
-# 针对Atlas 200I/500 A2 推理产品、Atlas A2 训练系列产品/Atlas A2 推理系列产品、Atlas A3 训练系列产品/Atlas A3 推理系列产品、Ascend 950PR/Ascend 950DT，W取值要<=4096。
-<!-- end id2 -->
 
 # 上下左右方向上padding的像素取值，静态AIPP配置
 # 类型：uint8/int8/float16
@@ -289,7 +291,12 @@ var_reci_chn_1: 1.0
 var_reci_chn_2: 1.0
 var_reci_chn_3: 1.0
 
-<!-- @ref: ge/res/docs/zh/user_guides/atc_tools/AIPP/config_file_template_res.md#id2 -->
+# RGB16/RGB20/RGB24/RGB8_IR/RGB16_IR/RGB20_IR->fp16， rgbir格式转成fp16的参数
+# 类型：uint32
+# 取值范围：[0,31]，默认为8
+raw_rgbir_to_f16_n: 8
+# raw格式转成fp16的计算公式：pixel_out_chx(i) = Max((fp16(rounding(FP32(UINT24(pixel_in_chx(i)) - mean_chn_i)/(2^raw_rgbir_to_f16_n))) - min_chn_i), 0)* var_reci_chn_i
+
 
 #========================= 静态AIPP需设置，动态AIPP无需设置（end）=====================================================================================================================================
 
