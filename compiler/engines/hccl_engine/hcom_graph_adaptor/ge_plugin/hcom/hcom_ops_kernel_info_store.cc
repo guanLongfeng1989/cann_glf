@@ -3456,6 +3456,7 @@ HcclResult HcomOpsKernelInfoStore::GetHcclUnfoldStream(const std::string &group,
     if (ret != HCCL_SUCCESS) {
       // ctx不存在，创建新thread并填充到新ctx中
       ThreadHandle threadHandle;
+      size = sizeof(ThreadHandle);
       CHK_RET(HcclThreadAcquire(comm, CommEngine::COMM_ENGINE_CPU, 1, 0, &threadHandle));
       CHK_RET(HcclEngineCtxCreate(comm, group.c_str(), CommEngine::COMM_ENGINE_CPU_TS, size, &ctx));
       ThreadHandle *threadPtr = reinterpret_cast<ThreadHandle *>(ctx);
