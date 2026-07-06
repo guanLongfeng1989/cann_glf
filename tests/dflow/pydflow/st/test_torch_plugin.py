@@ -221,7 +221,7 @@ class TestTorchPlugin(unittest.TestCase):
         import torch
 
         buffer = bytes(1024)
-        deserialized = torch_plugin._deserialize_with_torch_tensor(buffer)
+        torch_plugin._deserialize_with_torch_tensor(buffer)
         torch.frombuffer.assert_called_once()
 
     @patch.dict(

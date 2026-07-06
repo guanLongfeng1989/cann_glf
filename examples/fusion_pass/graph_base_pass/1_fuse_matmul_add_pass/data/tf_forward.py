@@ -17,7 +17,7 @@ def generate_tf_graph():
     b = tf.compat.v1.placeholder(tf.float32, shape=[3, 2], name="b")
     matmul = tf.linalg.matmul(a, b, name="matmul")
     c = tf.compat.v1.placeholder(tf.float32, shape=[2, 2], name="c")
-    add = tf.add(matmul, c, name="add")
+    tf.add(matmul, c, name="add")
     return tf.compat.v1.get_default_graph()
 
 
