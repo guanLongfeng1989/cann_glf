@@ -181,9 +181,7 @@ bool PointwiseOp::InferDataType(const std::vector<DataType> &input_dtypes,
 
 CseVar LoadOp::Compute(const LoopCtx &ctx) const {
   const auto owner_node = src_->GetOwnerNode();
-  if (owner_node == nullptr) {
-    return CseVar();
-  }
+  GE_CHK_BOOL_RET_SPECIAL_STATUS(owner_node == nullptr, CseVar(), "LoadOp owner node is null");
   const auto god_spec_iter = ctx.load_2_god_desc.find(this);
   if (god_spec_iter != ctx.load_2_god_desc.end()) {
     std::string buffer = BufferName(src_);
@@ -194,28 +192,19 @@ CseVar LoadOp::Compute(const LoopCtx &ctx) const {
   }
 
   const auto iter = ctx.load_2_index.find(this);
-  if (iter == ctx.load_2_index.end()) {
-    GELOGW("LoadOp %s has no index", owner_node->GetName().c_str());
-    return CseVar();
-  }
+  GE_CHK_BOOL_RET_SPECIAL_STATUS(iter == ctx.load_2_index.end(), CseVar(), "LoadOp %s has no index",
+                                 owner_node->GetNamePtr());
   const auto &index = *iter->second;
   auto &loop_axis = ctx.loop_axis;
   const auto op_desc = owner_node->GetOpDesc();
-  if (op_desc == nullptr) {
-    return CseVar();
-  }
+  GE_CHK_BOOL_RET_SPECIAL_STATUS(op_desc == nullptr, CseVar(), "LoadOp %s op desc is null", owner_node->GetNamePtr());
   const auto desc = op_desc->GetOutputDescPtr(src_->GetIdx());
-  if (desc == nullptr) {
-    return CseVar();
-  }
+  GE_CHK_BOOL_RET_SPECIAL_STATUS(desc == nullptr, CseVar(), "LoadOp %s output desc is null", owner_node->GetNamePtr());
   const auto sym_attr = desc->GetAttrsGroup<SymbolicDescAttr>();
-  if (sym_attr == nullptr) {
-    return CseVar();
-  }
+  GE_CHK_BOOL_RET_SPECIAL_STATUS(sym_attr == nullptr, CseVar(), "LoadOp %s symbolic desc attr is null",
+                                 owner_node->GetNamePtr());
   const auto &dims = sym_attr->symbolic_tensor.GetOriginSymbolShape().GetDims();
-  if (dims.size() != index.size()) {
-    return CseVar();
-  }
+  GE_WARN_ASSERT(dims.size() == index.size());
 
   std::vector<Expression> strides = ContiguousStrides(dims);
   Expression load_index = Symbol(0);

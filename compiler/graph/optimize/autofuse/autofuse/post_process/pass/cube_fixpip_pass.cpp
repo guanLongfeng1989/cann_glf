@@ -24,9 +24,7 @@ namespace ge {
 namespace {
 Status SetReluAttr(const NodePtr &node) {
   const auto op_desc = node->GetOpDesc();
-  if (op_desc == nullptr) {
-    return FAILED;
-  }
+  GE_CHK_BOOL_RET_SPECIAL_STATUS(op_desc == nullptr, FAILED, "Node %s op desc is null", node->GetNamePtr());
   const auto &attr = op_desc->GetAttrsGroup<AscNodeAttr>();
   GE_ASSERT_NOTNULL(attr);
   if (node->GetType() == kMatMul) {

@@ -46,9 +46,7 @@ struct CandidateNodes {
 
 Status GetCseKeyOffset(const NodePtr &node, std::stringstream &ss) {
   const auto op_desc = node->GetOpDesc();
-  if (op_desc == nullptr) {
-    return FAILED;
-  }
+  GE_CHK_BOOL_RET_SPECIAL_STATUS(op_desc == nullptr, FAILED, "Node %s op desc is null", node->GetNamePtr());
   const auto &attr = op_desc->GetAttrsGroup<AscNodeAttr>();
   GE_ASSERT_NOTNULL(attr);
   auto load_attr = dynamic_cast<ascir_op::Load::AscLoadIrAttrDef *>(attr->ir_attr.get());
@@ -71,9 +69,7 @@ Status GetCseKeyGatherAxis(const NodePtr &node, std::stringstream &ss) {
 
 Status GetCseKeyScalarValue(const NodePtr &node, std::stringstream &ss) {
   const auto op_desc = node->GetOpDesc();
-  if (op_desc == nullptr) {
-    return FAILED;
-  }
+  GE_CHK_BOOL_RET_SPECIAL_STATUS(op_desc == nullptr, FAILED, "Node %s op desc is null", node->GetNamePtr());
   const auto &attr = op_desc->GetAttrsGroup<AscNodeAttr>();
   GE_ASSERT_NOTNULL(attr);
   const auto scalar_attr = dynamic_cast<ascir_op::Scalar::AscScalarIrAttrDef *>(attr->ir_attr.get());
@@ -87,7 +83,9 @@ Status GetCseKeyScalarValue(const NodePtr &node, std::stringstream &ss) {
 }
 
 Status GetCseKeySplitIndex(const NodePtr &node, std::stringstream &ss) {
-  const auto &attr = node->GetOpDesc()->GetAttrsGroup<AscNodeAttr>();
+  const auto op_desc = node->GetOpDesc();
+  GE_CHK_BOOL_RET_SPECIAL_STATUS(op_desc == nullptr, FAILED, "Node %s op desc is null", node->GetNamePtr());
+  const auto &attr = op_desc->GetAttrsGroup<AscNodeAttr>();
   GE_ASSERT_NOTNULL(attr);
   const auto split_attr = dynamic_cast<ascir_op::Split::AscSplitIrAttrDef *>(attr->ir_attr.get());
   GE_ASSERT_NOTNULL(split_attr);

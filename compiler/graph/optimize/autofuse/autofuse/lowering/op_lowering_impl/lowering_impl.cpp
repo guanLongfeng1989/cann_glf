@@ -185,36 +185,24 @@ graphStatus ConcatToBroadcast(const NodePtr &node) {
 graphStatus ParseConcatDim(const NodePtr &node, int64_t &concat_dim, int64_t &concat_dim_tensor_index) {
   if (!AttrUtils::GetInt(node->GetOpDesc(), "concat_dim", concat_dim)) {
     concat_dim_tensor_index = node->GetOpDesc()->GetInputIndexByName("concat_dim");
-    if (concat_dim_tensor_index < 0) {
-      LOWERING_WARN_RECORD_REASON(false, node, "Concat_dim_tensor_index < 0");
-      return GRAPH_FAILED;
-    }
+    LOWERING_WARN_RECORD_REASON(concat_dim_tensor_index >= 0, node, "Concat_dim_tensor_index < 0");
     const auto op = ge::OpDescUtils::CreateOperatorFromNode(node);
     ge::Tensor concat_dim_tensor;
-    if (op.GetInputConstData("concat_dim", concat_dim_tensor) != ge::SUCCESS) {
-      LOWERING_WARN_RECORD_REASON(false, node, "Failed to get concat dim");
-      return GRAPH_FAILED;
-    }
+    LOWERING_WARN_RECORD_REASON(op.GetInputConstData("concat_dim", concat_dim_tensor) == ge::SUCCESS, node,
+                                "Failed to get concat dim");
 
     const std::vector<int64_t> dims = concat_dim_tensor.GetTensorDesc().GetShape().GetDims();
-    if (!(dims.empty() || (dims.size() == 1U && dims[0] == 1U))) {
-      LOWERING_WARN_RECORD_REASON(false, node, "Concat dim must be a scalar or [1]");
-      return GRAPH_FAILED;
-    }
+    LOWERING_WARN_RECORD_REASON(dims.empty() || (dims.size() == 1U && dims[0] == 1U), node,
+                                "Concat dim must be a scalar or [1]");
     const auto data = concat_dim_tensor.GetData();
-    if (data == nullptr) {
-      LOWERING_WARN_RECORD_REASON(false, node, "Concat_dim_tensor is null");
-      return GRAPH_FAILED;
-    }
+    GE_CHK_BOOL_RET_SPECIAL_STATUS(data == nullptr, GRAPH_FAILED, "Concat_dim_tensor is null");
 
     const ge::DataType tensor_dtype = concat_dim_tensor.GetTensorDesc().GetDataType();
     if (tensor_dtype == ge::DT_INT32) {
       concat_dim = *reinterpret_cast<const int32_t *>(data);
-    } else if (tensor_dtype == ge::DT_INT64) {
-      concat_dim = *reinterpret_cast<const int64_t *>(data);
     } else {
-      LOWERING_WARN_RECORD_REASON(false, node, "Concat dim tensor type must be int32 or int64");
-      return GRAPH_FAILED;
+      LOWERING_WARN_RECORD_REASON(tensor_dtype == ge::DT_INT64, node, "Concat dim tensor type must be int32 or int64");
+      concat_dim = *reinterpret_cast<const int64_t *>(data);
     }
   }
   return GRAPH_SUCCESS;
@@ -225,9 +213,7 @@ graphStatus LowerConcat(const NodePtr &node) {
   constexpr int32_t kAlgTranspose = 0;
   int64_t concat_dim = 0;
   int64_t concat_dim_tensor_index = -1L;
-  if (ParseConcatDim(node, concat_dim, concat_dim_tensor_index) != GRAPH_SUCCESS) {
-    return GRAPH_FAILED;
-  }
+  GE_WARN_ASSERT(ParseConcatDim(node, concat_dim, concat_dim_tensor_index) == GRAPH_SUCCESS);
   std::vector<Expression> output_dims;
   LOWERING_WARN_RECORD_REASON(loop::GetBufferShape(node->GetOutDataAnchor(0), output_dims) == GRAPH_SUCCESS, node,
                               "Failed to get output symbol");
