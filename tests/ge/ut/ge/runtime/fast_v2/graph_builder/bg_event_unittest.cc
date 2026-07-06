@@ -354,48 +354,6 @@ TEST_F(BgEventUT, SendEvents_MultiEvents) {
     EXPECT_EQ(event_id_ptr[i], event_id_list[i]);
   }
 }
-
-TEST_F(BgEventUT, WaitEvents_OneEvent) {
-  InitTestFrames();
-  LoweringGlobalData global_data;
-
-  int64_t stream_num = 3;
-  auto init_out = FrameSelector::OnInitRoot([&stream_num, &global_data]() -> std::vector<ValueHolderPtr> {
-    auto stream_num_holder = ValueHolder::CreateConst(&stream_num, sizeof(stream_num));
-    global_data.SetUniqueValueHolder(kGlobalDataModelStreamNum, stream_num_holder);
-    return {};
-  });
-
-  global_data.LoweringAndSplitRtStreams(stream_num);
-
-  auto rt_events_holder = ValueHolder::CreateFeed(1);
-  global_data.SetUniqueValueHolder(bg::kGlobalDataRtEvents, rt_events_holder);
-
-  auto gert_events_holder = ValueHolder::CreateFeed(2);
-  global_data.SetUniqueValueHolder(kGlobalDataGertEvents, gert_events_holder);
-
-  auto order_holder = bg::WaitEvents(1, {0}, global_data);
-  EXPECT_NE(order_holder, nullptr);
-
-  auto main_frame = ValueHolder::PopGraphFrame();
-  auto main_exe_graph = main_frame->GetExecuteGraph().get();
-  EXPECT_EQ(ExeGraphSummaryChecker(main_exe_graph)
-                .DirectNodeTypesOnlyCareAbout(std::map<std::string, size_t>{{"Data", 3},
-                                                                            {"InnerData", 2},
-                                                                            {"SplitRtStreams", 1},
-                                                                            {"SelectL2Allocator", 1},
-                                                                            {"WaitEvent", 1},
-                                                                            {"ApplyWaitEventMemoryState", 1}}),
-            "success");
-  EXPECT_EQ(order_holder->GetFastNode()->GetType(), "ApplyWaitEventMemoryState");
-  FastNodeTopoChecker checker(order_holder);
-  EXPECT_EQ(checker.StrictConnectFrom(
-                std::vector<FastSrcNode>(
-                    {{"SplitRtStreams"}, {"Const"}, {"Data"}, {"Data"}, {"SelectL2Allocator"}, {"WaitEvent", -1}}),
-                true),
-            "success");
-}
-
 TEST_F(BgEventUT, CollectAndCreateGertEvents_ok) {
   InitTestFrames();
   LoweringGlobalData global_data;
@@ -516,8 +474,7 @@ TEST_F(BgEventUT, LoweringFirstEventSync_ok) {
                                                                      {"InnerData", 6},
                                                                      {"PrepareSendEventMemoryState", 1},
                                                                      {"RecordEvent", 1},
-                                                                     {"WaitEvent", 1},
-                                                                     {"ApplyWaitEventMemoryState", 1},
+                                                                     {"WaitEvents", 1},
                                                                      {"InnerNetOutput", 1}}),
             "success");
 }
@@ -610,8 +567,7 @@ TEST_F(BgEventUT, LoweringLastEventSync_ok) {
                                                                      {"InnerData", 6},
                                                                      {"PrepareSendEventMemoryState", 2},
                                                                      {"RecordEvent", 2},
-                                                                     {"WaitEvent", 1},
-                                                                     {"ApplyWaitEventMemoryState", 1},
+                                                                     {"WaitEvents", 1},
                                                                      {"InnerNetOutput", 1}}),
             "success");
 }
