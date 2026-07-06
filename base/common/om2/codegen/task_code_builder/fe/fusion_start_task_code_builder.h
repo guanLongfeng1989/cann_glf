@@ -14,13 +14,9 @@
 #include "common/om2/codegen/task_code_builder/task_code_builder.h"
 
 namespace ge {
-struct FusionStartBuildData {
-  uint32_t stream_id{0U};
-};
-
 class FusionStartTaskCodeBuilder : public TaskCodeBuilder {
   static constexpr const char *kDispatchFuncName = "DispatchFusionStart";
-  static constexpr uint32_t kDispatchType = 4U;
+  static constexpr OpDispatchType::Value kDispatchType = OpDispatchType::DISPATCH_FUSION_START;
 
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
@@ -28,10 +24,6 @@ class FusionStartTaskCodeBuilder : public TaskCodeBuilder {
   Status Contribute(TaskSemanticContributeContext &context) override;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
   Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
-
- private:
-  Status AssembleBuildData();
-  FusionStartBuildData build_data_;
 };
 
 }  // namespace ge

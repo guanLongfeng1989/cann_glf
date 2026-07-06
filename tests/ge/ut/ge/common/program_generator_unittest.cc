@@ -1522,6 +1522,7 @@ TEST_F(ProgramGeneratorUt, GenerateMakefile_Ok) {
 
   const std::string expected = R"(CANN_ROOT ?= $(ASCEND_HOME_PATH)
 USE_STUB_LIB ?= 1
+MAKEFLAGS += -j$(shell nproc)
 
 ifeq ($(origin CXX),default)
 CXX := c++
@@ -2029,31 +2030,29 @@ class Om2ArgsTable {
     std::vector<std::vector<void *>> iow_args_addrs_;
 };
 
-// 算子分发类型枚举
 enum OpDispatchType : uint32_t {
-    DISPATCH_AICORE = 0,        // AI Core 算子执行
-    DISPATCH_AICPU = 1,         // AI CPU 算子执行
-    DISPATCH_EVENT_RECORD = 2,  // 事件记录操作
-    DISPATCH_EVENT_WAIT = 3,    // 事件等待操作
-    DISPATCH_FUSION_START = 4,  // 融合开始标记
-    DISPATCH_FUSION_END = 5,    // 融合结束标记
-    DISPATCH_END_GRAPH = 6,     // 图结束标记
-    DISPATCH_LABEL_SET = 7,     // 标签设置
-    DISPATCH_NOTIFY_RECORD = 8, // 通知记录
-    DISPATCH_NOTIFY_WAIT = 9,   // 通知等待
-    DISPATCH_STREAM_ACTIVE = 10,// 流激活
-    DISPATCH_STREAM_SWITCH = 11,// 流切换
-    DISPATCH_LABEL_GOTO_EX = 12,// 标签跳转扩展
-    DISPATCH_LABEL_SWITCH_BY_INDEX = 13,// 标签按索引切换
-    DISPATCH_BARRIER = 14,      // 屏障同步
-    DISPATCH_CMO = 15,          // CMO 操作
-    DISPATCH_MEMCPY_ASYNC = 16, // 异步内存拷贝
-    DISPATCH_MEMCPY_ADDR_ASYNC = 17,// 地址异步内存拷贝
-    DISPATCH_CMO_ADDR = 18,     // CMO 地址操作
-    DISPATCH_DSA = 19,          // DSA 操作
-    DISPATCH_KERNEL_EX = 20,    // AICPU 扩展内核
-    DISPATCH_NOP = 21,          // 空操作
-    DISPATCH_TYPE_COUNT         // 分发类型总数（表大小）
+    DISPATCH_AICORE = 0,
+    DISPATCH_AICPU = 1,
+    DISPATCH_EVENT_RECORD = 2,
+    DISPATCH_EVENT_WAIT = 3,
+    DISPATCH_FUSION_START = 4,
+    DISPATCH_FUSION_END = 5,
+    DISPATCH_END_GRAPH = 6,
+    DISPATCH_LABEL_SET = 7,
+    DISPATCH_NOTIFY_RECORD = 8,
+    DISPATCH_NOTIFY_WAIT = 9,
+    DISPATCH_STREAM_ACTIVE = 10,
+    DISPATCH_STREAM_SWITCH = 11,
+    DISPATCH_LABEL_GOTO_EX = 12,
+    DISPATCH_LABEL_SWITCH_BY_INDEX = 13,
+    DISPATCH_BARRIER = 14,
+    DISPATCH_CMO = 15,
+    DISPATCH_MEMCPY_ASYNC = 16,
+    DISPATCH_MEMCPY_ADDR_ASYNC = 17,
+    DISPATCH_CMO_ADDR = 18,
+    DISPATCH_DSA = 19,
+    DISPATCH_KERNEL_EX = 20,
+    DISPATCH_TYPE_COUNT
 };
 
 // 算子参数类型枚举
@@ -2253,7 +2252,7 @@ struct CmoAddrDispatchInfo {
   const CustomValueEntry *custom_values;
 };
 
-struct OpDef {
+struct TaskDispatchInfo {
   OpDispatchType dispatch_type;   // 分发类型，决定走哪个 case 分支
   const char *op_name;            // 算子名称，用于日志和 Report 上报
   union {
@@ -2805,7 +2804,7 @@ aclError GetEventIdAddr(void *&event_addr, std::map<uint32_t, void *> &event_id_
   return ACL_SUCCESS;
 }
 
-aclError DispatchKernelAicore(const OpDef *op, const DispatchOpContext &ctx) {
+aclError DispatchKernelAicore(const TaskDispatchInfo *op, const DispatchOpContext &ctx) {
   LaunchKernelCfgHolder cfg_holder;
   LaunchKernelConfig launch_config = {op->dispatch_info.aicore.launch.schedule_mode, static_cast<aclrtEngineType>(op->dispatch_info.aicore.launch.engine_type), op->dispatch_info.aicore.launch.block_dim_offset, op->dispatch_info.aicore.launch.is_block_task_prefetch, GetIsDataDump(op->op_name, ctx.model_id, ctx.instance_handle), op->dispatch_info.aicore.launch.time_out, op->dispatch_info.aicore.launch.local_memory_size};
   OM2_CHK_STATUS(AssembleLaunchConfig(cfg_holder, launch_config));
@@ -2904,7 +2903,7 @@ aclError DispatchKernelAicore(const OpDef *op, const DispatchOpContext &ctx) {
   return ACL_SUCCESS;
 }
 
-aclError DispatchKernelAicpu(const OpDef *op, const DispatchOpContext &ctx) {
+aclError DispatchKernelAicpu(const TaskDispatchInfo *op, const DispatchOpContext &ctx) {
   uint32_t num_io = op->dispatch_info.aicpu.args_info_num;
   uint32_t aicpu_args_idx = op->dispatch_info.aicpu.args_idx;
   const uint8_t *args_blob = op->dispatch_info.aicpu.args_blob;
@@ -2947,7 +2946,7 @@ aclError DispatchKernelAicpu(const OpDef *op, const DispatchOpContext &ctx) {
   return ACL_SUCCESS;
 }
 
-aclError DispatchKernel(const OpDef *op, const DispatchOpContext &ctx) {
+aclError DispatchKernel(const TaskDispatchInfo *op, const DispatchOpContext &ctx) {
   if (((uint32_t)op->dispatch_type == 1)) {
     return DispatchKernelAicpu(op, ctx);
   } else {
@@ -2956,7 +2955,7 @@ aclError DispatchKernel(const OpDef *op, const DispatchOpContext &ctx) {
   return ACL_SUCCESS;
 }
 
-aclError DispatchOp(const OpDef *op, const DispatchOpContext &ctx) {
+aclError DispatchOp(const TaskDispatchInfo *op, const DispatchOpContext &ctx) {
   switch (op->dispatch_type) {
     case 0:
     return DispatchKernel(op, ctx);
@@ -2966,7 +2965,7 @@ aclError DispatchOp(const OpDef *op, const DispatchOpContext &ctx) {
     return ACL_ERROR_FAILURE;
   }
 }
-const OpDef kOpDefs[] = {{
+const TaskDispatchInfo kOpDefs[] = {{
   .dispatch_type = static_cast<OpDispatchType>(0),
   .op_name = "add1",
   .dispatch_info = {
@@ -2996,15 +2995,15 @@ aclmdlRI Om2Model::GetRtModelHandle() {
 aclError Om2Model::Load() {
   OM2_LOGI("Load begin");
   dev_ext_info_mem_ptrs_.resize(0);
-#if 1  // OM2_LOAD_USE_LOOP: for-loop dispatch (preferred for compilation speed)
   DispatchOpContext ctx = {total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_, func_handles_.data(), model_id_, instance_handle_, model_handle_, event_list_, mem_event_id_mem_map_, dev_dynamic_mem_ptrs_, overflow_addr_, label_list_, notify_list_, stream_list_, label_goto_args_, label_goto_ex_label_list_, label_switch_label_list_, session_id_, dev_ext_info_mem_ptrs_, &kernel_id_};
+#if 1U
   for (uint32_t _op_idx = 0U; (_op_idx < (sizeof(kOpDefs) / sizeof(kOpDefs[0]))); _op_idx++) {
     OM2_CHK_STATUS(DispatchOp(&kOpDefs[_op_idx], ctx));
   }
-#else  // OM2_LOAD_USE_LOOP: unrolled dispatch (for debug/testing)
-  DispatchOpContext _ctx0 = {total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_, func_handles_.data(), model_id_, instance_handle_, model_handle_, event_list_, mem_event_id_mem_map_, dev_dynamic_mem_ptrs_, overflow_addr_, label_list_, notify_list_, stream_list_, label_goto_args_, label_goto_ex_label_list_, label_switch_label_list_, session_id_, dev_ext_info_mem_ptrs_, &kernel_id_};
-  OM2_CHK_STATUS(DispatchOp(&kOpDefs[0], _ctx0));
-#endif  // OM2_LOAD_USE_LOOP
+#else
+  // ----------- add1 -----------
+  OM2_CHK_STATUS(DispatchOp(&kOpDefs[0], ctx));
+#endif
   OM2_CHK_STATUS(aclmdlRIBuildEnd(model_handle_, nullptr));
   OM2_LOGI("Load done");
   return ACL_SUCCESS;
@@ -3377,7 +3376,7 @@ aclError GetEventIdAddr(void *&event_addr, std::map<uint32_t, void *> &event_id_
   return ACL_SUCCESS;
 }
 
-aclError DispatchKernelAicore(const OpDef *op, const DispatchOpContext &ctx) {
+aclError DispatchKernelAicore(const TaskDispatchInfo *op, const DispatchOpContext &ctx) {
   LaunchKernelCfgHolder cfg_holder;
   LaunchKernelConfig launch_config = {op->dispatch_info.aicore.launch.schedule_mode, static_cast<aclrtEngineType>(op->dispatch_info.aicore.launch.engine_type), op->dispatch_info.aicore.launch.block_dim_offset, op->dispatch_info.aicore.launch.is_block_task_prefetch, GetIsDataDump(op->op_name, ctx.model_id, ctx.instance_handle), op->dispatch_info.aicore.launch.time_out, op->dispatch_info.aicore.launch.local_memory_size};
   OM2_CHK_STATUS(AssembleLaunchConfig(cfg_holder, launch_config));
@@ -3476,7 +3475,7 @@ aclError DispatchKernelAicore(const OpDef *op, const DispatchOpContext &ctx) {
   return ACL_SUCCESS;
 }
 
-aclError DispatchKernelAicpu(const OpDef *op, const DispatchOpContext &ctx) {
+aclError DispatchKernelAicpu(const TaskDispatchInfo *op, const DispatchOpContext &ctx) {
   uint32_t num_io = op->dispatch_info.aicpu.args_info_num;
   uint32_t aicpu_args_idx = op->dispatch_info.aicpu.args_idx;
   const uint8_t *args_blob = op->dispatch_info.aicpu.args_blob;
@@ -3519,7 +3518,7 @@ aclError DispatchKernelAicpu(const OpDef *op, const DispatchOpContext &ctx) {
   return ACL_SUCCESS;
 }
 
-aclError DispatchKernel(const OpDef *op, const DispatchOpContext &ctx) {
+aclError DispatchKernel(const TaskDispatchInfo *op, const DispatchOpContext &ctx) {
   if (((uint32_t)op->dispatch_type == 1)) {
     return DispatchKernelAicpu(op, ctx);
   } else {
@@ -3528,7 +3527,7 @@ aclError DispatchKernel(const OpDef *op, const DispatchOpContext &ctx) {
   return ACL_SUCCESS;
 }
 
-aclError DispatchOp(const OpDef *op, const DispatchOpContext &ctx) {
+aclError DispatchOp(const TaskDispatchInfo *op, const DispatchOpContext &ctx) {
   switch (op->dispatch_type) {
     case 0:
     return DispatchKernel(op, ctx);
@@ -3538,7 +3537,7 @@ aclError DispatchOp(const OpDef *op, const DispatchOpContext &ctx) {
     return ACL_ERROR_FAILURE;
   }
 }
-const OpDef kOpDefs[] = {{
+const TaskDispatchInfo kOpDefs[] = {{
   .dispatch_type = static_cast<OpDispatchType>(0),
   .op_name = "add1",
   .dispatch_info = {
@@ -3568,15 +3567,15 @@ aclmdlRI Om2Model::GetRtModelHandle() {
 aclError Om2Model::Load() {
   OM2_LOGI("Load begin");
   dev_ext_info_mem_ptrs_.resize(0);
-#if 1  // OM2_LOAD_USE_LOOP: for-loop dispatch (preferred for compilation speed)
   DispatchOpContext ctx = {total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_, func_handles_.data(), model_id_, instance_handle_, model_handle_, event_list_, mem_event_id_mem_map_, dev_dynamic_mem_ptrs_, overflow_addr_, label_list_, notify_list_, stream_list_, label_goto_args_, label_goto_ex_label_list_, label_switch_label_list_, session_id_, dev_ext_info_mem_ptrs_, &kernel_id_};
+#if 1U
   for (uint32_t _op_idx = 0U; (_op_idx < (sizeof(kOpDefs) / sizeof(kOpDefs[0]))); _op_idx++) {
     OM2_CHK_STATUS(DispatchOp(&kOpDefs[_op_idx], ctx));
   }
-#else  // OM2_LOAD_USE_LOOP: unrolled dispatch (for debug/testing)
-  DispatchOpContext _ctx0 = {total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_, func_handles_.data(), model_id_, instance_handle_, model_handle_, event_list_, mem_event_id_mem_map_, dev_dynamic_mem_ptrs_, overflow_addr_, label_list_, notify_list_, stream_list_, label_goto_args_, label_goto_ex_label_list_, label_switch_label_list_, session_id_, dev_ext_info_mem_ptrs_, &kernel_id_};
-  OM2_CHK_STATUS(DispatchOp(&kOpDefs[0], _ctx0));
-#endif  // OM2_LOAD_USE_LOOP
+#else
+  // ----------- add1 -----------
+  OM2_CHK_STATUS(DispatchOp(&kOpDefs[0], ctx));
+#endif
   OM2_CHK_STATUS(aclmdlRIBuildEnd(model_handle_, nullptr));
   OM2_LOGI("Load done");
   return ACL_SUCCESS;
@@ -3981,7 +3980,7 @@ aclError GetEventIdAddr(void *&event_addr, std::map<uint32_t, void *> &event_id_
   return ACL_SUCCESS;
 }
 
-aclError DispatchKernelAicore(const OpDef *op, const DispatchOpContext &ctx) {
+aclError DispatchKernelAicore(const TaskDispatchInfo *op, const DispatchOpContext &ctx) {
   LaunchKernelCfgHolder cfg_holder;
   LaunchKernelConfig launch_config = {op->dispatch_info.aicore.launch.schedule_mode, static_cast<aclrtEngineType>(op->dispatch_info.aicore.launch.engine_type), op->dispatch_info.aicore.launch.block_dim_offset, op->dispatch_info.aicore.launch.is_block_task_prefetch, GetIsDataDump(op->op_name, ctx.model_id, ctx.instance_handle), op->dispatch_info.aicore.launch.time_out, op->dispatch_info.aicore.launch.local_memory_size};
   OM2_CHK_STATUS(AssembleLaunchConfig(cfg_holder, launch_config));
@@ -4080,7 +4079,7 @@ aclError DispatchKernelAicore(const OpDef *op, const DispatchOpContext &ctx) {
   return ACL_SUCCESS;
 }
 
-aclError DispatchKernelAicpu(const OpDef *op, const DispatchOpContext &ctx) {
+aclError DispatchKernelAicpu(const TaskDispatchInfo *op, const DispatchOpContext &ctx) {
   uint32_t num_io = op->dispatch_info.aicpu.args_info_num;
   uint32_t aicpu_args_idx = op->dispatch_info.aicpu.args_idx;
   const uint8_t *args_blob = op->dispatch_info.aicpu.args_blob;
@@ -4123,7 +4122,7 @@ aclError DispatchKernelAicpu(const OpDef *op, const DispatchOpContext &ctx) {
   return ACL_SUCCESS;
 }
 
-aclError DispatchKernel(const OpDef *op, const DispatchOpContext &ctx) {
+aclError DispatchKernel(const TaskDispatchInfo *op, const DispatchOpContext &ctx) {
   if (((uint32_t)op->dispatch_type == 1)) {
     return DispatchKernelAicpu(op, ctx);
   } else {
@@ -4132,7 +4131,7 @@ aclError DispatchKernel(const OpDef *op, const DispatchOpContext &ctx) {
   return ACL_SUCCESS;
 }
 
-aclError DispatchOp(const OpDef *op, const DispatchOpContext &ctx) {
+aclError DispatchOp(const TaskDispatchInfo *op, const DispatchOpContext &ctx) {
   switch (op->dispatch_type) {
     case 0:
     return DispatchKernel(op, ctx);
@@ -4142,7 +4141,7 @@ aclError DispatchOp(const OpDef *op, const DispatchOpContext &ctx) {
     return ACL_ERROR_FAILURE;
   }
 }
-const OpDef kOpDefs[] = {{
+const TaskDispatchInfo kOpDefs[] = {{
   .dispatch_type = static_cast<OpDispatchType>(1),
   .op_name = "add1",
   .dispatch_info = {
@@ -4203,17 +4202,17 @@ aclmdlRI Om2Model::GetRtModelHandle() {
 aclError Om2Model::Load() {
   OM2_LOGI("Load begin");
   dev_ext_info_mem_ptrs_.resize(2);
-#if 1  // OM2_LOAD_USE_LOOP: for-loop dispatch (preferred for compilation speed)
   DispatchOpContext ctx = {total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_, func_handles_.data(), model_id_, instance_handle_, model_handle_, event_list_, mem_event_id_mem_map_, dev_dynamic_mem_ptrs_, overflow_addr_, label_list_, notify_list_, stream_list_, label_goto_args_, label_goto_ex_label_list_, label_switch_label_list_, session_id_, dev_ext_info_mem_ptrs_, &kernel_id_};
+#if 1U
   for (uint32_t _op_idx = 0U; (_op_idx < (sizeof(kOpDefs) / sizeof(kOpDefs[0]))); _op_idx++) {
     OM2_CHK_STATUS(DispatchOp(&kOpDefs[_op_idx], ctx));
   }
-#else  // OM2_LOAD_USE_LOOP: unrolled dispatch (for debug/testing)
-  DispatchOpContext _ctx0 = {total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_, func_handles_.data(), model_id_, instance_handle_, model_handle_, event_list_, mem_event_id_mem_map_, dev_dynamic_mem_ptrs_, overflow_addr_, label_list_, notify_list_, stream_list_, label_goto_args_, label_goto_ex_label_list_, label_switch_label_list_, session_id_, dev_ext_info_mem_ptrs_, &kernel_id_};
-  OM2_CHK_STATUS(DispatchOp(&kOpDefs[0], _ctx0));
-  DispatchOpContext _ctx1 = {total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_, func_handles_.data(), model_id_, instance_handle_, model_handle_, event_list_, mem_event_id_mem_map_, dev_dynamic_mem_ptrs_, overflow_addr_, label_list_, notify_list_, stream_list_, label_goto_args_, label_goto_ex_label_list_, label_switch_label_list_, session_id_, dev_ext_info_mem_ptrs_, &kernel_id_};
-  OM2_CHK_STATUS(DispatchOp(&kOpDefs[1], _ctx1));
-#endif  // OM2_LOAD_USE_LOOP
+#else
+  // ----------- add1 -----------
+  OM2_CHK_STATUS(DispatchOp(&kOpDefs[0], ctx));
+  // ----------- add2 -----------
+  OM2_CHK_STATUS(DispatchOp(&kOpDefs[1], ctx));
+#endif
   OM2_CHK_STATUS(aclmdlRIBuildEnd(model_handle_, nullptr));
   OM2_LOGI("Load done");
   return ACL_SUCCESS;
@@ -4586,7 +4585,7 @@ aclError GetEventIdAddr(void *&event_addr, std::map<uint32_t, void *> &event_id_
   return ACL_SUCCESS;
 }
 
-aclError DispatchKernelAicore(const OpDef *op, const DispatchOpContext &ctx) {
+aclError DispatchKernelAicore(const TaskDispatchInfo *op, const DispatchOpContext &ctx) {
   LaunchKernelCfgHolder cfg_holder;
   LaunchKernelConfig launch_config = {op->dispatch_info.aicore.launch.schedule_mode, static_cast<aclrtEngineType>(op->dispatch_info.aicore.launch.engine_type), op->dispatch_info.aicore.launch.block_dim_offset, op->dispatch_info.aicore.launch.is_block_task_prefetch, GetIsDataDump(op->op_name, ctx.model_id, ctx.instance_handle), op->dispatch_info.aicore.launch.time_out, op->dispatch_info.aicore.launch.local_memory_size};
   OM2_CHK_STATUS(AssembleLaunchConfig(cfg_holder, launch_config));
@@ -4685,7 +4684,7 @@ aclError DispatchKernelAicore(const OpDef *op, const DispatchOpContext &ctx) {
   return ACL_SUCCESS;
 }
 
-aclError DispatchKernelAicpu(const OpDef *op, const DispatchOpContext &ctx) {
+aclError DispatchKernelAicpu(const TaskDispatchInfo *op, const DispatchOpContext &ctx) {
   uint32_t num_io = op->dispatch_info.aicpu.args_info_num;
   uint32_t aicpu_args_idx = op->dispatch_info.aicpu.args_idx;
   const uint8_t *args_blob = op->dispatch_info.aicpu.args_blob;
@@ -4728,7 +4727,7 @@ aclError DispatchKernelAicpu(const OpDef *op, const DispatchOpContext &ctx) {
   return ACL_SUCCESS;
 }
 
-aclError DispatchKernel(const OpDef *op, const DispatchOpContext &ctx) {
+aclError DispatchKernel(const TaskDispatchInfo *op, const DispatchOpContext &ctx) {
   if (((uint32_t)op->dispatch_type == 1)) {
     return DispatchKernelAicpu(op, ctx);
   } else {
@@ -4737,7 +4736,7 @@ aclError DispatchKernel(const OpDef *op, const DispatchOpContext &ctx) {
   return ACL_SUCCESS;
 }
 
-aclError DispatchOp(const OpDef *op, const DispatchOpContext &ctx) {
+aclError DispatchOp(const TaskDispatchInfo *op, const DispatchOpContext &ctx) {
   switch (op->dispatch_type) {
     case 0:
     return DispatchKernel(op, ctx);
@@ -4747,7 +4746,7 @@ aclError DispatchOp(const OpDef *op, const DispatchOpContext &ctx) {
     return ACL_ERROR_FAILURE;
   }
 }
-const OpDef kOpDefs[] = {{
+const TaskDispatchInfo kOpDefs[] = {{
   .dispatch_type = static_cast<OpDispatchType>(0),
   .op_name = "add1",
   .dispatch_info = {
@@ -4797,15 +4796,15 @@ aclmdlRI Om2Model::GetRtModelHandle() {
 aclError Om2Model::Load() {
   OM2_LOGI("Load begin");
   dev_ext_info_mem_ptrs_.resize(0);
-#if 1  // OM2_LOAD_USE_LOOP: for-loop dispatch (preferred for compilation speed)
   DispatchOpContext ctx = {total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_, func_handles_.data(), model_id_, instance_handle_, model_handle_, event_list_, mem_event_id_mem_map_, dev_dynamic_mem_ptrs_, overflow_addr_, label_list_, notify_list_, stream_list_, label_goto_args_, label_goto_ex_label_list_, label_switch_label_list_, session_id_, dev_ext_info_mem_ptrs_, &kernel_id_};
+#if 1U
   for (uint32_t _op_idx = 0U; (_op_idx < (sizeof(kOpDefs) / sizeof(kOpDefs[0]))); _op_idx++) {
     OM2_CHK_STATUS(DispatchOp(&kOpDefs[_op_idx], ctx));
   }
-#else  // OM2_LOAD_USE_LOOP: unrolled dispatch (for debug/testing)
-  DispatchOpContext _ctx0 = {total_dev_mem_ptr_, session_scope_mem_ptr_, constants_, args_table_, func_handles_.data(), model_id_, instance_handle_, model_handle_, event_list_, mem_event_id_mem_map_, dev_dynamic_mem_ptrs_, overflow_addr_, label_list_, notify_list_, stream_list_, label_goto_args_, label_goto_ex_label_list_, label_switch_label_list_, session_id_, dev_ext_info_mem_ptrs_, &kernel_id_};
-  OM2_CHK_STATUS(DispatchOp(&kOpDefs[0], _ctx0));
-#endif  // OM2_LOAD_USE_LOOP
+#else
+  // ----------- add1 -----------
+  OM2_CHK_STATUS(DispatchOp(&kOpDefs[0], ctx));
+#endif
   OM2_CHK_STATUS(aclmdlRIBuildEnd(model_handle_, nullptr));
   OM2_LOGI("Load done");
   return ACL_SUCCESS;

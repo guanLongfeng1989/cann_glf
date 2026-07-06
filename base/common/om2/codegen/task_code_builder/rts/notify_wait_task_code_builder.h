@@ -22,7 +22,7 @@ struct NotifyBuildData {
 
 class NotifyWaitTaskCodeBuilder : public TaskCodeBuilder {
   static constexpr const char *kDispatchFuncName = "DispatchNotifyWait";
-  static constexpr uint32_t kDispatchType = 9U;
+  static constexpr OpDispatchType::Value kDispatchType = OpDispatchType::DISPATCH_NOTIFY_WAIT;
 
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
@@ -33,9 +33,7 @@ class NotifyWaitTaskCodeBuilder : public TaskCodeBuilder {
   Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
-  Status AssembleBuildData();
   NotifyBuildData build_data_;
-  uint32_t notify_id_{0U};
 };
 
 }  // namespace ge

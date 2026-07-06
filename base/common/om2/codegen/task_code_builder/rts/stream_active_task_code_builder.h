@@ -22,7 +22,7 @@ struct StreamActiveBuildData {
 
 class StreamActiveTaskCodeBuilder : public TaskCodeBuilder {
   static constexpr const char *kDispatchFuncName = "DispatchStreamActive";
-  static constexpr uint32_t kDispatchType = 10U;
+  static constexpr OpDispatchType::Value kDispatchType = OpDispatchType::DISPATCH_STREAM_ACTIVE;
 
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
@@ -33,9 +33,7 @@ class StreamActiveTaskCodeBuilder : public TaskCodeBuilder {
   Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
-  Status AssembleBuildData();
   StreamActiveBuildData build_data_;
-  uint32_t active_stream_id_{0U};
   std::vector<uint32_t> active_stream_index_list_;
 };
 }  // namespace ge

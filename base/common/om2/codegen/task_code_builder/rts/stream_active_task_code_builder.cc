@@ -52,8 +52,8 @@ Status StreamActiveTaskCodeBuilder::Contribute(TaskSemanticContributeContext &co
   GELOGI("Stream Active Task Codegen: op[%s], internal index[%u], active stream id[%u], stream id[%u].",
          context.op_desc->GetName().c_str(), internal_index,
          active_stream_index_list_[static_cast<size_t>(internal_index)], stream_id);
-  active_stream_id_ = active_stream_index_list_[static_cast<size_t>(internal_index)];
-  GE_ASSERT_SUCCESS(AssembleBuildData());
+  build_data_.active_stream_id = active_stream_index_list_[static_cast<size_t>(internal_index)];
+  build_data_.stream_id = header_.stream_id;
   return SUCCESS;
 }
 
@@ -68,7 +68,7 @@ Status StreamActiveTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &it
                                           ast_.Return("ACL_SUCCESS"),
                                       }));
   std::vector<BodyItem> body;
-  auto op = ast_.Var("const OpDef *", "op");
+  auto op = ast_.Var("const TaskDispatchInfo *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   body.push_back(ChkStatus(
       ast_.Call("KernelStreamActiveDistribute",
@@ -85,18 +85,11 @@ int64_t StreamActiveTaskCodeBuilder::ParseOpIndex(const domi::TaskDef &task_def)
   return static_cast<int64_t>(task_def.stream_active().op_index());
 }
 
-Status StreamActiveTaskCodeBuilder::AssembleBuildData() {
-  build_data_.active_stream_id = active_stream_id_;
-  build_data_.stream_id = header_.stream_id;
-  return SUCCESS;
-}
-
 std::string StreamActiveTaskCodeBuilder::GetFuncName() const {
   return kDispatchFuncName;
 }
 
 Status StreamActiveTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) {
-  // build_data_ 已在 Contribute 中通过 AssembleBuildData 填充
   fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
   fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
   fields.push_back(

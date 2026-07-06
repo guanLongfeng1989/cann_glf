@@ -26,7 +26,7 @@ struct MemcpyAddrBuildData {
 
 class MemcpyAddrAsyncTaskCodeBuilder : public TaskCodeBuilder {
   static constexpr const char *kDispatchFuncName = "DispatchMemcpyAddrAsync";
-  static constexpr uint32_t kDispatchType = 17U;
+  static constexpr OpDispatchType::Value kDispatchType = OpDispatchType::DISPATCH_MEMCPY_ADDR_ASYNC;
 
  public:
   using TaskCodeBuilder::TaskCodeBuilder;

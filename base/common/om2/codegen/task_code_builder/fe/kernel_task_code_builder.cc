@@ -294,7 +294,8 @@ Status KernelTaskCodeBuilder::Contribute(TaskSemanticContributeContext &context)
     *context.next_host_args_offset +=
         Om2ModelUtils::ArgsSizeAlign8(static_cast<size_t>(semantic_.args_table_entry->args_size));
   }
-  dispatch_type_ = (IsAicpuTask(semantic_) || IsCustAicpuTask(semantic_)) ? 1U : 0U;
+  dispatch_type_ = (IsAicpuTask(semantic_) || IsCustAicpuTask(semantic_)) ? OpDispatchType::DISPATCH_AICPU
+                                                                          : OpDispatchType::DISPATCH_AICORE;
   GE_ASSERT_SUCCESS(AssembleBuildData());
   return SUCCESS;
 }
@@ -604,7 +605,7 @@ Status KernelTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
   (void)items.push_back(RenderGetEventIdAddr());
 
   // dispatch function — 拆分为 AICORE/AICPU 独立函数 + 薄壳 wrapper
-  auto op = ast_.Var("const OpDef *", "op");
+  auto op = ast_.Var("const TaskDispatchInfo *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
 
   GE_ASSERT_SUCCESS(RenderDispatchAicore(op, ctx, items));
@@ -1689,7 +1690,7 @@ std::vector<BodyItem> KernelTaskCodeBuilder::RenderDistribution(const VarRef &op
       ChkStatus(
           ast_.Call("ReportOm2TaskPreprocess",
                     {op.Arrow("op_name"), op.Arrow("dispatch_info").Attr("aicore").Attr("op_type"),
-                     ast_.UInt(0),  // op_desc_id (not in OpDef struct, default to 0)
+                     ast_.UInt(0),  // op_desc_id (not in TaskDispatchInfo struct, default to 0)
                      ast_.ReinterpretCast("uintptr_t", ast_.Var("", "args_info").Arrow("dev_addr")),
                      ast_.Var("", "args_info").Arrow("size"), ast_.Var("", "report_inputs"),
                      ast_.Var("", "report_outputs"), ast_.Var("", "report_workspace_addrs"),
@@ -1707,7 +1708,7 @@ std::vector<BodyItem> KernelTaskCodeBuilder::RenderDistribution(const VarRef &op
       ChkStatus(ast_.Call(
           "ReportLaunchedOm2Task",
           {op.Arrow("op_name"), op.Arrow("dispatch_info").Attr("aicore").Attr("op_type"),
-           ast_.UInt(0),  // op_desc_id (not in OpDef struct, default to 0)
+           ast_.UInt(0),  // op_desc_id (not in TaskDispatchInfo struct, default to 0)
            ast_.ReinterpretCast("uintptr_t", ast_.Var("", "args_info").Arrow("dev_addr")),
            ast_.Var("", "args_info").Arrow("size"), ast_.Var("", "report_inputs").Data(),
            ast_.StaticCast("uint64_t", ast_.Var("", "report_inputs").Size()), ast_.Var("", "report_outputs").Data(),

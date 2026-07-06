@@ -25,7 +25,7 @@ struct CmoAddrBuildData {
 
 class CmoAddrTaskCodeBuilder : public TaskCodeBuilder {
   static constexpr const char *kDispatchFuncName = "DispatchCmoAddr";
-  static constexpr uint32_t kDispatchType = 18U;
+  static constexpr OpDispatchType::Value kDispatchType = OpDispatchType::DISPATCH_CMO_ADDR;
 
  public:
   using TaskCodeBuilder::TaskCodeBuilder;

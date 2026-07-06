@@ -711,31 +711,29 @@ class Om2ArgsTable {
     std::vector<std::vector<void *>> iow_args_addrs_;
 };
 
-// 算子分发类型枚举
 enum OpDispatchType : uint32_t {
-    DISPATCH_AICORE = 0,        // AI Core 算子执行
-    DISPATCH_AICPU = 1,         // AI CPU 算子执行
-    DISPATCH_EVENT_RECORD = 2,  // 事件记录操作
-    DISPATCH_EVENT_WAIT = 3,    // 事件等待操作
-    DISPATCH_FUSION_START = 4,  // 融合开始标记
-    DISPATCH_FUSION_END = 5,    // 融合结束标记
-    DISPATCH_END_GRAPH = 6,     // 图结束标记
-    DISPATCH_LABEL_SET = 7,     // 标签设置
-    DISPATCH_NOTIFY_RECORD = 8, // 通知记录
-    DISPATCH_NOTIFY_WAIT = 9,   // 通知等待
-    DISPATCH_STREAM_ACTIVE = 10,// 流激活
-    DISPATCH_STREAM_SWITCH = 11,// 流切换
-    DISPATCH_LABEL_GOTO_EX = 12,// 标签跳转扩展
-    DISPATCH_LABEL_SWITCH_BY_INDEX = 13,// 标签按索引切换
-    DISPATCH_BARRIER = 14,      // 屏障同步
-    DISPATCH_CMO = 15,          // CMO 操作
-    DISPATCH_MEMCPY_ASYNC = 16, // 异步内存拷贝
-    DISPATCH_MEMCPY_ADDR_ASYNC = 17,// 地址异步内存拷贝
-    DISPATCH_CMO_ADDR = 18,     // CMO 地址操作
-    DISPATCH_DSA = 19,          // DSA 操作
-    DISPATCH_KERNEL_EX = 20,    // AICPU 扩展内核
-    DISPATCH_NOP = 21,          // 空操作
-    DISPATCH_TYPE_COUNT         // 分发类型总数（表大小）
+    DISPATCH_AICORE = 0,
+    DISPATCH_AICPU = 1,
+    DISPATCH_EVENT_RECORD = 2,
+    DISPATCH_EVENT_WAIT = 3,
+    DISPATCH_FUSION_START = 4,
+    DISPATCH_FUSION_END = 5,
+    DISPATCH_END_GRAPH = 6,
+    DISPATCH_LABEL_SET = 7,
+    DISPATCH_NOTIFY_RECORD = 8,
+    DISPATCH_NOTIFY_WAIT = 9,
+    DISPATCH_STREAM_ACTIVE = 10,
+    DISPATCH_STREAM_SWITCH = 11,
+    DISPATCH_LABEL_GOTO_EX = 12,
+    DISPATCH_LABEL_SWITCH_BY_INDEX = 13,
+    DISPATCH_BARRIER = 14,
+    DISPATCH_CMO = 15,
+    DISPATCH_MEMCPY_ASYNC = 16,
+    DISPATCH_MEMCPY_ADDR_ASYNC = 17,
+    DISPATCH_CMO_ADDR = 18,
+    DISPATCH_DSA = 19,
+    DISPATCH_KERNEL_EX = 20,
+    DISPATCH_TYPE_COUNT
 };
 
 // 算子参数类型枚举
@@ -935,7 +933,7 @@ struct CmoAddrDispatchInfo {
   const CustomValueEntry *custom_values;
 };
 
-struct OpDef {
+struct TaskDispatchInfo {
   OpDispatchType dispatch_type;   // 分发类型，决定走哪个 case 分支
   const char *op_name;            // 算子名称，用于日志和 Report 上报
   union {

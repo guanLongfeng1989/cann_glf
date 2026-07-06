@@ -15,13 +15,13 @@
 
 namespace ge {
 struct LabelSetBuildData {
-  uint32_t label_index{0U};
+  int64_t label_index{0};
   uint32_t stream_id{0U};
 };
 
 class LabelSetTaskCodeBuilder : public TaskCodeBuilder {
   static constexpr const char *kDispatchFuncName = "DispatchLabelSet";
-  static constexpr uint32_t kDispatchType = 7U;
+  static constexpr OpDispatchType::Value kDispatchType = OpDispatchType::DISPATCH_LABEL_SET;
 
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
@@ -32,9 +32,7 @@ class LabelSetTaskCodeBuilder : public TaskCodeBuilder {
   Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
-  Status AssembleBuildData();
   LabelSetBuildData build_data_;
-  uint32_t label_index_{0U};
 };
 
 }  // namespace ge

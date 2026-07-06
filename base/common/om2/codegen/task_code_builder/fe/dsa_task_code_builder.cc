@@ -220,7 +220,7 @@ FunctionDef *DSATaskCodeBuilder::RenderKernelDsaTaskDistribute() const {
 
 Status DSATaskCodeBuilder::RenderDispatchFunc(std::vector<DeclNode *> &items) {
   std::vector<BodyItem> body;
-  auto op = ast_.Var("const OpDef *", "op");
+  auto op = ast_.Var("const TaskDispatchInfo *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   auto dsa_data = op.Arrow("dispatch_info").Attr("dsa");
   auto addrs = ast_.Var("std::vector<uint64_t>", "addrs");

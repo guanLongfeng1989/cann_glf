@@ -66,7 +66,7 @@ Status CmoTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
 
   // dispatch function
   std::vector<BodyItem> body;
-  auto op = ast_.Var("const OpDef *", "op");
+  auto op = ast_.Var("const TaskDispatchInfo *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   auto d = op.Arrow("dispatch_info").Attr("cmo");
   body.push_back(ast_.VarDecl(

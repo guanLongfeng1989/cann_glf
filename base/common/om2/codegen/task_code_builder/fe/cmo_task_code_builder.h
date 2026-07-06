@@ -25,7 +25,7 @@ struct CmoBuildData {
 
 class CmoTaskCodeBuilder : public TaskCodeBuilder {
   static constexpr const char *kDispatchFuncName = "DispatchCmo";
-  static constexpr uint32_t kDispatchType = 15;
+  static constexpr OpDispatchType::Value kDispatchType = OpDispatchType::DISPATCH_CMO;
 
  public:
   using TaskCodeBuilder::TaskCodeBuilder;

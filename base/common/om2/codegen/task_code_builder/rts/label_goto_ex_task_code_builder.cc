@@ -24,26 +24,27 @@ Status LabelGotoExTaskCodeBuilder::Contribute(TaskSemanticContributeContext &con
   FillTaskSemanticHeader(context, header_);
   GE_ASSERT_NOTNULL(context.runtime);
   GE_ASSERT_NOTNULL(context.op_desc);
-  GE_ASSERT_TRUE(AttrUtils::GetInt(context.op_desc, ATTR_NAME_LABEL_SWITCH_INDEX, label_index_),
+  GE_ASSERT_TRUE(AttrUtils::GetInt(context.op_desc, ATTR_NAME_LABEL_SWITCH_INDEX, build_data_.label_index),
                  "[OM2][Get][Attr] %s in op:%s(%s) fail.", ATTR_NAME_LABEL_SWITCH_INDEX.c_str(),
                  header_.op_name.c_str(), context.op_desc->GetType().c_str());
-  GE_ASSERT_TRUE(label_index_ < context.runtime->label_num,
-                 "[OM2][Check][Param] label list size:%u, cur:%u, op:%s(%s).", context.runtime->label_num, label_index_,
-                 context.op_desc->GetName().c_str(), context.op_desc->GetType().c_str());
+  GE_ASSERT_TRUE(build_data_.label_index < context.runtime->label_num,
+                 "[OM2][Check][Param] label list size:%u, cur:%u, op:%s(%s).", context.runtime->label_num,
+                 build_data_.label_index, context.op_desc->GetName().c_str(), context.op_desc->GetType().c_str());
   // memory type
-  memory_type_ = rtGetTsMemType(MEM_REQUEST_FEATURE_DEFAULT, static_cast<uint32_t>(sizeof(uint64_t)));
+  build_data_.memory_type = rtGetTsMemType(MEM_REQUEST_FEATURE_DEFAULT, static_cast<uint32_t>(sizeof(uint64_t)));
   // stream
   GE_ASSERT_TRUE(header_.stream_id < context.runtime->stream_num, "[OM2][Check][Param] stream list size:%u, cur:%u!",
                  context.runtime->stream_num, header_.stream_id);
+  build_data_.stream_id = header_.stream_id;
 
-  GELOGI("memory_type: %u, stream_id %u, op_index %ld", memory_type_, header_.stream_id, header_.op_index);
-  GE_ASSERT_SUCCESS(AssembleBuildData());
+  GELOGI("memory_type: %u, stream_id %u, op_index %ld", build_data_.memory_type, build_data_.stream_id,
+         header_.op_index);
   return SUCCESS;
 }
 
 Status LabelGotoExTaskCodeBuilder::RenderInitResource(std::vector<BodyItem> &items) {
-  items.push_back(
-      ChkStatus(ast_.Call("CreateLabelListForLabelGotoEx", {header_.op_index, static_cast<int64_t>(label_index_)})));
+  items.push_back(ChkStatus(
+      ast_.Call("CreateLabelListForLabelGotoEx", {header_.op_index, static_cast<int64_t>(build_data_.label_index)})));
   return SUCCESS;
 }
 
@@ -58,7 +59,7 @@ Status LabelGotoExTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &ite
                                           ast_.Return("ACL_SUCCESS"),
                                       }));
   std::vector<BodyItem> body;
-  auto op = ast_.Var("const OpDef *", "op");
+  auto op = ast_.Var("const TaskDispatchInfo *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   body.push_back(ast_.VarDecl(ast_.Var("void *", "index_value"), Arg(nullptr)));
   body.push_back(ast_.VarDecl(ast_.Var("uint64_t", "branch_index"), Arg(0)));
@@ -89,19 +90,11 @@ int64_t LabelGotoExTaskCodeBuilder::ParseOpIndex(const domi::TaskDef &task_def) 
   return static_cast<int64_t>(label_goto.op_index());
 }
 
-Status LabelGotoExTaskCodeBuilder::AssembleBuildData() {
-  build_data_.label_index = label_index_;
-  build_data_.stream_id = header_.stream_id;
-  build_data_.memory_type = memory_type_;
-  return SUCCESS;
-}
-
 std::string LabelGotoExTaskCodeBuilder::GetFuncName() const {
   return kDispatchFuncName;
 }
 
 Status LabelGotoExTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) {
-  // build_data_ 已在 Contribute 中通过 AssembleBuildData 填充
   fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
   fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
   fields.push_back(

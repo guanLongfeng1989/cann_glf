@@ -69,7 +69,7 @@ Status LabelSwitchByIndexTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode 
                                                 ast_.Return("ACL_SUCCESS"),
                                             }));
   std::vector<BodyItem> body;
-  auto op = ast_.Var("const OpDef *", "op");
+  auto op = ast_.Var("const TaskDispatchInfo *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   (void)body.push_back(ChkStatus(ast_.Call(
       "KernelLabelSwitchByIndexDistribute",

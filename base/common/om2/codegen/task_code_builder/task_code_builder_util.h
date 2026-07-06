@@ -13,7 +13,7 @@
 
 #include "common/om2/codegen/ast/ast_build_context.h"
 #include "common/om2/codegen/om2_codegen_types.h"
-#include "common/om2/codegen/task_code_builder/task_code_builder_data_types.h"
+#include "common/om2/codegen/task_code_builder/task_code_builder_types.h"
 
 namespace ge {
 class TaskCodeBuilderUtil {

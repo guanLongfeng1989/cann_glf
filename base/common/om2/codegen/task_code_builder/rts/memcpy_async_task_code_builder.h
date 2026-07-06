@@ -23,7 +23,7 @@ struct MemcpyAsyncBuildData {
 
 class MemcpyAsyncTaskCodeBuilder : public TaskCodeBuilder {
   static constexpr const char *kDispatchFuncName = "DispatchMemcpyAsync";
-  static constexpr uint32_t kDispatchType = 16U;
+  static constexpr OpDispatchType::Value kDispatchType = OpDispatchType::DISPATCH_MEMCPY_ASYNC;
 
  public:
   using TaskCodeBuilder::TaskCodeBuilder;

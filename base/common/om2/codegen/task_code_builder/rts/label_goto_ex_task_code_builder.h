@@ -23,7 +23,7 @@ struct LabelGotoExBuildData {
 constexpr uint8_t kGotoBranchMax = 1U;
 class LabelGotoExTaskCodeBuilder : public TaskCodeBuilder {
   static constexpr const char *kDispatchFuncName = "DispatchLabelGotoEx";
-  static constexpr uint32_t kDispatchType = 12U;
+  static constexpr OpDispatchType::Value kDispatchType = OpDispatchType::DISPATCH_LABEL_GOTO_EX;
 
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
@@ -35,10 +35,7 @@ class LabelGotoExTaskCodeBuilder : public TaskCodeBuilder {
   Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
-  Status AssembleBuildData();
   LabelGotoExBuildData build_data_;
-  uint32_t label_index_ = 0U;
-  uint32_t memory_type_{0U};
 };
 
 }  // namespace ge

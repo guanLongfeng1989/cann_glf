@@ -19,7 +19,7 @@ Status TaskCodeBuilderUtil::RenderDispatchFunc(AstBuildContext &ast, const std::
                                                const std::vector<BodyItem> &body, std::vector<DeclNode *> &items) {
   std::vector<BodyItem> func_body = body;
   func_body.push_back(ast.Return("ACL_SUCCESS"));
-  auto op = ast.Var("const OpDef *", "op");
+  auto op = ast.Var("const TaskDispatchInfo *", "op");
   auto ctx = ast.Var("const DispatchOpContext &", "ctx");
   items.push_back(ast.DefineFunction(func_name, {op, ctx}, "aclError", ast.Body(func_body)));
   return SUCCESS;

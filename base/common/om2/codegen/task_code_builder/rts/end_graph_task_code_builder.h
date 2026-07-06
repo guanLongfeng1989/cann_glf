@@ -13,13 +13,9 @@
 
 #include "common/om2/codegen/task_code_builder/task_code_builder.h"
 namespace ge {
-struct EndGraphBuildData {
-  uint32_t stream_id{0U};
-};
-
 class EndGraphTaskCodeBuilder : public TaskCodeBuilder {
   static constexpr const char *kDispatchFuncName = "DispatchEndGraph";
-  static constexpr uint32_t kDispatchType = 6U;
+  static constexpr OpDispatchType::Value kDispatchType = OpDispatchType::DISPATCH_END_GRAPH;
 
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
@@ -27,10 +23,6 @@ class EndGraphTaskCodeBuilder : public TaskCodeBuilder {
   std::string GetFuncName() const override;
   Status RenderDistHelper(std::vector<DeclNode *> &items) override;
   Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
-
- private:
-  Status AssembleBuildData();
-  EndGraphBuildData build_data_;
 };
 
 }  // namespace ge

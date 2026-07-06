@@ -236,7 +236,7 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
   int32_t cust_value_var_index_{0};
   int32_t place_holder_var_index_{0};
   uint64_t current_args_offset_{0U};
-  uint32_t dispatch_type_{0U};
+  OpDispatchType::Value dispatch_type_{OpDispatchType::DISPATCH_AICORE};
   bool has_tiling_{false};
   bool op_need_print_{false};
   bool op_need_assert_or_printf_{false};

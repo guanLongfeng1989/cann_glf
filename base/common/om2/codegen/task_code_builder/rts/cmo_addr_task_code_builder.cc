@@ -207,7 +207,7 @@ Status CmoAddrTaskCodeBuilder::RenderArgsWriteback(std::vector<BodyItem> &body, 
 
 void CmoAddrTaskCodeBuilder::RenderCustomValueWriteback(std::vector<BodyItem> &body, const VarRef &ctx,
                                                         const ExprRef &args_table_idx) {
-  auto op = ast_.Var("const OpDef *", "op");
+  auto op = ast_.Var("const TaskDispatchInfo *", "op");
   auto host_addr_info = ctx.Attr("args_table").Attr("GetArgsInfo")(args_table_idx).Arrow("host_addr");
   (void)body.emplace_back(ast_.For(
       ast_.VarDecl("uint32_t", "_j", ast_.UInt(0U)),
@@ -230,7 +230,7 @@ void CmoAddrTaskCodeBuilder::RenderCustomValueWriteback(std::vector<BodyItem> &b
 
 Status CmoAddrTaskCodeBuilder::RenderDispatchFunc(std::vector<DeclNode *> &items) {
   std::vector<BodyItem> body;
-  auto op = ast_.Var("const OpDef *", "op");
+  auto op = ast_.Var("const TaskDispatchInfo *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   VarRef args_info = ast_.Var("ArgsInfo *", "args_info");
   VarRef iow_addr = ast_.Var("std::vector<uint64_t>", "iow_addr");

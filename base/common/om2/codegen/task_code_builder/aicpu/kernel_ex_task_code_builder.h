@@ -33,7 +33,7 @@ struct KernelExBuildData {
 
 class KernelExTaskCodeBuilder : public TaskCodeBuilder {
   static constexpr const char *kDispatchFuncName = "DispatchKernelEx";
-  static constexpr uint32_t kDispatchType = 20;
+  static constexpr OpDispatchType::Value kDispatchType = OpDispatchType::DISPATCH_KERNEL_EX;
 
  public:
   using TaskCodeBuilder::TaskCodeBuilder;

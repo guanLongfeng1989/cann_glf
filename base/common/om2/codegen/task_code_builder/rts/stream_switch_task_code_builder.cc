@@ -63,52 +63,25 @@ Status StreamSwitchTaskCodeBuilder::Contribute(TaskSemanticContributeContext &co
   return SUCCESS;
 }
 
-Status StreamSwitchTaskCodeBuilder::RenderKernelStreamSwitchDistribute(std::vector<DeclNode *> &items) {
-  auto op_name = ast_.Var("const char_t *const", "op_name");
-  auto input_ptr = ast_.Var("void *", "input_ptr");
-  auto cond = ast_.Var("aclrtCondition", "cond");
-  auto value_ptr = ast_.Var("void *", "value_ptr");
-  auto true_stream = ast_.Var("aclrtStream", "true_stream");
-  auto stream = ast_.Var("aclrtStream", "stream");
-  auto data_type = ast_.Var("aclrtCompareDataType", "data_type");
-  items.push_back(ast_.DefineFunction(
-      "KernelStreamSwitchDistribute", {op_name, input_ptr, cond, value_ptr, true_stream, stream, data_type}, "aclError",
-      {
-          ChkRt(RtSetTaskTag(op_name)),
-          ChkRt(AclrtSwitchStream(input_ptr, cond, value_ptr, data_type, true_stream, stream)),
-          ast_.Return("ACL_SUCCESS"),
-      }));
-  return SUCCESS;
-}
-
-Status StreamSwitchTaskCodeBuilder::RenderDispatchStreamSwitchFunc(std::vector<DeclNode *> &items) {
-  std::vector<BodyItem> body;
-  auto op = ast_.Var("const OpDef *", "op");
-  auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
-  body.push_back(ChkStatus(ast_.Call(
-      "KernelStreamSwitchDistribute",
-      {
-          op.Arrow("op_name"),
-          ast_.Call("ResolveOpAddr",
-                    {op.Arrow("dispatch_info").Attr("stream_switch").Attr("args_info")[0].Attr("addr").Attr("mem_src"),
-                     op.Arrow("dispatch_info").Attr("stream_switch").Attr("args_info")[0].Attr("addr").Attr("offset"),
-                     ctx.Attr("total_dev_mem_ptr"), ctx.Attr("session_scope_mem_ptr"), ctx.Attr("constants")}),
-          ast_.StaticCast("aclrtCondition", op.Arrow("dispatch_info").Attr("stream_switch").Attr("cond")),
-          ast_.Call("ResolveOpAddr",
-                    {op.Arrow("dispatch_info").Attr("stream_switch").Attr("args_info")[1].Attr("addr").Attr("mem_src"),
-                     op.Arrow("dispatch_info").Attr("stream_switch").Attr("args_info")[1].Attr("addr").Attr("offset"),
-                     ctx.Attr("total_dev_mem_ptr"), ctx.Attr("session_scope_mem_ptr"), ctx.Attr("constants")}),
-          ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("stream_switch").Attr("true_stream_id")],
-          ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("stream_switch").Attr("stream_id")],
-          ast_.StaticCast("aclrtCompareDataType", op.Arrow("dispatch_info").Attr("stream_switch").Attr("data_type")),
-      })));
-  GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::RenderDispatchFunc(ast_, kDispatchFuncName, body, items));
-  return SUCCESS;
-}
-
 Status StreamSwitchTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
-  GE_ASSERT_SUCCESS(RenderKernelStreamSwitchDistribute(items));
-  GE_ASSERT_SUCCESS(RenderDispatchStreamSwitchFunc(items));
+  std::vector<BodyItem> dispatch_body;
+  auto op = ast_.Var("const TaskDispatchInfo *", "op");
+  auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+  dispatch_body.push_back(ChkRt(RtSetTaskTag(op.Arrow("op_name"))));
+  dispatch_body.push_back(ChkRt(AclrtSwitchStream(
+      ast_.Call("ResolveOpAddr",
+                {op.Arrow("dispatch_info").Attr("stream_switch").Attr("args_info")[0].Attr("addr").Attr("mem_src"),
+                 op.Arrow("dispatch_info").Attr("stream_switch").Attr("args_info")[0].Attr("addr").Attr("offset"),
+                 ctx.Attr("total_dev_mem_ptr"), ctx.Attr("session_scope_mem_ptr"), ctx.Attr("constants")}),
+      ast_.StaticCast("aclrtCondition", op.Arrow("dispatch_info").Attr("stream_switch").Attr("cond")),
+      ast_.Call("ResolveOpAddr",
+                {op.Arrow("dispatch_info").Attr("stream_switch").Attr("args_info")[1].Attr("addr").Attr("mem_src"),
+                 op.Arrow("dispatch_info").Attr("stream_switch").Attr("args_info")[1].Attr("addr").Attr("offset"),
+                 ctx.Attr("total_dev_mem_ptr"), ctx.Attr("session_scope_mem_ptr"), ctx.Attr("constants")}),
+      ast_.StaticCast("aclrtCompareDataType", op.Arrow("dispatch_info").Attr("stream_switch").Attr("data_type")),
+      ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("stream_switch").Attr("true_stream_id")],
+      ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("stream_switch").Attr("stream_id")])));
+  GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::RenderDispatchFunc(ast_, kDispatchFuncName, dispatch_body, items));
   return SUCCESS;
 }
 

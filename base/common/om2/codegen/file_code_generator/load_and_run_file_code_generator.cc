@@ -27,29 +27,28 @@ constexpr uint64_t kDefaultMemBlockSize = 2UL * 1024UL * 1024UL;
 constexpr uint64_t kTsMemBlockSize = 4UL * 1024UL;
 constexpr uint64_t kMemAlignSize = 512UL;
 
-const std::map<std::string, std::vector<uint32_t>> &GetDispatchFuncNameMap() {
-  static const std::map<std::string, std::vector<uint32_t>> kMap = {
-      {"DispatchKernel", {0, 1}},
-      {"DispatchEventRecord", {2}},
-      {"DispatchEventWait", {3}},
-      {"DispatchFusionStart", {4}},
-      {"DispatchFusionEnd", {5}},
-      {"DispatchEndGraph", {6}},
-      {"DispatchLabelSet", {7}},
-      {"DispatchNotifyRecord", {8}},
-      {"DispatchNotifyWait", {9}},
-      {"DispatchStreamActive", {10}},
-      {"DispatchStreamSwitch", {11}},
-      {"DispatchLabelGotoEx", {12}},
-      {"DispatchLabelSwitchByIndex", {13}},
-      {"DispatchBarrier", {14}},
-      {"DispatchCmo", {15}},
-      {"DispatchMemcpyAsync", {16}},
-      {"DispatchMemcpyAddrAsync", {17}},
-      {"DispatchCmoAddr", {18}},
-      {"DispatchDsa", {19}},
-      {"DispatchKernelEx", {20}},
-      {"DispatchNop", {21}},
+const std::map<std::string, std::vector<OpDispatchType::Value>> &GetDispatchFuncNameMap() {
+  static const std::map<std::string, std::vector<OpDispatchType::Value>> kMap = {
+      {"DispatchKernel", {OpDispatchType::DISPATCH_AICORE, OpDispatchType::DISPATCH_AICPU}},
+      {"DispatchEventRecord", {OpDispatchType::DISPATCH_EVENT_RECORD}},
+      {"DispatchEventWait", {OpDispatchType::DISPATCH_EVENT_WAIT}},
+      {"DispatchFusionStart", {OpDispatchType::DISPATCH_FUSION_START}},
+      {"DispatchFusionEnd", {OpDispatchType::DISPATCH_FUSION_END}},
+      {"DispatchEndGraph", {OpDispatchType::DISPATCH_END_GRAPH}},
+      {"DispatchLabelSet", {OpDispatchType::DISPATCH_LABEL_SET}},
+      {"DispatchNotifyRecord", {OpDispatchType::DISPATCH_NOTIFY_RECORD}},
+      {"DispatchNotifyWait", {OpDispatchType::DISPATCH_NOTIFY_WAIT}},
+      {"DispatchStreamActive", {OpDispatchType::DISPATCH_STREAM_ACTIVE}},
+      {"DispatchStreamSwitch", {OpDispatchType::DISPATCH_STREAM_SWITCH}},
+      {"DispatchLabelGotoEx", {OpDispatchType::DISPATCH_LABEL_GOTO_EX}},
+      {"DispatchLabelSwitchByIndex", {OpDispatchType::DISPATCH_LABEL_SWITCH_BY_INDEX}},
+      {"DispatchBarrier", {OpDispatchType::DISPATCH_BARRIER}},
+      {"DispatchCmo", {OpDispatchType::DISPATCH_CMO}},
+      {"DispatchMemcpyAsync", {OpDispatchType::DISPATCH_MEMCPY_ASYNC}},
+      {"DispatchMemcpyAddrAsync", {OpDispatchType::DISPATCH_MEMCPY_ADDR_ASYNC}},
+      {"DispatchCmoAddr", {OpDispatchType::DISPATCH_CMO_ADDR}},
+      {"DispatchDsa", {OpDispatchType::DISPATCH_DSA}},
+      {"DispatchKernelEx", {OpDispatchType::DISPATCH_KERNEL_EX}},
   };
   return kMap;
 }
@@ -70,8 +69,8 @@ std::vector<DeclNode *> LoadAndRunFileCodeGenerator::BuildAnonymousNamespaceItem
     GE_ASSERT_SUCCESS(task_code_builder->RenderDistHelper(items));
     const auto it = GetDispatchFuncNameMap().find(task_code_builder->GetFuncName());
     if (it != GetDispatchFuncNameMap().end()) {
-      for (const uint32_t dispatch_type : it->second) {
-        type_to_func_name.emplace(dispatch_type, it->first);
+      for (const auto dispatch_type : it->second) {
+        type_to_func_name.emplace(static_cast<uint32_t>(dispatch_type), it->first);
       }
     }
   }
@@ -118,28 +117,31 @@ Status LoadAndRunFileCodeGenerator::BuildLoadBody(std::vector<BodyItem> &body, c
                                       dev_ext_info_mem_ptrs_,
                                       kernel_id_.Addr()});
 
-  // ======================== 方案 A：for 循环分发（优先使用）========================
-  body.push_back(ast_.RawLine("#if 1  // OM2_LOAD_USE_LOOP: for-loop dispatch (preferred for compilation speed)"));
   auto ctx_var = ast_.Var("DispatchOpContext", "ctx");
-  body.push_back(ast_.VarDecl(ctx_var, ctx_init_list));
   auto loop_var = ast_.Var("uint32_t", "_op_idx");
-  auto kOpDefs = ast_.Var("const OpDef", "kOpDefs");
-  body.push_back(ast_.For(ast_.VarDecl(loop_var, ast_.UInt(0)),
-                          loop_var < (ast_.Sizeof(kOpDefs) / ast_.Sizeof(kOpDefs[0])), ast_.PostInc(loop_var),
-                          {ChkStatus(ast_.Call("DispatchOp", {kOpDefs[loop_var].Addr(), ctx_var}))}));
+  auto kOpDefs = ast_.Var("const TaskDispatchInfo", "kOpDefs");
 
-  // ======================== 方案 B：逐 task 展开（维测用）========================
-  body.push_back(ast_.RawLine("#else  // OM2_LOAD_USE_LOOP: unrolled dispatch (for debug/testing)"));
+  body.push_back(ast_.VarDecl(ctx_var, ctx_init_list));
+
+  // 方案 A：for 循环分发（优先使用）
+  std::vector<BodyItem> dispatch_loop_items;
+  dispatch_loop_items.push_back(
+      ast_.For(ast_.VarDecl(loop_var, ast_.UInt(0)), loop_var < (ast_.Sizeof(kOpDefs) / ast_.Sizeof(kOpDefs[0])),
+               ast_.PostInc(loop_var), {ChkStatus(ast_.Call("DispatchOp", {kOpDefs[loop_var].Addr(), ctx_var}))}));
+
+  // 方案 B：逐 task 展开（维测用）
+  std::vector<BodyItem> dispatch_expanded_items;
   uint32_t op_idx = 0;
   for (const auto &task_code_builder : task_code_builders) {
     GE_ASSERT_NOTNULL(task_code_builder);
-    auto expanded_ctx = ast_.Var("DispatchOpContext", "_ctx" + std::to_string(op_idx));
-    body.push_back(ast_.VarDecl(expanded_ctx, ctx_init_list));
-    body.push_back(ChkStatus(ast_.Call(
-        "DispatchOp", {ast_.Var("const OpDef", "kOpDefs")[static_cast<int64_t>(op_idx)].Addr(), expanded_ctx})));
+    dispatch_expanded_items.push_back(ast_.Comment("----------- " + task_code_builder->GetOpName() + " -----------"));
+    dispatch_expanded_items.push_back(ChkStatus(ast_.Call(
+        "DispatchOp", {ast_.Var("const TaskDispatchInfo", "kOpDefs")[static_cast<int64_t>(op_idx)].Addr(), ctx_var})));
     op_idx++;
   }
-  body.push_back(ast_.RawLine("#endif  // OM2_LOAD_USE_LOOP"));
+
+  // then: 方案 A（for 循环分发，优先使用），else: 方案 B（逐 task 展开，维测用）
+  body.push_back(ast_.If(ast_.UInt(1), dispatch_loop_items, dispatch_expanded_items, true));
 
   body.push_back(ChkStatus(AclmdlRIBuildEnd(model_handle_, nullptr)));
   body.push_back(ast_.Call("OM2_LOGI", {ast_.Str("Load done")}));
@@ -158,7 +160,7 @@ DeclNode *LoadAndRunFileCodeGenerator::BuildOpDefTable(
 
     entries.push_back(ast_.DesignatedInit(fields));
   }
-  return ast_.Field("const OpDef", "kOpDefs[]", ast_.InitList(entries));
+  return ast_.Field("const TaskDispatchInfo", "kOpDefs[]", ast_.InitList(entries));
 }
 
 MethodDef *LoadAndRunFileCodeGenerator::BuildRunAsyncMethod(const Om2CodegenModel &codegen_model) {
@@ -438,7 +440,7 @@ FunctionDef *LoadAndRunFileCodeGenerator::BuildAssembleLaunchConfig() const {
 Status LoadAndRunFileCodeGenerator::BuildDispatchOp(std::vector<DeclNode *> &items,
                                                     const std::map<uint32_t, std::string> &type_to_func_name) const {
   // Generate DispatchOp with switch-case dispatch
-  auto op = ast_.Var("const OpDef *", "op");
+  auto op = ast_.Var("const TaskDispatchInfo *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   std::vector<BodyItem> switch_items;
   for (const auto &[dispatch_type, func_name] : type_to_func_name) {

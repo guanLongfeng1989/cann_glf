@@ -42,7 +42,7 @@ struct DsaBuildData {
 
 class DSATaskCodeBuilder : public TaskCodeBuilder {
   static constexpr const char *kDispatchFuncName = "DispatchDsa";
-  static constexpr uint32_t kDispatchType = 19;
+  static constexpr OpDispatchType::Value kDispatchType = OpDispatchType::DISPATCH_DSA;
 
  public:
   using TaskCodeBuilder::TaskCodeBuilder;

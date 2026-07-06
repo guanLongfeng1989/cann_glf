@@ -15,20 +15,14 @@
 #include "rt_external.h"
 
 namespace ge {
-struct BarrierCmoInfo {
-  uint32_t cmo_type;
-  uint32_t logic_id;
-};
-
 struct BarrierBuildData {
   uint32_t stream_id{0U};
-  uint32_t logic_id_num{0U};
-  std::vector<BarrierCmoInfo> cmo_info;
+  rtBarrierTaskInfo_t barrier_task_info{};
 };
 
 class BarrierTaskCodeBuilder : public TaskCodeBuilder {
   static constexpr const char *kDispatchFuncName = "DispatchBarrier";
-  static constexpr uint32_t kDispatchType = 14;
+  static constexpr OpDispatchType::Value kDispatchType = OpDispatchType::DISPATCH_BARRIER;
 
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
@@ -38,10 +32,7 @@ class BarrierTaskCodeBuilder : public TaskCodeBuilder {
   Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
-  Status AssembleBuildData();
   BarrierBuildData build_data_;
-  rtBarrierTaskInfo_t barrier_task_info_{};
-  int32_t barrier_info_count_{0};
 };
 
 }  // namespace ge

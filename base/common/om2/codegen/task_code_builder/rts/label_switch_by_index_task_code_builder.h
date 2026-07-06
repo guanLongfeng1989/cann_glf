@@ -23,7 +23,7 @@ struct LabelSwitchBuildData {
 
 class LabelSwitchByIndexTaskCodeBuilder : public TaskCodeBuilder {
   static constexpr const char *kDispatchFuncName = "DispatchLabelSwitchByIndex";
-  static constexpr uint32_t kDispatchType = 13U;
+  static constexpr OpDispatchType::Value kDispatchType = OpDispatchType::DISPATCH_LABEL_SWITCH_BY_INDEX;
 
  public:
   using TaskCodeBuilder::TaskCodeBuilder;

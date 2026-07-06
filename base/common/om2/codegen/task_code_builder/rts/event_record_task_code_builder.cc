@@ -20,7 +20,6 @@ Status EventRecordTaskCodeBuilder::Contribute(TaskSemanticContributeContext &con
   event_id_ = context.task_def.event_id();
   GE_ASSERT_TRUE(event_id_ < context.runtime->event_num, "[OM2][Check][Param] event list size:%u, cur:%u!",
                  context.runtime->event_num, event_id_);
-  GE_ASSERT_SUCCESS(AssembleBuildData());
   return SUCCESS;
 }
 
@@ -35,7 +34,7 @@ Status EventRecordTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &ite
                                           ast_.Return("ACL_SUCCESS"),
                                       }));
   std::vector<BodyItem> body;
-  auto op = ast_.Var("const OpDef *", "op");
+  auto op = ast_.Var("const TaskDispatchInfo *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   body.push_back(
       ChkStatus(ast_.Call("KernelEventRecordDistribute",
@@ -55,22 +54,14 @@ int64_t EventRecordTaskCodeBuilder::ParseOpIndex(const domi::TaskDef &task_def) 
   return static_cast<int64_t>(task_def.event_ex().op_index());
 }
 
-Status EventRecordTaskCodeBuilder::AssembleBuildData() {
-  build_data_.event_id = event_id_;
-  build_data_.stream_id = header_.stream_id;
-  return SUCCESS;
-}
-
 std::string EventRecordTaskCodeBuilder::GetFuncName() const {
   return kDispatchFuncName;
 }
 
 Status EventRecordTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) {
-  // build_data_ 已在 Contribute 中通过 AssembleBuildData 填充
   fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
   fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
-  fields.push_back({"dispatch_info",
-                    ast_.DesignatedInit({{"event", ast_.InitList({build_data_.event_id, build_data_.stream_id})}})});
+  fields.push_back({"dispatch_info", ast_.DesignatedInit({{"event", ast_.InitList({event_id_, header_.stream_id})}})});
   return SUCCESS;
 }
 

@@ -21,13 +21,12 @@ std::string FusionStartTaskCodeBuilder::GetFuncName() const {
 
 Status FusionStartTaskCodeBuilder::Contribute(TaskSemanticContributeContext &context) {
   FillTaskSemanticHeader(context, header_);
-  GE_ASSERT_SUCCESS(AssembleBuildData());
   return SUCCESS;
 }
 
 Status FusionStartTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
   std::vector<BodyItem> body;
-  auto op = ast_.Var("const OpDef *", "op");
+  auto op = ast_.Var("const TaskDispatchInfo *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   body.push_back(ChkStatus(
       RtKernelFusionStart(ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("fusion_start").Attr("stream_id")])));
@@ -35,16 +34,11 @@ Status FusionStartTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &ite
   return SUCCESS;
 }
 
-Status FusionStartTaskCodeBuilder::AssembleBuildData() {
-  build_data_.stream_id = header_.stream_id;
-  return SUCCESS;
-}
-
 Status FusionStartTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) {
   // build_data_ 已在 Contribute 中通过 AssembleBuildData 填充
   fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
   fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
-  fields.push_back({"dispatch_info", ast_.DesignatedInit({{"fusion_start", ast_.InitList({build_data_.stream_id})}})});
+  fields.push_back({"dispatch_info", ast_.DesignatedInit({{"fusion_start", ast_.InitList({header_.stream_id})}})});
   return SUCCESS;
 }
 

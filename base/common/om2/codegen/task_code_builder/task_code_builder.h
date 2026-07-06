@@ -11,7 +11,7 @@
 #ifndef AIR_CXX_BASE_COMMON_OM2_CODEGEN_TASK_CODE_BUILDER_TASK_CODE_BUILDER_H_
 #define AIR_CXX_BASE_COMMON_OM2_CODEGEN_TASK_CODE_BUILDER_TASK_CODE_BUILDER_H_
 
-#include "common/om2/codegen/task_code_builder/task_code_builder_data_types.h"
+#include "common/om2/codegen/task_code_builder/task_code_builder_types.h"
 #include "common/om2/codegen/ast/ast_build_context.h"
 #include "common/om2/codegen/ast/ast_nodes.h"
 #include "common/om2/codegen/om2_model_class_generator_base.h"
@@ -47,6 +47,10 @@ class TaskCodeBuilder : public Om2ModelClassGeneratorBase {
   }
 
   virtual std::string GetFuncName() const = 0;
+
+  const std::string &GetOpName() const {
+    return header_.op_name;
+  }
 
   const ArgsTableEntrySemantic *GetArgsTableEntry() const {
     return args_table_entry_;

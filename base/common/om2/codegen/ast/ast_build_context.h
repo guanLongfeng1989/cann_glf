@@ -237,8 +237,11 @@ class AstBuildContext {
   VarDeclStmt *VarDecl(const std::string &type_spec, const std::string &name, Arg init = {}) const;
   VarDeclStmt *VarDecl(const VarRef &symbol, Arg init = {}) const;
   BlockStmt *Block(const std::vector<BodyItem> &items) const;
-  IfStmt *If(Arg cond, std::initializer_list<BodyItem> then_items) const;
-  IfStmt *If(Arg cond, std::initializer_list<BodyItem> then_items, std::initializer_list<BodyItem> else_items) const;
+  IfStmt *If(Arg cond, std::initializer_list<BodyItem> then_items, bool is_preprocessor = false) const;
+  IfStmt *If(Arg cond, std::initializer_list<BodyItem> then_items, std::initializer_list<BodyItem> else_items,
+             bool is_preprocessor = false) const;
+  IfStmt *If(Arg cond, const std::vector<BodyItem> &then_items, const std::vector<BodyItem> &else_items,
+             bool is_preprocessor = false) const;
   ForStmt *For(Stmt *init, Arg cond, Arg step, std::initializer_list<BodyItem> items) const;
   RangeForStmt *RangeFor(const VarRef &loop_var, Arg range, std::initializer_list<BodyItem> items) const;
   RangeForStmt *RangeFor(const std::string &type_spec, const std::string &name, Arg range,

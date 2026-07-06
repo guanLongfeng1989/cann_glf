@@ -195,7 +195,7 @@ Status MemcpyAsyncTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &ite
   items.push_back(RenderMemcpyAsyncDistribute());
 
   std::vector<BodyItem> body;
-  auto op = ast_.Var("const OpDef *", "op");
+  auto op = ast_.Var("const TaskDispatchInfo *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   const auto td = op.Arrow("dispatch_info").Attr("memcpy_async");
   body.push_back(ast_.If(td.Attr("io_refresh"), {RenderIoRefreshDispatch(op, ctx)}, {RenderDirectDispatch(op, ctx)}));

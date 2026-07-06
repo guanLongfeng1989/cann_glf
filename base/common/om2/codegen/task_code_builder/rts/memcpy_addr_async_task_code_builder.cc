@@ -165,7 +165,7 @@ Status MemcpyAddrAsyncTaskCodeBuilder::RenderKernelDistributeFunc(std::vector<De
 
 Status MemcpyAddrAsyncTaskCodeBuilder::RenderDispatchFunc(std::vector<DeclNode *> &items) {
   std::vector<BodyItem> body;
-  auto op = ast_.Var("const OpDef *", "op");
+  auto op = ast_.Var("const TaskDispatchInfo *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   const auto memcpy_addr = op.Arrow("dispatch_info").Attr("memcpy_addr");
 

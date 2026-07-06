@@ -14,14 +14,9 @@
 #include "common/om2/codegen/task_code_builder/task_code_builder.h"
 
 namespace ge {
-struct EventRecordBuildData {
-  uint32_t event_id{0U};
-  uint32_t stream_id{0U};
-};
-
 class EventRecordTaskCodeBuilder : public TaskCodeBuilder {
   static constexpr const char *kDispatchFuncName = "DispatchEventRecord";
-  static constexpr uint32_t kDispatchType = 2U;
+  static constexpr OpDispatchType::Value kDispatchType = OpDispatchType::DISPATCH_EVENT_RECORD;
 
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
@@ -32,8 +27,6 @@ class EventRecordTaskCodeBuilder : public TaskCodeBuilder {
   Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
-  Status AssembleBuildData();
-  EventRecordBuildData build_data_;
   uint32_t event_id_{0U};
 };
 

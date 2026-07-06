@@ -26,7 +26,7 @@ struct StreamSwitchBuildData {
 
 class StreamSwitchTaskCodeBuilder : public TaskCodeBuilder {
   static constexpr const char *kDispatchFuncName = "DispatchStreamSwitch";
-  static constexpr uint32_t kDispatchType = 11U;
+  static constexpr OpDispatchType::Value kDispatchType = OpDispatchType::DISPATCH_STREAM_SWITCH;
 
  public:
   using TaskCodeBuilder::TaskCodeBuilder;
@@ -38,8 +38,6 @@ class StreamSwitchTaskCodeBuilder : public TaskCodeBuilder {
 
  private:
   Status AssembleBuildData();
-  Status RenderKernelStreamSwitchDistribute(std::vector<DeclNode *> &items);
-  Status RenderDispatchStreamSwitchFunc(std::vector<DeclNode *> &items);
   StreamSwitchBuildData build_data_;
   std::vector<AddrSemantic> input_addr_nodes_;
   uint32_t true_stream_id_{0U};

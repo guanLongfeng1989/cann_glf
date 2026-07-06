@@ -559,14 +559,21 @@ BlockStmt *AstBuildContext::Block(const std::vector<BodyItem> &items) const {
   return BlockStmt::Create(ctx_, Body(items));
 }
 
-IfStmt *AstBuildContext::If(Arg cond, std::initializer_list<BodyItem> then_items) const {
-  return IfStmt::Create(ctx_, ResolveArg(cond, ctx_), BlockStmt::Create(ctx_, Body(then_items)));
+IfStmt *AstBuildContext::If(Arg cond, std::initializer_list<BodyItem> then_items, bool is_preprocessor) const {
+  return IfStmt::Create(ctx_, ResolveArg(cond, ctx_), BlockStmt::Create(ctx_, Body(then_items)), nullptr,
+                        is_preprocessor);
 }
 
 IfStmt *AstBuildContext::If(Arg cond, std::initializer_list<BodyItem> then_items,
-                            std::initializer_list<BodyItem> else_items) const {
+                            std::initializer_list<BodyItem> else_items, bool is_preprocessor) const {
   return IfStmt::Create(ctx_, ResolveArg(cond, ctx_), BlockStmt::Create(ctx_, Body(then_items)),
-                        BlockStmt::Create(ctx_, Body(else_items)));
+                        BlockStmt::Create(ctx_, Body(else_items)), is_preprocessor);
+}
+
+IfStmt *AstBuildContext::If(Arg cond, const std::vector<BodyItem> &then_items, const std::vector<BodyItem> &else_items,
+                            bool is_preprocessor) const {
+  return IfStmt::Create(ctx_, ResolveArg(cond, ctx_), BlockStmt::Create(ctx_, Body(then_items)),
+                        BlockStmt::Create(ctx_, Body(else_items)), is_preprocessor);
 }
 
 ForStmt *AstBuildContext::For(Stmt *init, Arg cond, Arg step, std::initializer_list<BodyItem> items) const {

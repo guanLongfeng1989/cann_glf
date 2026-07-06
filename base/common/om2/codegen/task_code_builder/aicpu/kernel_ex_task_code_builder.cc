@@ -344,7 +344,7 @@ Status KernelExTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items)
 
 Status KernelExTaskCodeBuilder::RenderDispatchFunc(std::vector<DeclNode *> &items) {
   std::vector<BodyItem> body;
-  auto op = ast_.Var("const OpDef *", "op");
+  auto op = ast_.Var("const TaskDispatchInfo *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   GE_ASSERT_SUCCESS(RenderDispatchFuncSetup(body, op, ctx));
   GE_ASSERT_SUCCESS(RenderDispatchFuncLaunch(body, op, ctx));
