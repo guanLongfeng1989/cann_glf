@@ -3440,7 +3440,7 @@ HcclResult HcomOpsKernelInfoStore::GetHcclUnfoldStream(const std::string &group,
   uint64_t size = sizeof(ThreadHandle);
   std::string socVersion{};
   if (ge::GetThreadLocalContext().GetOption(ge::SOC_VERSION, socVersion) != ge::GRAPH_SUCCESS) {
-    HCCL_ERROR("[HcomBaseFuns] IsUsingOpenSource get soc version failed");
+    HCCL_ERROR("[GetHcclUnfoldStream] get soc version failed");
     return HCCL_E_NOT_FOUND;
   }
   if (socVersion.find("Ascend950") == std::string::npos) {
