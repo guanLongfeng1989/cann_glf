@@ -89,7 +89,7 @@ H2D_OVERLAP_PROFILING=1 bash scripts/run_rungraph_async.sh
 H2D_OVERLAP_PROFILING=1 bash scripts/run_rungraph_async_pipeline.sh
 ```
 
-分析 profiling 时应对齐同一 iteration 内的 `aclrtMemcpyAsync`、`aclrtRecordEvent`、`aclmdlRIExecuteAsync`、`aclrtSynchronizeStreamWithTimeout`、`Model@OutputCopy` 和 device task 时间戳。若 100ms 级 host/API 毛刺只出现在第 1 次执行，更可能是首次 load、profiling 或 runtime lazy 行为；若后续 iteration 仍稳定落在 planned H2D enqueue 阶段，再继续按 copy API 或 RTS 行为排查。
+分析 profiling 时应对齐同一 iteration 内的 worker H2D copy、`aclrtRecordEvent`、`aclmdlRIExecuteAsync`、`aclrtSynchronizeStreamWithTimeout`、`Model@OutputCopy` 和 device task 时间戳。若 100ms 级 host/API 毛刺只出现在第 1 次执行，更可能是首次 load、profiling 或 runtime lazy 行为；若后续 iteration 仍稳定落在 worker copy 阶段，再继续按 copy API 或 RTS 行为排查。
 
 ## 关键点
 
