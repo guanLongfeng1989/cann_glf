@@ -343,7 +343,8 @@ graphStatus FlattenConcatPass::CanFlatten(const NodePtr &node, size_t concat_dim
 
 graphStatus FlattenConcatPass::ResolveConcatDim(const NodePtr &concat_node, size_t &concat_dim) {
   int64_t dim;
-  GE_WARN_ASSERT(GetConcatNodeConcatDim(concat_node, dim));
+  GE_CHK_BOOL_RET_SPECIAL_STATUS(!GetConcatNodeConcatDim(concat_node, dim), GRAPH_FAILED,
+                                 "Failed to get concat dim for node %s", concat_node->GetNamePtr());
   concat_dim = static_cast<size_t>(dim);
   return GRAPH_SUCCESS;
 }
