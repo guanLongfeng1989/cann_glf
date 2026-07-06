@@ -62,9 +62,7 @@ class ExecTask : public LinkNode<ExecTask> {
   long long GetPriority() const {
     return priority_;
   }
-  void SetType(ExecTaskType type) {
-    this->type_ = type;
-  }
+  void SetType(ExecTaskType type);
   void SetTaskId(size_t id) {
     task_id_ = id;
   }
@@ -144,6 +142,8 @@ class ExecTask : public LinkNode<ExecTask> {
   }
 
  private:
+  void UpdateNeedWaitLaunchSubmittedBeforeExecute(const Node *node);
+  ge::Status WaitLaunchSubmittedBeforeExecute() const;
   size_t task_id_{0U};
   ExecTaskType type_{ExecTaskType::NORMAL};
   ge::graphStatus kernel_ret_{ge::GRAPH_FAILED};
@@ -151,6 +151,7 @@ class ExecTask : public LinkNode<ExecTask> {
   std::vector<ExecTask *> watcher_tasks_;
   TaskScheduler *scheduler_{nullptr};
   size_t launch_submitted_waterline_{0U};
+  bool need_wait_launch_submitted_before_execute_{false};
   // 实际执行时的入度
   std::atomic<int64_t> indegree_{0U};
   // 判断是否退出
