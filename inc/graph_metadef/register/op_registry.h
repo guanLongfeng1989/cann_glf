@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "graph_metadef/register/register.h"
+#include "register/register_fmk_types.h"
 
 namespace domi {
 enum class RemoveInputType : uint16_t {
@@ -63,9 +64,10 @@ class FMK_FUNC_HOST_VISIBILITY FMK_FUNC_DEV_VISIBILITY OpRegistry {
   domi::FusionParseParamByOpFunc GetFusionParseParamByOpFunc(const std::string &op_type,
                                                              const std::string &ori_type);
 
-  domi::ParseSubgraphFunc GetParseSubgraphPostFunc(const std::string &op_type);
+  domi::ParseSubgraphFunc GetParseSubgraphPostFunc(const std::string &op_type, domi::FrameworkType fmk_type);
 
-  Status GetParseSubgraphPostFunc(const std::string &op_type, domi::ParseSubgraphFuncV2 &parse_subgraph_func);
+  Status GetParseSubgraphPostFunc(const std::string &op_type, domi::FrameworkType fmk_type,
+                                  domi::ParseSubgraphFuncV2 &parse_subgraph_func);
 
   domi::ImplyType GetImplyTypeByOriOpType(const std::string &ori_optype);
 
