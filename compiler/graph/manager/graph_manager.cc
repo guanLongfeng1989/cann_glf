@@ -141,6 +141,7 @@
 #include "acl/acl_rt.h"
 #include "graph/preprocess/hccl_offline_option_builder.h"
 #include "common/om2/om2_model_data.h"
+#include "common/helper/om2/om2_zip_serializer.h"
 #include "framework/common/helper/om2_package_helper.h"
 
 namespace ge {
@@ -2868,6 +2869,13 @@ Status GraphManager::GetCompiledModel(uint32_t graph_id, ModelBufferData &model_
   }
   const auto ge_root_model = graph_node->GetGeRootModel();
   GE_CHECK_NOTNULL(ge_root_model, "graph_id:%u", graph_id);
+
+  // OM2 mode: serialize Om2ModelData to ModelBufferData
+  if (IsOm2OnlineMode() && ge_root_model->HasOm2ModelData()) {
+    const auto &om2_model_data = ge_root_model->GetOm2ModelData();
+    return ge::Om2ZipSerializer::Serialize(om2_model_data, model_buffer, false);
+  }
+
   return SaveRootModel(ge_root_model, model_buffer);
 }
 
