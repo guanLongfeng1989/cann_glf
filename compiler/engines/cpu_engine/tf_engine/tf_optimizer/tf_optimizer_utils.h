@@ -17,9 +17,9 @@ namespace aicpu {
 class TfVariableGraph {
  public:
   /**
-   * Generate the graph after inserte CacheUpdate node
+   * Generate the graph after inserted CacheUpdate node
    * @param graph Compute graph
-   * @param have_insert_variable whether have insert variable op
+   * @param have_insert_variable whether you have insert variable op
    * @return status whether this operation success
    */
   static ge::Status GenerateTfVariableGraph(ge::ComputeGraph &graph, bool &have_insert_variable);
