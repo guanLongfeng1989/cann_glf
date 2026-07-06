@@ -131,7 +131,7 @@ ge::graphStatus CallRtsSendEvent(KernelContext *context, GertEvent &event, aclrt
 REGISTER_KERNEL(LastSendEvents).RunFunc(DoEvents<CallRtsSendEvent>).ConcurrentCriticalSectionKey(kKernelLaunch);
 
 ge::graphStatus SendEvent(KernelContext *context, GertEvent &event, aclrtEvent rt_event, aclrtStream stream,
-                           memory::MultiStreamL2Allocator *allocator) {
+                          memory::MultiStreamL2Allocator *allocator) {
   auto blocks = allocator->GetClearLocalRecycleBlocks(event.compile_time_event_info.logic_dst_stream);
   for (auto iter = blocks.Begin(); iter != blocks.End(); blocks.Next(iter)) {
     KERNEL_TRACE("[MEM]Send memory recycling event from stream %" PRId64 ", event id %" PRId64 ", address %p",
@@ -154,8 +154,8 @@ ge::graphStatus SendEvent(KernelContext *context, GertEvent &event, aclrtEvent r
 
   return CallRtsSendEvent(context, event, rt_event, stream, allocator);
 }
-ge::graphStatus PrepareSendEventMemoryState(KernelContext *context, GertEvent &event, aclrtEvent,
-                                            aclrtStream, memory::MultiStreamL2Allocator *allocator) {
+ge::graphStatus PrepareSendEventMemoryState(KernelContext *context, GertEvent &event, aclrtEvent, aclrtStream,
+                                            memory::MultiStreamL2Allocator *allocator) {
   auto blocks = allocator->GetClearLocalRecycleBlocks(event.compile_time_event_info.logic_dst_stream);
   for (auto iter = blocks.Begin(); iter != blocks.End(); blocks.Next(iter)) {
     KERNEL_TRACE("[MEM]Send memory recycling event from stream %" PRId64 ", event id %" PRId64 ", address %p",
@@ -188,17 +188,16 @@ ge::graphStatus CallRtsWaitEvent(KernelContext *context, GertEvent &event, aclrt
                event.compile_time_event_info.logic_dst_stream);
   return ge::GRAPH_SUCCESS;
 }
-ge::graphStatus ApplyWaitEventMemoryState(KernelContext *context, GertEvent &event, aclrtEvent,
-                                          aclrtStream, memory::MultiStreamL2Allocator *allocator);
+ge::graphStatus ApplyWaitEventMemoryState(KernelContext *context, GertEvent &event, aclrtEvent, aclrtStream,
+                                          memory::MultiStreamL2Allocator *allocator);
 ge::graphStatus WaitEvent(KernelContext *context, GertEvent &event, aclrtEvent rt_event, aclrtStream stream,
                           memory::MultiStreamL2Allocator *allocator) {
   GE_ASSERT_GRAPH_SUCCESS(CallRtsWaitEvent(context, event, rt_event, stream, nullptr));
 
   return ApplyWaitEventMemoryState(context, event, rt_event, stream, allocator);
 }
-ge::graphStatus ApplyWaitEventMemoryState(KernelContext *context, GertEvent &event, aclrtEvent,
-                                          aclrtStream, memory::MultiStreamL2Allocator *allocator) {
-
+ge::graphStatus ApplyWaitEventMemoryState(KernelContext *context, GertEvent &event, aclrtEvent, aclrtStream,
+                                          memory::MultiStreamL2Allocator *allocator) {
   for (auto &version_block : event.space.block_free_by_src_stream) {
     if (SECUREC_UNLIKELY(version_block.version != version_block.block->GetVersion())) {
       /*
@@ -240,12 +239,16 @@ REGISTER_KERNEL(ApplyWaitEventMemoryState)
 // Legacy mixed WaitEvents is replaced by WaitEvent + ApplyWaitEventMemoryState in split lowering.
 REGISTER_KERNEL(WaitEvents).RunFunc(DoEvents<WaitEvent>).ConcurrentCriticalSectionKey(kKernelUseMemory);
 
-ge::graphStatus FinalizeEventMemoryState(TypedContinuousVector<memory::MultiStreamL2Allocator *> *allocators) {
-  GE_ASSERT_NOTNULL(allocators);
+ge::graphStatus LastWaitEvents(KernelContext *context) {
+  // 在 DoEvents 中获取最后一个参数 allocators 时，会取错类型，但是只会判空，并不会真正使用，所以没关系
+  GE_ASSERT_GRAPH_SUCCESS(DoEvents<CallRtsWaitEvent>(context));
 
   /*
    * 理想情况下，本kernel会把所有二级内存池中的内存做birth回收，并还给一级内存池，如果发现二级内存池中仍然无法
    */
+  auto allocators = context->MutableInputPointer<TypedContinuousVector<memory::MultiStreamL2Allocator *>>(
+      static_cast<size_t>(SendEventsInput::kAllocator));
+
   // 我们认为在LastWaitEvents后，辅流就不再有内存的申请动作了，因此所有birth在辅流上的内存都可以立刻同步local、borrow
   // recycle状态，并作回收 而birth在主流的内存由于收到了所有辅流的event，也可以同步所有的local、borrow recycle状态
   auto stream_num = static_cast<int64_t>(allocators->GetSize());
@@ -273,26 +276,6 @@ ge::graphStatus FinalizeEventMemoryState(TypedContinuousVector<memory::MultiStre
 
   return ge::GRAPH_SUCCESS;
 }
-
-ge::graphStatus LastWaitEvents(KernelContext *context) {
-  // 在 DoEvents 中获取最后一个参数 allocators 时，会取错类型，但是只会判空，并不会真正使用，所以没关系
-  GE_ASSERT_GRAPH_SUCCESS(DoEvents<CallRtsWaitEvent>(context));
-  auto allocators = context->MutableInputPointer<TypedContinuousVector<memory::MultiStreamL2Allocator *>>(
-      static_cast<size_t>(SendEventsInput::kAllocator));
-  return FinalizeEventMemoryState(allocators);
-}
-
-ge::graphStatus LastWaitEvent(KernelContext *context) {
-  return DoRtsEvents<CallRtsWaitEvent>(context);
-}
-
-ge::graphStatus FinalizeEventMemoryState(KernelContext *context) {
-  auto allocators = context->MutableInputPointer<TypedContinuousVector<memory::MultiStreamL2Allocator *>>(0U);
-  return FinalizeEventMemoryState(allocators);
-}
-REGISTER_KERNEL(LastWaitEvent).RunFunc(LastWaitEvent).ConcurrentCriticalSectionKey(kKernelLaunch);
-REGISTER_KERNEL(FinalizeEventMemoryState).RunFunc(FinalizeEventMemoryState).ConcurrentCriticalSectionKey(kKernelUseMemory);
-// Legacy mixed LastWaitEvents is replaced by LastWaitEvent + FinalizeEventMemoryState in split lowering.
 REGISTER_KERNEL(LastWaitEvents).RunFunc(LastWaitEvents).ConcurrentCriticalSectionKey(kKernelUseMemory);
 }  // namespace kernel
 }  // namespace gert

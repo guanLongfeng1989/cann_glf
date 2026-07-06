@@ -263,14 +263,8 @@ void LoweringLastResourceCleanEvents(const std::vector<EventInfo> &last_sync_eve
   auto last_event_sync_builder = [&]() -> std::vector<bg::ValueHolderPtr> {
     auto inputs = PrepareEventInputs(kDefaultMainStreamId, logic_event_ids, global_data);
     // last wait events required all l2 allocators
-    auto all_l2_allocators = global_data.GetOrCreateAllL2Allocators();
-    auto wait_holder = ValueHolder::CreateVoid<bg::ValueHolder>(
-        "LastWaitEvent", {inputs[static_cast<size_t>(SendEventsInput::kStream)],
-                          inputs[static_cast<size_t>(SendEventsInput::kLogicEventIds)],
-                          inputs[static_cast<size_t>(SendEventsInput::kAllEvents)],
-                          inputs[static_cast<size_t>(SendEventsInput::kAllRtEvents)]});
-    auto finalize_holder = ValueHolder::CreateVoid<bg::ValueHolder>("FinalizeEventMemoryState", {all_l2_allocators});
-    (void)ValueHolder::AddDependency(wait_holder, finalize_holder);
+    inputs[static_cast<size_t>(SendEventsInput::kAllocator)] = global_data.GetOrCreateAllL2Allocators();
+    auto wait_holder = ValueHolder::CreateVoid<bg::ValueHolder>("LastWaitEvents", inputs);
 
     std::vector<bg::ValueHolderPtr> send_holders;
     for (size_t i = 0U; i < last_sync_events.size(); ++i) {
@@ -281,7 +275,7 @@ void LoweringLastResourceCleanEvents(const std::vector<EventInfo> &last_sync_eve
       bg::ValueHolder::AddDependency(send_holder, wait_holder);
       send_holders.emplace_back(send_holder);
     }
-    return {finalize_holder};
+    return {wait_holder};
   };
   bg::FrameSelector::OnMainRootLastResourceClean(last_event_sync_builder);
 }
@@ -290,11 +284,11 @@ SendEventHolders SplitSendEvents(int64_t logic_stream_id, const std::vector<int6
                                  LoweringGlobalData &global_data) {
   auto inputs = PrepareEventInputs(logic_stream_id, logic_event_ids, global_data);
   auto prepare_holder = ValueHolder::CreateVoid<bg::ValueHolder>("PrepareSendEventMemoryState", inputs);
-  auto record_holder = ValueHolder::CreateVoid<bg::ValueHolder>("RecordEvent",
-                                                                {inputs[static_cast<size_t>(SendEventsInput::kStream)],
-                                                                 inputs[static_cast<size_t>(SendEventsInput::kLogicEventIds)],
-                                                                 inputs[static_cast<size_t>(SendEventsInput::kAllEvents)],
-                                                                 inputs[static_cast<size_t>(SendEventsInput::kAllRtEvents)]});
+  auto record_holder = ValueHolder::CreateVoid<bg::ValueHolder>(
+      "RecordEvent", {inputs[static_cast<size_t>(SendEventsInput::kStream)],
+                      inputs[static_cast<size_t>(SendEventsInput::kLogicEventIds)],
+                      inputs[static_cast<size_t>(SendEventsInput::kAllEvents)],
+                      inputs[static_cast<size_t>(SendEventsInput::kAllRtEvents)]});
   (void)ValueHolder::AddDependency(prepare_holder, record_holder);
   return {prepare_holder, record_holder};
 }
@@ -307,11 +301,11 @@ ValueHolderPtr SendEvents(int64_t logic_stream_id, const std::vector<int64_t> &l
 WaitEventHolders SplitWaitEvents(int64_t logic_stream_id, const std::vector<int64_t> &logic_event_ids,
                                  LoweringGlobalData &global_data) {
   auto inputs = PrepareEventInputs(logic_stream_id, logic_event_ids, global_data);
-  auto wait_holder = ValueHolder::CreateVoid<bg::ValueHolder>("WaitEvent",
-                                                              {inputs[static_cast<size_t>(SendEventsInput::kStream)],
-                                                               inputs[static_cast<size_t>(SendEventsInput::kLogicEventIds)],
-                                                               inputs[static_cast<size_t>(SendEventsInput::kAllEvents)],
-                                                               inputs[static_cast<size_t>(SendEventsInput::kAllRtEvents)]});
+  auto wait_holder = ValueHolder::CreateVoid<bg::ValueHolder>(
+      "WaitEvent", {inputs[static_cast<size_t>(SendEventsInput::kStream)],
+                    inputs[static_cast<size_t>(SendEventsInput::kLogicEventIds)],
+                    inputs[static_cast<size_t>(SendEventsInput::kAllEvents)],
+                    inputs[static_cast<size_t>(SendEventsInput::kAllRtEvents)]});
   auto apply_holder = ValueHolder::CreateVoid<bg::ValueHolder>("ApplyWaitEventMemoryState", inputs);
   (void)ValueHolder::AddDependency(wait_holder, apply_holder);
   return {wait_holder, apply_holder};
