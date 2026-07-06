@@ -20,6 +20,7 @@ file(GLOB_RECURSE PROTO_LIST RELATIVE ${CMAKE_CURRENT_LIST_DIR}
 
 protobuf_generate(fe_st PROTO_SRCS PROTO_HDRS ${PROTO_LIST})
 
+
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/plugin/opskernel/fe_config")
 configure_file(
     "${AIR_CODE_DIR}/compiler/engines/nn_engine/optimizer/fe_config/fe.ini"
