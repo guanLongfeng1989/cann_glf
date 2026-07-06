@@ -4,10 +4,11 @@
 
 该样例主要是基于Onnx ResNet-50网络（单输入、单Batch）实现图片分类的功能。
 
-在该样例中：
+该样例执行步骤：
 1.  先使用样例提供的脚本transfer_pic.py，将2张\*.jpg图片都转换为\*.bin格式，同时将图片从1024\*683的分辨率缩放为224\*224。
 2.  加载离线模型om文件，对2张图片进行同步推理，分别得到推理结果，再对推理结果进行处理，输出top5置信度的类别标识。
 
+**说明：**
 在加载离线模型前，提前将Onnx ResNet-50网络的模型文件转换为适配昇腾AI处理器的离线模型。
 
 ## 目录结构
@@ -33,11 +34,11 @@
 ├── CMakeLists.txt                      // 编译脚本，调用src目录下的CMakeLists文件
 ```
 
-## 环境准备
+## 环境要求
 
-- 通过安装指导 [环境准备](../../../docs/zh/quick_install.md)正确安装`toolkit`和`ops`包
+- 通过安装指导 [环境准备](../../../docs/zh/quick_install.md#1-环境准备) 正确安装`toolkit`和`ops`包
 
-- 设置环境变量 (假设包安装在`/usr/local/Ascend/`)
+- 设置环境变量（假设包安装在`/usr/local/Ascend/`）
 
     ```
     source /usr/local/Ascend/cann/set_env.sh
@@ -56,14 +57,13 @@
 
         您可以从以下链接中获取ResNet-50网络的模型文件，并以运行用户将获取的文件上传至开发环境的"样例目录/model"目录下。如果目录不存在，需要自行创建。
 
-        -   ResNet-50网络的模型文件（\*.onnx）：单击[Link](https://github.com/onnx/models/blob/main/Computer_Vision/resnet50_Opset16_timm/resnet50_Opset16.onnx)下载该文件。
+        i.  ResNet-50网络的模型文件（\*.onnx）：单击[Link](https://github.com/onnx/models/blob/main/Computer_Vision/resnet50_Opset16_timm/resnet50_Opset16.onnx)下载该文件。
 
     2.  将ResNet-50原始模型转换为适配昇腾AI处理器的离线模型（\*.om文件）。
 
         切换到样例目录，执行如下命令(以Atlas A2系列产品为例)：
 
         ```
-        cd "样例目录/model"
         atc --model=resnet50_Opset16.onnx --framework=5 --output=resnet50 --soc_version=Ascend910B1 --input_format=NCHW --output_type=FP32
         ```
 
@@ -78,12 +78,11 @@
             ```
 
 4.  准备测试图片。
-    1.  可以按照以下命令获取样例的输入图片，输入图片需要放置到"样例目录/data"目录下。如果目录不存在，需自行创建。如果wget失败，您也可以直接在浏览器中输入以下链接下载后上传至"样例目录/data"目录。
-        ```
-        cd "样例目录/data"
-        wget https://obs-9be7.obs.cn-east-2.myhuaweicloud.com/models/aclsample/dog1_1024_683.jpg
-        wget https://obs-9be7.obs.cn-east-2.myhuaweicloud.com/models/aclsample/dog2_1024_683.jpg
-        ```
+    1.  请从以下链接获取该样例的输入图片，并以运行用户将获取的文件上传至开发环境的"样例目录/data"目录下。如果目录不存在，需自行创建。
+
+        - [https://obs-9be7.obs.cn-east-2.myhuaweicloud.com/models/aclsample/dog1\_1024\_683.jpg](https://obs-9be7.obs.cn-east-2.myhuaweicloud.com/models/aclsample/dog1_1024_683.jpg)
+
+        - [https://obs-9be7.obs.cn-east-2.myhuaweicloud.com/models/aclsample/dog2\_1024\_683.jpg](https://obs-9be7.obs.cn-east-2.myhuaweicloud.com/models/aclsample/dog2_1024_683.jpg)
 
     2.  切换到"样例目录/data"目录下，执行transfer_pic.py脚本，将\*.jpg转换为\*.bin，同时将图片从1024\*683的分辨率缩放为224\*224。在"样例目录/data"目录下生成2个\*.bin文件。
 

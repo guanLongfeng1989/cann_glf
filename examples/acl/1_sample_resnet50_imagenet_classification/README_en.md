@@ -4,11 +4,11 @@
 
 This sample implements image classification functionality based on the Onnx ResNet-50 network (single input, single Batch).
 
-In this sample:
-
+This sample performs the following steps:
 1. Use the provided script transfer_pic.py to convert 2 *.jpg images to *.bin format, while scaling the images from 1024*683 resolution to 224*224.
 2. Load the offline model om file, perform synchronous inference on 2 images, obtain inference results, process the inference results, and output the top5 confidence class labels.
 
+**Note:**
 Before loading the offline model, convert the Onnx ResNet-50 network model file to an offline model adapted for Ascend AI processors.
 
 ## Directory Structure
@@ -34,9 +34,9 @@ Before loading the offline model, convert the Onnx ResNet-50 network model file 
 ├── CMakeLists.txt                      // Compilation script, calls CMakeLists file in src directory
 ```
 
-## Environment Preparation
+## Environment Requirements
 
-- Follow the installation guide [Environment Preparation](../../../docs/zh/quick_install.md) to correctly install `toolkit` and `ops` packages
+- Follow the installation guide [Environment Preparation](../../../docs/zh/quick_install.md#1-环境准备) to correctly install `toolkit` and `ops` packages
 
 - Set environment variables (assuming packages are installed in `/usr/local/Ascend/`)
 
@@ -57,14 +57,13 @@ Before loading the offline model, convert the Onnx ResNet-50 network model file 
 
         You can obtain the ResNet-50 network model file from the following link, and upload the obtained file to the "sample directory/model" directory in the development environment as the running user. If the directory does not exist, create it yourself.
 
-        - ResNet-50 network model file (*.onnx): Click [Link](https://github.com/onnx/models/blob/main/Computer_Vision/resnet50_Opset16_timm/resnet50_Opset16.onnx) to download this file.
+        i.  ResNet-50 network model file (*.onnx): Click [Link](https://github.com/onnx/models/blob/main/Computer_Vision/resnet50_Opset16_timm/resnet50_Opset16.onnx) to download this file.
 
     2. Convert the ResNet-50 original model to an offline model (*.om file) adapted for Ascend AI processors.
 
         Switch to the sample directory and execute the following command (taking Atlas A2 series products as an example):
 
         ```bash
-        cd "sample directory/model"
         atc --model=resnet50_Opset16.onnx --framework=5 --output=resnet50 --soc_version=Ascend910B1 --input_format=NCHW --output_type=FP32
         ```
 
@@ -79,13 +78,11 @@ Before loading the offline model, convert the Onnx ResNet-50 network model file 
             ```
 
 4. Prepare test images.
-    1. You can obtain the sample input images using the following commands. The input images need to be placed in the "sample directory/data" directory. If the directory does not exist, create it yourself. If wget fails, you can also download directly by entering the following links in your browser and upload to the "sample directory/data" directory.
+    1. Please obtain the sample input images from the following links, and upload the obtained files to the "sample directory/data" directory in the development environment as the running user. If the directory does not exist, create it yourself.
 
-        ```bash
-        cd "sample directory/data"
-        wget https://obs-9be7.obs.cn-east-2.myhuaweicloud.com/models/aclsample/dog1_1024_683.jpg
-        wget https://obs-9be7.obs.cn-east-2.myhuaweicloud.com/models/aclsample/dog2_1024_683.jpg
-        ```
+        - [https://obs-9be7.obs.cn-east-2.myhuaweicloud.com/models/aclsample/dog1\_1024\_683.jpg](https://obs-9be7.obs.cn-east-2.myhuaweicloud.com/models/aclsample/dog1_1024_683.jpg)
+
+        - [https://obs-9be7.obs.cn-east-2.myhuaweicloud.com/models/aclsample/dog2\_1024\_683.jpg](https://obs-9be7.obs.cn-east-2.myhuaweicloud.com/models/aclsample/dog2_1024_683.jpg)
 
     2. Switch to the "sample directory/data" directory and execute the transfer_pic.py script to convert *.jpg to *.bin, while scaling the images from 1024*683 resolution to 224*224. 2 *.bin files will be generated in the "sample directory/data" directory.
 
