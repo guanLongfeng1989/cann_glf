@@ -493,6 +493,8 @@ Status FillKernelTask(const Node &node, const gert::OfflineLaunchTask &launch_ta
                  op_desc->GetNamePtr(), op_desc->GetTypePtr());
   GE_ASSERT_TRUE((kernel_bin_data != nullptr) && (kernel_bin_size > 0U), "Custom op %s(%s) kernel bin is empty.",
                  op_desc->GetNamePtr(), op_desc->GetTypePtr());
+  GE_ASSERT_TRUE(launch_task.GetBlockDim() > 0U, "Custom op %s(%s) block dim is zero.", op_desc->GetNamePtr(),
+                 op_desc->GetTypePtr());
   GE_ASSERT_TRUE((args_data != nullptr) && (arg_descs != nullptr) && (slot_count > 0U) &&
                      (args_size == (slot_count * kKernelArgSlotSize)),
                  "Custom op %s(%s) args size %zu does not match arg desc size %zu.", op_desc->GetNamePtr(),

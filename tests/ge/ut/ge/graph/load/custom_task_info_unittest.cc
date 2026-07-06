@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
 #include <memory>
+#include <utility>
 #include "graph/load/model_manager/task_info/ge/custom_task_info.h"
 #include "graph/load/model_manager/davinci_model.h"
 #include "graph/load/model_manager/reusable_stream_allocator.h"
@@ -391,6 +392,45 @@ class TestArgsRefreshableCustomOp : public EagerExecuteOp {
   gert::Placement malloc_dev_args_placement_ = gert::Placement::kPlacementHost;
 };
 
+class TestAnnotatedArgsDeclarativeOp : public ArgUpdateableOp {
+ public:
+  graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
+    declare_called_ = true;
+    const auto *input = ctx.GetInputTensor(0U);
+    const auto *output = ctx.GetOutputTensor(0U);
+    if ((input == nullptr) || (output == nullptr)) {
+      return GRAPH_FAILED;
+    }
+
+    gert::AnnotatedKernelArgs args(gert::InputAddr{0U, input->GetData<void>()},
+                                   gert::OutputAddr{0U, output->GetData<void>()}, static_cast<uint64_t>(0x1234U));
+    auto task = gert::OfflineLaunchTask::CreateBuilder().SetArgs(std::move(args)).Build();
+    return ctx.AddLaunch(std::move(task));
+  }
+
+  bool declare_called_ = false;
+};
+
+class TestMultiAnnotatedArgsDeclarativeOp : public ArgUpdateableOp {
+ public:
+  graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
+    const auto *input = ctx.GetInputTensor(0U);
+    const auto *output = ctx.GetOutputTensor(0U);
+    if ((input == nullptr) || (output == nullptr)) {
+      return GRAPH_FAILED;
+    }
+
+    gert::AnnotatedKernelArgs input_args(gert::InputAddr{0U, input->GetData<void>()}, static_cast<uint64_t>(0x1111U));
+    auto input_task = gert::OfflineLaunchTask::CreateBuilder().SetArgs(std::move(input_args)).Build();
+    GE_ASSERT_SUCCESS(ctx.AddLaunch(std::move(input_task)));
+
+    gert::AnnotatedKernelArgs output_args(gert::OutputAddr{0U, output->GetData<void>()},
+                                          static_cast<uint64_t>(0x2222U));
+    auto output_task = gert::OfflineLaunchTask::CreateBuilder().SetArgs(std::move(output_args)).Build();
+    return ctx.AddLaunch(std::move(output_task));
+  }
+};
+
 class TestEagerOnlyCustomOp : public EagerExecuteOp {
  public:
   graphStatus Execute(gert::EagerOpExecutionContext *ctx) override {
@@ -472,6 +512,15 @@ void SetUpMinimalDavinciModel(DavinciModel &model, const OpDescPtr &op_desc) {
   pool.placement = ArgsPlacement::kArgsPlacementHbm;
   model.args_manager_.extra_args_pools_.emplace_back(std::move(pool));
   model.args_manager_.davinci_model_ = &model;
+}
+
+IowAddrs BuildAnnotatedArgsIowAddrs(uint64_t input_addr = 0ULL, uint64_t output_addr = 0x40ULL,
+                                    uint64_t workspace_addr = 0x300ULL) {
+  IowAddrs iow_addrs;
+  iow_addrs.input_logic_addrs = {{input_addr, static_cast<uint64_t>(MemoryAppType::kMemoryTypeFeatureMap)}};
+  iow_addrs.output_logic_addrs = {{output_addr, static_cast<uint64_t>(MemoryAppType::kMemoryTypeFeatureMap)}};
+  iow_addrs.workspace_logic_addrs = {{workspace_addr, static_cast<uint64_t>(MemoryAppType::kMemoryTypeFeatureMap)}};
+  return iow_addrs;
 }
 
 class TestFailArgsUpdaterCustomOp : public ArgsUpdater, public EagerExecuteOp {
@@ -655,6 +704,42 @@ TEST_F(UtestCustomTaskInfoE2E, Distribute_AdditionalInputsOutputsWired) {
   model.runtime_param_.mem_base = 0U;
 }
 
+TEST_F(UtestCustomTaskInfoE2E, Distribute_AnnotatedArgsOp_DoesNotRequireEagerExecuteOp) {
+  std::string op_type = GenerateUniqueOpType();
+  TestAnnotatedArgsDeclarativeOp *op_instance = nullptr;
+  CustomOpFactory::RegisterCustomOpCreator(op_type.c_str(), [&op_instance]() -> std::unique_ptr<BaseCustomOp> {
+    auto op = std::make_unique<TestAnnotatedArgsDeclarativeOp>();
+    op_instance = op.get();
+    return op;
+  });
+
+  DavinciModel model(0, nullptr);
+  const auto op_desc = CreateOpDesc(op_type, op_type, 1, 1);
+  SetUpMinimalDavinciModel(model, op_desc);
+
+  domi::TaskDef task_def;
+  task_def.set_type(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_CUSTOM_KERNEL));
+  task_def.set_stream_id(0);
+  domi::KernelDef *kernel_def = task_def.mutable_kernel();
+  kernel_def->mutable_context()->set_op_index(op_desc->GetId());
+
+  CustomTaskInfo task_info;
+  TaskRunParam task_run_param;
+  ASSERT_EQ(task_info.ParseTaskRunParam(task_def, &model, task_run_param), SUCCESS);
+  EXPECT_EQ(task_info.GetArgsRefreshStrategy(), ArgsRefreshStrategy::kAnnotatedArgs);
+
+  PisToArgs args;
+  args[static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm)].dev_addr = 0xDEADBEEFULL;
+  ASSERT_EQ(task_info.Init(task_def, &model, args, {}, BuildAnnotatedArgsIowAddrs()), SUCCESS);
+  EXPECT_EQ(task_info.Distribute(), SUCCESS);
+
+  ASSERT_NE(op_instance, nullptr);
+  EXPECT_TRUE(op_instance->declare_called_);
+  EXPECT_FALSE(task_info.GetArgsAllocationResults().empty());
+
+  model.runtime_param_.mem_base = 0U;
+}
+
 TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_CallsOpCallbackWithValidContext) {
   std::string op_type = GenerateUniqueOpType();
   TestArgsUpdaterCustomOp *op_instance = nullptr;
@@ -715,10 +800,11 @@ TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_CallsOpCallbackWithValidContext) {
   model.runtime_param_.mem_base = 0U;
 }
 
-TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_FailsOnNonArgsUpdaterOp) {
+TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_AnnotatedArgsOp_IsNoOp) {
   std::string op_type = GenerateUniqueOpType();
-  CustomOpFactory::RegisterCustomOpCreator(
-      op_type.c_str(), []() -> std::unique_ptr<BaseCustomOp> { return std::make_unique<TestEagerOnlyCustomOp>(); });
+  CustomOpFactory::RegisterCustomOpCreator(op_type.c_str(), []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<TestAnnotatedArgsDeclarativeOp>();
+  });
 
   DavinciModel model(0, nullptr);
   const auto op_desc = CreateOpDesc(op_type, op_type, 1, 1);
@@ -732,18 +818,141 @@ TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_FailsOnNonArgsUpdaterOp) {
 
   CustomTaskInfo task_info;
   TaskRunParam task_run_param;
-  EXPECT_EQ(task_info.ParseTaskRunParam(task_def, &model, task_run_param), SUCCESS);
+  ASSERT_EQ(task_info.ParseTaskRunParam(task_def, &model, task_run_param), SUCCESS);
+  EXPECT_EQ(task_info.GetArgsRefreshStrategy(), ArgsRefreshStrategy::kAnnotatedArgs);
 
   PisToArgs args;
   args[static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm)].dev_addr = 0xDEADBEEFULL;
-  IowAddrs iow_addrs;
-  EXPECT_EQ(task_info.Init(task_def, &model, args, {}, iow_addrs), SUCCESS);
-  EXPECT_EQ(task_info.Distribute(), SUCCESS);
+  ASSERT_EQ(task_info.Init(task_def, &model, args, {}, BuildAnnotatedArgsIowAddrs()), SUCCESS);
+  ASSERT_EQ(task_info.Distribute(), SUCCESS);
 
-  EXPECT_FALSE(task_info.NeedReserveArgsTable());
+  ASSERT_EQ(task_info.GetKernelArgsDeque(gert::Placement::kPlacementHost).size(), 1U);
+  auto *host_words =
+      reinterpret_cast<uint64_t *>(task_info.GetKernelArgsDeque(gert::Placement::kPlacementHost)[0].args_data);
+  ASSERT_NE(host_words, nullptr);
+  EXPECT_EQ(host_words[0], 0ULL);
+  EXPECT_EQ(host_words[1], 0x40ULL);
+  EXPECT_EQ(host_words[2], 0x1234ULL);
 
-  uint64_t active_mem_base_addr[2] = {0x1000ULL, 0x2000ULL};
-  EXPECT_NE(task_info.UpdateHostArgs(active_mem_base_addr, 2), SUCCESS);
+  uint64_t active_mem_base_addr[2] = {0x10000ULL, 0x20000ULL};
+  EXPECT_EQ(task_info.UpdateHostArgs(active_mem_base_addr, 2U), SUCCESS);
+  EXPECT_EQ(host_words[0], 0ULL);
+  EXPECT_EQ(host_words[1], 0x40ULL);
+  EXPECT_EQ(host_words[2], 0x1234ULL);
+
+  model.runtime_param_.mem_base = 0U;
+}
+
+TEST_F(UtestCustomTaskInfoE2E, ModelArgsManager_AnnotatedArgsRefreshesThroughRefreshInfos) {
+  std::string op_type = GenerateUniqueOpType();
+  CustomOpFactory::RegisterCustomOpCreator(op_type.c_str(), []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<TestAnnotatedArgsDeclarativeOp>();
+  });
+
+  DavinciModel model(0, nullptr);
+  const auto op_desc = CreateOpDesc(op_type, op_type, 1, 1);
+  SetUpMinimalDavinciModel(model, op_desc);
+
+  domi::TaskDef task_def;
+  task_def.set_type(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_CUSTOM_KERNEL));
+  task_def.set_stream_id(0);
+  domi::KernelDef *kernel_def = task_def.mutable_kernel();
+  kernel_def->mutable_context()->set_op_index(op_desc->GetId());
+
+  auto task_info = std::make_shared<CustomTaskInfo>();
+  TaskRunParam task_run_param;
+  ASSERT_EQ(task_info->ParseTaskRunParam(task_def, &model, task_run_param), SUCCESS);
+
+  PisToArgs args;
+  args[static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm)].dev_addr = 0xDEADBEEFULL;
+  ASSERT_EQ(task_info->Init(task_def, &model, args, {}, BuildAnnotatedArgsIowAddrs()), SUCCESS);
+  ASSERT_EQ(task_info->Distribute(), SUCCESS);
+
+  ASSERT_EQ(task_info->GetKernelArgsDeque(gert::Placement::kPlacementHost).size(), 1U);
+  auto *host_words =
+      reinterpret_cast<uint64_t *>(task_info->GetKernelArgsDeque(gert::Placement::kPlacementHost)[0].args_data);
+  ASSERT_NE(host_words, nullptr);
+  EXPECT_EQ(host_words[0], 0ULL);
+  EXPECT_EQ(host_words[1], 0x40ULL);
+  EXPECT_EQ(host_words[2], 0x1234ULL);
+
+  std::vector<TaskInfoPtr> task_list;
+  task_list.emplace_back(task_info);
+  model.args_manager_.task_list_ptr_ = &task_list;
+  model.args_manager_.has_reserve_args_table_ = true;
+  model.args_manager_.last_bases_ = {0ULL, 0ULL};
+  model.args_manager_.allocation_ids_to_model_args_refresh_infos_addr_all.resize(
+      model.GetLogicalMemAllocation().size());
+  model.args_manager_.allocation_ids_to_model_args_refresh_infos_addr_low_32bit.resize(
+      model.GetLogicalMemAllocation().size());
+  model.args_manager_.allocation_ids_to_model_args_refresh_infos_addr_high_32bit.resize(
+      model.GetLogicalMemAllocation().size());
+  ASSERT_EQ(model.args_manager_.IntegrateCustomOpArgs(), SUCCESS);
+
+  uint64_t active_mem_base_addr[2] = {0x10000ULL, 0x20000ULL};
+  model.args_manager_.UpdateHostArgs(active_mem_base_addr);
+  EXPECT_EQ(host_words[0], 0x10000ULL);
+  EXPECT_EQ(host_words[1], 0x10040ULL);
+  EXPECT_EQ(host_words[2], 0x1234ULL);
+
+  model.runtime_param_.mem_base = 0U;
+}
+
+TEST_F(UtestCustomTaskInfoE2E, ModelArgsManager_MultipleAnnotatedArgsRefreshThroughRefreshInfos) {
+  std::string op_type = GenerateUniqueOpType();
+  CustomOpFactory::RegisterCustomOpCreator(op_type.c_str(), []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<TestMultiAnnotatedArgsDeclarativeOp>();
+  });
+
+  DavinciModel model(0, nullptr);
+  const auto op_desc = CreateOpDesc(op_type, op_type, 1, 1);
+  SetUpMinimalDavinciModel(model, op_desc);
+
+  domi::TaskDef task_def;
+  task_def.set_type(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_CUSTOM_KERNEL));
+  task_def.set_stream_id(0);
+  domi::KernelDef *kernel_def = task_def.mutable_kernel();
+  kernel_def->mutable_context()->set_op_index(op_desc->GetId());
+
+  auto task_info = std::make_shared<CustomTaskInfo>();
+  TaskRunParam task_run_param;
+  ASSERT_EQ(task_info->ParseTaskRunParam(task_def, &model, task_run_param), SUCCESS);
+
+  PisToArgs args;
+  args[static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm)].dev_addr = 0xDEADBEEFULL;
+  ASSERT_EQ(task_info->Init(task_def, &model, args, {}, BuildAnnotatedArgsIowAddrs()), SUCCESS);
+  ASSERT_EQ(task_info->Distribute(), SUCCESS);
+
+  const auto &host_args = task_info->GetKernelArgsDeque(gert::Placement::kPlacementHost);
+  ASSERT_EQ(host_args.size(), 2U);
+  auto *input_host_words = reinterpret_cast<uint64_t *>(host_args[0].args_data);
+  auto *output_host_words = reinterpret_cast<uint64_t *>(host_args[1].args_data);
+  ASSERT_NE(input_host_words, nullptr);
+  ASSERT_NE(output_host_words, nullptr);
+  EXPECT_EQ(input_host_words[0], 0ULL);
+  EXPECT_EQ(input_host_words[1], 0x1111ULL);
+  EXPECT_EQ(output_host_words[0], 0x40ULL);
+  EXPECT_EQ(output_host_words[1], 0x2222ULL);
+
+  std::vector<TaskInfoPtr> task_list;
+  task_list.emplace_back(task_info);
+  model.args_manager_.task_list_ptr_ = &task_list;
+  model.args_manager_.has_reserve_args_table_ = true;
+  model.args_manager_.last_bases_ = {0ULL, 0ULL};
+  model.args_manager_.allocation_ids_to_model_args_refresh_infos_addr_all.resize(
+      model.GetLogicalMemAllocation().size());
+  model.args_manager_.allocation_ids_to_model_args_refresh_infos_addr_low_32bit.resize(
+      model.GetLogicalMemAllocation().size());
+  model.args_manager_.allocation_ids_to_model_args_refresh_infos_addr_high_32bit.resize(
+      model.GetLogicalMemAllocation().size());
+  ASSERT_EQ(model.args_manager_.IntegrateCustomOpArgs(), SUCCESS);
+
+  uint64_t active_mem_base_addr[2] = {0x10000ULL, 0x20000ULL};
+  model.args_manager_.UpdateHostArgs(active_mem_base_addr);
+  EXPECT_EQ(input_host_words[0], 0x10000ULL);
+  EXPECT_EQ(input_host_words[1], 0x1111ULL);
+  EXPECT_EQ(output_host_words[0], 0x10040ULL);
+  EXPECT_EQ(output_host_words[1], 0x2222ULL);
 
   model.runtime_param_.mem_base = 0U;
 }
@@ -995,6 +1204,34 @@ TEST_F(UtestCustomTaskInfoE2E, ParseTaskRunParam_ArgsUpdater_SupportRefreshTrue)
   model.runtime_param_.mem_base = 0U;
 }
 
+TEST_F(UtestCustomTaskInfoE2E, ParseTaskRunParam_ArgUpdateableOp_UsesAnnotatedArgsStrategy) {
+  std::string op_type = GenerateUniqueOpType();
+  CustomOpFactory::RegisterCustomOpCreator(op_type.c_str(), []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<TestAnnotatedArgsDeclarativeOp>();
+  });
+
+  DavinciModel model(0, nullptr);
+  const auto op_desc = CreateOpDesc(op_type, op_type, 1, 1);
+  SetUpMinimalDavinciModel(model, op_desc);
+
+  domi::TaskDef task_def;
+  task_def.set_type(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_CUSTOM_KERNEL));
+  task_def.set_stream_id(0);
+  domi::KernelDef *kernel_def = task_def.mutable_kernel();
+  kernel_def->mutable_context()->set_op_index(op_desc->GetId());
+
+  CustomTaskInfo task_info;
+  TaskRunParam task_run_param;
+  EXPECT_EQ(task_info.ParseTaskRunParam(task_def, &model, task_run_param), SUCCESS);
+
+  EXPECT_EQ(task_info.GetArgsRefreshStrategy(), ArgsRefreshStrategy::kAnnotatedArgs);
+  EXPECT_TRUE(task_info.NeedReserveArgsTable());
+  ASSERT_FALSE(task_run_param.parsed_input_addrs.empty());
+  EXPECT_TRUE(task_run_param.parsed_input_addrs[0].support_refresh);
+
+  model.runtime_param_.mem_base = 0U;
+}
+
 TEST_F(UtestCustomTaskInfoE2E, ParseTaskRunParam_EagerOnly_SupportRefreshFalse) {
   std::string op_type = GenerateUniqueOpType();
   CustomOpFactory::RegisterCustomOpCreator(
@@ -1130,6 +1367,7 @@ TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_EmptyMemAllocs_ReturnsFailed) {
   CustomTaskInfo task_info;
   MockArgsUpdater mock_updater;
   task_info.args_update_op_ = &mock_updater;
+  task_info.args_refresh_strategy_ = ArgsRefreshStrategy::kUpdateCallback;
 
   uint64_t active_mem_base_addr[2] = {0x1000ULL, 0x2000ULL};
   EXPECT_NE(task_info.UpdateHostArgs(active_mem_base_addr, 2), SUCCESS);
@@ -1272,17 +1510,21 @@ TEST_F(UtestCustomTaskInfoE2E, ParseOpIndex_ReturnsCorrectOpIndex) {
 TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_NullBaseAddr_ReturnsFailed) {
   CustomTaskInfo task_info;
   DavinciModel model(0, nullptr);
+  MockArgsUpdater mock_updater;
   task_info.davinci_model_ = &model;
-  task_info.args_update_op_ = nullptr;
+  task_info.args_update_op_ = &mock_updater;
+  task_info.args_refresh_strategy_ = ArgsRefreshStrategy::kUpdateCallback;
   EXPECT_NE(task_info.UpdateHostArgs(nullptr, 2), SUCCESS);
 }
 
 TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_ZeroMemSize_ReturnsFailed) {
   CustomTaskInfo task_info;
   DavinciModel model(0, nullptr);
+  MockArgsUpdater mock_updater;
   task_info.davinci_model_ = &model;
   uint64_t addr = 0x1000ULL;
-  task_info.args_update_op_ = nullptr;
+  task_info.args_update_op_ = &mock_updater;
+  task_info.args_refresh_strategy_ = ArgsRefreshStrategy::kUpdateCallback;
   EXPECT_NE(task_info.UpdateHostArgs(&addr, 0), SUCCESS);
 }
 
@@ -1291,6 +1533,7 @@ TEST_F(UtestCustomTaskInfoE2E, UpdateHostArgs_NullArgsUpdateOp_ReturnsFailed) {
   DavinciModel model(0, nullptr);
   task_info.davinci_model_ = &model;
   task_info.args_update_op_ = nullptr;
+  task_info.args_refresh_strategy_ = ArgsRefreshStrategy::kUpdateCallback;
   uint64_t active_mem_base_addr[2] = {0x1000ULL, 0x2000ULL};
   EXPECT_EQ(task_info.UpdateHostArgs(active_mem_base_addr, 2), FAILED);
 }

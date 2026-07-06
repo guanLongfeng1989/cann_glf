@@ -367,6 +367,7 @@ class ModelArgsManager {
       const std::unordered_map<size_t, std::vector<ArgsAllocationResult>> &task_reserved_results);
   Status IntegrateExtraUpdateDatas(
       const std::unordered_map<size_t, std::vector<ArgsAllocationResult>> &task_extra_results);
+  Status RegisterCustomOpRefreshInfos(size_t task_index, const std::vector<ArgsAllocationResult> &results);
 
   Status UpdateCustomOpHostArgs(uint64_t *active_mem_base_addr);
   Status RefreshExtraH2DCopyDatas(aclrtStream stm);

@@ -194,6 +194,8 @@ flowchart TD
 
 TaskSink 将所有 Task 预加载到设备，Host 只需一次 `rtModelExecute` 调用。对于有上千个算子的模型，这避免了 Host 调度成为瓶颈。
 
+自定义算子 Task 由 `CustomTaskInfo` 管理。其 args 地址刷新有两种路径：实现 `ArgsUpdater` 的算子使用 update callback 策略，由算子在 `UpdateHostArgs` 回调中重写 host args；实现 `ArgUpdateableOp` 的算子可通过 `AnnotatedKernelArgs` 使用 annotated args 策略，由 `CustomTaskInfo` 在任务分发阶段记录 args 地址槽位，在执行前根据活跃地址表自动刷新 host args。annotated args 策略支持一次声明多份 args 刷新记录，不改变 OM 结构和 DavinciModel 创建接口，执行热路径只遍历预构建记录，不新增动态分配。
+
 ---
 
 ## 3. v1 模型执行：Sink 模式的两种触发方式

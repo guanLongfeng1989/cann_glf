@@ -86,8 +86,11 @@ class ArgUpdateableOp : virtual public BaseCustomOp {
  public:
   ~ArgUpdateableOp() override = default;
   /**
-   * 声明离线 launch 参数，OMC 编译期调用。
-   * 当前 OMC TaskDef 生成仅支持单次 AddLaunch 和主 stream launch。
+   * 声明离线 launch 参数。
+   * GE 可在编译期 TaskDef 生成阶段调用，用于获取完整 kernel launch 描述；
+   * 也可在运行时模型加载/分发阶段调用，用于获取 kernel args 及地址槽描述。
+   * 当前 TaskDef 生成仅支持单次 AddLaunch 和主 stream launch；
+   * runtime annotated args 分发支持一次或多次 AddLaunch，但每次 AddLaunch 仍必须使用主 stream。
    * @param ctx 离线 launch 上下文
    * @return 状态码
    */

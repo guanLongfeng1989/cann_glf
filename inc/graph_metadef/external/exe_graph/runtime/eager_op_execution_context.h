@@ -14,7 +14,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <type_traits>
-#include "exe_graph/runtime/annotated_kernel_args.h"
 #include "graph/ge_error_codes.h"
 #include "graph/tensor.h"
 #include "exe_graph/runtime/extended_kernel_context.h"

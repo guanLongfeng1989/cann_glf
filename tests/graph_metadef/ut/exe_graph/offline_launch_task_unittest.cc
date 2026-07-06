@@ -52,26 +52,41 @@ TEST(OfflineLaunchTaskUT, BuilderBuildsValidTaskAndCopiesKernelBin) {
   EXPECT_EQ(task.GetArgDescs()[2].addr_type, ge::AddrType::CUSTOM_VALUE);
 }
 
-TEST(OfflineLaunchTaskUT, BuilderRejectsInvalidTask) {
+TEST(OfflineLaunchTaskUT, BuilderAcceptsIncompleteLaunchParameters) {
   const uint8_t bin[] = {0x11U};
-  AnnotatedKernelArgs empty_args;
-
-  auto no_kernel = OfflineLaunchTask::CreateBuilder().SetBlockDim(8U).SetArgs(MakeValidArgs()).Build();
-  EXPECT_NE(no_kernel.GetStatus(), ge::GRAPH_SUCCESS);
 
   auto empty_kernel_name = OfflineLaunchTask::CreateBuilder()
                                .SetKernel("", bin, sizeof(bin))
                                .SetBlockDim(8U)
                                .SetArgs(MakeValidArgs())
                                .Build();
-  EXPECT_NE(empty_kernel_name.GetStatus(), ge::GRAPH_SUCCESS);
+  EXPECT_EQ(empty_kernel_name.GetStatus(), ge::GRAPH_SUCCESS);
+  EXPECT_STREQ(empty_kernel_name.GetKernelName(), "");
+  EXPECT_NE(empty_kernel_name.GetKernelBinData(), nullptr);
+
+  auto empty_kernel_bin = OfflineLaunchTask::CreateBuilder()
+                              .SetKernel("offline_kernel", bin, 0U)
+                              .SetBlockDim(8U)
+                              .SetArgs(MakeValidArgs())
+                              .Build();
+  EXPECT_EQ(empty_kernel_bin.GetStatus(), ge::GRAPH_SUCCESS);
+  EXPECT_STREQ(empty_kernel_bin.GetKernelName(), "offline_kernel");
+  EXPECT_EQ(empty_kernel_bin.GetKernelBinData(), nullptr);
+  EXPECT_EQ(empty_kernel_bin.GetKernelBinSize(), 0U);
 
   auto zero_block = OfflineLaunchTask::CreateBuilder()
                         .SetKernel("offline_kernel", bin, sizeof(bin))
                         .SetBlockDim(0U)
                         .SetArgs(MakeValidArgs())
                         .Build();
-  EXPECT_NE(zero_block.GetStatus(), ge::GRAPH_SUCCESS);
+  EXPECT_EQ(zero_block.GetStatus(), ge::GRAPH_SUCCESS);
+  EXPECT_STREQ(zero_block.GetKernelName(), "offline_kernel");
+  EXPECT_EQ(zero_block.GetBlockDim(), 0U);
+}
+
+TEST(OfflineLaunchTaskUT, BuilderRejectsEmptyArgs) {
+  const uint8_t bin[] = {0x11U};
+  AnnotatedKernelArgs empty_args;
 
   auto empty_args_task = OfflineLaunchTask::CreateBuilder()
                              .SetKernel("offline_kernel", bin, sizeof(bin))
@@ -79,6 +94,21 @@ TEST(OfflineLaunchTaskUT, BuilderRejectsInvalidTask) {
                              .SetArgs(std::move(empty_args))
                              .Build();
   EXPECT_NE(empty_args_task.GetStatus(), ge::GRAPH_SUCCESS);
+}
+
+TEST(OfflineLaunchTaskUT, BuilderAcceptsArgsOnlyTask) {
+  auto task = OfflineLaunchTask::CreateBuilder().SetArgs(MakeValidArgs()).Build();
+
+  EXPECT_EQ(task.GetStatus(), ge::GRAPH_SUCCESS);
+  EXPECT_STREQ(task.GetKernelName(), "");
+  EXPECT_EQ(task.GetKernelBinData(), nullptr);
+  EXPECT_EQ(task.GetKernelBinSize(), 0U);
+  EXPECT_EQ(task.GetBlockDim(), 0U);
+  ASSERT_NE(task.GetArgsData(), nullptr);
+  EXPECT_EQ(task.GetArgsSize(), sizeof(uint64_t));
+  ASSERT_NE(task.GetArgDescs(), nullptr);
+  EXPECT_EQ(task.GetArgDescCount(), 1U);
+  EXPECT_EQ(task.GetArgDescs()[0].addr_type, ge::AddrType::INPUT);
 }
 
 TEST(OfflineLaunchTaskUT, BuilderAcceptsMultipleWorkspaceIndexes) {

@@ -329,13 +329,12 @@ OfflineLaunchTask::Builder &OfflineLaunchTask::Builder::SetKernel(const char *co
   if (task_.impl_ == nullptr) {
     return *this;
   }
-  if ((kernel_name == nullptr) || (kernel_name[0] == '\0') || (bin_data == nullptr) || (bin_size == 0U)) {
-    task_.SetStatus(ge::GRAPH_FAILED);
-    return *this;
+  task_.impl_->kernel_name = (kernel_name == nullptr) ? "" : kernel_name;
+  task_.impl_->kernel_bin.clear();
+  if ((bin_data != nullptr) && (bin_size > 0U)) {
+    const auto *data = static_cast<const uint8_t *>(bin_data);
+    task_.impl_->kernel_bin.assign(data, data + bin_size);
   }
-  const auto *data = static_cast<const uint8_t *>(bin_data);
-  task_.impl_->kernel_name = kernel_name;
-  task_.impl_->kernel_bin.assign(data, data + bin_size);
   return *this;
 }
 
@@ -349,8 +348,7 @@ OfflineLaunchTask::Builder &OfflineLaunchTask::Builder::SetStreamId(const uint32
 }
 
 OfflineLaunchTask OfflineLaunchTask::Builder::Build() {
-  if ((task_.impl_ == nullptr) || (task_.impl_->status != ge::GRAPH_SUCCESS) || task_.impl_->kernel_bin.empty() ||
-      task_.impl_->kernel_name.empty() || (task_.impl_->block_dim == 0U) || task_.impl_->args_data.empty()) {
+  if ((task_.impl_ == nullptr) || (task_.impl_->status != ge::GRAPH_SUCCESS) || task_.impl_->args_data.empty()) {
     task_.SetStatus(ge::GRAPH_FAILED);
     return std::move(task_);
   }

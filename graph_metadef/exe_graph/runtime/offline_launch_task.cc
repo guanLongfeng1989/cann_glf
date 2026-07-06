@@ -32,12 +32,6 @@ struct OfflineLaunchTaskImpl {
 };
 }  // namespace internal
 
-namespace {
-bool IsKernelNameValid(const char *kernel_name) {
-  return (kernel_name != nullptr) && (kernel_name[0] != '\0');
-}
-}  // namespace
-
 OfflineLaunchTask::Builder::Builder() {
   task_.SetStatus(ge::GRAPH_SUCCESS);
 }
@@ -91,22 +85,17 @@ OfflineLaunchTask::Builder &OfflineLaunchTask::Builder::SetKernel(const char *ke
   if (task_.impl_ == nullptr) {
     return *this;
   }
-  if (!IsKernelNameValid(kernel_name) || (bin_data == nullptr) || (bin_size == 0U)) {
-    task_.SetStatus(ge::GRAPH_FAILED);
-    return *this;
+  task_.impl_->kernel_name = (kernel_name == nullptr) ? "" : kernel_name;
+  task_.impl_->kernel_bin.clear();
+  if ((bin_data != nullptr) && (bin_size > 0U)) {
+    const auto *data = static_cast<const uint8_t *>(bin_data);
+    task_.impl_->kernel_bin.assign(data, data + bin_size);
   }
-  const auto *data = static_cast<const uint8_t *>(bin_data);
-  task_.impl_->kernel_name = kernel_name;
-  task_.impl_->kernel_bin.assign(data, data + bin_size);
   return *this;
 }
 
 OfflineLaunchTask::Builder &OfflineLaunchTask::Builder::SetBlockDim(const uint32_t block_dim) {
   if (task_.impl_ == nullptr) {
-    return *this;
-  }
-  if (block_dim == 0U) {
-    task_.SetStatus(ge::GRAPH_FAILED);
     return *this;
   }
   task_.impl_->block_dim = block_dim;
@@ -128,8 +117,7 @@ OfflineLaunchTask::Builder &OfflineLaunchTask::Builder::SetArgs(AnnotatedKernelA
 }
 
 OfflineLaunchTask OfflineLaunchTask::Builder::Build() {
-  if ((task_.impl_ == nullptr) || (task_.impl_->status != ge::GRAPH_SUCCESS) || task_.impl_->kernel_name.empty() ||
-      task_.impl_->kernel_bin.empty() || (task_.impl_->block_dim == 0U) || task_.impl_->args_data.empty()) {
+  if ((task_.impl_ == nullptr) || (task_.impl_->status != ge::GRAPH_SUCCESS) || task_.impl_->args_data.empty()) {
     task_.SetStatus(ge::GRAPH_FAILED);
     return std::move(task_);
   }
