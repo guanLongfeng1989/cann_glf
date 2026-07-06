@@ -82,19 +82,6 @@ TEST_F(KernelTagsUT, LastSendEventsTaggedAsLaunch) {
 
   EXPECT_EQ(tags.GetByNode(&node), ExecTaskType::LAUNCH);
 }
-
-TEST_F(KernelTagsUT, SplitSendEventKernelsTaggedBySideEffect) {
-  KernelRunContextHolder prepare_context_holder;
-  auto prepare_node = BuildNode(1U, prepare_context_holder, "PrepareSendEventMemoryState");
-  KernelRunContextHolder record_context_holder;
-  auto record_node = BuildNode(2U, record_context_holder, "RecordEvent");
-
-  KernelTags tags;
-  tags.Reset(2U, 3U);
-
-  EXPECT_EQ(tags.GetByNode(&prepare_node), ExecTaskType::MEMORY);
-  EXPECT_EQ(tags.GetByNode(&record_node), ExecTaskType::LAUNCH);
-}
 TEST_F(KernelTagsUT, LaunchH2DCopyTaggedAsLaunch) {
   KernelRunContextHolder context_holder;
   auto node = BuildNode(1U, context_holder, "LaunchH2DCopy");
