@@ -96,6 +96,7 @@ def _convert_torch_to_df_tensor_dtype(torch_dtype):
 
 def _prepare_inputs(inputs: Union[List[fw.FlowMsg]], input_num):
     import torch
+    import torch_npu  # noqa: F401
     import torchair
 
     # make sure device is running device
@@ -179,6 +180,7 @@ def _prepare_outputs(runtime_context, outputs, output_num):
 
 def _dynamo_export(class_ins, input_descs, workspace_dir):
     import torch
+    import torch_npu  # noqa: F401
     import torchair
 
     model = class_ins._decorated_class(*class_ins._saved_args[0], **class_ins._saved_args[1])
@@ -361,6 +363,10 @@ class NpuFunctionProcessPoint(PyFunctionProcessPoint):
 
 
 def _make_npu_model(function_or_class, options):
+    import torch  # noqa: F401
+    import torch_npu  # noqa: F401
+    import torchair  # noqa: F401
+
     _register_torch_tensor()
     if inspect.isfunction(function_or_class):
         return NpuFunctionProcessPoint(function_or_class, options)

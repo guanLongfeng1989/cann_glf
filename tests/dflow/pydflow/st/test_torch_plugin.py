@@ -55,6 +55,8 @@ class TestTorchPlugin(unittest.TestCase):
     def test_func_with_npu_model(self, mock_msg_type_register):
         import cloudpickle
         import torch
+        import torch_npu  # noqa: F401
+        import torchair  # noqa: F401
 
         TestTorchPlugin.MockTorchType(torch)
 
@@ -84,6 +86,8 @@ class TestTorchPlugin(unittest.TestCase):
     def test_class_with_npu_model_1(self, mock_msg_type_register):
         import cloudpickle
         import torch
+        import torch_npu  # noqa: F401
+        import torchair  # noqa: F401
 
         TestTorchPlugin.MockTorchType(torch)
 
@@ -115,6 +119,7 @@ class TestTorchPlugin(unittest.TestCase):
     def test_class_with_npu_model_2_dynamic(self, mock_msg_type_register):
         import cloudpickle
         import torch
+        import torch_npu  # noqa: F401
         import torchair
 
         TestTorchPlugin.MockTorchType(torch)
@@ -160,6 +165,7 @@ class TestTorchPlugin(unittest.TestCase):
     def test_class_with_npu_model_2_static(self, mock_msg_type_register):
         import cloudpickle
         import torch
+        import torch_npu  # noqa: F401
         import torchair
 
         TestTorchPlugin.MockTorchType(torch)
@@ -224,6 +230,7 @@ class TestTorchPlugin(unittest.TestCase):
     )
     def test_prepare_inputs(self):
         import torch
+        import torch_npu  # noqa: F401
         import torchair
 
         TestTorchPlugin.MockTorchType(torch)
