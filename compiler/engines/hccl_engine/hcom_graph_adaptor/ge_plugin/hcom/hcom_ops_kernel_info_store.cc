@@ -3432,7 +3432,7 @@ HcclResult HcomOpsKernelInfoStore::HcomAicpuStreamRegister(ge::GETaskInfo &task)
   return HCCL_SUCCESS;
 }
 
-HcclResult GetHcclUnfoldStream(const std::string &group, u32 streamMode, rtStream_t &unfoldStream) {
+HcclResult HcomOpsKernelInfoStore::GetHcclUnfoldStream(const std::string &group, uint64_t streamMode, rtStream_t &unfoldStream) {
   HCCL_INFO("Get Unfold Stream from group:%s", group.c_str());
   HcclComm comm = nullptr;
   CHK_RET(HcomGetCommHandleByGroup(group.c_str(), &comm));
