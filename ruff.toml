@@ -1,0 +1,23 @@
+line-length = 120
+
+[lint]
+select = ["E", "F", "W", "I"]
+
+[lint.per-file-ignores]
+"__init__.py" = ["F401"]
+"compiler/graph/optimize/autofuse/examples/**/*.py" = ["F403", "F405"]
+"compiler/opcompiler/op_compile_adapter/register/__init__.py" = ["F401"]
+"compiler/opcompiler/op_compile_adapter/register/fusion_pass/__init__.py" = ["F401"]
+"tests/python_tests/**/*.py" = ["F403", "F405", "F841"]
+"tests/dflow/pydflow/**/*.py" = ["F841", "F821", "F401"]
+"tests/ge/ut/ge/graph/pyge_tests/**/*.py" = ["F841", "F811", "F401", "E712", "E501", "E731"]
+"tests/parser/**/*.py" = ["F841"]
+"examples/**/*.py" = ["F841", "F821", "F403", "F405", "F401", "E501", "E101"]
+"scripts/**/*.py" = ["F403", "F405", "E501", "E101", "E711", "E712"]
+"api/session/stub/gen_stubapi.py" = ["F821"]
+"api/python/ge/ge/**/*.py" = ["E501", "E101"]
+"api/python/llm_datadist_v1/**/*.py" = ["E721", "E711", "E712", "E731", "E501", "F841", "F821"]
+"graph_metadef/proto/stub/gen_stubapi.py" = ["F821", "E501"]
+"parser/parser/stub/gen_stubapi.py" = ["F821"]
+"dflow/pydflow/python/dataflow/__init__.py" = ["F401"]
+"dflow/pydflow/python/dataflow/**/*.py" = ["F811", "F841", "F401", "E501", "E101", "E721"]

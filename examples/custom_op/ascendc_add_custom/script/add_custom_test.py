@@ -9,11 +9,11 @@
 import os
 
 import torch
-import torch_npu  # noqa: F401
 import torch._dynamo
+import torch_npu
 import torchair
 from torch_npu.testing.testcase import TestCase, run_tests
-from torchair import register_fx_node_ge_converter  # noqa: F401
+from torchair import register_fx_node_ge_converter
 from torchair.ge import Tensor, TensorSpec
 
 # 环境校验
