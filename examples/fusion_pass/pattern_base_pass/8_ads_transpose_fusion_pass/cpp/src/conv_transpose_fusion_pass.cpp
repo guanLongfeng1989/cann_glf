@@ -190,9 +190,15 @@ bool DeleteTransposeAndRelink(const GraphPtr &graph, const GNode &conv1_node, co
       }
     }
   }
-  if (graph->RemoveNode(*perm_node) != GRAPH_SUCCESS || graph->RemoveNode(*transpose_node) != GRAPH_SUCCESS) {
-    std::cout << "Remove nodes failed" << std::endl;
+  if (graph->RemoveNode(*transpose_node) != GRAPH_SUCCESS) {
+    std::cout << "Remove transpose node failed" << std::endl;
     return false;
+  }
+  if (perm_node->GetOutDataNodesAndPortIndexs(0).empty()) {
+    if (graph->RemoveNode(*perm_node) != GRAPH_SUCCESS) {
+      std::cout << "Remove perm node failed" << std::endl;
+      return false;
+    }
   }
   return true;
 }
