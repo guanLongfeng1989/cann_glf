@@ -12,13 +12,21 @@
 #include "exe_graph/runtime/extended_kernel_context.h"
 #include "common/checker.h"
 #include "core/executor_error_code.h"
+#include "core/builder/node_types.h"
 #include "core/executor/multi_thread_topological/executor/schedule/scheduler/task_scheduler.h"
 #include "core/priority_queue.h"
 namespace gert {
-namespace {}
+namespace {
+bool IsMixedLaunchMemoryKernel(const Node *kernel) {
+  const auto extend_context = reinterpret_cast<const ExtendedKernelContext *>(&kernel->context);
+  const auto node_type = extend_context->GetKernelType();
+  return (node_type != nullptr) && IsMixedLaunchMemoryNode(node_type);
+}
+}  // namespace
 ExecTask::ExecTask(size_t task_id, ExecTaskType type, Node *kernel) : task_id_(task_id), type_(type) {
   task_node_list_.reserve(10U);
   task_node_list_.emplace_back(kernel);
+  UpdateNeedWaitLaunchSubmittedBeforeExecute(kernel);
   indegree_ = 0;
 }
 
@@ -68,9 +76,37 @@ bool ExecTask::IsReady() const {
   return current == 0U;
 }
 
+void ExecTask::SetType(ExecTaskType type) {
+  type_ = type;
+  if (type_ == ExecTaskType::LAUNCH) {
+    need_wait_launch_submitted_before_execute_ = false;
+  }
+}
+
+void ExecTask::UpdateNeedWaitLaunchSubmittedBeforeExecute(const Node *node) {
+  if ((type_ != ExecTaskType::LAUNCH) && !need_wait_launch_submitted_before_execute_) {
+    need_wait_launch_submitted_before_execute_ = IsMixedLaunchMemoryKernel(node);
+  }
+}
+
+ge::Status ExecTask::WaitLaunchSubmittedBeforeExecute() const {
+  if (!need_wait_launch_submitted_before_execute_) {
+    return ge::SUCCESS;
+  }
+  if ((scheduler_ == nullptr) || (launch_submitted_waterline_ == 0U)) {
+    return ge::SUCCESS;
+  }
+  return scheduler_->WaitLaunchSubmitted(launch_submitted_waterline_);
+}
+
 ge::Status ExecTask::Execute() {
   TaskScheduler::SetCurrentScheduler(scheduler_);
   TaskScheduler::SetCurrentLaunchSubmittedWaterline(launch_submitted_waterline_);
+  if (WaitLaunchSubmittedBeforeExecute() != ge::SUCCESS) {
+    TaskScheduler::SetCurrentScheduler(nullptr);
+    TaskScheduler::SetCurrentLaunchSubmittedWaterline(0U);
+    return ge::FAILED;
+  }
   bool launch_submitted = false;
   for (auto &node : task_node_list_) {
     while (true) {
@@ -112,6 +148,11 @@ ge::Status ExecTask::Execute() {
 ge::Status ExecTask::Execute(int sub_graph_type, ExecutorSubscriber *es) {
   TaskScheduler::SetCurrentScheduler(scheduler_);
   TaskScheduler::SetCurrentLaunchSubmittedWaterline(launch_submitted_waterline_);
+  if (WaitLaunchSubmittedBeforeExecute() != ge::SUCCESS) {
+    TaskScheduler::SetCurrentScheduler(nullptr);
+    TaskScheduler::SetCurrentLaunchSubmittedWaterline(0U);
+    return ge::FAILED;
+  }
   bool launch_submitted = false;
   for (auto &node : task_node_list_) {
     while (true) {
@@ -154,6 +195,7 @@ ge::Status ExecTask::Execute(int sub_graph_type, ExecutorSubscriber *es) {
 
 void ExecTask::AddKernel(Node *kernel) {
   task_node_list_.emplace_back(kernel);
+  UpdateNeedWaitLaunchSubmittedBeforeExecute(kernel);
   priority_ = reinterpret_cast<PriorityQueueElementHead *>(kernel)->priority;
 }
 

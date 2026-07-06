@@ -463,6 +463,8 @@ RT2 多线程拓扑执行器会将内存类 Kernel 与 Launch 类 Kernel 分发�
 
 调度器通过 Launch 提交水位线解决该时序问题：每批任务投递前统计已经就绪的 Launch 任务数量，任务执行时携带对应水位线；Launch Kernel 函数返回后递增提交计数；`CachingMemAllocator` 和 `L2MemPool` 在执行 stream 同步前先等待水位线达成，再进入原有同步与回收流程。这样既不改变单线程/非 RT2 多线程路径，也避免多线程下尚未提交的异步 Launch 任务遗漏在同步范围之外。
 
+对于仍同时包含内存访问和异步 RTS/ACL 提交的混合 Kernel（如 `ExecuteOpFunc`、`ExecuteCustomOp`、`ExecuteCustomOpWithInferShape`、`EnsureTensorAtOutMemory`、`AicpuFuseHost`、`CopyH2D`、`MakeSureTensorAtDevice`、`CopyFlowLaunch`），调度分类保持在 memory worker，避免阻塞 launch worker。`ExecTask` 在任务执行入口等待本批次 Launch 提交水位线达成，确保混合 Kernel 访问内存池地址或提交异步任务前，同批已就绪 Launch 任务已经进入 stream 队列。
+
 Lowering 阶段应尽量避免生成同时承担内存申请/释放和异步 stream 提交的混合 Kernel。Identity `CopyTensor2D` 的 H2D 路径生成 `CalcCopyAllocSize`、`AllocMemHbm`、`LaunchH2DCopy`、`FreeMemory` 组合，其中 `AllocMemHbm`/`FreeMemory` 表示内存临界区，`LaunchH2DCopy` 表示异步拷贝提交边界，便于多线程调度器按 Kernel 类型建立正确的同步关系。
 
 Kernel 注册时凡是提交 stream 队列的 RTS/ACL 动作，应使用 `kKernelLaunch` 标记，使调度器能在内存回收前等待这些异步提交完成。典型场景包括 AICore/AICPU/DVPP/CMO task launch、event record/wait、异步 copy、NPU float status get/clear，以及需要先同步 stream 再读取设备侧 string tensor 元数据的 `CalcStringTensorSize`。`SyncStream` 本身是 stream fence，不参与 launch 分类。
