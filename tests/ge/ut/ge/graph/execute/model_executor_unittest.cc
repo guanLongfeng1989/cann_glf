@@ -31,6 +31,7 @@
 #include "executor/ge_executor.h"
 #include "graph_metadef/common/ge_common/util.h"
 #include "graph/custom_op_factory.h"
+#include "common/om2/om2_utils.h"
 
 using namespace std;
 
@@ -1526,4 +1527,44 @@ TEST_F(UtestModelExecutorTest, MallocAndFreeFixedFeatureMemoryIfNeed_UserHasSetF
   EXPECT_TRUE(ge_root_model->GetFixedFeatureMemory().empty());
   ExternalAllocatorManager::DeleteExternalAllocator(rtStream_t(0x1));
 }
+
+// ============================================================================
+// OM2 Online Mode Tests
+// ============================================================================
+
+TEST_F(UtestModelExecutorTest, Om2Mode_EnvNotSet_IsFalse) {
+  unsetenv("ENABLE_RUNTIME_OM2");
+  EXPECT_FALSE(IsOm2OnlineMode());
+}
+
+TEST_F(UtestModelExecutorTest, Om2Mode_EnvSetToOne_IsTrue) {
+  setenv("ENABLE_RUNTIME_OM2", "1", 1);
+  EXPECT_TRUE(IsOm2OnlineMode());
+  unsetenv("ENABLE_RUNTIME_OM2");
+}
+
+TEST_F(UtestModelExecutorTest, Om2Mode_DynamicSwitch) {
+  unsetenv("ENABLE_RUNTIME_OM2");
+  EXPECT_FALSE(IsOm2OnlineMode());
+
+  setenv("ENABLE_RUNTIME_OM2", "1", 1);
+  EXPECT_TRUE(IsOm2OnlineMode());
+
+  unsetenv("ENABLE_RUNTIME_OM2");
+  EXPECT_FALSE(IsOm2OnlineMode());
+}
+
+TEST_F(UtestModelExecutorTest, Om2Mode_NonOneValues_AreFalse) {
+  setenv("ENABLE_RUNTIME_OM2", "0", 1);
+  EXPECT_FALSE(IsOm2OnlineMode());
+
+  setenv("ENABLE_RUNTIME_OM2", "true", 1);
+  EXPECT_FALSE(IsOm2OnlineMode());
+
+  setenv("ENABLE_RUNTIME_OM2", "", 1);
+  EXPECT_FALSE(IsOm2OnlineMode());
+
+  unsetenv("ENABLE_RUNTIME_OM2");
+}
+
 }  // namespace ge
