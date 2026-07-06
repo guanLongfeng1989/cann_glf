@@ -153,23 +153,20 @@ TEST_F(configuration_ut, get_boolvalue_abnormal) {
 
 TEST_F(configuration_ut, loadconfigfile_success) {
   Configuration config(fe::AI_CORE_NAME);
-  map<string, string> options;
-  options.emplace(ge::PRECISION_MODE, ALLOW_FP32_TO_FP16);
-  string soc_version = "Ascend910B";
-  PlatformUtils::Instance().soc_version_ = soc_version;
-  config.Initialize(options);
-  config.content_map_.clear();
+  config.lib_path_ = GetCodeDir() + "/tests/engines/nn_engine/depends/CANN_910b_stub/cann/x86_64-linux/lib64/";
   Status status = config.LoadConfigFile();
   EXPECT_EQ(status, SUCCESS);
 }
 
 TEST_F(configuration_ut, AssembleOpsStoreInfoVector_success) {
   Configuration config(fe::AI_CORE_NAME);
-  map<string, string> options;
-  string soc_version = "Ascend910B";
-  PlatformUtils::Instance().soc_version_ = soc_version;
-  options.emplace(ge::PRECISION_MODE, ALLOW_FP32_TO_FP16);
-  config.Initialize(options);
+  PlatformUtils::Instance().soc_version_ = "Ascend910B";
+  PlatformUtils::Instance().short_soc_version_ = "Ascend910B";
+  config.content_map_.clear();
+  config.content_map_.emplace(
+      "op.store.tbe-builtin",
+      "2|6|/tests/engines/nn_engine/config/fe_config|/tests/engines/nn_engine/config/fe_config|true|true");
+  config.ascend_ops_path_ = GetCurpath() + "../../../../../..";
   Status status = config.AssembleOpsStoreInfoVector();
   EXPECT_EQ(status, SUCCESS);
 }
