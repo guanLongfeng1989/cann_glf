@@ -187,7 +187,7 @@ Status CacheGraph::GenerateNoCacheGraph(ComputeGraph &graph) {
         AICPU_CHECK_NOTNULL(src_anchor)
         auto nodes_and_anchors = curr_node->GetOutDataNodesAndAnchors();
         AICPU_IF_BOOL_EXEC(nodes_and_anchors.empty(),
-                           AICPUE_LOGI("no output data adge, op[%s]", curr_node->GetName().c_str());
+                           AICPUE_LOGI("no output data edge, op[%s]", curr_node->GetName().c_str());
                            continue)
         InDataAnchorPtr dst_anchor = nodes_and_anchors.at(0).second;
         AICPU_CHECK_NOTNULL(dst_anchor)
@@ -221,7 +221,7 @@ Status CacheGraph::GenerateNoCacheGraph(ComputeGraph &graph) {
       if (*end_rear_node_engine == "AIcoreEngine" || *parent_op_type == "NetOutput") {
         auto nodes_and_anchors = curr_node->GetInDataNodesAndAnchors();
         AICPU_IF_BOOL_EXEC(
-            nodes_and_anchors.empty(), AICPUE_LOGI("no in data adge, op[%s]", curr_node->GetName().c_str()); continue)
+            nodes_and_anchors.empty(), AICPUE_LOGI("no in data edge, op[%s]", curr_node->GetName().c_str()); continue)
         OutDataAnchorPtr src_anchor = nodes_and_anchors.at(0).second;
         AICPU_CHECK_NOTNULL(src_anchor)
         InDataAnchorPtr dst_anchor = curr_node->GetInDataAnchor(0);
