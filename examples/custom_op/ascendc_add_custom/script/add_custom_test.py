@@ -28,7 +28,9 @@ torch.ops.load_library(lib_path)
 
 @torchair.register_fx_node_ge_converter(torch.ops.ascendc_ops.ascendc_add.default)
 # 实现converter
-def convert_ascendc_ascendc_add(x: Tensor, y: Tensor, z: Tensor = None, meta_outputs: TensorSpec = None):
+def convert_ascendc_ascendc_add(
+    x: Tensor, y: Tensor, z: Tensor = None, meta_outputs: TensorSpec = None
+):
     return torchair.ge.custom_op(
         "AddCustom",
         inputs={

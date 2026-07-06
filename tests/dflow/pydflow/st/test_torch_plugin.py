@@ -267,12 +267,16 @@ class TestTorchPlugin(unittest.TestCase):
         mock_tensor.device.type = "npu"
         outputs = mock_tensor
         output_num = 1
-        ret, runtime_tensor_descs = torch_plugin._prepare_outputs(runtime_context, outputs, output_num)
+        ret, runtime_tensor_descs = torch_plugin._prepare_outputs(
+            runtime_context, outputs, output_num
+        )
         self.assertEqual(ret, torch_plugin.ff.FLOW_FUNC_SUCCESS)
         self.assertEqual(len(runtime_tensor_descs), 1)
         mock_tensor.device.type = "cpu"
         err_outputs = mock_tensor
-        ret, runtime_tensor_descs = torch_plugin._prepare_outputs(runtime_context, err_outputs, output_num)
+        ret, runtime_tensor_descs = torch_plugin._prepare_outputs(
+            runtime_context, err_outputs, output_num
+        )
         self.assertNotEqual(ret, torch_plugin.ff.FLOW_FUNC_SUCCESS)
 
     @patch.dict("sys.modules", {"torch": MagicMock()})
@@ -294,9 +298,13 @@ class TestTorchPlugin(unittest.TestCase):
         mock_tensor.device.type = "npu"
         outputs = (mock_tensor, mock_tensor, mock_tensor)
         output_num = 3
-        ret, runtime_tensor_descs = torch_plugin._prepare_outputs(runtime_context, outputs, output_num)
+        ret, runtime_tensor_descs = torch_plugin._prepare_outputs(
+            runtime_context, outputs, output_num
+        )
         self.assertEqual(ret, torch_plugin.ff.FLOW_FUNC_SUCCESS)
         self.assertEqual(len(runtime_tensor_descs), 1)
         err_outputs = ("aaa", mock_tensor, mock_tensor)
-        ret, runtime_tensor_descs = torch_plugin._prepare_outputs(runtime_context, err_outputs, output_num)
+        ret, runtime_tensor_descs = torch_plugin._prepare_outputs(
+            runtime_context, err_outputs, output_num
+        )
         self.assertNotEqual(ret, torch_plugin.ff.FLOW_FUNC_SUCCESS)
