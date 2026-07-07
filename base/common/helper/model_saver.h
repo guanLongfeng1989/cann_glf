@@ -11,26 +11,22 @@
 #ifndef GE_COMMON_MODEL_SAVER_H_
 #define GE_COMMON_MODEL_SAVER_H_
 
+#include <string>
+
 #include "common/helper/file_saver.h"
 #include "nlohmann/json.hpp"
 #include "framework/common/framework_types_internal.h"
 
-/**
- * Provide read and write operations for offline model files
- */
 namespace ge {
 using Json = nlohmann::json;
 
 class ModelSaver : public FileSaver {
  public:
-  /**
-   * @ingroup domi_common
-   * @brief Save JSON object to file
-   * @param [in] file_path File output path
-   * @param [in] model json object
-   * @return Status result
-   */
   static Status SaveJsonToFile(const char_t *const file_path, const Json &model);
+
+ private:
+  static Status CheckPath(const std::string &file_path);
+  static int32_t CreateDirectory(const std::string &directory_path);
 };
 }  //  namespace ge
 
