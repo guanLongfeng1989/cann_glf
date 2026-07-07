@@ -685,7 +685,6 @@ static const char_t *const OPTIMIZATION_SWITCH = ge::OPTIMIZATION_SWITCH;
 static const char_t *const INPUT_HINT_SHAPE = ge::INPUT_HINT_SHAPE;
 static const char_t *const OPTION_OUTPUT_REUSE_INPUT_MEM_INDEXES = ge::OPTION_OUTPUT_REUSE_INPUT_MEM_INDEXES;
 static const char_t *const OPTION_INPUT_H2D_OVERLAP = ge::OPTION_INPUT_H2D_OVERLAP;
-static const char_t *const OFFLINE_MODE = "ge.offlineMode";
 static const char_t *const EXEC_DEVICE_CONFIG_PATH = "ge.exec.exec_device_config_path";
 // for interface: aclgrphBuildModel
 #ifdef __GNUC__
@@ -740,7 +739,6 @@ const std::set<std::string> ir_builder_suppported_options = {INPUT_FORMAT,
                                                              INPUT_HINT_SHAPE,
                                                              OPTION_OUTPUT_REUSE_INPUT_MEM_INDEXES,
                                                              OPTION_INPUT_H2D_OVERLAP,
-                                                             OFFLINE_MODE,
                                                              EXEC_DEVICE_CONFIG_PATH};
 
 // for interface: aclgrphParse
