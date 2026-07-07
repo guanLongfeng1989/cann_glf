@@ -406,20 +406,7 @@ Status Om2PackageHelper::SaveToOmModel(const GeModelPtr &ge_model, const std::st
   GE_ASSERT_NOTNULL(ge_model, "ge_model is nullptr");
   GE_ASSERT_TRUE(!output_file.empty(), "[OM2] Empty path of the output file is invalid");
 
-  // Set model-level attrs for OM2 JSON compatibility.
-  const bool set_atc_cmdline =
-      ge::AttrUtils::SetStr(*(ge_model.get()), ATTR_MODEL_ATC_CMDLINE, domi::GetContext().atc_cmdline);
-  GE_CHK_BOOL_EXEC(set_atc_cmdline, GELOGE(FAILED, "[OM2] SetStr for atc_cmdline failed."); return FAILED);
-  std::string opp_version;
-  std::string opp_path;
-  (void)PluginManager::GetOppPath(opp_path);
-  const std::string version_path = opp_path + "/version.info";
-  if ((!PluginManager::GetVersionFromPath(version_path, opp_version)) ||
-      (!ge::AttrUtils::SetStr(*(ge_model.get()), ATTR_MODEL_OPP_VERSION, opp_version))) {
-    GELOGW("[OM2] Ge model set opp version unsuccessful!");
-  }
-
-  // Build Om2ModelData first
+  // Build Om2ModelData (includes setting atc_cmdline and opp_version)
   gert::Om2ModelData model_data;
   GE_ASSERT_SUCCESS(BuildOm2ModelData(ge_model, model_data));
 
