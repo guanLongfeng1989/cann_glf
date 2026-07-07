@@ -467,7 +467,7 @@ RT2 多线程拓扑执行器会将内存类 Kernel 与 Launch 类 Kernel 分发�
 
 Lowering 阶段应尽量避免生成同时承担内存申请/释放和异步 stream 提交的混合 Kernel。Identity `CopyTensor2D` 的 H2D 路径生成 `CalcCopyAllocSize`、`AllocMemHbm`、`LaunchH2DCopy`、`FreeMemory` 组合，其中 `AllocMemHbm`/`FreeMemory` 表示内存临界区，`LaunchH2DCopy` 表示异步拷贝提交边界，便于多线程调度器按 Kernel 类型建立正确的同步关系。
 
-Kernel 注册时凡是提交 stream 队列的 RTS/ACL 动作，应使用 `kKernelLaunch` 标记，使调度器能在内存回收前等待这些异步提交完成。典型场景包括 AICore/AICPU/DVPP/CMO task launch、event record/wait、异步 copy、NPU float status get/clear，以及需要先同步 stream 再读取设备侧 string tensor 元数据的 `CalcStringTensorSize`。`SyncStream` 本身是 stream fence，不参与 launch 分类。
+Kernel 注册时凡是提交 stream 队列的 RTS/ACL 动作，应使用 `kKernelLaunch` 标记，使调度器能在内存回收前等待这些异步提交完成。典型场景包括 AICore/AICPU/DVPP/CMO task launch、event record/wait、异步 copy（如 `LaunchH2DCopy`）、NPU float status get/clear。`SyncStream` 本身是 stream fence，不参与 launch 分类。
 
 ---
 
