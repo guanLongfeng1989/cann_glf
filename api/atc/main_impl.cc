@@ -152,6 +152,7 @@ void SetOptionNameMap(std::map<std::string, std::string> &options) {
   option_name_map.emplace(ge::ENABLE_SINGLE_STREAM, "--enable_single_stream");
   option_name_map.emplace(ge::AC_PARALLEL_ENABLE, "--ac_parallel_enable");
   option_name_map.emplace(ge::TILING_SCHEDULE_OPTIMIZE, "--tiling_schedule_optimize");
+  option_name_map.emplace(ge::OPTION_INPUT_H2D_OVERLAP, "--input_h2d_overlap");
   option_name_map.emplace(ge::STATUS_CHECK, "--status_check");
   option_name_map.emplace(ge::SAVE_ORIGINAL_MODEL, "--save_original_model");
   option_name_map.emplace(ge::SHAPE_GENERALIZED_BUILD_MODE, "--shape_generalized_build_mode");
@@ -317,6 +318,10 @@ DEFINE_string(ac_parallel_enable, "0",
 DEFINE_string(tiling_schedule_optimize, "0",
 "Optional; enable tiling schedule optimize. 1: enable; 0(default): disable");
 
+DEFINE_string(input_h2d_overlap, "",
+"Optional; enable input H2D overlap for static shape models. "
+"0(default): disable; 1/auto: enable with auto policy; file path: enable with config.");
+
 DEFINE_string(log, "null", "Optional; generate atc log. Support debug, info, warning, error, null.");
 
 DEFINE_string(dump_mode, "0", "Optional; generate infershape json,only support 1, 0.");
@@ -422,6 +427,7 @@ const std::unordered_set<std::string> kOm2UnsuppotedFlag = {
     "quant_dumpable",
     "ac_parallel_enable",
     "tiling_schedule_optimize",
+    "input_h2d_overlap",
     "dump_mode",
     "display_model_info",
     "status_check",
@@ -586,6 +592,8 @@ class GFlagUtils {
         "  --ac_parallel_enable      Enable engines such as Aicpu to parallel with other engines in dynamic shape "
         "graphs. 1: enable; 0(default): disable\n"
         "  --tiling_schedule_optimize Enable tiling schedule optimize. 1: enable; 0(default): disable\n"
+        "  --input_h2d_overlap     Enable input H2D overlap for static shape models. "
+        "0(default): disable; 1/auto: enable with auto policy; file path: enable with config\n"
         "  --quant_dumpable          Ensure that the input and output of quant nodes can be dumped. "
         "1: enable; 0(default): disable.\n"
         "  --cluster_config          Set the path of cluster configuration file for target execute logic device info to generate hccl tasks.\n"
@@ -924,6 +932,9 @@ class GFlagUtils {
                      return FAILED, "[Check][AcParallelEnable] failed!");
     GE_CHK_BOOL_EXEC(CheckTilingScheduleOptimizeParamValid(std::string(FLAGS_tiling_schedule_optimize)) == SUCCESS,
                      return FAILED, "[Check][TilingScheduleOptimize] failed!");
+    if (!FLAGS_input_h2d_overlap.empty()) {
+      GELOGI("[InputH2DOverlap] input_h2d_overlap is set to %s.", FLAGS_input_h2d_overlap.c_str());
+    }
 
     is_invalid_input = ((FLAGS_mode == RunMode::GEN_EXE_OM_FOR_NANO) || (FLAGS_mode == RunMode::GEN_EXE_OM)) &&
                        (FLAGS_display_model_info == "1");
@@ -1870,6 +1881,10 @@ Status GenerateOmModel() {
 
   options.insert(std::pair<std::string, std::string>(std::string(TILING_SCHEDULE_OPTIMIZE),
                                                      FLAGS_tiling_schedule_optimize));
+  if (!FLAGS_input_h2d_overlap.empty()) {
+    options.insert(std::pair<std::string, std::string>(std::string(OPTION_INPUT_H2D_OVERLAP),
+                                                       FLAGS_input_h2d_overlap));
+  }
 
   options.insert(std::pair<std::string, std::string>(std::string(QUANT_DUMPABLE), FLAGS_quant_dumpable));
 
