@@ -495,7 +495,7 @@ class InputH2DOverlapSyncCopyWorker {
       const std::lock_guard<std::mutex> lk(mutex_);
       last_done_request_id_ = request.request_id;
     }
-    GELOGD("[InputH2DOverlap] sync worker launch summary, model_id:%u, request_id:%" PRIu64
+    GELOGI("[InputH2DOverlap] sync worker launch summary, model_id:%u, request_id:%" PRIu64
            ", copy_stream_id:%u, group_count:%zu, input_count:%zu, copy_input_count:%zu, "
            "skip_prepared_input_count:%zu, copy_call_count:%zu, "
            "single_copy_call_count:%zu, batch_copy_call_count:%zu, batch_copy_item_count:%zu, "
@@ -611,7 +611,7 @@ Status LaunchGroups(const bool enabled, const uint32_t copy_stream_id,
   GE_CHK_STATUS_RET(sync_copy_worker->Submit(std::move(sync_request)),
                     "[Submit][InputH2DOverlapSyncWorker] failed, model_id:%u.", model_id);
   const uint64_t submit_us = GetElapsedUs(submit_begin, SteadyClock::now());
-  GELOGD(
+  GELOGI(
       "[InputH2DOverlap] launch planned H2D summary, mode:sync_worker, model_id:%u, copy_stream_id:%u, "
       "copy_stream:%p, group_count:%zu, input_count:%zu, prepared_input_count:%zu, copy_input_count:%zu, "
       "skip_prepared_input_count:%zu, planned_bytes:%" PRIu64 ", copy_bytes:%" PRIu64 ", host_launch_us:%" PRIu64
