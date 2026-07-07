@@ -11249,89 +11249,29 @@ ComputeGraphPtr BuildGraph1(const std::string node_type = "") {
 }
 
 Status CreateMatMulReluAscGraph(ge::AscGraph &graph, std::shared_ptr<AscGraph> &asc_graph) {
-  auto ONE = Symbol(1);
   const Expression M = graph.CreateSizeVar("M");
-  const Expression K = graph.CreateSizeVar("K");
   const Expression N = graph.CreateSizeVar("N");
 
   auto m = graph.CreateAxis("M", M);
-  auto k = graph.CreateAxis("K", K);
   auto n = graph.CreateAxis("N", N);
 
-  af::ascir_op::Data x1("x1", graph);
-  x1.attr.sched.axis = {m.id, k.id};
-  x1.y.dtype = DT_FLOAT16;
-  *x1.y.axis = {m.id, k.id};
-  *x1.y.repeats = {M, K};
-  *x1.y.strides = {K, ONE};
-
-  af::ascir_op::Load x1_local("x1_local");
-  x1_local.x = x1.y;
-  x1_local.attr.sched.axis = {m.id, k.id};
-  x1_local.y.dtype = DT_FLOAT16;
-  *x1_local.y.axis = {m.id, k.id};
-  *x1_local.y.repeats = {M, K};
-  *x1_local.y.strides = {K, ONE};
-
-  af::ascir_op::Data x2("x2", graph);
-  x2.attr.sched.axis = {k.id, n.id};
-  x2.y.dtype = DT_FLOAT16;
-  *x2.y.axis = {k.id, n.id};
-  *x2.y.repeats = {K, N};
-  *x2.y.strides = {N, ONE};
-
-  af::ascir_op::Load x2_local("x2_local");
-  x2_local.x = x2.y;
-  x2_local.attr.sched.axis = {k.id, n.id};
-  x2_local.y.dtype = DT_FLOAT16;
-  *x2_local.y.axis = {k.id, n.id};
-  *x2_local.y.repeats = {K, N};
-  *x2_local.y.strides = {N, ONE};
+  af::ascir_op::Data data("data", graph);
+  data.attr.sched.axis = {m.id, n.id};
+  *data.y.axis = {m.id, n.id};
+  *data.y.repeats = {M, N};
 
   af::ascir_op::MatMul matmul("matmul");
-  matmul.x1 = x1_local.y;
-  matmul.x2 = x2_local.y;
+  matmul.x1 = data.y;
   matmul.attr.sched.axis = {m.id, n.id};
-  matmul.y.dtype = DT_FLOAT16;
   *matmul.y.axis = {m.id, n.id};
   *matmul.y.repeats = {M, N};
-  *matmul.y.strides = {N, ONE};
-  GE_ASSERT_SUCCESS(matmul.ir_attr.SetHas_relu(0));
-  GE_ASSERT_SUCCESS(matmul.ir_attr.SetTranspose_x1(0));
-  GE_ASSERT_SUCCESS(matmul.ir_attr.SetTranspose_x2(0));
-  GE_ASSERT_SUCCESS(matmul.ir_attr.SetOffset_x(0));
 
   af::ascir_op::Relu relu("relu");
   relu.x = matmul.y;
   relu.attr.sched.axis = {m.id, n.id};
-  relu.y.dtype = DT_FLOAT16;
   *relu.y.axis = {m.id, n.id};
   *relu.y.repeats = {M, N};
-  *relu.y.strides = {N, ONE};
 
-  af::ascir_op::Store store("store");
-  store.x = relu.y;
-  store.attr.sched.axis = {m.id, n.id};
-  store.y.dtype = DT_FLOAT16;
-  *store.y.axis = {m.id, n.id};
-  *store.y.repeats = {M, N};
-  *store.y.strides = {N, ONE};
-
-  af::ascir_op::Output output("output");
-  output.x = store.y;
-  output.attr.sched.axis = {m.id, n.id};
-  output.y.dtype = DT_FLOAT16;
-  *output.y.axis = {m.id, n.id};
-  *output.y.repeats = {M, N};
-  *output.y.strides = {N, ONE};
-
-  auto output_node = graph.FindNode("output");
-  GE_ASSERT_NOTNULL(output_node);
-  auto compute_graph = output_node->GetOwnerComputeGraph();
-  GE_ASSERT_NOTNULL(compute_graph);
-  std::vector<std::pair<NodePtr, int32_t>> output_nodes{{output_node, 0}};
-  compute_graph->SetOutputSize(1U);
-  compute_graph->SetGraphOutNodesInfo(output_nodes);
   asc_graph = std::make_shared<ge::AscGraph>(graph);
   return SUCCESS;
 }
