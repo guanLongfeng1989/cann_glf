@@ -78,4 +78,8 @@ ge::Status Om2ModelManager::UnloadModel(uint32_t model_id) {
   GELOGI("[OM2] Unload model %u success", model_id);
   return SUCCESS;
 }
+
+uint32_t Om2ModelManager::GenModelId() {
+  return max_model_id_.fetch_add(1);
+}
 }  // namespace ge

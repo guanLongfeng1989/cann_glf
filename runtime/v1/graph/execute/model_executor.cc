@@ -15,6 +15,7 @@
 #include "common/compile_profiling/ge_call_wrapper.h"
 #include "common/model/external_allocator_manager.h"
 #include "common/om2/om2_utils.h"
+#include "common/memory/tensor_trans_utils.h"
 #include "graph/manager/graph_var_manager.h"
 #include "graph/manager/mem_manager.h"
 #include "graph/manager/active_memory_allocator.h"
@@ -308,6 +309,9 @@ Status ModelExecutor::RunGraph(const GraphNodePtr &graph_node, const GraphId gra
                                const std::vector<gert::Tensor> &inputs, std::vector<gert::Tensor> &outputs) {
   const auto ge_root_model = graph_node->GetGeRootModel();
   GE_CHECK_NOTNULL(ge_root_model);
+  if (IsOm2OnlineMode()) {
+    return RunOm2Graph(graph_node, graph_id, nullptr, inputs, outputs);
+  }
   Status ret = graph_executor_.ExecuteGraph(graph_id, ge_root_model, inputs, outputs);
   graph_node->SetRunFlag(false);
   if (ret != SUCCESS) {
@@ -331,6 +335,21 @@ Status ModelExecutor::RunGraphWithStream(const GraphNodePtr &graph_node, const G
                                          std::vector<GeTensor> &outputs) {
   const auto ge_root_model = graph_node->GetGeRootModel();
   GE_CHECK_NOTNULL(ge_root_model);
+  if (IsOm2OnlineMode()) {
+    std::vector<gert::Tensor> gert_inputs;
+    GE_ASSERT_SUCCESS(TensorTransUtils::GeTensors2GertTensors(inputs, gert_inputs));
+    std::vector<gert::Tensor> gert_outputs;
+    auto ret = RunOm2Graph(graph_node, graph_id, stream, gert_inputs, gert_outputs);
+    graph_node->SetRunFlag(false);
+    graph_node->SetIsSpecificStream(false);
+    if (ret != SUCCESS) {
+      GELOGE(ret, "[Execute][OM2][Graph] With Stream failed, graph_id = %u.", graph_id);
+      return ret;
+    }
+    outputs.clear();
+    GE_ASSERT_SUCCESS(TensorTransUtils::GertTensors2GeTensors(gert_outputs, outputs));
+    return SUCCESS;
+  }
   const auto ret = graph_executor_.ExecuteGraphWithStream(stream, graph_node, ge_root_model, inputs, outputs);
   graph_node->SetRunFlag(false);
   graph_node->SetIsSpecificStream(false);
@@ -364,11 +383,17 @@ Status ModelExecutor::ExecuteGraphWithStream(const GraphNodePtr &graph_node, con
 
 Status ModelExecutor::DumpDebugJSONPrint(uint32_t model_id, uint32_t graph_id, uint32_t flags,
                                          AscendString &json_result) {
+  if (IsOm2OnlineMode()) {
+    return GE_GRAPH_UNSUPPORTED;
+  }
   return ModelManager::GetInstance().DumpDebugJSONPrint(model_id, graph_id, flags, json_result);
 }
 
 Status ModelExecutor::UpdateFeatureMemoryBase(const GraphNodePtr &graph_node, const uintptr_t mem_base,
                                               const size_t size) {
+  if (IsOm2OnlineMode()) {
+    return GE_GRAPH_UNSUPPORTED;
+  }
   const auto graph_id = graph_node->GetGraphId();
   const auto &ge_root_model = graph_node->GetGeRootModel();
   GE_ASSERT_NOTNULL(ge_root_model);
@@ -927,6 +952,9 @@ void ModelExecutor::StartRunThread() {
 
 Status ModelExecutor::PaRemapped(const GraphNodePtr &graph_node, const uint64_t va, const uint64_t new_pa,
                                  const uint64_t len, std::vector<std::pair<uint64_t, uint64_t>> &cross_ranges) {
+  if (IsOm2OnlineMode()) {
+    return GE_GRAPH_UNSUPPORTED;
+  }
   const auto &ge_root_model = graph_node->GetGeRootModel();
   GE_ASSERT_NOTNULL(ge_root_model);
   const auto model_id = ge_root_model->GetModelId();
@@ -946,8 +974,13 @@ Status ModelExecutor::LoadOm2Graph(const GeRootModelPtr &ge_root_model,
   GE_ASSERT_TRUE(ge_root_model->HasOm2ModelData());
   const auto &model_data = ge_root_model->GetOm2ModelData();
 
-  const uint32_t model_id = ge_root_model->GetModelId();
   const uint32_t graph_id = graph_node->GetGraphId();
+  uint32_t model_id = ge_root_model->GetModelId();
+  if (model_id == INVALID_MODEL_ID) {
+    model_id = Om2ModelManager::GetInstance().GenModelId();
+    ge_root_model->SetModelId(model_id);
+    GELOGI("[OM2] Generated model_id %u for graph %u", model_id, graph_id);
+  }
 
   // NOTE: OM2 路径不需要调用 MallocFixedFeatureMemoryIfNeed。
   // OM1 路径中 MallocFixedFeatureMemoryIfNeed 用于为 DavinciModel 分配固定特征内存，

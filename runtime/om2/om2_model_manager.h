@@ -11,6 +11,7 @@
 #ifndef INC_RUNTIME_OM2_OM2_MODEL_MANAGER_H_
 #define INC_RUNTIME_OM2_OM2_MODEL_MANAGER_H_
 
+#include <atomic>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -41,6 +42,8 @@ class VISIBILITY_EXPORT Om2ModelManager {
 
   ge::Status UnloadModel(uint32_t model_id);
 
+  uint32_t GenModelId();
+
  private:
   Om2ModelManager() = default;
   ~Om2ModelManager() = default;
@@ -49,6 +52,7 @@ class VISIBILITY_EXPORT Om2ModelManager {
 
   std::mutex mutex_;
   std::map<uint32_t, std::shared_ptr<gert::Om2ModelExecutor>> model_map_;
+  std::atomic<uint32_t> max_model_id_{1U};
 };
 }  // namespace ge
 
