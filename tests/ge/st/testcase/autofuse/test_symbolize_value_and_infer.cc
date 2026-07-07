@@ -83,7 +83,7 @@ class SymbolizeValueST : public testing::Test {
   }
   void TearDown() override {
     RuntimeStub::Reset();
-    unsetenv("AUTOFUSE_FLAGS");
+    mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
     if (ori_ld_path_env_ != nullptr) {
       MM_SYS_SET_ENV(MM_ENV_ASCEND_OPP_PATH, ori_opp_path_env_, 1, ret_);
     } else {

@@ -398,6 +398,7 @@ ComputeGraphPtr BuildGraph12() {
 }
 
 TEST_F(UtestGraphPreproces, test_dynamic_input_shape_parse) {
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   ge::GraphPrepare graph_prepare;
   graph_prepare.compute_graph_ = BuildGraph6();
   // prepare user_input & graph option
@@ -439,9 +440,11 @@ TEST_F(UtestGraphPreproces, test_dynamic_input_shape_parse) {
   vector<std::pair<int64_t, int64_t>> input2_result_shape_range;
   data_output_desc_2->GetShapeRange(input2_result_shape_range);
   EXPECT_EQ(input2_result_shape_range.size(), 0);
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestGraphPreproces, test_dynamic_input_shape_parse_fail) {
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   ge::GraphPrepare graph_prepare;
   graph_prepare.compute_graph_ = BuildGraph6();
   // prepare user_input & graph option
@@ -496,6 +499,7 @@ TEST_F(UtestGraphPreproces, test_dynamic_input_shape_parse_fail) {
   graph_prepare2.compute_graph_ = BuildGraph6();
   auto ret2 = graph_prepare.UpdateInput(user_input2, graph_option2);
   EXPECT_EQ(ret2, ge::PARAM_INVALID);
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestGraphPreproces, test_update_input_fail) {
@@ -523,6 +527,7 @@ TEST_F(UtestGraphPreproces, test_update_input_fail) {
 }
 
 TEST_F(UtestGraphPreproces, test_UpdateInput_WithLog_Success) {
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   ge::GraphPrepare graph_prepare;
   gert::GertRuntimeStub stub;
   stub.GetSlogStub().SetLevel(DLOG_INFO);
@@ -557,6 +562,7 @@ TEST_F(UtestGraphPreproces, test_UpdateInput_WithLog_Success) {
   EXPECT_NE(stub.GetSlogStub().FindLog(DLOG_INFO, kAfterUpdateLog), -1);
   EXPECT_NE(stub.GetSlogStub().FindLog(DLOG_INFO, kAfterUpdateDynamicLog), -1);
   stub.GetSlogStub().Clear();
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestGraphPreproces, test_check_user_input) {

@@ -95,7 +95,7 @@ class TestCanfusePass : public testing::Test {
     ge::GetThreadLocalContext().SetSessionOption(session_options);
     gert::UnLoadDefaultSpaceRegistry();
     unsetenv("ASCEND_WORK_PATH");
-    unsetenv("AUTOFUSE_FLAGS");
+    mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
     mmSetEnv("ASCEND_OPP_PATH", old_opp_path_env_, 1);
     mmSetEnv("LD_LIBRARY_PATH", old_ld_path_env_, 1);
     ge::PlatformContext::GetInstance().Reset();

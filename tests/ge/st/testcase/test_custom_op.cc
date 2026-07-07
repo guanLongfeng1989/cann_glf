@@ -146,10 +146,12 @@ class CustomOpRefreshTest : public testing::Test {
   void SetUp() {
     ModelManager::GetInstance().ClearAicpuSo();
     MockGenerateTask();
+    mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   }
   void TearDown() {
     OpsKernelBuilderRegistry::GetInstance().Unregister("AiCoreLib");
     OpsKernelBuilderRegistry::GetInstance().Unregister("RTSLib");
+    mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   }
 };
 
