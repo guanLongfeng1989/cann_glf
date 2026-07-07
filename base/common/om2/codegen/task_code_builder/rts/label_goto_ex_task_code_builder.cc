@@ -49,15 +49,6 @@ Status LabelGotoExTaskCodeBuilder::RenderInitResource(std::vector<BodyItem> &ite
 }
 
 Status LabelGotoExTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
-  auto ptr = ast_.Var("void *", "ptr");
-  auto max_value = ast_.Var("uint32_t", "maxValue");
-  auto label_list = ast_.Var("aclrtLabelList", "labelList");
-  auto stream = ast_.Var("aclrtStream", "stream");
-  items.push_back(ast_.DefineFunction("KernelLabelGotoExDistribute", {ptr, max_value, label_list, stream}, "aclError",
-                                      {
-                                          ChkStatus(AclrtSwitchLabelByIndex(ptr, max_value, label_list, stream)),
-                                          ast_.Return("ACL_SUCCESS"),
-                                      }));
   std::vector<BodyItem> body;
   auto op = ast_.Var("const TaskDispatchInfo *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
@@ -73,14 +64,10 @@ Status LabelGotoExTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &ite
   body.push_back(
       ChkStatus(AclrtMemcpy(ast_.Var("", "index_value"), ast_.Sizeof("uint64_t"), ast_.Var("", "branch_index").Addr(),
                             ast_.Sizeof("uint64_t"), "ACL_MEMCPY_HOST_TO_DEVICE")));
-  body.push_back(ChkStatus(
-      ast_.Call("KernelLabelGotoExDistribute",
-                {
-                    ast_.Var("", "index_value"),
-                    ast_.UInt(1),
-                    ctx.Attr("label_goto_ex_label_list")[op.Arrow("dispatch_info").Attr("label_goto").Attr("op_idx")],
-                    ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("label_goto").Attr("stream_id")],
-                })));
+  body.push_back(ChkStatus(AclrtSwitchLabelByIndex(
+      ast_.Var("", "index_value"), ast_.UInt(1),
+      ctx.Attr("label_goto_ex_label_list")[op.Arrow("dispatch_info").Attr("label_goto").Attr("op_idx")],
+      ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("label_goto").Attr("stream_id")])));
   GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::RenderDispatchFunc(ast_, kDispatchFuncName, body, items));
   return SUCCESS;
 }

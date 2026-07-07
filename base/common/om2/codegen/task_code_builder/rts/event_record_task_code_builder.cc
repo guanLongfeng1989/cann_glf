@@ -24,25 +24,13 @@ Status EventRecordTaskCodeBuilder::Contribute(TaskSemanticContributeContext &con
 }
 
 Status EventRecordTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
-  auto op_name = ast_.Var("const char_t *const", "op_name");
-  auto event = ast_.Var("aclrtEvent", "event");
-  auto stream = ast_.Var("aclrtStream", "stream");
-  items.push_back(ast_.DefineFunction("KernelEventRecordDistribute", {op_name, event, stream}, "aclError",
-                                      {
-                                          ChkRt(RtSetTaskTag(op_name)),
-                                          ChkStatus(AclrtRecordEvent(event, stream)),
-                                          ast_.Return("ACL_SUCCESS"),
-                                      }));
   std::vector<BodyItem> body;
   auto op = ast_.Var("const TaskDispatchInfo *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+  body.push_back(ChkRt(RtSetTaskTag(op.Arrow("op_name"))));
   body.push_back(
-      ChkStatus(ast_.Call("KernelEventRecordDistribute",
-                          {
-                              op.Arrow("op_name"),
-                              ctx.Attr("event_list")[op.Arrow("dispatch_info").Attr("event").Attr("event_id")],
-                              ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("event").Attr("stream_id")],
-                          })));
+      ChkStatus(AclrtRecordEvent(ctx.Attr("event_list")[op.Arrow("dispatch_info").Attr("event").Attr("event_id")],
+                                 ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("event").Attr("stream_id")])));
   GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::RenderDispatchFunc(ast_, kDispatchFuncName, body, items));
   return SUCCESS;
 }

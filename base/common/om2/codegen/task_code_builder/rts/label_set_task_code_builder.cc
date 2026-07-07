@@ -35,22 +35,12 @@ Status LabelSetTaskCodeBuilder::Contribute(TaskSemanticContributeContext &contex
 }
 
 Status LabelSetTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
-  auto label = ast_.Var("aclrtLabel", "label");
-  auto stream = ast_.Var("aclrtStream", "stream");
-  items.push_back(ast_.DefineFunction("KernelLabelSetDistribute", {label, stream}, "aclError",
-                                      {
-                                          ChkStatus(AclrtSetLabel(label, stream)),
-                                          ast_.Return("ACL_SUCCESS"),
-                                      }));
   std::vector<BodyItem> body;
   auto op = ast_.Var("const TaskDispatchInfo *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
   body.push_back(
-      ChkStatus(ast_.Call("KernelLabelSetDistribute",
-                          {
-                              ctx.Attr("label_list")[op.Arrow("dispatch_info").Attr("label_set").Attr("label_index")],
-                              ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("label_set").Attr("stream_id")],
-                          })));
+      ChkStatus(AclrtSetLabel(ctx.Attr("label_list")[op.Arrow("dispatch_info").Attr("label_set").Attr("label_index")],
+                              ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("label_set").Attr("stream_id")])));
   GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::RenderDispatchFunc(ast_, kDispatchFuncName, body, items));
   return SUCCESS;
 }

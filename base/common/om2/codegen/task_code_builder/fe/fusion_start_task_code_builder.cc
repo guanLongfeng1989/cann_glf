@@ -35,7 +35,6 @@ Status FusionStartTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &ite
 }
 
 Status FusionStartTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) {
-  // build_data_ 已在 Contribute 中通过 AssembleBuildData 填充
   fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
   fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
   fields.push_back({"dispatch_info", ast_.DesignatedInit({{"fusion_start", ast_.InitList({header_.stream_id})}})});

@@ -26,27 +26,13 @@ Status NotifyRecordTaskCodeBuilder::Contribute(TaskSemanticContributeContext &co
 }
 
 Status NotifyRecordTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
-  auto op_name = ast_.Var("const char_t *const", "op_name");
-  auto notify = ast_.Var("aclrtNotify", "notify");
-  auto stream = ast_.Var("aclrtStream", "stream");
-  items.push_back(ast_.DefineFunction("KernelNotifyRecordDistribute", {op_name, notify, stream}, "aclError",
-                                      {
-                                          ChkRt(RtSetTaskTag(op_name)),
-                                          ChkStatus(AclrtRecordNotify(notify, stream)),
-                                          ast_.Return("ACL_SUCCESS"),
-                                      }));
-
-  // dispatch function (merged from RenderDispatchOpCaseBody)
   std::vector<BodyItem> body;
   auto op = ast_.Var("const TaskDispatchInfo *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
-  body.push_back(
-      ChkStatus(ast_.Call("KernelNotifyRecordDistribute",
-                          {
-                              op.Arrow("op_name"),
-                              ctx.Attr("notify_list")[op.Arrow("dispatch_info").Attr("notify").Attr("notify_id")],
-                              ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("notify").Attr("stream_id")],
-                          })));
+  body.push_back(ChkRt(RtSetTaskTag(op.Arrow("op_name"))));
+  body.push_back(ChkStatus(
+      AclrtRecordNotify(ctx.Attr("notify_list")[op.Arrow("dispatch_info").Attr("notify").Attr("notify_id")],
+                        ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("notify").Attr("stream_id")])));
   GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::RenderDispatchFunc(ast_, kDispatchFuncName, body, items));
   return SUCCESS;
 }

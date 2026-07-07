@@ -44,30 +44,19 @@ Status BarrierTaskCodeBuilder::Contribute(TaskSemanticContributeContext &context
 }
 
 Status BarrierTaskCodeBuilder::RenderDistHelper(std::vector<DeclNode *> &items) {
-  auto barrier_info = ast_.Var("const rtBarrierTaskInfo_t &", "barrier_info");
-  auto stream = ast_.Var("aclrtStream", "stream");
-  auto flag = ast_.Var("uint32_t", "flag");
-
-  auto inputs = ast_.Var("std::array<uintptr_t, 3U>", "inputs");
-  items.push_back(ast_.DefineFunction(
-      "KernelBarrierTaskDistribute", {barrier_info, stream, flag}, "aclError",
-      {ast_.VarDecl(inputs,
-                    ast_.InitList({ast_.ReinterpretCast("uintptr_t", barrier_info.Addr()),
-                                   ast_.ReinterpretCast("uintptr_t", stream), ast_.StaticCast("uintptr_t", flag)})),
-       ChkRt(RtGeneralCtrl(inputs[0].Addr(), ast_.StaticCast("uint32_t", 3), "RT_GNL_CTRL_TYPE_BARRIER_TSK")),
-       ast_.Return("ACL_SUCCESS")}));
-
-  // dispatch function
   std::vector<BodyItem> body;
   auto op = ast_.Var("const TaskDispatchInfo *", "op");
   auto ctx = ast_.Var("const DispatchOpContext &", "ctx");
+  auto inputs = ast_.Var("std::array<uintptr_t, 3U>", "inputs");
+  body.push_back(ast_.VarDecl(
+      inputs,
+      ast_.InitList(
+          {ast_.ReinterpretCast("uintptr_t", op.Arrow("dispatch_info").Attr("barrier").Attr("info").Addr()),
+           ast_.ReinterpretCast("uintptr_t",
+                                ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("barrier").Attr("stream_id")]),
+           ast_.StaticCast("uintptr_t", ast_.UInt(0))})));
   body.push_back(
-      ChkStatus(ast_.Call("KernelBarrierTaskDistribute",
-                          {
-                              op.Arrow("dispatch_info").Attr("barrier").Attr("info"),
-                              ctx.Attr("stream_list")[op.Arrow("dispatch_info").Attr("barrier").Attr("stream_id")],
-                              ast_.UInt(0),
-                          })));
+      ChkRt(RtGeneralCtrl(inputs[0].Addr(), ast_.StaticCast("uint32_t", 3), "RT_GNL_CTRL_TYPE_BARRIER_TSK")));
   GE_ASSERT_SUCCESS(TaskCodeBuilderUtil::RenderDispatchFunc(ast_, kDispatchFuncName, body, items));
   return SUCCESS;
 }

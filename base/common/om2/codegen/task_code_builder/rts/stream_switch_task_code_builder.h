@@ -20,8 +20,8 @@ struct StreamSwitchBuildData {
   std::vector<OpArgDesc> ordered_args;
   uint32_t true_stream_id{0U};
   uint32_t stream_id{0U};
-  int32_t cond{0};
-  int32_t data_type{0};
+  uint32_t cond{0U};
+  int64_t data_type{0};
 };
 
 class StreamSwitchTaskCodeBuilder : public TaskCodeBuilder {
@@ -37,12 +37,8 @@ class StreamSwitchTaskCodeBuilder : public TaskCodeBuilder {
   Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
-  Status AssembleBuildData();
   StreamSwitchBuildData build_data_;
   std::vector<AddrSemantic> input_addr_nodes_;
-  uint32_t true_stream_id_{0U};
-  uint32_t cond_ = 0U;
-  int64_t data_type_ = 0;
 };
 }  // namespace ge
 
