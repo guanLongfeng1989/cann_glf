@@ -95,4 +95,12 @@ Status ModelSaver::SaveJsonToFile(const char_t *const file_path, const Json &mod
   }
   return ret;
 }
+
+Status ModelSaver::CheckPath(const std::string &file_path) {
+  return CheckPathValid(file_path);
+}
+
+int32_t ModelSaver::CreateDirectory(const std::string &directory_path) {
+  return ::ge::CreateDirectory(directory_path);
+}
 }  // namespace ge

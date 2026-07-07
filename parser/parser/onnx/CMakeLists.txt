@@ -47,6 +47,8 @@ target_include_directories(fmk_onnx_parser PRIVATE
     ${AIR_CODE_DIR}/inc/parser
     ${AIR_CODE_DIR}/parser/parser
     ${AIR_CODE_DIR}/parser/
+    ${AIR_CODE_DIR}/base
+    ${AIR_CODE_DIR}/compiler
 )
 
 target_link_options(fmk_onnx_parser PRIVATE

@@ -38,6 +38,8 @@ LOCAL_C_INCLUDES := \
     $(TOPDIR)graphengine/inc/framework \
     $(TOPDIR)parser \
     $(TOPDIR)parser/parser \
+    $(TOPDIR)air/base \
+    $(TOPDIR)air/compiler \
     $(TOPDIR)graphengine/ge \
     libc_sec/include \
     third_party/protobuf/include \

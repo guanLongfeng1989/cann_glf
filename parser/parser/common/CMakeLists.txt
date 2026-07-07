@@ -19,7 +19,6 @@ set(SRC_LIST
     "proto_file_parser.cc"
     "acl_graph_parser_util.cc"
     "tbe_plugin_loader.cc"
-    "model_saver.cc"
     "../tensorflow/tensorflow_custom_parser_adapter.cc"
     "../tensorflow/tensorflow_fusion_custom_parser_adapter.cc"
     "../tensorflow/tensorflow_fusion_op_parser.cc"
@@ -30,9 +29,9 @@ set(SRC_LIST
     "op_def/operator.cc"
     "op_map.cc"
     "parser_types.cc"
-    "pass_manager.cc"
+
     "parser_fp16_t.cc"
-    "thread_pool.cc"
+
     "parser_utils.cc"
     "auto_mapping_subgraph_io_index_func.cc"
     "prototype_pass_manager.cc"
@@ -60,6 +59,8 @@ message(${AIR_CODE_DIR}/parser/parser)
 target_include_directories(parser_common PRIVATE
     ${AIR_CODE_DIR}/parser
     ${AIR_CODE_DIR}/parser/parser
+    ${AIR_CODE_DIR}/base
+    ${AIR_CODE_DIR}/compiler
     ${CMAKE_BINARY_DIR}
     ${CMAKE_BINARY_DIR}/proto/parser_protos
 )
