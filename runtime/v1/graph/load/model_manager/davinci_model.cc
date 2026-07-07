@@ -4702,9 +4702,9 @@ Status DavinciModel::CopyInputDataWithMergeH2D(const InputData &input_data) {
            input_merge_copy_mem_size_);
     legacy_merge_range_count = 1U;
     legacy_merge_copy_bytes = input_merge_copy_mem_size_;
-    GE_CHK_ACL_RET(aclrtMemcpy(input_merge_copy_device_addr, input_merge_copy_mem_size_,
-                               input_merge_copy_mem_base_.get(), input_merge_copy_mem_size_,
-                               ACL_MEMCPY_HOST_TO_DEVICE));
+    GE_CHK_RT_RET(aclrtMemcpy(input_merge_copy_device_addr, input_merge_copy_mem_size_,
+                              input_merge_copy_mem_base_.get(), input_merge_copy_mem_size_,
+                              ACL_MEMCPY_HOST_TO_DEVICE));
   }
   if (has_planned_merge_input || input_h2d_overlap_plan_->Enabled()) {
     GELOGD(
