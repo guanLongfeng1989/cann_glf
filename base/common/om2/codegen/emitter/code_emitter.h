@@ -55,6 +55,7 @@ class CCastExpr;
 class InitListExpr;
 class DesignatedInitListExpr;
 class CommentStmt;
+class RawStmt;
 class BlankLineStmt;
 class VarDeclStmt;
 class ExprStmt;
@@ -110,6 +111,7 @@ class CodeEmitter {
   virtual Status Emit(const InitListExpr &node, std::string &output) = 0;
   virtual Status Emit(const DesignatedInitListExpr &node, std::string &output) = 0;
   virtual Status Emit(const CommentStmt &node, std::string &output) = 0;
+  virtual Status Emit(const RawStmt &node, std::string &output) = 0;
   virtual Status Emit(const BlankLineStmt &node, std::string &output) = 0;
   virtual Status Emit(const VarDeclStmt &node, std::string &output) = 0;
   virtual Status Emit(const ExprStmt &node, std::string &output) = 0;

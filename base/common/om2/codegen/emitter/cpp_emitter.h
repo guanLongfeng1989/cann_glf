@@ -64,6 +64,7 @@ class CppEmitter final : public CodeEmitter {
   Status Emit(const InitListExpr &node, std::string &output) override final;
   Status Emit(const DesignatedInitListExpr &node, std::string &output) override final;
   Status Emit(const CommentStmt &node, std::string &output) override final;
+  Status Emit(const RawStmt &node, std::string &output) override final;
   Status Emit(const BlankLineStmt &node, std::string &output) override final;
   Status Emit(const VarDeclStmt &node, std::string &output) override final;
   Status Emit(const ExprStmt &node, std::string &output) override final;
@@ -84,6 +85,7 @@ class CppEmitter final : public CodeEmitter {
   Status EmitRecordDecl(const char *keyword, StringRef name, const ArrayRef<DeclNode *> &items, std::string &output);
   Status EmitFunctionSignature(StringRef return_type, StringRef name, const ArrayRef<ParamDecl *> &params,
                                std::string &output);
+  Status EmitPreprocessorIf(const IfStmt &node, std::string &output);
 
   std::string indent_unit_{"  "};
   size_t indent_level_{0U};
