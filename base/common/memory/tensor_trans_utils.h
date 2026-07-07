@@ -28,7 +28,7 @@ struct MemcpyBatchParam {
   std::vector<size_t> attr_idxs;
   int32_t device_id;
   // 拷贝方向，默认H2D(输入批拷贝)，输出批拷贝设置为RT_MEMCPY_DEVICE_TO_HOST
-  rtMemcpyKind kind{RT_MEMCPY_HOST_TO_DEVICE};
+  rtMemcpyKind_t kind{RT_MEMCPY_HOST_TO_DEVICE};
 };
 
 struct MemcpyParam {
