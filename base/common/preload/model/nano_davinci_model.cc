@@ -123,12 +123,15 @@ Status NanoDavinciModel::Init() {
   GE_TIMESTAMP_END(DoPartitionProcess, "NanoDavinciModel::DoPartitionProcess");
   /* Nano上workspace及输入输出由用户分别申请，总memory_size无需包含zero_copy_size. */
   GE_ASSERT_TRUE(static_cast<int64_t>(runtime_param_.mem_size) >= runtime_param_.zero_copy_size, "mem_size[%u] < zero_copy_size[%d].",
+  GE_ASSERT_TRUE(static_cast<int64_t>(runtime_param_.mem_size) >= runtime_param_.zero_copy_size,
+                 "mem_size[%" PRIu64 "] < zero_copy_size[%" PRId64 "].",
                  runtime_param_.mem_size, runtime_param_.zero_copy_size);
   auto model_task_def = ge_model_->GetModelTaskDefPtr();
   auto nano_model_memory_size = runtime_param_.mem_size - runtime_param_.zero_copy_size;
   model_task_def->set_memory_size(nano_model_memory_size);
   (void)AttrUtils::SetInt(ge_model_, ATTR_MODEL_MEMORY_SIZE, nano_model_memory_size);
   GELOGI("success init nano davinci model, nano_model_memory_size:%u, total_mem_size:%u, zero_copy_size:%u.",
+  GELOGI("success init nano davinci model, nano_model_memory_size:%" PRIu64 ", total_mem_size:%" PRIu64 ", zero_copy_size:%" PRId64 ".",
          nano_model_memory_size, runtime_param_.mem_size, runtime_param_.zero_copy_size);
   return SUCCESS;
 }
