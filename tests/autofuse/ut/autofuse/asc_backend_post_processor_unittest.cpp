@@ -21,6 +21,7 @@
 #include "post_process/scheduler_adapter/adaption_fallback_load.h"
 #include "post_process/scheduler_adapter/adaption_fallback_scalar.h"
 #include "post_process/asc_backend_post_processor.h"
+#include "post_process/pass/cube_fixpip_pass.h"
 #include "fusion/autofuse_attrs.h"
 #include "ascgen_log.h"
 #include "attribute_group/attr_group_shape_env.h"
@@ -11247,6 +11248,91 @@ ComputeGraphPtr BuildGraph1(const std::string node_type = "") {
   return builder.GetGraph();
 }
 
+std::shared_ptr<AscGraph> CreateMatMulReluAscGraph(ge::AscGraph &graph) {
+  auto ONE = Symbol(1);
+  const Expression M = graph.CreateSizeVar("M");
+  const Expression K = graph.CreateSizeVar("K");
+  const Expression N = graph.CreateSizeVar("N");
+
+  auto m = graph.CreateAxis("M", M);
+  auto k = graph.CreateAxis("K", K);
+  auto n = graph.CreateAxis("N", N);
+
+  af::ascir_op::Data x1("x1", graph);
+  x1.attr.sched.axis = {m.id, k.id};
+  x1.y.dtype = DT_FLOAT16;
+  *x1.y.axis = {m.id, k.id};
+  *x1.y.repeats = {M, K};
+  *x1.y.strides = {K, ONE};
+
+  af::ascir_op::Load x1_local("x1_local");
+  x1_local.x = x1.y;
+  x1_local.attr.sched.axis = {m.id, k.id};
+  x1_local.y.dtype = DT_FLOAT16;
+  *x1_local.y.axis = {m.id, k.id};
+  *x1_local.y.repeats = {M, K};
+  *x1_local.y.strides = {K, ONE};
+
+  af::ascir_op::Data x2("x2", graph);
+  x2.attr.sched.axis = {k.id, n.id};
+  x2.y.dtype = DT_FLOAT16;
+  *x2.y.axis = {k.id, n.id};
+  *x2.y.repeats = {K, N};
+  *x2.y.strides = {N, ONE};
+
+  af::ascir_op::Load x2_local("x2_local");
+  x2_local.x = x2.y;
+  x2_local.attr.sched.axis = {k.id, n.id};
+  x2_local.y.dtype = DT_FLOAT16;
+  *x2_local.y.axis = {k.id, n.id};
+  *x2_local.y.repeats = {K, N};
+  *x2_local.y.strides = {N, ONE};
+
+  af::ascir_op::MatMul matmul("matmul");
+  matmul.x1 = x1_local.y;
+  matmul.x2 = x2_local.y;
+  matmul.attr.sched.axis = {m.id, n.id};
+  matmul.y.dtype = DT_FLOAT16;
+  *matmul.y.axis = {m.id, n.id};
+  *matmul.y.repeats = {M, N};
+  *matmul.y.strides = {N, ONE};
+  (void)matmul.ir_attr.SetHas_relu(0);
+  (void)matmul.ir_attr.SetTranspose_x1(0);
+  (void)matmul.ir_attr.SetTranspose_x2(0);
+  (void)matmul.ir_attr.SetOffset_x(0);
+
+  af::ascir_op::Relu relu("relu");
+  relu.x = matmul.y;
+  relu.attr.sched.axis = {m.id, n.id};
+  relu.y.dtype = DT_FLOAT16;
+  *relu.y.axis = {m.id, n.id};
+  *relu.y.repeats = {M, N};
+  *relu.y.strides = {N, ONE};
+
+  af::ascir_op::Store store("store");
+  store.x = relu.y;
+  store.attr.sched.axis = {m.id, n.id};
+  store.y.dtype = DT_FLOAT16;
+  *store.y.axis = {m.id, n.id};
+  *store.y.repeats = {M, N};
+  *store.y.strides = {N, ONE};
+
+  af::ascir_op::Output output("output");
+  output.x = store.y;
+  output.attr.sched.axis = {m.id, n.id};
+  output.y.dtype = DT_FLOAT16;
+  *output.y.axis = {m.id, n.id};
+  *output.y.repeats = {M, N};
+  *output.y.strides = {N, ONE};
+
+  auto output_node = graph.FindNode("output");
+  auto compute_graph = output_node->GetOwnerComputeGraph();
+  std::vector<std::pair<NodePtr, int32_t>> output_nodes{{output_node, 0}};
+  compute_graph->SetOutputSize(1U);
+  compute_graph->SetGraphOutNodesInfo(output_nodes);
+  return std::make_shared<ge::AscGraph>(graph);
+}
+
 ComputeGraphPtr BuildGraphWithSubGraph(const std::string node_type = "") {
   auto root_builder = GraphBuilder("root", node_type);
   const auto &data0 = root_builder.AddNode("data0", "Data", 1, 1);
@@ -11360,6 +11446,34 @@ TEST_F(AscBackendPostProcessorTest, AdapterAndPass_OK) {
   auto shape_env_attr = compute_graph->GetOrCreateAttrsGroup<ShapeEnvAttr>();
   ASSERT_NE(shape_env_attr, nullptr);
   EXPECT_EQ(post_processor.Do(compute_graph), SUCCESS);
+}
+
+TEST_F(AscBackendPostProcessorTest, CubeFixpipSetReluAttr_OK) {
+  ComputeGraphPtr compute_graph = BuildGraph1("AscBackend");
+  ASSERT_NE(compute_graph, nullptr);
+
+  auto addn1 = compute_graph->FindNode("addn1");
+  ASSERT_NE(addn1, nullptr);
+  auto op_desc1 = addn1->GetOpDescBarePtr();
+  ASSERT_NE(op_desc1, nullptr);
+  auto attr1 = GetOrCreateAutoFuseAttrs(op_desc1);
+  ASSERT_NE(attr1, nullptr);
+
+  ge::AscGraph cube_graph("cube");
+  attr1->SetAscGraph(CreateMatMulReluAscGraph(cube_graph), loop::FuseType::kCube);
+
+  CubeFixpipPass cube_fixpip_pass;
+  EXPECT_EQ(cube_fixpip_pass.Run(compute_graph), SUCCESS);
+
+  auto matmul = attr1->GetAscGraph()->FindNode("matmul");
+  ASSERT_NE(matmul, nullptr);
+  auto matmul_attr = matmul->GetOpDesc()->GetAttrsGroup<AscNodeAttr>();
+  ASSERT_NE(matmul_attr, nullptr);
+  auto matmul_ir_attr = dynamic_cast<af::ascir_op::MatMul::AscMatMulIrAttrDef *>(matmul_attr->ir_attr.get());
+  ASSERT_NE(matmul_ir_attr, nullptr);
+  int64_t has_relu = 0;
+  EXPECT_EQ(matmul_ir_attr->GetHas_relu(has_relu), SUCCESS);
+  EXPECT_EQ(has_relu, 1);
 }
 
 TEST_F(AscBackendPostProcessorTest, Adaption_EmptyRepeatsAfterLoad_OK) {
