@@ -22,7 +22,7 @@ python/
 
 ### 3.1. Prepare CANN Package
 
-- Install `toolkit` and `ops` packages correctly following [Environment Preparation](../../../../docs/en/quick_install.md#1-environment-preparation)
+- Install `toolkit` and `ops` packages correctly following [Environment Preparation](../../../../docs/en/quick_install.md)
 - Set environment variables (assuming package is installed at /usr/local/Ascend/)
 
 ```bash

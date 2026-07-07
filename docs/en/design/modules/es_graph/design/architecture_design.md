@@ -51,7 +51,7 @@ ES goals:
 
 The overall data flow for graph construction is shown below:
 
-![](figures/data_flow.svg)
+![Data Flow](figures/data_flow.svg)
 
 Constructing a usable `GE` graph is divided into two phases:
 
@@ -68,7 +68,7 @@ The entire graph construction interface adopts functional style, covering all cu
 
 To reduce maintenance costs, the interface adopts an automatic generation mechanism: based on `GEIR` definitions with minimal manual annotations, combined with unified graph construction API specifications, automatically generating complete `es` functional graph construction interfaces and packaging them into `opp` operator packages for external release.
 
-![](figures/esb_publish.svg)
+![ESB Publish](figures/esb_publish.svg)
 
 
 ## API/ABI Compatibility Design
@@ -1331,13 +1331,13 @@ Specific call examples可参考 [make_transformer_graph.py](../../../../../../ex
 
 如前所述,在 `API` generation过程中,需要依赖历史 `IR` information,以生成满足 compatibility要求 function signature.因此,从 operator repository构建视角来看,构建工程新增了一个额外 input和 output:各版本 prototype information.
 
-![](figures/data_flow_build.svg)
+![Data Flow Build](figures/data_flow_build.svg)
 
 展开而言,在 operator engineering构建过程中, prototype information compilation完成后,将进入 **ES系列 API生成与编译阶段**. 该阶段基于当前版本与历史 prototype库,按照预设规则进行 code generation (codegen),生成符合 compatibility规范 ES graph construction API,并将其编译为 binary files.
 
 随后,生成 ES binary及对应 header files会被打包进 run package发布. 整个构建流程中, ES implementation code仅作为构建过程中 intermediate artifacts, **不会合入 operator code repository**.
 
-![](./figures/data_flow_build_1.svg)
+![Data Flow Build Detail](./figures/data_flow_build_1.svg)
 
 同时在上图 "ES系列 API生成与编译阶段流程"中, ES codegen读取 "历史 prototype库",具体来说:是指基于历史 prototype information,生成满足 compatibility要求 ES API
 
@@ -1361,7 +1361,7 @@ Specific call examples可参考 [make_transformer_graph.py](../../../../../../ex
 - **generated Eager Style Op API** (归属 `opp`):该模块为 graph construction API generation result,由构建流程中 dynamically generated,并随 run package发布. 由于不参与 source maintenance,图中以虚线表示其存在.
 - **Eager Style Graph Builder** (归属 `GE`):该模块为 `generated Eager Style Op API`基础,配合后者提供完整 ES graph construction capability.
 
-![](./figures/logical_all.svg)
+![Logical Architecture](./figures/logical_all.svg)
 
 从开发视角来看, `ES generator`与 `Eager Style Graph Builder`可直接纳入 `GE` repository maintenance
 
@@ -1370,7 +1370,7 @@ Specific call examples可参考 [make_transformer_graph.py](../../../../../../ex
 
 下图用来描述前文涉及模块在 run package中归属关系,以及 run package中新增内容 (deliverables)
 
-![](figures/physical_view.svg)
+![Physical View](figures/physical_view.svg)
 
 
 #### Python封装 Specific Implementation
@@ -1438,7 +1438,7 @@ def phony_1i1o(x: TensorHolder, index: int) -> TensorHolder:
 * **GE**:作为通用 graph structure carrier module,需将 `Graph`等基础结构封装为 Python可用 objects,同时打包到 `GE图编译子包`
 * **GE**:需将已有 `Session` class封装为 Python class,暴露 compilation和 execution capability,同时打包到 `GE图编译子包`
 
-![](figures/development_view.svg)
+![Development View](figures/development_view.svg)
 
 
 ### Whether to Achieve Complete Fool-proofing

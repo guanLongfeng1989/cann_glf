@@ -84,7 +84,7 @@ In the GE type system, `Shape` is a pure data structure without bound semantics�
 
 The `StorageShape` class (defined in `exe_graph/runtime/storage_shape.h`) is actually a **composite descriptor that carries both Origin and Storage**, although its name may cause confusion:
 
-```
+```cpp
 class StorageShape {
     Shape origin_shape_;      // OriginShape information
     Shape storage_shape_;     // StorageShape information
@@ -103,7 +103,7 @@ The reason for binding both in the same class is that StorageShape alone cannot 
 
 When users call `aclopExecuteV2` to execute a single operator, if the operator supports dynamic Shape, they may not know the output Shape in advance. In this case, they can call the `aclopInferShape` interface to obtain the output Shape, then allocate output memory:
 
-```
+```text
 aclopInferShape(opType, numInputs, inputDesc, inputs, numOutputs, outputDesc, attr)
 → outputDesc is updated in place with inferred Shape, DataType, Format, ShapeRange
 → User allocates output memory based on outputDesc
@@ -120,7 +120,7 @@ Under optimization level O1, GE disables all graph fusion and UB fusion Passes, 
 
 Through the atc tool's `--dump_mode=1` parameter, you can parse the model and run Shape inference, serializing the results to a JSON file for debugging and analysis:
 
-```
+```bash
 atc --model=model.onnx --dump_mode=1 --json=infershape.json
 ```
 
@@ -227,7 +227,7 @@ ge::graphStatus InferShapeRangeForWhere(InferShapeRangeContext *context) {
 
 InferShape executes as a stage of the graph preparation (GraphPrepare) pipeline during compilation. The core call chain is:
 
-```
+```text
 GraphPrepare::PrepareDynShape()
   └─ FormatAndShapeProcess()
        ├─ InferOriginFormat()            // First round of format inference
@@ -238,7 +238,7 @@ GraphPrepare::PrepareDynShape()
 
 ### 5.2 InferShapePass Class Hierarchy
 
-```
+```cpp
 BaseNodePass                     // Base class for all node-level Passes, provides re-pass, suspend/resume mechanism
   └─ InferBasePass               // Shape inference skeleton, coordinates infer + update + peer propagation
        └─ InferShapePass          // Concrete implementation, registered as O1 level Pass
@@ -326,7 +326,7 @@ In dynamic Shape scenarios, the runtime needs to infer output Shape before execu
 
 The runtime supports four InferShape strategies, tried in priority order:
 
-```
+```text
 InferStorageShape()  Dispatch entry
   ├─ 1. SymbolInferShape        // Symbolic inference (autofuse scenario)
   ├─ 2. Regular InferShape      // Standard v2 inference
@@ -376,7 +376,7 @@ During execution graph optimization stage, Pruner removes useless InferShape-rel
 
 Runtime's `TransformOutputShape()` completes the same conversion logic as compile-time:
 
-```
+```text
 1. ExpandDimsType: Expand OriginShape to dimension count matching StorageFormat
 2. ShapeTransferAccordingToFormat: Convert to StorageShape based on format semantics
 ```
@@ -402,7 +402,7 @@ Symbolic Shape inference introduces symbolic variables (such as `s0`, `s1`) and 
 
 ### 7.3 Inference Flow
 
-```
+```text
 SymbolicInfoPreProcessor       // Preprocessing: eliminate control flow, fold constants
   ↓
 SymbolicShapeSymbolizer::Symbolize  // Symbolize Shape of Data nodes
@@ -444,7 +444,7 @@ Symbolic inference uses `IMPL_OP_INFER_SYMBOL_SHAPE_INNER` macro for registratio
 
 `aclopInferShape` is the C API exposed by ACL. It completes single-operator Shape inference internally through the following steps:
 
-```
+```text
 aclopInferShape(opType, numInputs, inputDesc, inputs, numOutputs, outputDesc, attr)
   │
   ├─ Parameter validation (opType, input/output arrays non-empty)
@@ -471,7 +471,7 @@ Key design point: `aclopInferShape` does not go through the OpExecutor execution
 
 The atc tool enables InferShape JSON export through `--dump_mode=1`:
 
-```
+```bash
 atc --model=model.onnx --dump_mode=1 --json=output.json
   │
   ├─ Parse model to ge::Graph

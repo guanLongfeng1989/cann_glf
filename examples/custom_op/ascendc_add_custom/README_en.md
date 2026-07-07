@@ -21,7 +21,7 @@ This sample demonstrates how to register Ascend C custom operators and integrate
 
 ### CANN
 
-- Follow [installation guide](../../../docs/en/quick_install.md#1-environment-preparation) to complete toolkit and ops package installation.
+- Follow [installation guide](../../../docs/en/quick_install.md) to complete toolkit and ops package installation.
 
 ### Framework and Plugins
 

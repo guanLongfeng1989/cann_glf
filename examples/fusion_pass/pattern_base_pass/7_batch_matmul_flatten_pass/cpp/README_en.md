@@ -28,7 +28,7 @@ BatchMatMul/BatchMatMulV2 with batch dimension broadcasting, bias, offset_w, or 
 
 - Compiler: GCC >= 7.3.x
 - Python and its dependency library versions: python>=3.9, onnx
-- [Environment Preparation](../../../../../docs/en/build.md#1-environment-preparation) completed.
+- [Environment Preparation](../../../../../docs/en/build.md) completed.
 
 ## Implementation Steps
 

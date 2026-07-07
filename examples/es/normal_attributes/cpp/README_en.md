@@ -23,7 +23,7 @@ cpp/
 
 ### 3.1. Prepare CANN Package
 
-- Install `toolkit` and `ops` packages correctly following [Environment Preparation](../../../../docs/en/build.md#1-environment-preparation)
+- Install `toolkit` and `ops` packages correctly following [Environment Preparation](../../../../docs/en/build.md)
 - Set environment variables (assuming package is installed at /usr/local/Ascend/)
 
 ```bash

@@ -6,7 +6,7 @@ GE (Graph Engine) is a high-performance graph mode implementation for Ascend ser
 
 The logical structure of GE is as follows:
 
-![](../../en/figures/ge_arch.svg)
+![GE Architecture](../../en/figures/ge_arch.svg)
 
 ### Frontend Framework Adaptation Layer
 

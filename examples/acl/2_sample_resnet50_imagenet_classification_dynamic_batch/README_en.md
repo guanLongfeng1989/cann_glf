@@ -36,7 +36,7 @@ Before loading the offline model, convert the Onnx ResNet-50 network model file 
 
 ## Environment Requirements
 
-- Follow the installation guide [Environment Preparation](../../../docs/en/quick_install.md#1-environment-preparation) to correctly install `toolkit` and `ops` packages
+- Follow the installation guide [Environment Preparation](../../../docs/en/quick_install.md) to correctly install `toolkit` and `ops` packages
 
 - Set environment variables (assuming packages are installed in `/usr/local/Ascend/`)
 

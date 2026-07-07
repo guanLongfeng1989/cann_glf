@@ -22,7 +22,7 @@ This sample demonstrates a custom pass for splitting grouped convolution, provid
 
 - Compiler: GCC >= 7.3.x
 - Python and dependencies: python>=3.9, pytorch>=2.1
-- [Environment preparation](../../../../../docs/en/build.md#1-environment-preparation) completed.
+- [Environment preparation](../../../../../docs/en/build.md) completed.
 
 ## Implementation Steps
 

@@ -24,7 +24,7 @@ This sample demonstrates how to integrate Triton Add kernel into TensorFlow and 
 
 - CANN toolkit and ops packages installed and configured.
 - `ASCEND_HOME_PATH` set.
-- Follow [installation guide](../../../docs/en/build.md#1-environment-preparation) to complete toolkit and ops package installation.
+- Follow [installation guide](../../../docs/en/build.md) to complete toolkit and ops package installation.
 
 ### Framework and Plugins
 

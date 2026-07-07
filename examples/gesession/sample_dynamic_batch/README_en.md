@@ -33,7 +33,7 @@ In this sample:
 
 ## Environment Requirements
 
-- Correctly install `toolkit` and `ops` packages through installation guide [Environment Preparation](../../../docs/en/quick_install.md#1-environment-preparation)
+- Correctly install `toolkit` and `ops` packages through installation guide [Environment Preparation](../../../docs/en/quick_install.md)
 
 - Set environment variables (assuming package is installed in `/usr/local/Ascend/`)
 
