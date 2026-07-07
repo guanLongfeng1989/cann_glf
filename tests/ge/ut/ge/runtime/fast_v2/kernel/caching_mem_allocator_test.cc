@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include <gmock/gmock.h>
 #include "kernel/memory/caching_mem_allocator.h"
 #include "kernel/memory/single_stream_l2_allocator.h"
 #include "kernel/memory/multi_stream_l2_allocator.h"
@@ -251,6 +252,33 @@ TEST_F(CacheMemoryAllocatorTest, test_allocate_mem_block_try_recycle_other_then_
   ASSERT_EQ(ge::GRAPH_SUCCESS, allocator.Finalize());
   mem_block1->Free();
   ASSERT_EQ(ge::GRAPH_SUCCESS, allocator1.Finalize());
+  ge::AclRuntimeStub::Reset();
+}
+TEST_F(CacheMemoryAllocatorTest, Synchronize_WaitLaunchSubmittedViaWaiter) {
+  std::vector<std::string> call_order;
+
+  class MockStreamSyncForCma : public ge::AclRuntimeStub {
+   public:
+    MOCK_METHOD2(aclrtSynchronizeStreamWithTimeout, int32_t(aclrtStream stm, int32_t timeout));
+  };
+  auto runtime_stub = std::make_shared<MockStreamSyncForCma>();
+  ge::AclRuntimeStub::SetInstance(runtime_stub);
+  EXPECT_CALL(*runtime_stub, aclrtSynchronizeStreamWithTimeout)
+      .WillOnce(testing::Invoke([&call_order](aclrtStream, int32_t) -> int {
+        call_order.emplace_back("stream_sync");
+        return 0;
+      }));
+
+  CachingMemAllocator allocator(0, RT_MEMORY_HBM);
+  allocator.SetStream(reinterpret_cast<aclrtStream>(0x20240707));
+  allocator.SetLaunchSubmittedWaiter([&call_order](size_t launch_submitted_waterline) -> ge::Status {
+    EXPECT_EQ(launch_submitted_waterline, 1U);
+    call_order.emplace_back("wait_launch_submitted");
+    return ge::SUCCESS;
+  });
+
+  EXPECT_EQ(allocator.Synchronize(), ge::SUCCESS);
+  EXPECT_EQ(call_order, std::vector<std::string>({"wait_launch_submitted", "stream_sync"}));
   ge::AclRuntimeStub::Reset();
 }
 }  // namespace memory
