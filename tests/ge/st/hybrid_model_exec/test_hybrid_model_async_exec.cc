@@ -815,6 +815,7 @@ TEST_F(HybridModelAsyncTest, Test_run_with_stream_async_with_int4) {
   }
 
   runtime_stub.Clear();
+  runtime_stub.GetKernelStub().StubTiling();
   ASSERT_EQ(executor.ExecuteWithStreamAsync(input_tensors, output_tensors, stream), SUCCESS);
 
   // check outputsize for int4, size is (4 * 16 * 16 * 3) * 4 / 8 = 1536
@@ -850,6 +851,7 @@ TEST_F(HybridModelAsyncTest, Test_execute_with_stream_async_with_int4) {
   options["ge.vectorcoreNum"] = "1";
   ge::GetThreadLocalContext().SetSessionOption(options);
   GertRuntimeStub runtime_stub;
+  runtime_stub.GetKernelStub().StubTiling();
   runtime_stub.GetSlogStub().SetLevel(DLOG_INFO);
   auto netoutput = graph->FindFirstNodeMatchType(ge::NETOUTPUT);
   ASSERT_NE(netoutput, nullptr);
@@ -986,6 +988,8 @@ TEST_F(HybridModelAsyncTest, Test_multi_thread_executor_success) {
 }
 
 TEST_F(HybridModelAsyncTest, ExecuteWithStreamAsync_execute_model_online_host_input) {
+  gert::KernelStub kernel_stub;
+  kernel_stub.StubTiling();
   auto graph = ShareGraph::AicoreGraph();
   graph->TopologicalSorting();
   ge::AttrUtils::SetBool(graph, "need_set_stream_core_limits", true);
@@ -1054,6 +1058,8 @@ TEST_F(HybridModelAsyncTest, ExecuteWithStreamAsync_execute_model_online_host_in
 }
 
 TEST_F(HybridModelAsyncTest, ExecuteWithStreamAsync_execute_model_online_BatchH2d) {
+  gert::KernelStub kernel_stub;
+  kernel_stub.StubTiling();
   auto graph = ShareGraph::AicoreGraph();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
@@ -1118,6 +1124,8 @@ TEST_F(HybridModelAsyncTest, ExecuteWithStreamAsync_execute_model_online_BatchH2
 }
 
 TEST_F(HybridModelAsyncTest, Execute_Success_SkipBatchMemcpyWhenSizeIsZero) {
+  gert::KernelStub kernel_stub;
+  kernel_stub.StubTiling();
   auto graph = ShareGraph::AicoreGraph();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
@@ -1175,6 +1183,8 @@ TEST_F(HybridModelAsyncTest, ExecuteWithStreamAsync_execute_model_online_BatchH2
   };
   auto mock_runtime = std::make_shared<MockAclRuntime>();
   ge::AclRuntimeStub::SetInstance(mock_runtime);
+  gert::KernelStub kernel_stub;
+  kernel_stub.StubTiling();
   auto graph = ShareGraph::AicoreGraph();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
@@ -1443,6 +1453,8 @@ TEST_F(HybridModelAsyncTest, ExecuteWithStreamAsync_execute_model_online_BatchH2
 }
 
 TEST_F(HybridModelAsyncTest, ExecuteWithStreamAsync_execute_with_preassigned_output) {
+  gert::KernelStub kernel_stub;
+  kernel_stub.StubTiling();
   auto graph = ShareGraph::AicoreGraph();
   graph->TopologicalSorting();
   GeModelBuilder builder(graph);
@@ -2321,6 +2333,8 @@ TEST_F(StestHybridRt2Executor, run_graph_with_ref_fileconstant_success) {
  * 期望： 校验日志，确认触发了内存回收
  */
 TEST_F(StestHybridRt2Executor, run_graph_with_recycle_memory_success) {
+  gert::KernelStub kernel_stub;
+  kernel_stub.StubTiling();
   auto graph = ShareGraph::AicoreGraphTwoAdd();
   auto netoutput = graph->FindFirstNodeMatchType(ge::NETOUTPUT);
   ASSERT_NE(netoutput, nullptr);
