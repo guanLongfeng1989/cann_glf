@@ -524,6 +524,10 @@ MixTaskPara CalcMixTaskParaByType(const MixLaunchArgs &launch_args, const MixCor
 }
 
 ge::graphStatus LaunchMixMainTask(MixLaunchArgs &launch_args, MixTaskPara &mix_para) {
+  if (mix_para.main_blk_dim == 0) {
+    GELOGE(ge::FAILED, "main_blk_dim is 0, no main core task to launch");
+    return ge::GRAPH_FAILED;
+  }
   mix_prof_data.main_begin_time = MsprofSysCycleTime();
   if (launch_args.is_dynamic) {
     launch_args.cfgInfo->blockDimOffset = mix_para.main_offset;
@@ -552,6 +556,10 @@ ge::graphStatus ProcMixVectorCoreTask(const KernelContext *context, MixLaunchArg
     return LaunchMixMainTask(launch_args, mix_para);
   }
   mix_prof_data.sub_task_enable = true;
+  if (mix_para.main_blk_dim == 0 && mix_para.sub_blk_dim == 0) {
+    GELOGE(ge::FAILED, "Both main_blk_dim and sub_blk_dim are 0, no task to launch");
+    return ge::GRAPH_FAILED;
+  }
   auto sub_stream = context->GetInputValue<rtStream_t>(mix_start + 1);
   FE_ASSERT_NOTNULL(sub_stream);
   rtNotify_t rt_notify1 = context->GetInputValue<rtNotify_t>(mix_start + 2);
@@ -565,35 +573,43 @@ ge::graphStatus ProcMixVectorCoreTask(const KernelContext *context, MixLaunchArg
   auto &io_args_info = args.GetIoArgsInfo();
   if (launch_args.is_dynamic) {
     // main
-    launch_args.cfgInfo->blockDimOffset = mix_para.main_offset;
-    mix_prof_data.main_begin_time = MsprofSysCycleTime();
-    FE_CHK_RT_RET(rtKernelLaunchWithHandleV2(launch_args.handle, launch_args.tiling_key, mix_para.main_blk_dim,
-                                             launch_args.arg_ex, launch_args.smDesc, launch_args.stream,
-                                             launch_args.cfgInfo));
-    mix_prof_data.main_end_time = MsprofSysCycleTime();
-    FE_ASSERT_GRAPH_SUCCESS(SaveAicoreL0ExceptionDump(io_args_info, io_num, context, addr_start, shape_buffer));
+    if (mix_para.main_blk_dim > 0) {
+      launch_args.cfgInfo->blockDimOffset = mix_para.main_offset;
+      mix_prof_data.main_begin_time = MsprofSysCycleTime();
+      FE_CHK_RT_RET(rtKernelLaunchWithHandleV2(launch_args.handle, launch_args.tiling_key, mix_para.main_blk_dim,
+                                               launch_args.arg_ex, launch_args.smDesc, launch_args.stream,
+                                               launch_args.cfgInfo));
+      mix_prof_data.main_end_time = MsprofSysCycleTime();
+      FE_ASSERT_GRAPH_SUCCESS(SaveAicoreL0ExceptionDump(io_args_info, io_num, context, addr_start, shape_buffer));
+    }
     // sub
-    launch_args.cfgInfo->blockDimOffset = mix_para.sub_offset;
-    mix_prof_data.sub_begin_time = MsprofSysCycleTime();
-    FE_CHK_RT_RET(rtVectorCoreKernelLaunchWithHandle(launch_args.handle, launch_args.tiling_key, mix_para.sub_blk_dim,
-                                                     launch_args.arg_ex, launch_args.smDesc, sub_stream,
-                                                     launch_args.cfgInfo));
-    mix_prof_data.sub_end_time = MsprofSysCycleTime();
+    if (mix_para.sub_blk_dim > 0) {
+      launch_args.cfgInfo->blockDimOffset = mix_para.sub_offset;
+      mix_prof_data.sub_begin_time = MsprofSysCycleTime();
+      FE_CHK_RT_RET(rtVectorCoreKernelLaunchWithHandle(launch_args.handle, launch_args.tiling_key, mix_para.sub_blk_dim,
+                                                       launch_args.arg_ex, launch_args.smDesc, sub_stream,
+                                                       launch_args.cfgInfo));
+      mix_prof_data.sub_end_time = MsprofSysCycleTime();
+    }
   } else {
     // main
-    launch_args.cfgInfo->blockDimOffset = mix_para.main_offset;
-    mix_prof_data.main_begin_time = MsprofSysCycleTime();
-    FE_CHK_RT_RET(rtKernelLaunchWithFlagV2(launch_args.handle, mix_para.main_blk_dim, launch_args.arg_ex,
-                                           launch_args.smDesc, launch_args.stream, launch_args.flags,
-                                           launch_args.cfgInfo));
-    mix_prof_data.main_end_time = MsprofSysCycleTime();
-    FE_ASSERT_GRAPH_SUCCESS(SaveAicoreL0ExceptionDump(io_args_info, io_num, context, addr_start, shape_buffer));
+    if (mix_para.main_blk_dim > 0) {
+      launch_args.cfgInfo->blockDimOffset = mix_para.main_offset;
+      mix_prof_data.main_begin_time = MsprofSysCycleTime();
+      FE_CHK_RT_RET(rtKernelLaunchWithFlagV2(launch_args.handle, mix_para.main_blk_dim, launch_args.arg_ex,
+                                             launch_args.smDesc, launch_args.stream, launch_args.flags,
+                                             launch_args.cfgInfo));
+      mix_prof_data.main_end_time = MsprofSysCycleTime();
+      FE_ASSERT_GRAPH_SUCCESS(SaveAicoreL0ExceptionDump(io_args_info, io_num, context, addr_start, shape_buffer));
+    }
     // sub
-    launch_args.cfgInfo->blockDimOffset = mix_para.sub_offset;
-    mix_prof_data.sub_begin_time = MsprofSysCycleTime();
-    FE_CHK_RT_RET(rtVectorCoreKernelLaunch(launch_args.handle, mix_para.sub_blk_dim, launch_args.arg_ex,
-                                           launch_args.smDesc, sub_stream, launch_args.flags, launch_args.cfgInfo));
-    mix_prof_data.sub_end_time = MsprofSysCycleTime();
+    if (mix_para.sub_blk_dim > 0) {
+      launch_args.cfgInfo->blockDimOffset = mix_para.sub_offset;
+      mix_prof_data.sub_begin_time = MsprofSysCycleTime();
+      FE_CHK_RT_RET(rtVectorCoreKernelLaunch(launch_args.handle, mix_para.sub_blk_dim, launch_args.arg_ex,
+                                             launch_args.smDesc, sub_stream, launch_args.flags, launch_args.cfgInfo));
+      mix_prof_data.sub_end_time = MsprofSysCycleTime();
+    }
   }
   FE_CHK_RT_RET(aclrtRecordNotify(rt_notify2, sub_stream));
   FE_CHK_RT_RET(aclrtWaitAndResetNotify(rt_notify2, launch_args.stream, UINT32_MAX));
@@ -639,6 +655,10 @@ ge::graphStatus AiCoreLaunchKernelWithHandle(KernelContext *context) {
   cfg->localMemorySize = local_mem_size;
   int32_t addr_start = static_cast<int32_t>(WithHandle::kIoAddrs);
   FE_RETURN_IF_ERROR(UpdateArgs(context, addr_start, *args));
+  if (*block_dim == 0) {
+    GELOGE(ge::FAILED, "block_dim is 0, no task to launch");
+    return ge::GRAPH_FAILED;
+  }
   auto ret = rtKernelLaunchWithHandleV2(handle, dev_fun, *block_dim, args->GetBase(), nullptr, stream, cfg);
   if (ret != RT_ERROR_NONE) {
     GELOGE(ret, "Failed to launch kernel with handle");
@@ -712,6 +732,10 @@ ge::graphStatus AiCoreLaunchKernelWithFlag(KernelContext *context) {
   cfg->localMemorySize = local_mem_size;
   int32_t addr_start = static_cast<int32_t>(WithArgs::kIoAddrs);
   FE_RETURN_IF_ERROR(UpdateArgs(context, addr_start, *args));
+  if (*block_dim == 0) {
+    GELOGE(ge::FAILED, "block_dim is 0, no task to launch");
+    return ge::GRAPH_FAILED;
+  }
   FE_CHK_RT_RET(rtKernelLaunchWithFlagV2(handle, *block_dim, args->GetBase(), nullptr, stream, 0U, cfg));
   return AICoreDfxPrintProc(context, stream);
 }
@@ -769,6 +793,10 @@ ge::graphStatus AtomicAiCoreLaunchKernelWithHandle(KernelContext *context) {
   cfg->localMemorySize = local_mem_size;
   FE_RETURN_IF_ERROR(UpdateAtomicArgs(context, static_cast<int32_t>(WithAtomicHandle::kIoAddrs),
                                       static_cast<int32_t>(WithAtomicHandle::kWorkspaceIndex), *args));
+  if (*block_dim == 0) {
+    GELOGE(ge::FAILED, "block_dim is 0, no task to launch");
+    return ge::GRAPH_FAILED;
+  }
   auto ret = rtKernelLaunchWithHandleV2(handle, dev_fun, *block_dim, args->GetBase(), nullptr, stream, cfg);
   if (ret != RT_ERROR_NONE) {
     GELOGE(ret, "Failed to launch kernel with handle");
@@ -798,6 +826,10 @@ ge::graphStatus AtomicAiCoreLaunchKernelWithFlag(KernelContext *context) {
   cfg->localMemorySize = local_mem_size;
   FE_RETURN_IF_ERROR(UpdateAtomicArgs(context, static_cast<int32_t>(WithAtomic::kIoAddrs),
                                       static_cast<int32_t>(WithAtomic::kWorkspaceIndex), *args));
+  if (*block_dim == 0) {
+    GELOGE(ge::FAILED, "block_dim is 0, no task to launch");
+    return ge::GRAPH_FAILED;
+  }
   FE_CHK_RT_RET(rtKernelLaunchWithFlagV2(handle, *block_dim, args->GetBase(), nullptr, stream, 0U, cfg));
   return ge::GRAPH_SUCCESS;
 }
