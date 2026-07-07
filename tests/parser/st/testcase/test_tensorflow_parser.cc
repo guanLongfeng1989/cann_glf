@@ -58,14 +58,14 @@
 #include "parser/common/pre_checker.h"
 #include "parser/common/tbe_plugin_loader.h"
 #include "parser/common/data_op_parser.h"
-#include "parser/common/model_saver.h"
+#include "common/helper/model_saver.h"
 #include "framework/omg/parser/parser_api.h"
 #include "framework/omg/parser/parser_factory.h"
 #include "parser/common/parser_fp16_t.h"
 #include "parser/common/op_parser_factory.h"
 #include "parser/common/prototype_pass_manager.h"
 #include "parser/common/op_registration_tbe.h"
-#include "parser/common/pass_manager.h"
+#include "graph/passes/pass_manager.h"
 #include "parser/tensorflow/parser_graph_optimizer.h"
 #include "register/scope/scope_pass_registry_impl.h"
 #include "register/scope/scope_fusion_pass_register.h"
@@ -4202,11 +4202,11 @@ TEST_F(STestTensorflowParser, tensorflow_ModelSaver_test)
 {
   const char *file_path = nullptr;
   const Json model = {{"a", "b"}};
-  Status ret = ge::parser::ModelSaver::SaveJsonToFile(file_path, model);
+  Status ret = ge::ModelSaver::SaveJsonToFile(file_path, model);
   EXPECT_EQ(ret, FAILED);
 
   file_path = "./origin_models/";
-  ret = ge::parser::ModelSaver::SaveJsonToFile(file_path, model);
+  ret = ge::ModelSaver::SaveJsonToFile(file_path, model);
   EXPECT_EQ(ret, FAILED);
 
   std::string caseDir = __FILE__;
@@ -4214,12 +4214,12 @@ TEST_F(STestTensorflowParser, tensorflow_ModelSaver_test)
   caseDir = caseDir.substr(0, idx);
   std::string proto_file = caseDir + "/origin_models/caffe.proto";
   file_path = proto_file.c_str();
-  ret = ge::parser::ModelSaver::SaveJsonToFile(file_path, model);
+  ret = ge::ModelSaver::SaveJsonToFile(file_path, model);
 
   char path[4096 + 1] = { 0 };
   memset(path, 'a', 4096);
-  EXPECT_EQ(-1, ge::parser::ModelSaver::CreateDirectory(path));
-  EXPECT_EQ(-1, ge::parser::ModelSaver::CheckPath(path));
+  EXPECT_EQ(-1, ge::ModelSaver::CreateDirectory(path));
+  EXPECT_EQ(-1, ge::ModelSaver::CheckPath(path));
 }
 
 TEST_F(STestTensorflowParser, create_weights_parser_failed)
@@ -4429,7 +4429,7 @@ TEST_F(STestTensorflowParser, graph_pass_error)
 {
   ComputeGraphPtr graph = std::make_shared<ComputeGraph>("test");
   ErrorGraphPass pass;
-  ge::parser::PassManager passManager;
+  ge::PassManager passManager;
   std::vector<std::pair<string, GraphPass*>> passes;
   passes.emplace_back("", &pass);
   Status status = passManager.Run(graph, passes);

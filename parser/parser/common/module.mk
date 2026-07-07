@@ -21,7 +21,6 @@ COMMON_LOCAL_SRC_FILES := \
     proto_file_parser.cc \
     acl_graph_parser_util.cc \
     tbe_plugin_loader.cc \
-    model_saver.cc \
     ../tensorflow/tensorflow_custom_parser_adapter.cc \
     ../tensorflow/tensorflow_fusion_custom_parser_adapter.cc \
     ../tensorflow/tensorflow_fusion_op_parser.cc \
@@ -31,9 +30,9 @@ COMMON_LOCAL_SRC_FILES := \
     op_def/operator.cc \
     op_map.cc \
     parser_types.cc \
-    pass_manager.cc \
+
     parser_fp16_t.cc \
-    thread_pool.cc \
+
     parser_utils.cc \
 
 FMK_COMMON_SRC_FILES := \

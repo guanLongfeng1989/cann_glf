@@ -29,7 +29,7 @@
 #include "base/err_msg.h"
 #include "parser/common/op_parser_factory.h"
 #include "parser/common/acl_graph_parser_util.h"
-#include "parser/common/model_saver.h"
+#include "common/helper/model_saver.h"
 #include "parser/common/parser_utils.h"
 #include "parser/common/prototype_pass_manager.h"
 #include "parser/onnx/onnx_custom_parser_adapter.h"
@@ -1171,7 +1171,7 @@ Status OnnxModelParser::ToJson(const char *model_file, const char *json_file) {
   ge::onnx::GraphProto graph_proto = onnx_model.graph();
   nlohmann::json j;
   ge::Pb2Json::Message2Json(graph_proto, std::set<std::string>(), j, true);
-  return ge::parser::ModelSaver::SaveJsonToFile(json_file, j);
+  return ge::ModelSaver::SaveJsonToFile(json_file, j);
 }
 
 ge::DataType OnnxModelParser::ConvertToGeDataType(const uint32_t type) {

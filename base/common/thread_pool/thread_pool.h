@@ -36,6 +36,7 @@ using ThreadTask = std::function<void()>;
 
 class ThreadPool {
  public:
+  explicit ThreadPool(uint32_t size = 4U);
   explicit ThreadPool(std::string thread_name_prefix, const uint32_t size = 4U, const bool with_context = true);
   ~ThreadPool();
   void Destroy();
