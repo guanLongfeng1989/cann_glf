@@ -157,7 +157,7 @@ ge::Status ParseContextByNode(Node *node, const char **kernel_type, const Comput
 ge::Status GetShapeInfoFromJson(const std::string &json_str, std::vector<std::vector<int64_t>> &input_shapes,
                                 std::vector<std::vector<int64_t>> &output_shapes) {
   GE_ASSERT_TRUE(nlohmann::json::accept(json_str), "[Cann Profiling] Json string %s is invalid.", json_str.c_str());
-  nlohmann::json slice_info_json = nlohmann::json::parse(json_str);
+  nlohmann::json slice_info_json = nlohmann::json::parse(json_str.c_str(), json_str.c_str() + json_str.size());
   GE_ASSERT_TRUE(!slice_info_json.is_null(), "[Cann Profiling] Failed to parse json string %s.", json_str.c_str());
   const auto input_tensor_slice = slice_info_json.find("input_tensor_slice");
   const auto output_tensor_slice = slice_info_json.find("output_tensor_slice");

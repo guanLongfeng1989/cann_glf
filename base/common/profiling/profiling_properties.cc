@@ -114,7 +114,8 @@ void ProfilingProperties::GetFpBpPoint(std::string &fp_point, std::string &bp_po
   }
   if (is_profiling_valid) {
     try {
-      const nlohmann::json prof_options = nlohmann::json::parse(profiling_options);
+      const nlohmann::json prof_options = nlohmann::json::parse(profiling_options.c_str(),
+                                                                profiling_options.c_str() + profiling_options.size());
       if (prof_options.contains(kFpPoint)) {
         fp_point_ = prof_options[kFpPoint];
       }

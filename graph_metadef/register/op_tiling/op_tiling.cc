@@ -636,7 +636,8 @@ ge::graphStatus AssembleCompileInfoJson(const ge::OpDescPtr &op_desc_ptr,
                                         std::string &op_compile_info_json) {
   nlohmann::json compile_info_json;
   try {
-    compile_info_json = nlohmann::json::parse(op_compile_info_json);
+    compile_info_json = nlohmann::json::parse(op_compile_info_json.c_str(),
+                                              op_compile_info_json.c_str() + op_compile_info_json.size());
   } catch (nlohmann::json::parse_error &ex) {
     REPORT_INNER_ERR_MSG("E19999",
                          "Failed to set compile_info_value to the json format for op[%s]. op_compile_info_json: %s",

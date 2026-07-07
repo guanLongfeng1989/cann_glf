@@ -32,7 +32,7 @@ ge::graphStatus ParseJson(const std::tuple<const uint8_t *, const uint8_t *> &in
   std::string jsonStr;
   GE_ASSERT_GRAPH_SUCCESS(GetStr(input, jsonStr));
   try {
-    res = nlohmann::json::parse(jsonStr);
+    res = nlohmann::json::parse(jsonStr.c_str(), jsonStr.c_str() + jsonStr.size());
   } catch (const nlohmann::json::exception &e) {
     GELOGE(ge::GRAPH_PARAM_INVALID, "Parse json failed, resion %s, json info %s.", e.what(), jsonStr.c_str());
     return ge::GRAPH_PARAM_INVALID;

@@ -32,8 +32,10 @@ class JsonFile {
       return;
     }
 
+    const std::string content((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+
     try {
-      ifs >> data_;
+      data_ = json::parse(content.c_str(), content.c_str() + content.size());
       valid_ = true;
     } catch (const std::exception &e) {
       GELOGW("Cannot create json from [%s], msg: %s", file_path.c_str(), e.what());
@@ -48,7 +50,7 @@ class JsonFile {
 
     try {
       std::string json_str(reinterpret_cast<const char *>(data), data_size);
-      data_ = json::parse(json_str);
+      data_ = json::parse(json_str.c_str(), json_str.c_str() + json_str.size());
       valid_ = true;
     } catch (const std::exception &e) {
       GELOGW("Cannot create json from memory buffer, msg: %s", e.what());

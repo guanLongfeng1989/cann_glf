@@ -521,7 +521,7 @@ Status DataDumper::GetOffsetFromJson(const InnerDumpInfo &inner_dump_info, size_
   }
   ffts_str = *ffts_str_ptr;
   GE_ASSERT_TRUE(nlohmann::json::accept(ffts_str));
-  nlohmann::json slice_info_json = nlohmann::json::parse(ffts_str);
+  nlohmann::json slice_info_json = nlohmann::json::parse(ffts_str.c_str(), ffts_str.c_str() + ffts_str.size());
   GE_ASSERT_TRUE(!slice_info_json.is_null());
   int64_t shape_size = -1;
   if (input_size == 0U) {

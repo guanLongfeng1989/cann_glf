@@ -55,13 +55,15 @@ constexpr int64_t kDefaultThreadNum = 8;
 Status ReadJsonFile(const std::string &file_path, nlohmann::json &json_obj) {
   std::ifstream file_stream(file_path);
   GE_CHK_BOOL_RET_STATUS(file_stream.is_open(), FAILED, "Failed to open json file[%s]", file_path.c_str());
+  const std::string content((std::istreambuf_iterator<char>(file_stream)), std::istreambuf_iterator<char>());
   try {
-    file_stream >> json_obj;
+    json_obj = nlohmann::json::parse(content.c_str(), content.c_str() + content.size());
   } catch (const nlohmann::json::exception &e) {
     GELOGE(FAILED, "Failed to read json file[%s], err msg: %s", file_path.c_str(), e.what());
     return FAILED;
   }
   GE_CHK_BOOL_RET_STATUS(file_stream.good(), FAILED, "Failed to read json file[%s]", file_path.c_str());
+  file_stream.close();
   return SUCCESS;
 }
 
@@ -146,7 +148,7 @@ Status FileConstantUtils::GetFileIdToPathMapFromOption(std::map<std::string, std
 
   nlohmann::json options;
   try {
-    options = nlohmann::json::parse(opt);
+    options = nlohmann::json::parse(opt.c_str(), opt.c_str() + opt.size());
   } catch (nlohmann::json::exception &ex) {
     const auto readable_name = ge::GetContext().GetReadableName(FILE_CONSTANT_PATH);
     std::string reason = "it is not a valid json string, exception: " + std::string(ex.what());

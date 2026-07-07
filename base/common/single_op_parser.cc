@@ -425,8 +425,11 @@ Status SingleOpParser::ReadJsonFile(const std::string &file, Json &json_obj) {
     GELOGE(FAILED, "[Open][JsonFile] failed for file[%s] provided in input parameter[--singleop].", file.c_str());
     return FAILED;
   }
+
+  const std::string content((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+
   try {
-    ifs >> json_obj;
+    json_obj = nlohmann::json::parse(content.c_str(), content.c_str() + content.size());
   } catch (const std::exception &e) {
     (void)REPORT_PREDEFINED_ERR_MSG("E10025", std::vector<const char *>({"realpath", "errmsg"}),
                                     std::vector<const char *>({real_path.c_str(), e.what()}));
