@@ -1581,9 +1581,10 @@ TEST_F(ConstantExpressionsMotionUT, While_AllCem_CondAndBodyContainsCE) {
                                         {"IdentityShape", 1},
                                         {"SelectL1Allocator", 1},
                                         {"SelectL2Allocator", 1},
-                                        {"CalcTensorSizeFromStorage", 1},
+                                        {"AllocMemHbm", 1},
+                                        {"CalcDeviceCopySizes", 1},
+                                        {"LaunchH2DCopy", 1},
                                         {"SplitRtStreams", 1},
-                                        {"MakeSureTensorAtDevice", 1},
                                         {"While", 1},
                                         {"FreeMemory", 2}}),
             "success");

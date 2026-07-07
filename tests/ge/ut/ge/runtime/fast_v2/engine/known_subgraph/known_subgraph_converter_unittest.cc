@@ -690,8 +690,8 @@ TEST_F(KnownSubgraphNodeConverterUT, KnownSubgraph_NoNeedMallocOutputMem_RefNode
                                     {"SplitRtStreams", 0},
                                     {"InnerData", 0},
                                     {"InnerData", 0},
-                                    {"MakeSureTensorAtDevice", 0},
-                                    {"MakeSureTensorAtDevice", 0}}),  // output is from input
+                                    {"LaunchH2DCopy", 0},
+                                    {"LaunchH2DCopy", 0}}),  // output is from input
             "success");
   gert::DefaultOpImplSpaceRegistryV2::GetInstance().SetSpaceRegistry(nullptr);
   ge::GetThreadLocalContext().SetGraphOption({{}});

@@ -359,13 +359,13 @@ graphStatus CalcCopyAllocSize(KernelContext *context) {
 }
 
 ge::graphStatus CalcDeviceCopySizes(KernelContext *context) {
-  auto src_tensor_data = context->GetInputValue<gert::GertTensorData *>(
-      static_cast<size_t>(CalcDeviceCopySizesInputs::kSrcAddress));
-  auto gert_allocator = context->GetInputValue<GertAllocator *>(
-      static_cast<size_t>(CalcDeviceCopySizesInputs::kAllocator));
+  auto src_tensor_data =
+      context->GetInputValue<gert::GertTensorData *>(static_cast<size_t>(CalcDeviceCopySizesInputs::kSrcAddress));
+  auto gert_allocator =
+      context->GetInputValue<GertAllocator *>(static_cast<size_t>(CalcDeviceCopySizesInputs::kAllocator));
   auto data_type = context->GetInputValue<ge::DataType>(static_cast<size_t>(CalcDeviceCopySizesInputs::kDataType));
-  auto storage_shape = context->GetInputPointer<StorageShape>(
-      static_cast<size_t>(CalcDeviceCopySizesInputs::kStorageShape));
+  auto storage_shape =
+      context->GetInputPointer<StorageShape>(static_cast<size_t>(CalcDeviceCopySizesInputs::kStorageShape));
   auto stream = context->GetInputValue<aclrtStream>(static_cast<size_t>(CalcDeviceCopySizesInputs::kStream));
   auto alloc_size = context->GetOutputPointer<size_t>(static_cast<size_t>(CalcDeviceCopySizesOutputs::kAllocSize));
   auto copy_size = context->GetOutputPointer<size_t>(static_cast<size_t>(CalcDeviceCopySizesOutputs::kCopySize));
@@ -405,11 +405,11 @@ ge::graphStatus CalcDeviceCopySizes(KernelContext *context) {
 }
 
 ge::graphStatus LaunchH2DCopy(KernelContext *context) {
-  auto dst_tensor_data = context->MutableInputPointer<gert::GertTensorData>(
-      static_cast<size_t>(LaunchH2DCopyInputs::kDstAddress));
+  auto dst_tensor_data =
+      context->MutableInputPointer<gert::GertTensorData>(static_cast<size_t>(LaunchH2DCopyInputs::kDstAddress));
   auto stream = context->GetInputValue<aclrtStream>(static_cast<size_t>(LaunchH2DCopyInputs::kStream));
-  auto src_tensor_data = context->GetInputValue<gert::GertTensorData *>(
-      static_cast<size_t>(LaunchH2DCopyInputs::kSrcAddress));
+  auto src_tensor_data =
+      context->GetInputValue<gert::GertTensorData *>(static_cast<size_t>(LaunchH2DCopyInputs::kSrcAddress));
   auto tensor_size = context->GetInputValue<size_t>(static_cast<size_t>(LaunchH2DCopyInputs::kTensorSize));
   GE_ASSERT_NOTNULL(dst_tensor_data);
   GE_ASSERT_NOTNULL(src_tensor_data);
@@ -654,7 +654,7 @@ graphStatus CalcStringTensorSize(KernelContext *context) {
   GELOGD("[Calc][String], tensor_size is %zu, aline_size is %zu", tensor_data->GetSize(), *string_tensor_size_ptr);
   return ge::GRAPH_SUCCESS;
 }
-REGISTER_KERNEL(CalcStringTensorSize).RunFunc(CalcStringTensorSize).ConcurrentCriticalSectionKey(kKernelLaunch);
+REGISTER_KERNEL(CalcStringTensorSize).RunFunc(CalcStringTensorSize);
 
 ge::graphStatus SinkWeightData(KernelContext *context) {
   auto src_info = context->GetInputPointer<GertTensorData>(static_cast<size_t>(SinkWeightDataInputs::kWeightData));
