@@ -11248,7 +11248,7 @@ ComputeGraphPtr BuildGraph1(const std::string node_type = "") {
   return builder.GetGraph();
 }
 
-std::shared_ptr<AscGraph> CreateMatMulReluAscGraph(ge::AscGraph &graph) {
+Status CreateMatMulReluAscGraph(ge::AscGraph &graph, std::shared_ptr<AscGraph> &asc_graph) {
   auto ONE = Symbol(1);
   const Expression M = graph.CreateSizeVar("M");
   const Expression K = graph.CreateSizeVar("K");
@@ -11296,10 +11296,10 @@ std::shared_ptr<AscGraph> CreateMatMulReluAscGraph(ge::AscGraph &graph) {
   *matmul.y.axis = {m.id, n.id};
   *matmul.y.repeats = {M, N};
   *matmul.y.strides = {N, ONE};
-  (void)matmul.ir_attr.SetHas_relu(0);
-  (void)matmul.ir_attr.SetTranspose_x1(0);
-  (void)matmul.ir_attr.SetTranspose_x2(0);
-  (void)matmul.ir_attr.SetOffset_x(0);
+  GE_ASSERT_SUCCESS(matmul.ir_attr.SetHas_relu(0));
+  GE_ASSERT_SUCCESS(matmul.ir_attr.SetTranspose_x1(0));
+  GE_ASSERT_SUCCESS(matmul.ir_attr.SetTranspose_x2(0));
+  GE_ASSERT_SUCCESS(matmul.ir_attr.SetOffset_x(0));
 
   af::ascir_op::Relu relu("relu");
   relu.x = matmul.y;
@@ -11326,11 +11326,14 @@ std::shared_ptr<AscGraph> CreateMatMulReluAscGraph(ge::AscGraph &graph) {
   *output.y.strides = {N, ONE};
 
   auto output_node = graph.FindNode("output");
+  GE_ASSERT_NOTNULL(output_node);
   auto compute_graph = output_node->GetOwnerComputeGraph();
+  GE_ASSERT_NOTNULL(compute_graph);
   std::vector<std::pair<NodePtr, int32_t>> output_nodes{{output_node, 0}};
   compute_graph->SetOutputSize(1U);
   compute_graph->SetGraphOutNodesInfo(output_nodes);
-  return std::make_shared<ge::AscGraph>(graph);
+  asc_graph = std::make_shared<ge::AscGraph>(graph);
+  return SUCCESS;
 }
 
 ComputeGraphPtr BuildGraphWithSubGraph(const std::string node_type = "") {
@@ -11460,14 +11463,21 @@ TEST_F(AscBackendPostProcessorTest, CubeFixpipSetReluAttr_OK) {
   ASSERT_NE(attr1, nullptr);
 
   ge::AscGraph cube_graph("cube");
-  attr1->SetAscGraph(CreateMatMulReluAscGraph(cube_graph), loop::FuseType::kCube);
+  std::shared_ptr<AscGraph> asc_graph;
+  ASSERT_EQ(CreateMatMulReluAscGraph(cube_graph, asc_graph), SUCCESS);
+  ASSERT_NE(asc_graph, nullptr);
+  attr1->SetAscGraph(asc_graph, loop::FuseType::kCube);
 
   CubeFixpipPass cube_fixpip_pass;
   EXPECT_EQ(cube_fixpip_pass.Run(compute_graph), SUCCESS);
 
-  auto matmul = attr1->GetAscGraph()->FindNode("matmul");
+  auto fused_asc_graph = attr1->GetAscGraph();
+  ASSERT_NE(fused_asc_graph, nullptr);
+  auto matmul = fused_asc_graph->FindNode("matmul");
   ASSERT_NE(matmul, nullptr);
-  auto matmul_attr = matmul->GetOpDesc()->GetAttrsGroup<AscNodeAttr>();
+  auto matmul_op_desc = matmul->GetOpDesc();
+  ASSERT_NE(matmul_op_desc, nullptr);
+  auto matmul_attr = matmul_op_desc->GetAttrsGroup<AscNodeAttr>();
   ASSERT_NE(matmul_attr, nullptr);
   auto matmul_ir_attr = dynamic_cast<af::ascir_op::MatMul::AscMatMulIrAttrDef *>(matmul_attr->ir_attr.get());
   ASSERT_NE(matmul_ir_attr, nullptr);
