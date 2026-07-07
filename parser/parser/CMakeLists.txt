@@ -54,6 +54,10 @@ add_library(fmk_parser SHARED
     $<TARGET_OBJECTS:parser_graph_library_proto_obj>
 )
 
+add_dependencies(fmk_parser
+    graphengine_protos
+)
+
 target_compile_options(fmk_parser PRIVATE
     ${AIR_COMMON_COMPILE_OPTION}
 )
@@ -69,9 +73,12 @@ target_include_directories(fmk_parser PRIVATE
     ${PARSER_DIR}/parser
     ${CMAKE_BINARY_DIR}
     ${CMAKE_BINARY_DIR}/proto/parser_protos
+    ${CMAKE_BINARY_DIR}/proto/graphengine_protos
     ${AIR_CODE_DIR}/inc/parser
     ${AIR_CODE_DIR}/parser/parser
     ${AIR_CODE_DIR}/parser/
+    ${AIR_CODE_DIR}/base
+    ${AIR_CODE_DIR}/compiler
 )
 
 target_link_options(fmk_parser PRIVATE

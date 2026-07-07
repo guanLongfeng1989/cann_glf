@@ -39,13 +39,13 @@
 #include "omg/parser/op_parser.h"
 #include "omg/parser/parser_factory.h"
 #include "parser/common/acl_graph_parser_util.h"
-#include "parser/common/model_saver.h"
+#include "common/helper/model_saver.h"
 #include "parser/common/op_map.h"
 #include "parser/common/op_parser_factory.h"
 #include "parser/common/parser_fp16_t.h"
-#include "parser/common/pass_manager.h"
+#include "graph/passes/pass_manager.h"
 #include "parser/common/prototype_pass_manager.h"
-#include "parser/common/thread_pool.h"
+#include "common/thread_pool/thread_pool.h"
 #include "parser/common/parser_utils.h"
 #include "parser/common/util.h"
 #include "parser/tensorflow/tensorflow_custom_parser_adapter.h"
@@ -66,6 +66,7 @@
 #include "graph/opsproto_manager.h"
 #include "common/types_map.h"
 
+using ge::ModelSaver;
 using ge::OpParserFactory;
 using ge::Pb2Json;
 using ge::PreChecker;
@@ -92,9 +93,8 @@ using ge::TENSORFLOWF_TENSOR_NHWC;
 using ge::TensorFlowFusionCustomParserAdapter;
 using ge::TensorFlowFusionOpParser;
 using ge::TensorFlowOpParser;
+using ge::ThreadPool;
 using ge::parser::fp16_t;
-using ge::parser::ModelSaver;
-using ge::parser::ThreadPool;
 
 namespace ge {
 graphStatus aclgrphParseTensorFlow(const char *model_file, ge::Graph &graph) {
@@ -2383,7 +2383,7 @@ Status TensorFlowModelParser::ParseProto(const google::protobuf::Message *proto,
   GE_RETURN_IF_ERROR(graph->TopologicalSorting());
   PARSER_TIMESTAMP_END(TopologicalSorting, "TensorFlowModelParser::TopologicalSorting");
 
-  ge::parser::PassManager iterator_fusion_pass;
+  ge::PassManager iterator_fusion_pass;
   try {
     (void)iterator_fusion_pass.AddPass("ParseProto::IteratorFusionPass", new ge::IteratorFusionPass(domi::TENSORFLOW));
   } catch (std::bad_alloc &e) {
