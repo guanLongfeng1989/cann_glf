@@ -1015,4 +1015,86 @@ TEST_F(CopyFlowLaunchKernelTest, UpdateLaunchArgsAndCopy_AllDeviceInputs) {
 
   context_holder.FreeAll();
 }
+
+TEST_F(CopyFlowLaunchKernelTest, UpdateLaunchArgsAndCopy_InputNumMismatch) {
+  auto tensor_holder1 = TensorFaker().Placement(kOnDeviceHbm).Shape({10, 20}).Build();
+  auto shape1 = tensor_holder1.GetTensor()->GetShape();
+  auto data_type1 = tensor_holder1.GetTensor()->GetDataType();
+  auto size1 = ge::RoundUp(ge::GetSizeInBytes(shape1.GetStorageShape().GetShapeSize(), data_type1), 512);
+
+  GertTensorData input_tensor_data1;
+  TensorUtils::RefTdToGtd(tensor_holder1.GetTensor()->GetTensorData(), -1, input_tensor_data1);
+
+  size_t input_num = 1;
+  auto launch_args = CreateLaunchArg(input_num, 1);
+
+  std::vector<std::vector<int32_t>> host_inputs_addr_index = {{0}};
+  size_t cvv_total_size = 0U;
+  auto const_index_data = GetContinuousVector2DByVector2D(host_inputs_addr_index, cvv_total_size);
+
+  auto alloc_addrs_holder = ContinuousVectorBuilder::Create<GertTensorData *>({nullptr});
+
+  auto outputs = OutputsHolder::Fake(1);
+  // 提供比预期少的输入数量
+  size_t fewer_inputs = static_cast<size_t>(kernel::UpdateLaunchArgsAndCopyInputs::kAddrAndLengthStart) + 2;
+  auto context_holder =
+      KernelRunContextFaker()
+          .KernelIONum(fewer_inputs, 1)
+          .Inputs(std::vector<void *>({reinterpret_cast<void *>(input_num), const_index_data.get(), launch_args.get(),
+                                       reinterpret_cast<void *>(0x11), alloc_addrs_holder.get(), &input_tensor_data1,
+                                       reinterpret_cast<void *>(size1)}))
+          .Outputs(outputs.pointer)
+          .Build();
+
+  auto run_context = context_holder.GetContext<KernelContext>();
+  auto funcs = KernelRegistry::GetInstance().FindKernelFuncs(kernel::kUpdateLaunchArgsAndCopy);
+  ASSERT_NE(funcs, nullptr);
+  ASSERT_NE(funcs->run_func, nullptr);
+
+  GertRuntimeStub runtime_stub;
+  runtime_stub.GetSlogStub().NoConsoleOut().SetLevelInfo();
+  EXPECT_EQ(funcs->run_func(run_context), ge::GRAPH_FAILED);
+
+  context_holder.FreeAll();
+}
+
+TEST_F(CopyFlowLaunchKernelTest, UpdateLaunchArgsAndCopy_OutputNumMismatch) {
+  auto tensor_holder1 = TensorFaker().Placement(kOnDeviceHbm).Shape({10, 20}).Build();
+  auto shape1 = tensor_holder1.GetTensor()->GetShape();
+  auto data_type1 = tensor_holder1.GetTensor()->GetDataType();
+  auto size1 = ge::RoundUp(ge::GetSizeInBytes(shape1.GetStorageShape().GetShapeSize(), data_type1), 512);
+
+  GertTensorData input_tensor_data1;
+  TensorUtils::RefTdToGtd(tensor_holder1.GetTensor()->GetTensorData(), -1, input_tensor_data1);
+
+  size_t input_num = 0;  // mismatch with output_num (1)
+  auto launch_args = CreateLaunchArg(1, 1);
+
+  std::vector<std::vector<int32_t>> host_inputs_addr_index = {{0}};
+  size_t cvv_total_size = 0U;
+  auto const_index_data = GetContinuousVector2DByVector2D(host_inputs_addr_index, cvv_total_size);
+
+  auto alloc_addrs_holder = ContinuousVectorBuilder::Create<GertTensorData *>({nullptr});
+
+  auto outputs = OutputsHolder::Fake(1);
+  auto context_holder =
+      KernelRunContextFaker()
+          .KernelIONum(static_cast<size_t>(kernel::UpdateLaunchArgsAndCopyInputs::kAddrAndLengthStart) + 4, 1)
+          .Inputs(std::vector<void *>({reinterpret_cast<void *>(input_num), const_index_data.get(), launch_args.get(),
+                                       reinterpret_cast<void *>(0x11), alloc_addrs_holder.get(), &input_tensor_data1,
+                                       reinterpret_cast<void *>(size1), &shape1, reinterpret_cast<void *>(data_type1)}))
+          .Outputs(outputs.pointer)
+          .Build();
+
+  auto run_context = context_holder.GetContext<KernelContext>();
+  auto funcs = KernelRegistry::GetInstance().FindKernelFuncs(kernel::kUpdateLaunchArgsAndCopy);
+  ASSERT_NE(funcs, nullptr);
+  ASSERT_NE(funcs->run_func, nullptr);
+
+  GertRuntimeStub runtime_stub;
+  runtime_stub.GetSlogStub().NoConsoleOut().SetLevelInfo();
+  EXPECT_EQ(funcs->run_func(run_context), ge::GRAPH_FAILED);
+
+  context_holder.FreeAll();
+}
 }  // namespace gert

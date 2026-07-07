@@ -1001,4 +1001,51 @@ TEST_F(MemCopyKernelTest, SinkWeightDataZeroStillSuccess) {
   ASSERT_EQ(registry.FindKernelFuncs("SinkWeightData")->run_func(valid_context), ge::GRAPH_SUCCESS);
   free(device_mem2);
 }
+
+TEST_F(MemCopyKernelTest, CalcCopyAllocSize_Success) {
+  size_t tensor_size = 1024;
+  auto outputs = OutputsHolder::Fake(1);
+  auto context_holder = KernelRunContextFaker()
+                            .KernelIONum(1, 1)
+                            .Inputs({reinterpret_cast<void *>(tensor_size)})
+                            .Outputs({outputs.pointer[0]})
+                            .Build();
+  auto run_context = context_holder.GetContext<KernelContext>();
+  auto funcs = KernelRegistry::GetInstance().FindKernelFuncs("CalcCopyAllocSize");
+  ASSERT_NE(funcs, nullptr);
+  ASSERT_NE(funcs->run_func, nullptr);
+  EXPECT_EQ(funcs->run_func(run_context), ge::GRAPH_SUCCESS);
+  auto result = run_context->GetOutputPointer<size_t>(0U);
+  ASSERT_NE(result, nullptr);
+  EXPECT_GT(*result, tensor_size);
+}
+
+TEST_F(MemCopyKernelTest, CalcDeviceCopySizes_DeviceToDevice) {
+  auto tensor_holder = TensorFaker().Placement(kOnDeviceHbm).Shape({10, 20}).Build();
+  auto shape = tensor_holder.GetTensor()->GetShape();
+  auto data_type = tensor_holder.GetTensor()->GetDataType();
+  GertTensorData src_tensor_data;
+  TensorUtils::RefTdToGtd(tensor_holder.GetTensor()->GetTensorData(), -1, src_tensor_data);
+
+  auto outputs = OutputsHolder::Fake(2);
+  auto context_holder = KernelRunContextFaker()
+                            .KernelIONum(static_cast<size_t>(kernel::CalcDeviceCopySizesInputs::kNum), 2)
+                            .Inputs({&src_tensor_data, &single_stream_l2_allocator_,
+                                     reinterpret_cast<void *>(data_type), &shape, reinterpret_cast<void *>(0x11)})
+                            .Outputs({outputs.pointer[0], outputs.pointer[1]})
+                            .Build();
+  auto run_context = context_holder.GetContext<KernelContext>();
+  auto funcs = KernelRegistry::GetInstance().FindKernelFuncs("CalcDeviceCopySizes");
+  ASSERT_NE(funcs, nullptr);
+  ASSERT_NE(funcs->run_func, nullptr);
+  EXPECT_EQ(funcs->run_func(run_context), ge::GRAPH_SUCCESS);
+  auto alloc_size =
+      run_context->GetOutputPointer<size_t>(static_cast<size_t>(kernel::CalcDeviceCopySizesOutputs::kAllocSize));
+  auto copy_size =
+      run_context->GetOutputPointer<size_t>(static_cast<size_t>(kernel::CalcDeviceCopySizesOutputs::kCopySize));
+  ASSERT_NE(alloc_size, nullptr);
+  ASSERT_NE(copy_size, nullptr);
+  EXPECT_EQ(*alloc_size, 0U);
+  EXPECT_EQ(*copy_size, 0U);
+}
 }  // namespace gert
