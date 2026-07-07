@@ -13,6 +13,10 @@
 #include "graph/ge_context.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/utils/type_utils.h"
+#include "mmpa/mmpa_api.h"
+
+#include <cstring>
+#include <rt_error_codes.h>
 
 namespace ge {
 namespace hybrid {
@@ -20,7 +24,91 @@ namespace {
 constexpr int32_t kDataOutputFirstIndex = 0;
 constexpr uint32_t kPlaceDeviceData = 1U;
 const size_t kValAlignment = 64U;
+constexpr char kEnvOutputBatchCpy[] = "GE_OUTPUT_BATCH_CPY";
+
+bool IsOutputBatchCpyEnabled() {
+  char output_batch_cpy[MMPA_MAX_PATH] = {};
+  const auto ret = mmGetEnv(kEnvOutputBatchCpy, output_batch_cpy, static_cast<uint32_t>(MMPA_MAX_PATH));
+  const bool enabled = (ret != EN_OK) || (std::strcmp(output_batch_cpy, "0") != 0);
+  if (!enabled) {
+    GELOGI("Output batch copy is disabled by env %s=0.", kEnvOutputBatchCpy);
+  }
+  printf("zzzzzzzzz IsOutputBatchCpyEnabled: enabled=%d, env_ret=%d\n", enabled, ret);
+  return enabled;
 }
+
+// D2H批拷贝辅助结构（本地使用，不修改MemcpyBatchParam结构体）
+struct D2HMemcpyBatchParam {
+  std::vector<void *> dsts;
+  std::vector<size_t> dst_aligned_sizes;
+  std::vector<void *> srcs;
+  std::vector<size_t> src_sizes;
+  std::vector<rtMemcpyBatchAttr> attrs;
+  std::vector<size_t> attr_idxs;
+  int32_t device_id;
+};
+
+void AddD2HMemcpyBatchParam(void *dst, size_t dst_aligned_size, void *src, size_t src_size,
+                            size_t idx, int32_t device_id, D2HMemcpyBatchParam &batch_param) {
+  GELOGD("Prepare data for D2H batch memcpy, idx: %zu", idx);
+  printf("zzzzzzzzz AddD2HMemcpyBatchParam: idx=%zu, dst=%p, src=%p, size=%zu, device_id=%d\n",
+         idx, dst, src, src_size, device_id);
+  rtMemcpyBatchAttr attr{};
+  // D2H方向：src为device，dst为host
+  attr.srcLoc.type = RT_MEMORY_LOC_DEVICE;
+  attr.srcLoc.id = device_id;
+  attr.dstLoc.type = RT_MEMORY_LOC_HOST;
+
+  batch_param.dsts.emplace_back(dst);
+  batch_param.dst_aligned_sizes.emplace_back(dst_aligned_size);
+  batch_param.srcs.emplace_back(src);
+  batch_param.src_sizes.emplace_back(src_size);
+  batch_param.attrs.emplace_back(attr);
+  batch_param.attr_idxs.emplace_back(idx);
+}
+
+Status TryD2HBatchMemcpy(D2HMemcpyBatchParam &args) {
+  if (args.dsts.empty()) {
+    GELOGI("No need to D2H batch memcpy");
+    printf("zzzzzzzzz TryD2HBatchMemcpy: empty, skip\n");
+    return SUCCESS;
+  }
+  printf("zzzzzzzzz TryD2HBatchMemcpy: count=%zu, device_id=%d\n", args.dsts.size(), args.device_id);
+  if (args.dsts.size() == 1) {
+    GELOGW("The switch of output_batch_cpy is open but only one output remains, not enable batch memcpy");
+    GE_ASSERT_TRUE(args.dst_aligned_sizes.size() == 1);
+    printf("zzzzzzzzz TryD2HBatchMemcpy: single item, fallback to rtMemcpy\n");
+    return rtMemcpy(args.dsts[0], args.dst_aligned_sizes[0], args.srcs[0], args.src_sizes[0], RT_MEMCPY_DEVICE_TO_HOST);
+  }
+  size_t fail_idx = -1;
+  rtError_t ret =
+      rtsMemcpyBatch(const_cast<void **>(args.dsts.data()), const_cast<void **>(args.srcs.data()),
+                     args.src_sizes.data(), args.srcs.size(), args.attrs.data(),
+                     args.attr_idxs.data(), args.attrs.size(), &fail_idx);
+  printf("zzzzzzzzz TryD2HBatchMemcpy: rtsMemcpyBatch ret=%d\n", ret);
+  if (ret == ACL_ERROR_RT_FEATURE_NOT_SUPPORT) {
+    GELOGW("Batch memcpy not supported, ret=%d, fallback to individual memcpy.", ret);
+    printf("zzzzzzzzz TryD2HBatchMemcpy: not supported, fallback to individual memcpy\n");
+    for (size_t i = 0; i < args.srcs.size(); ++i) {
+      GE_ASSERT_RT_OK(rtMemcpy(args.dsts[i], args.dst_aligned_sizes[i], args.srcs[i],
+        args.src_sizes[i], RT_MEMCPY_DEVICE_TO_HOST));
+    }
+    GELOGI("Fallback individual memcpy completed successfully for %zu items", args.dsts.size());
+    printf("zzzzzzzzz TryD2HBatchMemcpy: fallback success for %zu items\n", args.dsts.size());
+    return SUCCESS;
+  }
+
+  if (ret != RT_ERROR_NONE) {
+    GELOGE(RT_FAILED, "Batch memcpy failed, ret=%d, failed index=%zu", ret, fail_idx);
+    printf("zzzzzzzzz TryD2HBatchMemcpy: FAILED, ret=%d, fail_idx=%zu\n", ret, fail_idx);
+    return RT_FAILED;
+  }
+
+  GELOGI("Batch memcpy success for %zu items", args.dsts.size());
+  printf("zzzzzzzzz TryD2HBatchMemcpy: success for %zu items\n", args.dsts.size());
+  return SUCCESS;
+}
+}  // namespace
 
 Status HybridModelExecutor::InitInputDesc() {
   int32_t input_index = 0;
@@ -244,6 +332,18 @@ Status HybridModelExecutor::CopyOutputs(HybridModelExecutor::ExecuteArgs &args, 
   }
 
   GELOGD("Number of outputs = %zu", output_tensor_desc_list.size());
+  // 动态shape输出默认使能D2H批拷贝，将各输出的device->host拷贝合并为一次批量拷贝
+  const bool enable_output_batch_cpy = IsOutputBatchCpyEnabled();
+  printf("zzzzzzzzz CopyOutputs(ExecuteArgs): enter, output_count=%zu, enable_batch_cpy=%d, model_id=%u\n",
+         output_tensors.size(), enable_output_batch_cpy, model_id_);
+  D2HMemcpyBatchParam memcpy_batch_param;
+  if (enable_output_batch_cpy) {
+    int32_t device_id = 0;
+    GE_CHK_RT_RET(rtGetDevice(&device_id));
+    memcpy_batch_param.device_id = device_id;
+    printf("zzzzzzzzz CopyOutputs(ExecuteArgs): device_id=%d\n", device_id);
+  }
+  size_t batch_idx = 0U;
   for (size_t i = 0U; i < output_tensors.size(); ++i) {
     GELOGD("Start to process output[%zu]", i);
     auto &output_tensor = output_tensors[i];
@@ -294,8 +394,16 @@ Status HybridModelExecutor::CopyOutputs(HybridModelExecutor::ExecuteArgs &args, 
         GE_CHECK_NOTNULL(aligned_ptr);
         auto data_buf = aligned_ptr->MutableGet();
         GE_CHECK_NOTNULL(data_buf);
-        GE_CHK_RT_RET(rtMemcpy(data_buf, static_cast<uint64_t>(output_size), output_tensor.GetData(),
-                               static_cast<uint64_t>(output_size), RT_MEMCPY_DEVICE_TO_HOST));
+        // host内存由下方的ge_tensor(outputs)持有，开启批拷贝时在循环结束后统一执行。
+        if (enable_output_batch_cpy) {
+          AddD2HMemcpyBatchParam(data_buf, static_cast<size_t>(output_size),
+                                 const_cast<void *>(output_tensor.GetData()),
+                                 static_cast<size_t>(output_size), batch_idx++,
+                                 memcpy_batch_param.device_id, memcpy_batch_param);
+        } else {
+          GE_CHK_RT_RET(rtMemcpy(data_buf, static_cast<uint64_t>(output_size), output_tensor.GetData(),
+                                 static_cast<uint64_t>(output_size), RT_MEMCPY_DEVICE_TO_HOST));
+        }
         GeTensor ge_tensor(ge_tensor_desc);
         ge_tensor.SetData(aligned_ptr, static_cast<size_t>(output_size));
         output_data->blobs.emplace_back(data_buf, static_cast<uint32_t>(output_size), false);
@@ -315,6 +423,10 @@ Status HybridModelExecutor::CopyOutputs(HybridModelExecutor::ExecuteArgs &args, 
            tensor_desc->GetShape().ToString().c_str(), output_size);
   }
 
+  if (!memcpy_batch_param.dsts.empty()) {
+    GE_CHK_STATUS_RET(TryD2HBatchMemcpy(memcpy_batch_param),
+                      "[Invoke][TryD2HBatchMemcpy]Failed to batch copy outputs to host, model_id = %u.", model_id_);
+  }
   return SUCCESS;
 }
 
@@ -327,6 +439,18 @@ Status HybridModelExecutor::CopyOutputs(const std::vector<gert::Tensor> &executo
   std::vector<gert::Tensor> &uer_outputs) const {
   uer_outputs.clear();
   uer_outputs.reserve(executor_outputs.size());
+  // 动态shape输出默认使能D2H批拷贝，将各输出的device->host拷贝合并为一次批量拷贝
+  const bool enable_output_batch_cpy = IsOutputBatchCpyEnabled();
+  printf("zzzzzzzzz CopyOutputs(gert): enter, output_count=%zu, enable_batch_cpy=%d, model_id=%u\n",
+         executor_outputs.size(), enable_output_batch_cpy, model_id_);
+  D2HMemcpyBatchParam memcpy_batch_param;
+  if (enable_output_batch_cpy) {
+    int32_t device_id = 0;
+    GE_CHK_RT_RET(rtGetDevice(&device_id));
+    memcpy_batch_param.device_id = device_id;
+    printf("zzzzzzzzz CopyOutputs(gert): device_id=%d\n", device_id);
+  }
+  size_t batch_idx = 0U;
   for (size_t i = 0U; i < executor_outputs.size(); ++i) {
     GELOGD("Start to process output[%zu]", i);
     const auto &arg_output = executor_outputs.at(i);
@@ -371,8 +495,16 @@ Status HybridModelExecutor::CopyOutputs(const std::vector<gert::Tensor> &executo
         GE_CHECK_NOTNULL(aligned_ptr);
         auto data_buf = aligned_ptr->MutableGet();
         GE_CHECK_NOTNULL(data_buf);
-        GE_CHK_RT_RET(rtMemcpy(data_buf, static_cast<uint64_t>(output_size), arg_output.GetAddr(),
-                               static_cast<uint64_t>(output_size), RT_MEMCPY_DEVICE_TO_HOST));
+        // host内存由下方的host_tensor(uer_outputs)持有，开启批拷贝时在循环结束后统一执行。
+        if (enable_output_batch_cpy) {
+          AddD2HMemcpyBatchParam(data_buf, static_cast<size_t>(output_size),
+                                 const_cast<void *>(arg_output.GetAddr()),
+                                 static_cast<size_t>(output_size), batch_idx++,
+                                 memcpy_batch_param.device_id, memcpy_batch_param);
+        } else {
+          GE_CHK_RT_RET(rtMemcpy(data_buf, static_cast<uint64_t>(output_size), arg_output.GetAddr(),
+                                 static_cast<uint64_t>(output_size), RT_MEMCPY_DEVICE_TO_HOST));
+        }
         GeTensor ge_tensor;
         ge_tensor.SetData(aligned_ptr, static_cast<size_t>(output_size));
         gert::Tensor host_tensor;
@@ -395,6 +527,11 @@ Status HybridModelExecutor::CopyOutputs(const std::vector<gert::Tensor> &executo
     GELOGD("Output[%zu] added, type = %s, shape = [%s], size = %ld", i,
            TypeUtils::DataTypeToSerialString(arg_output.GetDataType()).c_str(),
            ge_shape.ToString().c_str(), output_size);
+  }
+
+  if (!memcpy_batch_param.dsts.empty()) {
+    GE_CHK_STATUS_RET(TryD2HBatchMemcpy(memcpy_batch_param),
+                      "[Invoke][TryD2HBatchMemcpy]Failed to batch copy outputs to host, model_id = %u.", model_id_);
   }
   return SUCCESS;
 }
