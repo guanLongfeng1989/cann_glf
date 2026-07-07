@@ -37,7 +37,6 @@ class MemcpyAddrAsyncTaskCodeBuilder : public TaskCodeBuilder {
   Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
-  Status AssembleBuildData();
   MemcpyAddrBuildData build_data_;
   void AppendOrderedArgValue(const AddrSemantic &semantic, uint64_t current_host_offset);
   void ResolveInternalIndex(TaskSemanticContributeContext &context);
@@ -53,18 +52,10 @@ class MemcpyAddrAsyncTaskCodeBuilder : public TaskCodeBuilder {
   std::vector<AddrSemantic> ordered_arg_values_;
   std::vector<ArgDesc> arg_descs_;
   std::vector<size_t> arg_sizes_;
-  uint64_t dst_max_{0U};
-  uint64_t count_{0U};
-  uint32_t kind_{0U};
   uint32_t internal_index_{0U};
-  size_t aligned_io_offset_{0U};
 
-  // args_format 相关
   std::string args_format_str_;
-  size_t args_size_{0UL};
-  size_t align_offset_{0UL};  // 64字节对齐偏移
 
-  // args_table（memcpy_addr_async 总是需要）
   ArgsTableEntrySemantic entry_;
 };
 }  // namespace ge

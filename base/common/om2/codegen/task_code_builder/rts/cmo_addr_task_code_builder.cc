@@ -67,7 +67,7 @@ Status CmoAddrTaskCodeBuilder::Contribute(TaskSemanticContributeContext &context
 
   const domi::CmoAddrTaskDef &cmo_addr_task = context.task_def.cmo_addr_task();
 
-  cmo_op_code_ = cmo_addr_task.cmo_op_code();
+  build_data_.cmo_op_code = cmo_addr_task.cmo_op_code();
 
   args_format_str_ = cmo_addr_task.args_format().empty() ? BuildAutoArgsFormat(context) : cmo_addr_task.args_format();
   GE_ASSERT_SUCCESS(ArgsFormatDesc::Parse(context.op_desc, args_format_str_, arg_descs_));
@@ -81,39 +81,56 @@ Status CmoAddrTaskCodeBuilder::Contribute(TaskSemanticContributeContext &context
   GE_ASSERT_TRUE(header_.stream_id < context.runtime->stream_num, "[OM2][Check][Param] stream list size:%u, cur:%u!",
                  context.runtime->stream_num, header_.stream_id);
   GELOGI("CmoAddrTaskCodeBuilder: op[%s], cmo_op_code[%u], args_format[%s], stream_id[%u]",
-         context.op_desc->GetName().c_str(), cmo_op_code_, args_format_str_.c_str(), header_.stream_id);
+         context.op_desc->GetName().c_str(), build_data_.cmo_op_code, args_format_str_.c_str(), header_.stream_id);
 
-  GE_ASSERT_SUCCESS(AssembleBuildData());
+  build_data_.stream_id = header_.stream_id;
+  build_data_.args_table_idx = static_cast<uint32_t>(entry_->table_index);
+  build_data_.args_info_num = static_cast<uint32_t>(ordered_arg_values_.size());
+  for (const auto &semantic : ordered_arg_values_) {
+    build_data_.ordered_args.push_back(TaskCodeBuilderUtil::ConvertAddrDesc(semantic));
+  }
+  size_t host_offset = build_data_.align_offset;
+  for (size_t i = 0; i < arg_descs_.size(); ++i) {
+    if (arg_descs_[i].addr_type == AddrType::CUSTOM_VALUE) {
+      OpArgDesc arg;
+      arg.offset = static_cast<uint64_t>(host_offset);
+      arg.custom_value = *reinterpret_cast<const uint64_t *>(arg_descs_[i].reserved);
+      arg.size = (arg_descs_[i].ir_idx == static_cast<int32_t>(ArgsFormatWidth::BIT32)) ? 4U : 8U;
+      build_data_.custom_value_args.push_back(std::move(arg));
+    }
+    host_offset += arg_sizes_[i];
+  }
   return SUCCESS;
 }
 
 Status CmoAddrTaskCodeBuilder::BuildOrderedArgs(TaskSemanticContributeContext &context,
                                                 const AddrSemantic &src_addr_node) {
   const uint64_t current_host_offset = *context.next_host_args_offset;
-  align_offset_ = (current_host_offset + kAlignment - 1U) / kAlignment * kAlignment - current_host_offset;
+  build_data_.align_offset =
+      static_cast<uint32_t>((current_host_offset + kAlignment - 1U) / kAlignment * kAlignment - current_host_offset);
 
-  args_size_ = 0U;
+  build_data_.args_size = 0U;
   arg_sizes_.clear();
   bool io_encountered = false;
   for (const auto &arg_desc : arg_descs_) {
     if (arg_desc.addr_type == AddrType::INPUT_INSTANCE && !io_encountered) {
-      GELOGI("align_offset: %zu, io_offset: %zu", align_offset_, args_size_);
-      io_offset_ = args_size_;
+      GELOGI("align_offset: %u, io_offset: %u", build_data_.align_offset, build_data_.args_size);
+      build_data_.io_offset = build_data_.args_size;
       io_encountered = true;
     }
     if (arg_desc.addr_type == AddrType::INPUT_INSTANCE) {
-      AppendOrderedArgValue(src_addr_node, current_host_offset + align_offset_ + args_size_);
+      AppendOrderedArgValue(src_addr_node, current_host_offset + build_data_.align_offset + build_data_.args_size);
     }
     size_t arg_size = 0U;
     GE_ASSERT_SUCCESS(ArgsFormatDesc::GetArgSize(context.op_desc, arg_desc, arg_size));
-    args_size_ += arg_size;
+    build_data_.args_size += static_cast<uint32_t>(arg_size);
     arg_sizes_.push_back(arg_size);
   }
 
   (void)entry_.emplace();
   entry_->table_index = *context.next_args_table_index;
-  total_args_size_ = align_offset_ + args_size_ + kAlignment;
-  entry_->args_size = total_args_size_;
+  const size_t total_args_size = build_data_.align_offset + build_data_.args_size + kAlignment;
+  entry_->args_size = total_args_size;
   entry_->host_offset = *context.next_host_args_offset;
   args_table_entry_ = &(*entry_);
   ++(*context.next_args_table_index);
@@ -275,40 +292,11 @@ int64_t CmoAddrTaskCodeBuilder::ParseOpIndex(const domi::TaskDef &task_def) {
   return static_cast<int64_t>(cmo_addr_task.op_index());
 }
 
-Status CmoAddrTaskCodeBuilder::AssembleBuildData() {
-  build_data_ = CmoAddrBuildData{};
-  // IO args only — CUSTOM_VALUE 不再混入 op->args
-  for (const auto &semantic : ordered_arg_values_) {
-    build_data_.ordered_args.push_back(TaskCodeBuilderUtil::ConvertAddrDesc(semantic));
-  }
-  // CUSTOM_VALUE 单独存放
-  size_t host_offset = align_offset_;
-  for (size_t i = 0; i < arg_descs_.size(); ++i) {
-    if (arg_descs_[i].addr_type == AddrType::CUSTOM_VALUE) {
-      OpArgDesc arg;
-      arg.offset = static_cast<uint64_t>(host_offset);
-      arg.custom_value = *reinterpret_cast<const uint64_t *>(arg_descs_[i].reserved);
-      arg.size = (arg_descs_[i].ir_idx == static_cast<int32_t>(ArgsFormatWidth::BIT32)) ? 4U : 8U;
-      build_data_.custom_value_args.push_back(std::move(arg));
-    }
-    host_offset += arg_sizes_[i];
-  }
-  build_data_.args_size = static_cast<uint32_t>(args_size_);
-  build_data_.align_offset = static_cast<uint32_t>(align_offset_);
-  build_data_.cmo_op_code = cmo_op_code_;
-  build_data_.stream_id = header_.stream_id;
-  build_data_.args_table_idx = static_cast<uint32_t>(entry_->table_index);
-  build_data_.io_offset = static_cast<uint32_t>(io_offset_);
-  build_data_.args_info_num = static_cast<uint32_t>(ordered_arg_values_.size());
-  return SUCCESS;
-}
-
 std::string CmoAddrTaskCodeBuilder::GetFuncName() const {
   return kDispatchFuncName;
 }
 
 Status CmoAddrTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) {
-  // build_data_ 已在 Contribute 中通过 AssembleBuildData 填充
   fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
   fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
 

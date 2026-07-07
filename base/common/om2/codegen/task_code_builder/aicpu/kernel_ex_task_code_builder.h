@@ -17,18 +17,12 @@
 namespace ge {
 struct KernelExBuildData {
   std::vector<OpArgDesc> ordered_args;
-  uint32_t block_dim{0U}, stream_id{0U}, func_idx{0U}, tf_session_func_idx{0U};
-  uint32_t args_table_idx{0U}, args_info_num{0U};
+  uint32_t args_info_num{0U};
   uint32_t deploy_type{0U}, mem_type{0U}, memcpy_kind{0U};
-  uint8_t schedule_mode{0U};
-  uint32_t block_dim_offset{0U};
-  bool is_block_task_prefetch{false};
-  uint16_t time_out{0U};
-  std::string engine_type;
   uint32_t engine_type_val{0U};  // aclrtEngineType numeric value for table-driven dispatch
-  uint32_t task_type{0U};
   std::vector<uint8_t> args_blob, task_info_blob, ext_info_blob;
   uint32_t args_blob_len{0U}, task_info_blob_len{0U}, ext_info_blob_len{0U};
+  KernelTaskSemantic semantic{};
 };
 
 class KernelExTaskCodeBuilder : public TaskCodeBuilder {
@@ -46,7 +40,6 @@ class KernelExTaskCodeBuilder : public TaskCodeBuilder {
   Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
-  Status AssembleBuildData();
   KernelExBuildData build_data_;
   Status RenderDispatchFunc(std::vector<DeclNode *> &items);
   Status RenderDispatchFuncSetup(std::vector<BodyItem> &body, const VarRef &op, const VarRef &ctx);
@@ -68,20 +61,6 @@ class KernelExTaskCodeBuilder : public TaskCodeBuilder {
   FunctionDef *RenderAssembleTfAicpuExWorkSpaceAddrInfo() const;
   FunctionDef *RenderAssembleTfAicpuExInputOutputAddrInfo() const;
   FunctionDef *RenderAssembleTfAicpuExExtInfo() const;
-
-  KernelTaskSemantic semantic_;
-  rtMemType_t mem_type_{RT_MEMORY_HBM};
-  int32_t deploy_type_flag_{0};
-  aclrtMemcpyKind memcpy_kind_{ACL_MEMCPY_HOST_TO_DEVICE};
-  std::string task_def_kernel_ex_args_;
-  size_t task_def_kernel_ex_args_size_;
-  std::string task_def_kernel_ex_task_info_;
-  size_t task_def_kernel_ex_task_info_size_;
-  std::string task_def_kernel_ex_ext_info_;
-  size_t task_def_kernel_ex_ext_info_size_;
-  size_t ext_info_len_;
-  uint8_t *ext_info_;
-  std::vector<uint8_t> ext_info_buffer_;
 };
 
 }  // namespace ge

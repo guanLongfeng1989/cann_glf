@@ -35,11 +35,8 @@ class LabelSwitchByIndexTaskCodeBuilder : public TaskCodeBuilder {
   Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
-  Status AssembleBuildData();
   LabelSwitchBuildData build_data_;
   std::vector<AddrSemantic> input_addr_nodes_;
-  uint32_t branch_max_{0U};
-  std::vector<uint32_t> label_idx_list_;
 };
 
 }  // namespace ge

@@ -36,7 +36,6 @@ class CmoAddrTaskCodeBuilder : public TaskCodeBuilder {
   Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
-  Status AssembleBuildData();
   CmoAddrBuildData build_data_;
   Status BuildOrderedArgs(TaskSemanticContributeContext &context, const AddrSemantic &src_addr_node);
   void AppendOrderedArgValue(const AddrSemantic &semantic, uint64_t current_host_offset);
@@ -58,19 +57,7 @@ class CmoAddrTaskCodeBuilder : public TaskCodeBuilder {
   std::vector<ArgDesc> arg_descs_;
   std::vector<AddrSemantic> ordered_arg_values_;
 
-  // + ------------ + --------- + ------- + --- +
-  // | align_offset | io_offset | src | |64B |
-  // + ------------ + --------- + ------- + --- +
-  //                |<- args_size_    ->|
-  // + ------------ + --------- + ------- + --- +
-  // |<-          total_args_size_         ->|
-
   std::vector<size_t> arg_sizes_;
-  size_t args_size_{0U};
-  size_t align_offset_{0U};
-  size_t io_offset_{0U};
-  size_t total_args_size_{0U};
-  uint32_t cmo_op_code_{0U};
   std::optional<ArgsTableEntrySemantic> entry_;
 };
 }  // namespace ge
