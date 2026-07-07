@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "parser/common/model_saver.h"
+#include "common/helper/model_saver.h"
 
 #include "base/err_msg.h"
 
@@ -27,78 +27,6 @@ const int kFileOpSuccess = 0;
 }  //  namespace
 
 namespace ge {
-namespace parser {
-const uint32_t kInteval = 2;
-
-FMK_FUNC_HOST_VISIBILITY FMK_FUNC_DEV_VISIBILITY Status ModelSaver::SaveJsonToFile(const char *file_path,
-                                                                                   const Json &model) {
-  Status ret = SUCCESS;
-  if ((file_path == nullptr) || (CheckPath(file_path) != SUCCESS)) {
-    REPORT_INNER_ERR_MSG("E19999", "param file_path is nullptr or checkpath not return success");
-    GELOGE(FAILED, "[Check][Param]Check output file failed.");
-    return FAILED;
-  }
-  std::string model_str;
-  try {
-    model_str = model.dump(kInteval, ' ', false, Json::error_handler_t::ignore);
-  } catch (std::exception &e) {
-    REPORT_INNER_ERR_MSG("E19999", "Failed to convert JSON to string, reason: %s, savefile:%s.", e.what(), file_path);
-    GELOGE(FAILED, "[Invoke][Dump] Failed to convert JSON to string, reason: %s, savefile:%s.", e.what(), file_path);
-    return FAILED;
-  } catch (...) {
-    REPORT_INNER_ERR_MSG("E19999", "Failed to convert JSON to string, savefile:%s.", file_path);
-    GELOGE(FAILED, "[Invoke][Dump] Failed to convert JSON to string, savefile:%s.", file_path);
-    return FAILED;
-  }
-
-  char real_path[PATH_MAX] = {0};
-  if (strlen(file_path) >= PATH_MAX) {
-    REPORT_PREDEFINED_ERR_MSG("E13002", std::vector<const char *>({"filepath", "size"}),
-                              std::vector<const char *>({file_path, std::to_string(PATH_MAX).c_str()}));
-    GELOGE(FAILED, "[Check][Param] file path %s is too long!", file_path);
-    return FAILED;
-  }
-  if (realpath(file_path, real_path) == nullptr) {
-    GELOGI("File %s does not exit, it will be created.", file_path);
-  }
-
-  // Open file
-  mode_t mode = S_IRUSR | S_IWUSR;
-  int32_t fd = mmOpen2(real_path, O_RDWR | O_CREAT | O_TRUNC, mode);
-  if (fd == EN_ERROR || fd == EN_INVALID_PARAM) {
-    char_t err_buf[kMaxErrStrLen + 1U] = {};
-    const auto err_msg = mmGetErrorFormatMessage(mmGetErrorCode(), &err_buf[0], kMaxErrStrLen);
-    std::string reason = FormatErrnoReason(mmGetErrorCode(), err_msg);
-    REPORT_PREDEFINED_ERR_MSG("E13001", std::vector<const char *>({"file", "errmsg"}),
-                              std::vector<const char *>({file_path, reason.c_str()}));
-    GELOGE(FAILED, "[Open][File] [%s] failed. %s", file_path, reason.c_str());
-    return FAILED;
-  }
-  uint32_t len = static_cast<uint32_t>(model_str.length());
-  // Write data to file
-  const auto mmpa_ret = WriteBinToFile(fd, model_str.c_str(), len);
-  if (mmpa_ret != GRAPH_SUCCESS) {
-    char_t err_buf[kMaxErrStrLen + 1U] = {};
-    const auto err_msg = mmGetErrorFormatMessage(mmGetErrorCode(), &err_buf[0], kMaxErrStrLen);
-    std::string reason = FormatErrnoReason(mmGetErrorCode(), err_msg);
-    REPORT_PREDEFINED_ERR_MSG("E13004", std::vector<const char *>({"file", "errmsg"}),
-                              std::vector<const char *>({file_path, reason.c_str()}));
-    // Need to both print the error info of mmWrite and mmClose, so return ret after mmClose
-    GELOGE(FAILED, "[WriteTo][File] %s failed. errno = %ld, %s", file_path, mmpa_ret, reason.c_str());
-    ret = FAILED;
-  }
-  // Close file
-  if (mmClose(fd) != EN_OK) {
-    char_t err_buf[kMaxErrStrLen + 1U] = {};
-    const auto err_msg = mmGetErrorFormatMessage(mmGetErrorCode(), &err_buf[0], kMaxErrStrLen);
-    const std::string reason = FormatErrnoReason(mmGetErrorCode(), err_msg);
-    REPORT_PREDEFINED_ERR_MSG("E13004", std::vector<const char *>({"file", "errmsg"}),
-                              std::vector<const char *>({file_path, reason.c_str()}));
-    GELOGE(FAILED, "[Close][File] %s failed. errmsg:%s", file_path, err_msg);
-    ret = FAILED;
-  }
-  return ret;
-}
 
 FMK_FUNC_HOST_VISIBILITY FMK_FUNC_DEV_VISIBILITY Status ModelSaver::CheckPath(const std::string &file_path) {
   // Determine file path length
@@ -178,5 +106,4 @@ FMK_FUNC_HOST_VISIBILITY FMK_FUNC_DEV_VISIBILITY int ModelSaver::CreateDirectory
   return 0;
 }
 
-}  // namespace parser
 }  // namespace ge

@@ -60,7 +60,7 @@
 #include "parser/common/pre_checker.h"
 #include "parser/common/tbe_plugin_loader.h"
 #include "parser/common/data_op_parser.h"
-#include "parser/common/model_saver.h"
+#include "common/helper/model_saver.h"
 #include "framework/omg/parser/parser_api.h"
 #include "parser/common/parser_fp16_t.h"
 #include "parser/common/op_parser_factory.h"
@@ -4251,11 +4251,11 @@ TEST_F(UtestTensorflowParser, tensorflow_AclGraphParserUtil_ParseAclInputFp16Nod
 TEST_F(UtestTensorflowParser, tensorflow_ModelSaver_test) {
   const char *file_path = nullptr;
   const Json model = {{"a", "b"}};
-  Status ret = ge::parser::ModelSaver::SaveJsonToFile(file_path, model);
+  Status ret = ge::ModelSaver::SaveJsonToFile(file_path, model);
   EXPECT_EQ(ret, FAILED);
 
   file_path = "./tensorflow_model/";
-  ret = ge::parser::ModelSaver::SaveJsonToFile(file_path, model);
+  ret = ge::ModelSaver::SaveJsonToFile(file_path, model);
   EXPECT_EQ(ret, FAILED);
 
   std::cout << __FILE__ << std::endl;
@@ -4264,12 +4264,12 @@ TEST_F(UtestTensorflowParser, tensorflow_ModelSaver_test) {
   caseDir = caseDir.substr(0, idx);
   std::string proto_file = caseDir + "/tensorflow_model/caffe.proto";
   file_path = proto_file.c_str();
-  ret = ge::parser::ModelSaver::SaveJsonToFile(file_path, model);
+  ret = ge::ModelSaver::SaveJsonToFile(file_path, model);
 
   char path[4096 + 1] = {0};
   memset(path, 'a', 4096);
-  EXPECT_EQ(-1, ge::parser::ModelSaver::CreateDirectory(path));
-  EXPECT_EQ(-1, ge::parser::ModelSaver::CheckPath(path));
+  EXPECT_EQ(-1, ge::ModelSaver::CreateDirectory(path));
+  EXPECT_EQ(-1, ge::ModelSaver::CheckPath(path));
 }
 
 TEST_F(UtestTensorflowParser, create_weights_parser_failed) {

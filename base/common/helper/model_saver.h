@@ -15,6 +15,12 @@
 #include "nlohmann/json.hpp"
 #include "framework/common/framework_types_internal.h"
 
+#include <string>
+
+#include "ge/ge_api_error_codes.h"
+#include "ge/ge_api_types.h"
+#include "register/register_types.h"
+
 /**
  * Provide read and write operations for offline model files
  */
@@ -31,6 +37,14 @@ class ModelSaver : public FileSaver {
    * @return Status result
    */
   static Status SaveJsonToFile(const char_t *const file_path, const Json &model);
+
+ private:
+  /// @ingroup domi_common
+  /// @brief Check validity of the file path
+  /// @return Status  result
+  static Status CheckPath(const std::string &file_path);
+
+  static int CreateDirectory(const std::string &directory_path);
 };
 }  //  namespace ge
 

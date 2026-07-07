@@ -33,6 +33,7 @@ target_include_directories(parser_headers INTERFACE
     $<BUILD_INTERFACE:${AIR_CODE_DIR}/inc/parser/external>
     $<BUILD_INTERFACE:${AIR_CODE_DIR}/inc/parser/external/parser>
     $<BUILD_INTERFACE:${CMAKE_BINARY_DIR}/proto/parser_protos/proto>
+    $<BUILD_INTERFACE:${AIR_CODE_DIR}/base>
     $<INSTALL_INTERFACE:include>
     $<INSTALL_INTERFACE:include/parser>
     $<INSTALL_INTERFACE:include/parser/external>
