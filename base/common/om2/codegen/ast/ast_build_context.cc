@@ -293,6 +293,9 @@ SpaceDecl *AstBuildContext::Space() const {
 CommentStmt *AstBuildContext::Comment(const std::string &text) const {
   return CommentStmt::Create(ctx_, text);
 }
+RawStmt *AstBuildContext::RawLine(const std::string &text) const {
+  return RawStmt::Create(ctx_, text);
+}
 BlankLineStmt *AstBuildContext::BlankLine() const {
   return BlankLineStmt::Create(ctx_);
 }
@@ -449,8 +452,8 @@ InitListExpr *AstBuildContext::InitList(const std::vector<Arg> &items, bool comp
   return InitListExpr::Create(ctx_, resolved, compact);
 }
 
-DesignatedInitListExpr *AstBuildContext::InitListWithDesignators(
-    const std::vector<std::pair<std::string, Arg>> &members, bool compact) const {
+DesignatedInitListExpr *AstBuildContext::DesignatedInit(const std::vector<std::pair<std::string, Arg>> &members,
+                                                        bool compact) const {
   std::vector<std::string> names;
   std::vector<Expr *> values;
   names.reserve(members.size());
@@ -557,13 +560,19 @@ BlockStmt *AstBuildContext::Block(const std::vector<BodyItem> &items) const {
 }
 
 IfStmt *AstBuildContext::If(Arg cond, std::initializer_list<BodyItem> then_items) const {
-  return IfStmt::Create(ctx_, ResolveArg(cond, ctx_), BlockStmt::Create(ctx_, Body(then_items)));
+  return IfStmt::Create(ctx_, ResolveArg(cond, ctx_), BlockStmt::Create(ctx_, Body(then_items)), nullptr, false);
 }
 
 IfStmt *AstBuildContext::If(Arg cond, std::initializer_list<BodyItem> then_items,
-                            std::initializer_list<BodyItem> else_items) const {
+                            std::initializer_list<BodyItem> else_items, bool is_preprocessor) const {
   return IfStmt::Create(ctx_, ResolveArg(cond, ctx_), BlockStmt::Create(ctx_, Body(then_items)),
-                        BlockStmt::Create(ctx_, Body(else_items)));
+                        BlockStmt::Create(ctx_, Body(else_items)), is_preprocessor);
+}
+
+IfStmt *AstBuildContext::If(Arg cond, const std::vector<BodyItem> &then_items, const std::vector<BodyItem> &else_items,
+                            bool is_preprocessor) const {
+  return IfStmt::Create(ctx_, ResolveArg(cond, ctx_), BlockStmt::Create(ctx_, Body(then_items)),
+                        BlockStmt::Create(ctx_, Body(else_items)), is_preprocessor);
 }
 
 ForStmt *AstBuildContext::For(Stmt *init, Arg cond, Arg step, std::initializer_list<BodyItem> items) const {
