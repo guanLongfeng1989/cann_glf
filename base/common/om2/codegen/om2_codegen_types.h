@@ -242,6 +242,52 @@ enum class MemoryAppType : int32_t {
   kModelIo,
 };
 
+struct OpDispatchType {
+  enum Value : uint32_t {
+    DISPATCH_AICORE = 0,
+    DISPATCH_AICPU = 1,
+    DISPATCH_EVENT_RECORD = 2,
+    DISPATCH_EVENT_WAIT = 3,
+    DISPATCH_FUSION_START = 4,
+    DISPATCH_FUSION_END = 5,
+    DISPATCH_END_GRAPH = 6,
+    DISPATCH_LABEL_SET = 7,
+    DISPATCH_NOTIFY_RECORD = 8,
+    DISPATCH_NOTIFY_WAIT = 9,
+    DISPATCH_STREAM_ACTIVE = 10,
+    DISPATCH_STREAM_SWITCH = 11,
+    DISPATCH_LABEL_GOTO_EX = 12,
+    DISPATCH_LABEL_SWITCH_BY_INDEX = 13,
+    DISPATCH_BARRIER = 14,
+    DISPATCH_CMO = 15,
+    DISPATCH_MEMCPY_ASYNC = 16,
+    DISPATCH_MEMCPY_ADDR_ASYNC = 17,
+    DISPATCH_CMO_ADDR = 18,
+    DISPATCH_DSA = 19,
+    DISPATCH_KERNEL_EX = 20,
+  };
+
+  static std::string ToString() {
+    static const char *kNames[] = {"DISPATCH_AICORE",        "DISPATCH_AICPU",
+                                   "DISPATCH_EVENT_RECORD",  "DISPATCH_EVENT_WAIT",
+                                   "DISPATCH_FUSION_START",  "DISPATCH_FUSION_END",
+                                   "DISPATCH_END_GRAPH",     "DISPATCH_LABEL_SET",
+                                   "DISPATCH_NOTIFY_RECORD", "DISPATCH_NOTIFY_WAIT",
+                                   "DISPATCH_STREAM_ACTIVE", "DISPATCH_STREAM_SWITCH",
+                                   "DISPATCH_LABEL_GOTO_EX", "DISPATCH_LABEL_SWITCH_BY_INDEX",
+                                   "DISPATCH_BARRIER",       "DISPATCH_CMO",
+                                   "DISPATCH_MEMCPY_ASYNC",  "DISPATCH_MEMCPY_ADDR_ASYNC",
+                                   "DISPATCH_CMO_ADDR",      "DISPATCH_DSA",
+                                   "DISPATCH_KERNEL_EX"};
+    std::string code = "enum OpDispatchType : uint32_t {\n";
+    for (uint32_t i = 0U; i <= static_cast<uint32_t>(DISPATCH_KERNEL_EX); i++) {
+      code += "    " + std::string(kNames[i]) + " = " + std::to_string(i) + ",\n";
+    }
+    code += "    DISPATCH_TYPE_COUNT\n};\n";
+    return code;
+  }
+};
+
 struct AddrSemantic {
   AddrValueKind kind{AddrValueKind::kInputInstance};
   MemoryAppType memory_app{MemoryAppType::kFix};
