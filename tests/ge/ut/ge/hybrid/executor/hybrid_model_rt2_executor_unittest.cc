@@ -35,6 +35,7 @@
 #include "runtime/subscriber/built_in_subscriber_definitions.h"
 #include "runtime/subscriber/global_dumper.h"
 #include "rt_error_codes.h"
+#include "depends/runtime/src/runtime_stub.h"
 
 using namespace ge;
 using namespace hybrid;
@@ -2432,6 +2433,35 @@ TEST_F(UtestHybridRt2Executor, CopyOutputs_D2H_MultiOutputBatched) {
   EXPECT_EQ(outputs.size(), 3U);
   // 3个输出走批量D2H拷贝
   EXPECT_EQ(RuntimeStub::GetInstance()->output_mem_copy_batch_count_, 3U);
+  EXPECT_EQ(RuntimeStub::GetInstance()->input_mem_copy_batch_count_, 0U);
+  RuntimeStub::Reset();
+}
+
+// 输出D2H批拷贝：环境变量关闭时，多输出也回退为逐个rtMemcpy
+TEST_F(UtestHybridRt2Executor, CopyOutputs_D2H_DisabledByEnv) {
+  EnvGuard env_guard("GE_OUTPUT_BATCH_CPY", "0");
+  auto graph = ShareGraph::AicoreGraph();
+  graph->TopologicalSorting();
+  GeModelBuilder builder(graph);
+  auto ge_root_model = builder.BuildGeRootModel();
+  HybridModel hybrid_model(ge_root_model);
+  hybrid_model.root_graph_item_.reset(new GraphItem);
+  hybrid_model.root_graph_ = ge_root_model->GetRootGraph();
+  EXPECT_EQ(hybrid_model.Init(), SUCCESS);
+  rtStream_t stream = (void *)0x01;
+  HybridModelRtV2Executor executor_rt_v2(&hybrid_model, 0, stream);
+  EXPECT_EQ(executor_rt_v2.Init(), SUCCESS);
+
+  RuntimeStub::GetInstance()->input_mem_copy_batch_count_ = 0;
+  RuntimeStub::GetInstance()->output_mem_copy_batch_count_ = 0;
+
+  HybridModelExecutor::ExecuteArgs args;
+  FillDeviceOutputArgs(args, 3U);
+  OutputData output_data;
+  std::vector<ge::Tensor> outputs;
+  EXPECT_EQ(executor_rt_v2.CopyOutputs(args, &output_data, outputs), SUCCESS);
+  EXPECT_EQ(outputs.size(), 3U);
+  EXPECT_EQ(RuntimeStub::GetInstance()->output_mem_copy_batch_count_, 0U);
   EXPECT_EQ(RuntimeStub::GetInstance()->input_mem_copy_batch_count_, 0U);
   RuntimeStub::Reset();
 }

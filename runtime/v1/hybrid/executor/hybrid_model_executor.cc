@@ -13,6 +13,9 @@
 #include "graph/ge_context.h"
 #include "graph/utils/tensor_utils.h"
 #include "graph/utils/type_utils.h"
+#include "mmpa/mmpa_api.h"
+
+#include <cstring>
 
 namespace ge {
 namespace hybrid {
@@ -20,7 +23,18 @@ namespace {
 constexpr int32_t kDataOutputFirstIndex = 0;
 constexpr uint32_t kPlaceDeviceData = 1U;
 const size_t kValAlignment = 64U;
+constexpr char kEnvOutputBatchCpy[] = "GE_OUTPUT_BATCH_CPY";
+
+bool IsOutputBatchCpyEnabled() {
+  char output_batch_cpy[MMPA_MAX_PATH] = {};
+  const auto ret = mmGetEnv(kEnvOutputBatchCpy, output_batch_cpy, static_cast<uint32_t>(MMPA_MAX_PATH));
+  const bool enabled = (ret != EN_OK) || (std::strcmp(output_batch_cpy, "0") != 0);
+  if (!enabled) {
+    GELOGI("Output batch copy is disabled by env %s=0.", kEnvOutputBatchCpy);
+  }
+  return enabled;
 }
+}  // namespace
 
 Status HybridModelExecutor::InitInputDesc() {
   int32_t input_index = 0;
@@ -245,11 +259,14 @@ Status HybridModelExecutor::CopyOutputs(HybridModelExecutor::ExecuteArgs &args, 
 
   GELOGD("Number of outputs = %zu", output_tensor_desc_list.size());
   // 动态shape输出默认使能D2H批拷贝，将各输出的device->host拷贝合并为一次批量拷贝
-  int32_t device_id = 0;
-  GE_CHK_RT_RET(rtGetDevice(&device_id));
+  const bool enable_output_batch_cpy = IsOutputBatchCpyEnabled();
   MemcpyBatchParam memcpy_batch_param;
   memcpy_batch_param.kind = RT_MEMCPY_DEVICE_TO_HOST;
-  memcpy_batch_param.device_id = device_id;
+  if (enable_output_batch_cpy) {
+    int32_t device_id = 0;
+    GE_CHK_RT_RET(rtGetDevice(&device_id));
+    memcpy_batch_param.device_id = device_id;
+  }
   size_t batch_idx = 0U;
   for (size_t i = 0U; i < output_tensors.size(); ++i) {
     GELOGD("Start to process output[%zu]", i);
@@ -301,12 +318,16 @@ Status HybridModelExecutor::CopyOutputs(HybridModelExecutor::ExecuteArgs &args, 
         GE_CHECK_NOTNULL(aligned_ptr);
         auto data_buf = aligned_ptr->MutableGet();
         GE_CHECK_NOTNULL(data_buf);
-        // host内存由下方的ge_tensor(outputs)持有，批拷贝在循环结束后统一执行，
-        // 此处仅登记拷贝参数。
-        MemcpyParam memcpy_param {data_buf, static_cast<uint64_t>(output_size),
-                                  const_cast<void *>(output_tensor.GetData()),
-                                  static_cast<uint64_t>(output_size), batch_idx++};
-        TensorTransUtils::AddMemcpyBatchParam(memcpy_param, memcpy_batch_param);
+        // host内存由下方的ge_tensor(outputs)持有，开启批拷贝时在循环结束后统一执行。
+        if (enable_output_batch_cpy) {
+          MemcpyParam memcpy_param {data_buf, static_cast<uint64_t>(output_size),
+                                    const_cast<void *>(output_tensor.GetData()),
+                                    static_cast<uint64_t>(output_size), batch_idx++};
+          TensorTransUtils::AddMemcpyBatchParam(memcpy_param, memcpy_batch_param);
+        } else {
+          GE_CHK_RT_RET(rtMemcpy(data_buf, static_cast<uint64_t>(output_size), output_tensor.GetData(),
+                                 static_cast<uint64_t>(output_size), RT_MEMCPY_DEVICE_TO_HOST));
+        }
         GeTensor ge_tensor(ge_tensor_desc);
         ge_tensor.SetData(aligned_ptr, static_cast<size_t>(output_size));
         output_data->blobs.emplace_back(data_buf, static_cast<uint32_t>(output_size), false);
@@ -343,11 +364,14 @@ Status HybridModelExecutor::CopyOutputs(const std::vector<gert::Tensor> &executo
   uer_outputs.clear();
   uer_outputs.reserve(executor_outputs.size());
   // 动态shape输出默认使能D2H批拷贝，将各输出的device->host拷贝合并为一次批量拷贝
-  int32_t device_id = 0;
-  GE_CHK_RT_RET(rtGetDevice(&device_id));
+  const bool enable_output_batch_cpy = IsOutputBatchCpyEnabled();
   MemcpyBatchParam memcpy_batch_param;
   memcpy_batch_param.kind = RT_MEMCPY_DEVICE_TO_HOST;
-  memcpy_batch_param.device_id = device_id;
+  if (enable_output_batch_cpy) {
+    int32_t device_id = 0;
+    GE_CHK_RT_RET(rtGetDevice(&device_id));
+    memcpy_batch_param.device_id = device_id;
+  }
   size_t batch_idx = 0U;
   for (size_t i = 0U; i < executor_outputs.size(); ++i) {
     GELOGD("Start to process output[%zu]", i);
@@ -393,12 +417,16 @@ Status HybridModelExecutor::CopyOutputs(const std::vector<gert::Tensor> &executo
         GE_CHECK_NOTNULL(aligned_ptr);
         auto data_buf = aligned_ptr->MutableGet();
         GE_CHECK_NOTNULL(data_buf);
-        // host内存由下方的host_tensor(uer_outputs)持有，批拷贝在循环结束后统一执行，
-        // 此处仅登记拷贝参数。
-        MemcpyParam memcpy_param {data_buf, static_cast<uint64_t>(output_size),
-                                  const_cast<void *>(arg_output.GetAddr()),
-                                  static_cast<uint64_t>(output_size), batch_idx++};
-        TensorTransUtils::AddMemcpyBatchParam(memcpy_param, memcpy_batch_param);
+        // host内存由下方的host_tensor(uer_outputs)持有，开启批拷贝时在循环结束后统一执行。
+        if (enable_output_batch_cpy) {
+          MemcpyParam memcpy_param {data_buf, static_cast<uint64_t>(output_size),
+                                    const_cast<void *>(arg_output.GetAddr()),
+                                    static_cast<uint64_t>(output_size), batch_idx++};
+          TensorTransUtils::AddMemcpyBatchParam(memcpy_param, memcpy_batch_param);
+        } else {
+          GE_CHK_RT_RET(rtMemcpy(data_buf, static_cast<uint64_t>(output_size), arg_output.GetAddr(),
+                                 static_cast<uint64_t>(output_size), RT_MEMCPY_DEVICE_TO_HOST));
+        }
         GeTensor ge_tensor;
         ge_tensor.SetData(aligned_ptr, static_cast<size_t>(output_size));
         gert::Tensor host_tensor;
