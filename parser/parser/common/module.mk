@@ -21,7 +21,6 @@ COMMON_LOCAL_SRC_FILES := \
     proto_file_parser.cc \
     acl_graph_parser_util.cc \
     tbe_plugin_loader.cc \
-    model_saver.cc \
     ../tensorflow/tensorflow_custom_parser_adapter.cc \
     ../tensorflow/tensorflow_fusion_custom_parser_adapter.cc \
     ../tensorflow/tensorflow_fusion_op_parser.cc \
@@ -45,7 +44,6 @@ FMK_COMMON_SRC_FILES := \
     ../../common/types.cc \
     ../../common/auth/file_saver.cc \
     ../../common/util.cc \
-    ../../common/model_saver.cc \
     ../../common/fp16_t.cc \
     ../../common/thread_pool.cc \
 
