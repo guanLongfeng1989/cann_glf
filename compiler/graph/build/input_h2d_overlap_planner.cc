@@ -38,6 +38,7 @@
 #include "graph/ge_context.h"
 #include "graph/model.h"
 #include "graph/utils/attr_utils.h"
+#include "graph/utils/op_type_utils.h"
 #include "proto/task.pb.h"
 
 namespace ge {
@@ -54,7 +55,6 @@ constexpr double kInputH2DOverlapDefaultH2DMidAlpha = 0.15;
 constexpr double kInputH2DOverlapDefaultH2DSmallUs = 6.0;
 constexpr uint64_t kInputH2DOverlapDefaultH2DSmallThreshold = 64U * 1024U;
 constexpr uint64_t kInputH2DOverlapDefaultH2DLargeThreshold = 8U * 1024U * 1024U;
-constexpr double kInputH2DOverlapDefaultBatchCopyBaseUs = 0.0;
 constexpr double kInputH2DOverlapDefaultH2DItemUs = 16.0;
 constexpr double kInputH2DOverlapDefaultEventUs = 1.0;
 constexpr size_t kInputH2DOverlapDpMaxStateCount = 512U;
@@ -67,7 +67,6 @@ struct InputH2DOverlapDpEstimation {
   double h2d_small_us = kInputH2DOverlapDefaultH2DSmallUs;
   uint64_t h2d_small_threshold = kInputH2DOverlapDefaultH2DSmallThreshold;
   uint64_t h2d_large_threshold = kInputH2DOverlapDefaultH2DLargeThreshold;
-  double batch_copy_base_us = kInputH2DOverlapDefaultBatchCopyBaseUs;
   double h2d_item_us = kInputH2DOverlapDefaultH2DItemUs;
   double event_us = kInputH2DOverlapDefaultEventUs;
 };
@@ -293,8 +292,8 @@ Status CheckInputH2DOverlapManualPlanKeys(const nlohmann::json &json_obj) {
 
 Status CheckInputH2DOverlapDpEstimationKeys(const nlohmann::json &json_obj) {
   static const std::unordered_set<std::string> kSupportedConfigKeys = {
-      "compute_op_us",       "h2d_peak_bandwidth_gbps", "h2d_large_alpha",    "h2d_mid_alpha", "h2d_small_us",
-      "h2d_small_threshold", "h2d_large_threshold",     "batch_copy_base_us", "h2d_item_us",   "event_us",
+      "compute_op_us",       "h2d_peak_bandwidth_gbps", "h2d_large_alpha", "h2d_mid_alpha", "h2d_small_us",
+      "h2d_small_threshold", "h2d_large_threshold",     "h2d_item_us",     "event_us",
   };
   for (auto iter = json_obj.begin(); iter != json_obj.end(); ++iter) {
     if (kSupportedConfigKeys.find(iter.key()) == kSupportedConfigKeys.end()) {
@@ -432,8 +431,6 @@ Status LoadInputH2DOverlapDpEstimation(const nlohmann::json &json_obj, InputH2DO
                     "[Get][InputH2DOverlapDpEstimation] h2d_small_threshold failed.");
   GE_CHK_STATUS_RET(GetConfigUint64(dp_json, "h2d_large_threshold", estimation.h2d_large_threshold),
                     "[Get][InputH2DOverlapDpEstimation] h2d_large_threshold failed.");
-  GE_CHK_STATUS_RET(GetConfigDouble(dp_json, "batch_copy_base_us", estimation.batch_copy_base_us),
-                    "[Get][InputH2DOverlapDpEstimation] batch_copy_base_us failed.");
   GE_CHK_STATUS_RET(GetConfigDouble(dp_json, "h2d_item_us", estimation.h2d_item_us),
                     "[Get][InputH2DOverlapDpEstimation] h2d_item_us failed.");
   GE_CHK_STATUS_RET(GetConfigDouble(dp_json, "event_us", estimation.event_us),
@@ -484,7 +481,7 @@ double EstimateInputH2DOverlapLegacyGroupUs(const InputH2DOverlapCopyGroup &grou
 
 double EstimateInputH2DOverlapPlannedGroupUs(const InputH2DOverlapCopyGroup &group,
                                              const InputH2DOverlapDpEstimation &estimation) {
-  return estimation.batch_copy_base_us + EstimateInputH2DOverlapLegacyGroupUs(group, estimation) +
+  return EstimateInputH2DOverlapLegacyGroupUs(group, estimation) +
          (static_cast<double>(group.inputs.size()) * estimation.h2d_item_us);
 }
 
@@ -493,12 +490,61 @@ double EstimateInputH2DOverlapEventUs(const InputH2DOverlapCopyGroup &group,
   return static_cast<double>(group.wait_points.size()) * estimation.event_us;
 }
 
-double EstimateInputH2DOverlapComputeCoverUs(const int64_t current_topo, const int64_t previous_topo,
-                                             const InputH2DOverlapDpEstimation &estimation) {
-  if ((current_topo < 0) || (previous_topo < 0) || (current_topo <= previous_topo)) {
-    return 0.0;
+bool IsInputH2DOverlapComputeCoverNode(const NodePtr &node, const int64_t logical_stream_id) {
+  if ((logical_stream_id < 0) || (node == nullptr)) {
+    return false;
   }
-  return static_cast<double>(current_topo - previous_topo) * estimation.compute_op_us;
+  const auto op_desc = node->GetOpDesc();
+  if (op_desc == nullptr) {
+    return false;
+  }
+  bool no_task = false;
+  if ((AttrUtils::GetBool(op_desc, ATTR_NAME_NOTASK, no_task) && no_task) ||
+      (op_desc->GetOpKernelLibName() == kEngineNameGeLocal)) {
+    return false;
+  }
+  const auto &type = op_desc->GetType();
+  return (!OpTypeUtils::IsDataNode(type)) && (type != NETOUTPUT) && (op_desc->GetStreamId() == logical_stream_id);
+}
+
+std::vector<size_t> BuildInputH2DOverlapComputeCoverPrefix(const ComputeGraphPtr &compute_graph,
+                                                           const int64_t logical_stream_id) {
+  std::vector<size_t> compute_cover_prefix{0U};
+  if (compute_graph == nullptr) {
+    return compute_cover_prefix;
+  }
+  size_t compute_node_count = 0U;
+  for (const auto &node : compute_graph->GetDirectNode()) {
+    if (node == nullptr) {
+      continue;
+    }
+    if (IsInputH2DOverlapComputeCoverNode(node, logical_stream_id)) {
+      ++compute_node_count;
+    }
+    compute_cover_prefix.emplace_back(compute_node_count);
+  }
+  return compute_cover_prefix;
+}
+
+size_t CountInputH2DOverlapComputeCoverNodes(const std::vector<size_t> &compute_cover_prefix,
+                                             const int64_t current_topo, const int64_t previous_topo) {
+  if ((current_topo < 0) || (previous_topo < 0) || (current_topo <= previous_topo) || compute_cover_prefix.empty()) {
+    return 0U;
+  }
+  const auto begin = static_cast<size_t>(previous_topo);
+  const auto end = static_cast<size_t>(current_topo);
+  if ((begin >= end) || (end >= compute_cover_prefix.size())) {
+    return 0U;
+  }
+  return compute_cover_prefix[end] - compute_cover_prefix[begin];
+}
+
+double EstimateInputH2DOverlapComputeCoverUs(const std::vector<size_t> &compute_cover_prefix,
+                                             const int64_t current_topo, const int64_t previous_topo,
+                                             const InputH2DOverlapDpEstimation &estimation) {
+  const auto compute_node_count =
+      CountInputH2DOverlapComputeCoverNodes(compute_cover_prefix, current_topo, previous_topo);
+  return static_cast<double>(compute_node_count) * estimation.compute_op_us;
 }
 
 bool IsInputH2DOverlapSingleLogicalStreamPlan(const InputH2DOverlapCopyGroupPlan &group_plan) {
@@ -686,13 +732,13 @@ void LogInputH2DOverlapDpErrorSummary(const std::string &graph_name, const Input
       "estimate_max_delay_us:%f, "
       "estimate_total_us:%f, compute_op_us:%f, h2d_peak_bandwidth_gbps:%f, "
       "h2d_large_alpha:%f, h2d_mid_alpha:%f, h2d_small_us:%f, h2d_small_threshold:%" PRIu64
-      ", h2d_large_threshold:%" PRIu64 ", batch_copy_base_us:%f, h2d_item_us:%f, event_us:%f.",
+      ", h2d_large_threshold:%" PRIu64 ", h2d_item_us:%f, event_us:%f.",
       graph_name.c_str(), group_plan.groups.size(), group_plan.InputCount(), best_state.planned_group_ranges.size(),
       planned_group_indexes.size(), planned_bytes, legacy_group_count, legacy_input_count, legacy_bytes,
       best_state.sync_us, best_state.worker_us, best_state.max_delay_us, GetInputH2DOverlapDpStateCost(best_state),
       estimation.compute_op_us, estimation.h2d_peak_bandwidth_gbps, estimation.h2d_large_alpha,
       estimation.h2d_mid_alpha, estimation.h2d_small_us, estimation.h2d_small_threshold, estimation.h2d_large_threshold,
-      estimation.batch_copy_base_us, estimation.h2d_item_us, estimation.event_us);
+      estimation.h2d_item_us, estimation.event_us);
   for (size_t group_index = 0U; group_index < group_plan.groups.size(); ++group_index) {
     const auto &group = group_plan.groups[group_index];
     const auto &estimate = group_estimates[group_index];
@@ -755,8 +801,9 @@ void LogInputH2DOverlapDpErrorSummary(const std::string &graph_name, const Input
   }
 }
 
-void ApplyInputH2DOverlapDefaultDp(const std::string &graph_name, const InputH2DOverlapDpEstimation &estimation,
-                                   const int64_t stream_num, InputH2DOverlapCopyGroupPlan &group_plan) {
+void ApplyInputH2DOverlapDefaultDp(const ComputeGraphPtr &compute_graph, const std::string &graph_name,
+                                   const InputH2DOverlapDpEstimation &estimation, const int64_t stream_num,
+                                   InputH2DOverlapCopyGroupPlan &group_plan) {
   if (group_plan.groups.empty()) {
     return;
   }
@@ -778,6 +825,8 @@ void ApplyInputH2DOverlapDefaultDp(const std::string &graph_name, const InputH2D
     group_plan.groups.clear();
     return;
   }
+  const int64_t logical_stream_id = group_plan.groups[0U].wait_points[0U].logical_stream_id;
+  const auto compute_cover_prefix = BuildInputH2DOverlapComputeCoverPrefix(compute_graph, logical_stream_id);
 
   std::vector<InputH2DOverlapDpGroupEstimate> group_estimates;
   group_estimates.reserve(group_plan.groups.size());
@@ -794,7 +843,8 @@ void ApplyInputH2DOverlapDefaultDp(const std::string &graph_name, const InputH2D
     const int64_t previous_topo =
         (group_index == 0U) ? current_topo
                             : GetInputH2DOverlapCopyGroupFirstConsumerTopoIndex(group_plan.groups[group_index - 1U]);
-    const double cover_us = EstimateInputH2DOverlapComputeCoverUs(current_topo, previous_topo, estimation);
+    const double cover_us =
+        EstimateInputH2DOverlapComputeCoverUs(compute_cover_prefix, current_topo, previous_topo, estimation);
     cumulative_compute_cover_us += cover_us;
     compute_cover_to_group[group_index] = cumulative_compute_cover_us;
     legacy_prefix[group_index + 1U] = legacy_prefix[group_index] + legacy_us;
@@ -812,8 +862,8 @@ void ApplyInputH2DOverlapDefaultDp(const std::string &graph_name, const InputH2D
         AddEarliestInputH2DOverlapWaitPoint(wait_point, stream_to_wait_point);
       }
       const size_t input_count = input_count_prefix[end] - input_count_prefix[begin];
-      planned_interval_us[begin][end] = estimation.batch_copy_base_us + legacy_prefix[end] - legacy_prefix[begin] +
-                                        (static_cast<double>(input_count) * estimation.h2d_item_us);
+      planned_interval_us[begin][end] =
+          legacy_prefix[end] - legacy_prefix[begin] + (static_cast<double>(input_count) * estimation.h2d_item_us);
       event_interval_us[begin][end] = static_cast<double>(stream_to_wait_point.size()) * estimation.event_us;
     }
   }
@@ -1018,7 +1068,7 @@ Status BuildPendingPlanIfEnabled(const ComputeGraphPtr &compute_graph,
     GE_CHK_STATUS_RET(ApplyInputH2DOverlapManualPlan(compute_graph->GetName(), overlap_config, group_plan),
                       "[Apply][InputH2DOverlapManualPlan] failed.");
   } else {
-    ApplyInputH2DOverlapDefaultDp(compute_graph->GetName(), overlap_config.dp_estimation,
+    ApplyInputH2DOverlapDefaultDp(compute_graph, compute_graph->GetName(), overlap_config.dp_estimation,
                                   stream_allocator.GetStreamNum(), group_plan);
   }
   if (group_plan.empty()) {

@@ -81,7 +81,7 @@ GE 静态 Shape 执行器采用 Task Sink 模式，加载阶段预下发模型 t
 - `StreamAllocator` 已提供通用 external wait request：外部调用可登记 consumer node，由 `InsertSyncNodesByLogicStream` 分配连续 event id，并在生成同步节点阶段只插入 standalone `Recv` wait 节点，不生成配对 `Send`。
 - `ModelBuilder::RefreshRealStream` 已在 stream split 刷新后追加一条无模型 task 的 copy stream，并把 `copy_stream_id` 保存到 builder 内 pending plan。
 - `GraphBuilder::BuildForKnownShapeGraph` 已在 `ReGetTaskInfo` 之后、`SaveDataToModel` 之前调用 `ModelBuilder::SaveInputH2DOverlapPlan`，基于最终 `ModelTaskDef` 回填 plan attr。
-- `ModelBuilder` 已在 plan 通过准入后打印一次编译期 INFO summary，日志前缀为 `[InputH2DOverlap] plan admitted` 和 `[InputH2DOverlap] plan group[...]`，用于观察实际采用的 group 顺序、输入、字节数、最早 consumer topo index、wait point、planned total bytes、non-first group bytes 和 copy stream record count。INFO 级别保留 option、准入/拒绝、copy group 合并前后数量、pending plan、copy stream、save/load plan、sync worker 线程启动/退出等低频状态日志；执行期每轮 planned H2D launch summary 为 DEBUG，不在 `NnExecute` 每次执行路径逐 input 打印 INFO。
+- `ModelBuilder` 已在 plan 通过准入后打印一次编译期 INFO summary，日志前缀为 `[InputH2DOverlap] plan admitted` 和 `[InputH2DOverlap] plan group[...]`，用于观察实际采用的 group 顺序、输入、字节数、最早 consumer topo index、wait point、planned total bytes、non-first group bytes 和 copy stream record count。INFO 级别保留 option、准入/拒绝、copy group 合并前后数量、pending plan、copy stream、save/load plan、sync worker 线程启动/退出、每轮 planned H2D launch summary 和 sync worker launch summary；逐 input 的调试日志仍保持 DEBUG。
 - option 关闭、没有可准入 plan，或默认 DP 没有留下 planned group 时，编译期保持 no-op；一旦编译期已经插入本特性 wait 并追加 copy stream，final plan 构建或序列化失败直接返回错误，不再做 late rollback。
 - 已补 builder 级 option-on 最小 feature plan LLT，覆盖 pending plan、standalone `Recv` wait 插入、copy stream id 追加和 plan attr 写出；已补 copy group deadline-aware 排序 LLT，覆盖 input index 顺序与 first consumer 拓扑顺序不一致时按更早 consumer group 先拷贝；已补 full `GraphBuilder` 级正向 LLT，覆盖正常 `GraphBuilder::Build` 自动写出 feature OM；已补 compiler 生成 feature OM 到 runtime loader 的最小契约 LLT，覆盖 `GraphBuilder::Build` 产出的 plan attr 可被 `InputH2DOverlapRuntimePlan::Init` 初始化；已补 `GraphBuilder` option-off、compiler no-plan 到 runtime loader no-op 契约、配置文件路径正向和 no-wait no-op LLT，覆盖 option 关闭或默认策略过滤后不写 plan attr，no-plan `ModelTaskDef` 可被 runtime loader 按 disabled plan 接受，配置文件路径可写出 feature OM，但不能在无真实 wait point 时写 feature OM；已补 `ModelBuilder` 默认策略和 copy stream record 硬件 task 上限 LLT，覆盖默认策略选择 planned group、配置文件显式过滤规则跳过默认 DP，但超过 normal stream 单流 task 上限时保持 no-op；已补 `ModelBuilder` finalization 缺失 wait task 失败 LLT；已补 runtime `NnExecute` no-plan 和 feature plan 执行路径 LLT，覆盖空 `ModelTaskDef` 初始化后沿用原 copy-only 拷贝到 compute stream，copy-only planned H2D 和 refreshable host planned H2D 在 `rtModelExecute` 前入队、planned 输入非 host placement 直接失败、同一 plan 可重复执行、H2D/record event 入队失败时不调用 `rtModelExecute`，且不污染后续执行。系统级端到端执行验证仍待补齐。
 
@@ -212,7 +212,7 @@ H2D overlap 的性能目标是把输入 H2D 推迟到模型执行期，并用前
 ```text
 Minimize:
   sync_h2d_us(legacy_inputs)
-  + max_exposed_wait_us(planned_worker_h2d + event - sync_h2d - cover_compute)
+  + max_exposed_wait_us(planned_worker_h2d + event - cover_compute)
 ```
 
 DP 状态：
@@ -234,7 +234,7 @@ dp[pos] 保存处理完前 pos 个 base group 后的一组 Pareto 状态：
 
 2. base_group[pos..end) 组成一个 planned group:
    worker_us' = state.worker_us + planned_h2d_us(pos..end) + event_us(pos..end)
-   exposed_wait_us = max(0, worker_us' - state.sync_us - cover_compute_us(pos))
+   exposed_wait_us = max(0, worker_us' - cover_compute_us(pos))
    dp[end] <- max_delay_us' = max(state.max_delay_us, exposed_wait_us)
 ```
 
@@ -244,14 +244,13 @@ dp[pos] 保存处理完前 pos 个 base group 后的一组 Pareto 状态：
 
 | 参数 | 初始估计 | 说明 |
 | --- | --- | --- |
-| `compute_op_us` | 2 us/op | 在没有 profiling cost 时，把单流 compute window 内每个可执行算子按 2 us 估算。 |
+| `compute_op_us` | 2 us/op | 在没有 profiling cost 时，把单流 compute window 内每个可执行算子按 2 us 估算；Data/RefData、NetOutput、`_no_task` 节点和 GE Local 节点不计入窗口。 |
 | `h2d_peak_bandwidth_gbps` | 32 GB/s | A2 形态 H2D 峰值带宽估计；A5 等平台可在配置文件中调大。 |
 | `h2d_large_alpha` | 0.31 | 单 item 大于 8 MB 时的有效带宽系数。 |
 | `h2d_mid_alpha` | 0.15 | 单 item 64 KB 到 8 MB 时的有效带宽系数。 |
 | `h2d_small_us` | 6 us/item | 单 item 小于 64 KB 时按固定耗时估计。 |
 | `h2d_small_threshold` | 64 KB | 小 item 阈值。 |
 | `h2d_large_threshold` | 8 MB | 大 item 阈值。 |
-| `batch_copy_base_us` | 待校准 | `aclrtMemcpyBatch` 的单次 API 固定成本；首版可先置 0 或从 example/PB1 日志拟合。 |
 | `h2d_item_us` | 16 us/item | planned worker 路径中每个 batch item 的额外固定成本，用于覆盖 batch 内逐 item 校验、描述构造、unregistered host staging 等非字节带宽开销；legacy sync 路径不套用该项。 |
 | `event_us` | 1 us/event | 每个 planned wait point 对应一次 record/wait 额外开销。 |
 
@@ -262,8 +261,7 @@ legacy_h2d_us(group) =
   sum(bytes_cost(input_k))
 
 planned_h2d_us(group) =
-  batch_copy_base_us
-  + sum(bytes_cost(input_k) + h2d_item_us)
+  sum(bytes_cost(input_k) + h2d_item_us)
 ```
 
 原因是执行期虽然调用 `aclrtMemcpyBatch`，但 batch 内仍是多个 src/dst item，runtime/driver 内部仍可能逐 item 校验、建描述和调度 DMA。PB1 这类小块多 item 网络若按总字节估算，会明显低估 planned H2D 成本。`h2d_item_us` 只修正新增 worker planned 路径；原有 legacy `InputCopy` 路径内部实现不同，暂不共用该固定成本。
@@ -280,7 +278,6 @@ planned_h2d_us(group) =
     "h2d_small_us": 6,
     "h2d_small_threshold": 65536,
     "h2d_large_threshold": 8388608,
-    "batch_copy_base_us": 0,
     "h2d_item_us": 16,
     "event_us": 1
   }
@@ -821,7 +818,7 @@ runtime execute:
 | --- | --- | --- |
 | 资源生命周期管理 | 是 | copy stream/event 通过现有 `stream_list_`、`event_list_` 生命周期创建和释放。 |
 | 是否创建新线程 | 否 | 不新增线程。 |
-| 高频日志 | 是 | `NnExecute` 每次调用路径不新增逐 input INFO 日志；当前编译期 plan 准入路径输出一次 INFO plan summary 和逐 copy group summary，执行期每轮 planned H2D launch summary 仍使用 DEBUG，避免 INFO 日志影响 FPS 统计。 |
+| 高频日志 | 是 | `NnExecute` 每次调用路径不新增逐 input INFO 日志；当前编译期 plan 准入路径输出一次 INFO plan summary 和逐 copy group summary，执行期每轮 planned H2D launch summary 和 sync worker launch summary 使用 INFO，便于默认日志级别下确认执行路径；逐 input 调试日志仍保持 DEBUG。 |
 
 ## 兼容性检查
 

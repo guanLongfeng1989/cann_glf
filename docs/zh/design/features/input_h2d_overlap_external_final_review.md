@@ -254,7 +254,6 @@ base group [64,68) 合并为一个 planned group；
     "h2d_small_us": 6.0,
     "h2d_small_threshold": 65536,
     "h2d_large_threshold": 8388608,
-    "batch_copy_base_us": 0.0,
     "h2d_item_us": 16.0,
     "event_us": 1.0
   }
@@ -272,7 +271,6 @@ base group [64,68) 合并为一个 planned group；
 | `h2d_small_us` | 6.0 | 小于 `h2d_small_threshold` 的输入使用固定 H2D 成本，不按带宽折算。 | 提高后，小输入 legacy H2D 估值上升，DP 更可能认为小输入值得优化。 |
 | `h2d_small_threshold` | 65536 | 小输入阈值，单位 byte。低于该阈值走 `h2d_small_us` 固定估值。 | 提高后，更多输入按小输入固定成本建模；降低后，更多输入按带宽建模。 |
 | `h2d_large_threshold` | 8388608 | 大输入阈值，单位 byte。高于该阈值使用 `h2d_large_alpha`。 | 提高后，较多输入仍按 mid 档估值；降低后，更多输入按 large 档估值。 |
-| `batch_copy_base_us` | 0.0 | 每次 batch copy 调用的固定成本估计。 | 提高后，DP 会减少 planned group 或更倾向合并/保留 legacy；当前默认按 0 处理。 |
 | `h2d_item_us` | 16.0 | planned worker 路径中每个 copy item 的固定额外成本估计，用于刻画多小输入 batch copy 的 per-item 开销。 | 降低后，小输入更容易进入 worker；提高后，DP 对小输入 planned 更保守。 |
 | `event_us` | 1.0 | 每个 planned group 引入的 record/wait event 固定成本估计。 | 提高后，DP 会减少 planned group 数；降低后，DP 更容易接受多段 planned。 |
 

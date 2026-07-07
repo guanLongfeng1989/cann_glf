@@ -491,14 +491,13 @@ Minimize:
 
 | 参数 | 初始值 | 说明 |
 | --- | ---: | --- |
-| `compute_op_us` | 2 us/op | 无 profiling cost 时，单流 compute window 内每个可执行算子的估计耗时。 |
+| `compute_op_us` | 2 us/op | 无 profiling cost 时，单流 compute window 内每个可执行算子的估计耗时；Data/RefData、NetOutput、`_no_task` 节点和 GE Local 节点不计入窗口。 |
 | `compute_scale` | `1/2`、`1/3`、`1/4`、`1/5` 扫描 | 保守压低 compute 估计，用于校准默认值。 |
 | `h2d_peak_bandwidth_gbps` | A2/A3: 32, A5: 64 | 平台 H2D 峰值带宽估计。 |
 | `h2d_large_alpha` | 0.31 | item 大于 8 MB 时的有效带宽系数。 |
 | `h2d_mid_alpha` | 0.15 | item 64 KB 到 8 MB 时的有效带宽系数。 |
 | `h2d_small_us` | 6 us/item | item 小于 64 KB 时的固定耗时。 |
 | `event_us` | 1 us/event | 每个 planned wait point 的 record/wait 额外开销。 |
-| `batch_copy_base_us` | 待校准 | `aclrtMemcpyBatch` 单次 API 固定成本。 |
 
 这些参数首期只作为内部穿刺配置；只配置 `dp_estimation` 时仍走默认 DP。稳定后应固化默认值，避免把过多调参项暴露给普通用户。
 
