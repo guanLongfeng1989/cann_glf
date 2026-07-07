@@ -128,9 +128,7 @@ Status NanoDavinciModel::Init() {
   auto model_task_def = ge_model_->GetModelTaskDefPtr();
   GE_ASSERT_NOTNULL(model_task_def, "[Check][Param] model_task_def is null.");
   auto nano_model_memory_size = runtime_param_.mem_size - runtime_param_.zero_copy_size;
-  auto model_task_def = ge_model_->GetModelTaskDefPtr();
-  GE_ASSERT_NOTNULL(model_task_def, "model_task_def is null");
-  auto nano_model_memory_size = runtime_param_.mem_size - runtime_param_.zero_copy_size;
+  model_task_def->set_memory_size(nano_model_memory_size);
   (void)AttrUtils::SetInt(ge_model_, ATTR_MODEL_MEMORY_SIZE, nano_model_memory_size);
   GELOGI("success init nano davinci model, nano_model_memory_size:%" PRIu64 ", total_mem_size:%" PRIu64 ", zero_copy_size:%" PRId64 ".",
          nano_model_memory_size, runtime_param_.mem_size, runtime_param_.zero_copy_size);
