@@ -1328,6 +1328,7 @@ class GraphCompilerTest : public testing::Test {
     (void)ge::MemManager::Instance().Initialize(mem_type);
     ge::SetAutofusePlatform("2201");
     MockGenerateTask();
+    mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   }
   void TearDown() {
     char runtime2_env[MMPA_MAX_PATH] = {'1'};
@@ -1337,6 +1338,7 @@ class GraphCompilerTest : public testing::Test {
     ge::MemManager::Instance().Finalize();
     OpsKernelBuilderRegistry::GetInstance().Unregister("AiCoreLib");
     OpsKernelBuilderRegistry::GetInstance().Unregister("AIcoreEngine");
+    mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
     unsetenv("ENABLE_DYNAMIC_SHAPE_MULTI_STREAM");
     RTS_STUB_TEARDOWN();
   }
@@ -7128,7 +7130,7 @@ TEST_F(GraphCompilerTest, test_graph_with_autofuse) {
 
   session_0_var_manager->Destroy();
   VarManagerPool::Instance().RemoveVarManager(0);
-  unsetenv("AUTOFUSE_FLAGS");
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   mmSetEnv("ASCEND_OPP_PATH", old_opp_path_env, 1);
   mmSetEnv("LD_LIBRARY_PATH", old_ld_path_env, 1);
   unsetenv("LD_LIBRARY_PATH");
@@ -7176,7 +7178,7 @@ TEST_F(GraphCompilerTest, test_graph_with_autofuse_op_precisious) {
 
   session_0_var_manager->Destroy();
   VarManagerPool::Instance().RemoveVarManager(0);
-  unsetenv("AUTOFUSE_FLAGS");
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   mmSetEnv("ASCEND_OPP_PATH", old_opp_path_env, 1);
   mmSetEnv("LD_LIBRARY_PATH", old_ld_path_env, 1);
   unsetenv("LD_LIBRARY_PATH");
@@ -7231,7 +7233,7 @@ TEST_F(GraphCompilerTest, test_graph_with_autofuse_op_precisious_with_subgraph) 
   }
   session_0_var_manager->Destroy();
   VarManagerPool::Instance().RemoveVarManager(0);
-  unsetenv("AUTOFUSE_FLAGS");
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   mmSetEnv("ASCEND_OPP_PATH", old_opp_path_env, 1);
   mmSetEnv("LD_LIBRARY_PATH", old_ld_path_env, 1);
   unsetenv("LD_LIBRARY_PATH");
@@ -7282,7 +7284,7 @@ TEST_F(GraphCompilerTest, test_graph_with_autofuse_reshape_handle) {
   };
   session_0_var_manager->Destroy();
   VarManagerPool::Instance().RemoveVarManager(0);
-  unsetenv("AUTOFUSE_FLAGS");
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   mmSetEnv("ASCEND_OPP_PATH", old_opp_path_env, 1);
   mmSetEnv("LD_LIBRARY_PATH", old_ld_path_env, 1);
   unsetenv("LD_LIBRARY_PATH");
@@ -7351,7 +7353,7 @@ TEST_F(GraphCompilerTest, test_graph_with_autofuse_withcontrolgraph) {
 
   session_0_var_manager->Destroy();
   VarManagerPool::Instance().RemoveVarManager(0);
-  unsetenv("AUTOFUSE_FLAGS");
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   mmSetEnv("ASCEND_OPP_PATH", old_opp_path_env, 1);
   mmSetEnv("LD_LIBRARY_PATH", old_ld_path_env, 1);
   unsetenv("LD_LIBRARY_PATH");
@@ -7395,7 +7397,7 @@ TEST_F(GraphCompilerTest, test_graph_with_autofuse_single_op) {
 
   session_0_var_manager->Destroy();
   VarManagerPool::Instance().RemoveVarManager(0);
-  unsetenv("AUTOFUSE_FLAGS");
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   ge::GetThreadLocalContext().SetGlobalOption(global_options);
   ge::GetThreadLocalContext().SetGraphOption(graph_options);
   ge::GetThreadLocalContext().SetSessionOption(session_options);

@@ -162,6 +162,7 @@ class MockMmpa : public MmpaStubApiGe {
 }  // namespace
 class HeterogeneousRuntimeTest : public testing::Test {
   void SetUp() {
+    mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
     MmpaStub::GetInstance().SetImpl(std::make_shared<MockMmpa>());
     std::string st_dir_path = ge::PathUtils::Join({ge::EnvPath().GetAirBasePath(), "/tests/dflow/runner/st/"});
     auto real_path = st_dir_path + "st_run_data/json/helper_runtime/host/numa_config.json";
