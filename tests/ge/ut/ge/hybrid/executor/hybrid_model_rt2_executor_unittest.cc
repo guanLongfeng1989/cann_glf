@@ -2391,3 +2391,102 @@ TEST_F(UtestHybridRt2Executor, HandleResult_RecycleWhenCopyOutputsError) {
   EXPECT_EQ(ret, INTERNAL_ERROR);
   RuntimeStub::Reset();
 }
+
+namespace {
+void FillDeviceOutputArgs(HybridModelExecutor::ExecuteArgs &args, const size_t output_num) {
+  auto allocator = NpuMemoryAllocator::GetAllocator();
+  for (size_t i = 0U; i < output_num; ++i) {
+    auto desc = MakeShared<GeTensorDesc>();
+    desc->SetShape(GeShape({2, 2, 2, 2}));  // 16个元素, DT_FLOAT共64字节
+    desc->SetFormat(FORMAT_NCHW);
+    desc->SetDataType(DT_FLOAT);
+    auto tensor_buffer = TensorBuffer::Create(allocator, 1024);
+    args.outputs.emplace_back(TensorValue(shared_ptr<TensorBuffer>(tensor_buffer.release())));
+    args.output_desc.emplace_back(desc);
+  }
+}
+}  // namespace
+
+// 输出D2H批拷贝：多个输出的device->host拷贝合并为一次批量拷贝
+TEST_F(UtestHybridRt2Executor, CopyOutputs_D2H_MultiOutputBatched) {
+  auto graph = ShareGraph::AicoreGraph();
+  graph->TopologicalSorting();
+  GeModelBuilder builder(graph);
+  auto ge_root_model = builder.BuildGeRootModel();
+  HybridModel hybrid_model(ge_root_model);
+  hybrid_model.root_graph_item_.reset(new GraphItem);
+  hybrid_model.root_graph_ = ge_root_model->GetRootGraph();
+  EXPECT_EQ(hybrid_model.Init(), SUCCESS);
+  rtStream_t stream = (void *)0x01;
+  HybridModelRtV2Executor executor_rt_v2(&hybrid_model, 0, stream);
+  EXPECT_EQ(executor_rt_v2.Init(), SUCCESS);
+
+  RuntimeStub::GetInstance()->input_mem_copy_batch_count_ = 0;
+  RuntimeStub::GetInstance()->output_mem_copy_batch_count_ = 0;
+
+  HybridModelExecutor::ExecuteArgs args;
+  FillDeviceOutputArgs(args, 3U);
+  OutputData output_data;
+  std::vector<ge::Tensor> outputs;
+  EXPECT_EQ(executor_rt_v2.CopyOutputs(args, &output_data, outputs), SUCCESS);
+  EXPECT_EQ(outputs.size(), 3U);
+  // 3个输出走批量D2H拷贝
+  EXPECT_EQ(RuntimeStub::GetInstance()->output_mem_copy_batch_count_, 3U);
+  EXPECT_EQ(RuntimeStub::GetInstance()->input_mem_copy_batch_count_, 0U);
+  RuntimeStub::Reset();
+}
+
+// 输出D2H批拷贝：仅一个输出时回退为单次rtMemcpy，不走批量接口
+TEST_F(UtestHybridRt2Executor, CopyOutputs_D2H_SingleOutputNoBatch) {
+  auto graph = ShareGraph::AicoreGraph();
+  graph->TopologicalSorting();
+  GeModelBuilder builder(graph);
+  auto ge_root_model = builder.BuildGeRootModel();
+  HybridModel hybrid_model(ge_root_model);
+  hybrid_model.root_graph_item_.reset(new GraphItem);
+  hybrid_model.root_graph_ = ge_root_model->GetRootGraph();
+  EXPECT_EQ(hybrid_model.Init(), SUCCESS);
+  rtStream_t stream = (void *)0x01;
+  HybridModelRtV2Executor executor_rt_v2(&hybrid_model, 0, stream);
+  EXPECT_EQ(executor_rt_v2.Init(), SUCCESS);
+
+  RuntimeStub::GetInstance()->output_mem_copy_batch_count_ = 0;
+
+  HybridModelExecutor::ExecuteArgs args;
+  FillDeviceOutputArgs(args, 1U);
+  OutputData output_data;
+  std::vector<ge::Tensor> outputs;
+  EXPECT_EQ(executor_rt_v2.CopyOutputs(args, &output_data, outputs), SUCCESS);
+  EXPECT_EQ(outputs.size(), 1U);
+  // 单个输出走单次rtMemcpy, 批量计数为0
+  EXPECT_EQ(RuntimeStub::GetInstance()->output_mem_copy_batch_count_, 0U);
+  RuntimeStub::Reset();
+}
+
+// 输出D2H批拷贝：批量接口不支持时回退为逐个rtMemcpy，整体成功
+TEST_F(UtestHybridRt2Executor, CopyOutputs_D2H_FeatureNotSupportFallback) {
+  auto graph = ShareGraph::AicoreGraph();
+  graph->TopologicalSorting();
+  GeModelBuilder builder(graph);
+  auto ge_root_model = builder.BuildGeRootModel();
+  HybridModel hybrid_model(ge_root_model);
+  hybrid_model.root_graph_item_.reset(new GraphItem);
+  hybrid_model.root_graph_ = ge_root_model->GetRootGraph();
+  EXPECT_EQ(hybrid_model.Init(), SUCCESS);
+  rtStream_t stream = (void *)0x01;
+  HybridModelRtV2Executor executor_rt_v2(&hybrid_model, 0, stream);
+  EXPECT_EQ(executor_rt_v2.Init(), SUCCESS);
+
+  RuntimeStub::GetInstance()->output_mem_copy_batch_count_ = 0;
+
+  HybridModelExecutor::ExecuteArgs args;
+  FillDeviceOutputArgs(args, 2U);
+  OutputData output_data;
+  std::vector<ge::Tensor> outputs;
+  RTS_STUB_RETURN_VALUE(rtsMemcpyBatch, rtError_t, ACL_ERROR_RT_FEATURE_NOT_SUPPORT);
+  EXPECT_EQ(executor_rt_v2.CopyOutputs(args, &output_data, outputs), SUCCESS);
+  EXPECT_EQ(outputs.size(), 2U);
+  // 批量接口不支持, 回退逐个拷贝, 批量计数为0
+  EXPECT_EQ(RuntimeStub::GetInstance()->output_mem_copy_batch_count_, 0U);
+  RuntimeStub::Reset();
+}

@@ -235,8 +235,15 @@ rtError_t RuntimeStub::rtsMemcpyBatch(void **dsts, void **srcs, size_t *sizes, s
   auto stub_return_value = GET_STUB_RETURN_VALUE(rtsMemcpyBatch, rtError_t, RT_ERROR_NONE);
   // 调用成功才计入统计次数
   if (stub_return_value == RT_ERROR_NONE) {
-    input_mem_copy_batch_count_ = num_attrs;
-    batch_memcpy_device_id = attrs[0].dstLoc.id;
+    if ((num_attrs > 0UL) && (attrs[0].srcLoc.type == RT_MEMORY_LOC_DEVICE)) {
+      // D2H输出批拷贝
+      output_mem_copy_batch_count_ = num_attrs;
+      batch_memcpy_device_id = attrs[0].srcLoc.id;
+    } else {
+      // H2D输入批拷贝
+      input_mem_copy_batch_count_ = num_attrs;
+      batch_memcpy_device_id = attrs[0].dstLoc.id;
+    }
   }
   return stub_return_value;
 }

@@ -1074,6 +1074,83 @@ TEST_F(HybridModelAsyncTest, ExecuteWithStreamAsync_execute_model_online_BatchH2
   ge::GetThreadLocalContext().SetGraphOption(options);
 }
 
+namespace {
+// 为RunGraphAsync的HandleResult构造多个device输出, 用于验证输出D2H批拷贝
+void BuildDeviceOutputsForHandleResult(HybridModelExecutor::ExecuteArgs &args, const size_t output_num) {
+  auto allocator = hybrid::NpuMemoryAllocator::GetAllocator();
+  for (size_t i = 0U; i < output_num; ++i) {
+    auto desc = MakeShared<GeTensorDesc>();
+    desc->SetShape(GeShape({2, 2, 2, 2}));  // 16个元素, DT_FLOAT共64字节
+    desc->SetFormat(FORMAT_NCHW);
+    desc->SetDataType(DT_FLOAT);
+    auto tensor_buffer = TensorBuffer::Create(allocator, 1024);
+    args.outputs.emplace_back(TensorValue(shared_ptr<TensorBuffer>(tensor_buffer.release())));
+    args.output_desc.emplace_back(desc);
+  }
+}
+}  // namespace
+
+// RunGraphAsync动态shape输出场景：多个输出默认走D2H批拷贝
+TEST_F(HybridModelAsyncTest, HandleResult_OutputBatchD2h) {
+  auto graph = ShareGraph::AicoreGraph();
+  graph->TopologicalSorting();
+  GeModelBuilder builder(graph);
+  auto ge_root_model = builder.BuildGeRootModel();
+
+  HybridModel hybrid_model(ge_root_model);
+  hybrid_model.root_graph_item_.reset(new GraphItem);
+  hybrid_model.root_graph_ = ge_root_model->GetRootGraph();
+  EXPECT_EQ(hybrid_model.Init(), SUCCESS);
+  EXPECT_TRUE(hybrid_model.execute_by_rt_v2_);
+  rtStream_t stream = (void *)0x01;
+  HybridModelRtV2Executor executor_rt_v2(&hybrid_model, 0, stream);
+  EXPECT_EQ(executor_rt_v2.Init(), SUCCESS);
+  executor_rt_v2.run_ctx_.host_exec_flag_ = false;
+
+  RuntimeStub::GetInstance()->input_mem_copy_batch_count_ = 0;
+  RuntimeStub::GetInstance()->output_mem_copy_batch_count_ = 0;
+
+  HybridModelExecutor::ExecuteArgs args;
+  args.ctrl_args.stream = stream;
+  BuildDeviceOutputsForHandleResult(args, 2U);
+  OutputData output_data;
+  auto ret = executor_rt_v2.HandleResult(SUCCESS, 0, args, &output_data, nullptr);
+  EXPECT_EQ(ret, SUCCESS);
+  // 两个输出合并为一次D2H批拷贝
+  EXPECT_EQ(RuntimeStub::GetInstance()->output_mem_copy_batch_count_, 2);
+  EXPECT_EQ(RuntimeStub::GetInstance()->input_mem_copy_batch_count_, 0);
+  RuntimeStub::Reset();
+}
+
+// RunGraphAsync动态shape输出场景：批量接口不支持时回退为逐个D2H拷贝, 整体成功
+TEST_F(HybridModelAsyncTest, HandleResult_OutputBatchD2h_NotSupport) {
+  auto graph = ShareGraph::AicoreGraph();
+  graph->TopologicalSorting();
+  GeModelBuilder builder(graph);
+  auto ge_root_model = builder.BuildGeRootModel();
+
+  HybridModel hybrid_model(ge_root_model);
+  hybrid_model.root_graph_item_.reset(new GraphItem);
+  hybrid_model.root_graph_ = ge_root_model->GetRootGraph();
+  EXPECT_EQ(hybrid_model.Init(), SUCCESS);
+  rtStream_t stream = (void *)0x01;
+  HybridModelRtV2Executor executor_rt_v2(&hybrid_model, 0, stream);
+  EXPECT_EQ(executor_rt_v2.Init(), SUCCESS);
+  executor_rt_v2.run_ctx_.host_exec_flag_ = false;
+
+  RuntimeStub::GetInstance()->output_mem_copy_batch_count_ = 0;
+
+  HybridModelExecutor::ExecuteArgs args;
+  args.ctrl_args.stream = stream;
+  BuildDeviceOutputsForHandleResult(args, 2U);
+  OutputData output_data;
+  RTS_STUB_RETURN_VALUE(rtsMemcpyBatch, rtError_t, ACL_ERROR_RT_FEATURE_NOT_SUPPORT);
+  auto ret = executor_rt_v2.HandleResult(SUCCESS, 0, args, &output_data, nullptr);
+  EXPECT_EQ(ret, SUCCESS);
+  // 批量接口不支持, 回退逐个D2H拷贝, 批量计数为0
+  EXPECT_EQ(RuntimeStub::GetInstance()->output_mem_copy_batch_count_, 0);
+  RuntimeStub::Reset();
+}
 
 TEST_F(HybridModelAsyncTest, Execute_Success_SkipBatchMemcpyWhenSizeIsZero) {
   auto graph = ShareGraph::AicoreGraph();

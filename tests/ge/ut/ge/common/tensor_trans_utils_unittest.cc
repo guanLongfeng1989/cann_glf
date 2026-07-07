@@ -334,4 +334,74 @@ TEST_F(UtestTensorTransUtils, ContructRtShapeFromVector) {
   auto rt_shape =TensorTransUtils::ContructRtShapeFromVector({1});
   EXPECT_EQ(rt_shape.GetDimNum(), 1);
 }
+
+// 输出D2H批拷贝相关用例（校验批拷贝参数方向及基本流程）
+class UtestBatchMemcpyD2H : public testing::Test {};
+
+// D2H方向：srcLoc为device(带device id)，dstLoc为host
+TEST_F(UtestBatchMemcpyD2H, AddMemcpyBatchParam_D2H_SetAttrCorrectly) {
+  MemcpyBatchParam batch_param;
+  batch_param.kind = RT_MEMCPY_DEVICE_TO_HOST;
+  batch_param.device_id = 3;
+  uint8_t dst[16] = {};
+  uint8_t src[16] = {};
+  MemcpyParam param{dst, sizeof(dst), src, sizeof(src), 0U};
+  TensorTransUtils::AddMemcpyBatchParam(param, batch_param);
+
+  ASSERT_EQ(batch_param.attrs.size(), 1U);
+  EXPECT_EQ(batch_param.attrs[0].srcLoc.type, RT_MEMORY_LOC_DEVICE);
+  EXPECT_EQ(batch_param.attrs[0].srcLoc.id, 3U);
+  EXPECT_EQ(batch_param.attrs[0].dstLoc.type, RT_MEMORY_LOC_HOST);
+  EXPECT_EQ(batch_param.dsts[0], static_cast<void *>(dst));
+  EXPECT_EQ(batch_param.srcs[0], static_cast<void *>(src));
+  EXPECT_EQ(batch_param.attr_idxs[0], 0U);
+}
+
+// 默认H2D方向保持不变（输入批拷贝向后兼容）
+TEST_F(UtestBatchMemcpyD2H, AddMemcpyBatchParam_DefaultKeepsH2D) {
+  MemcpyBatchParam batch_param;  // 默认kind为H2D
+  batch_param.device_id = 7;
+  uint8_t dst[16] = {};
+  uint8_t src[16] = {};
+  MemcpyParam param{dst, sizeof(dst), src, sizeof(src), 0U};
+  TensorTransUtils::AddMemcpyBatchParam(param, batch_param);
+
+  ASSERT_EQ(batch_param.attrs.size(), 1U);
+  EXPECT_EQ(batch_param.attrs[0].srcLoc.type, RT_MEMORY_LOC_HOST);
+  EXPECT_EQ(batch_param.attrs[0].dstLoc.type, RT_MEMORY_LOC_DEVICE);
+  EXPECT_EQ(batch_param.attrs[0].dstLoc.id, 7U);
+}
+
+// D2H多个拷贝项：依次登记后各数组长度一致，方向均为D2H
+TEST_F(UtestBatchMemcpyD2H, AddMemcpyBatchParam_D2H_MultiParamsAligned) {
+  MemcpyBatchParam batch_param;
+  batch_param.kind = RT_MEMCPY_DEVICE_TO_HOST;
+  batch_param.device_id = 1;
+  std::vector<std::vector<uint8_t>> dsts(3, std::vector<uint8_t>(16U));
+  std::vector<std::vector<uint8_t>> srcs(3, std::vector<uint8_t>(16U));
+  for (size_t i = 0U; i < 3U; ++i) {
+    MemcpyParam param{dsts[i].data(), 16U, srcs[i].data(), 16U, i};
+    TensorTransUtils::AddMemcpyBatchParam(param, batch_param);
+  }
+
+  ASSERT_EQ(batch_param.dsts.size(), 3U);
+  EXPECT_EQ(batch_param.srcs.size(), 3U);
+  EXPECT_EQ(batch_param.src_sizes.size(), 3U);
+  EXPECT_EQ(batch_param.attrs.size(), 3U);
+  EXPECT_EQ(batch_param.attr_idxs.size(), 3U);
+  for (size_t i = 0U; i < 3U; ++i) {
+    EXPECT_EQ(batch_param.attrs[i].srcLoc.type, RT_MEMORY_LOC_DEVICE);
+    EXPECT_EQ(batch_param.attrs[i].dstLoc.type, RT_MEMORY_LOC_HOST);
+    EXPECT_EQ(batch_param.attr_idxs[i], i);
+  }
+  // 多个拷贝项触发批量接口
+  EXPECT_EQ(TensorTransUtils::TryBatchMemcpy(batch_param), SUCCESS);
+}
+
+// 空批量参数：直接返回成功
+TEST_F(UtestBatchMemcpyD2H, TryBatchMemcpy_EmptyParamSuccess) {
+  MemcpyBatchParam batch_param;
+  batch_param.kind = RT_MEMCPY_DEVICE_TO_HOST;
+  EXPECT_EQ(TensorTransUtils::TryBatchMemcpy(batch_param), SUCCESS);
+}
 }

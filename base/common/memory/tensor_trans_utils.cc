@@ -519,12 +519,20 @@ std::vector<gert::Tensor> TensorTransUtils::ShareFromGertTenosrs(const std::vect
 }
 
 void TensorTransUtils::AddMemcpyBatchParam(const MemcpyParam &param, MemcpyBatchParam &memcpy_batch_params) {
-  GELOGD("Prepare data for batch memcpy, idx: %zu", param.idx);
-  rtMemcpyBatchAttr attr;
-  // 仅支持H2D
-  attr.srcLoc.type = RT_MEMORY_LOC_HOST;
-  attr.dstLoc.type = RT_MEMORY_LOC_DEVICE;
-  attr.dstLoc.id = memcpy_batch_params.device_id;
+  GELOGD("Prepare data for batch memcpy, idx: %zu, kind: %d", param.idx,
+         static_cast<int32_t>(memcpy_batch_params.kind));
+  rtMemcpyBatchAttr attr{};
+  if (memcpy_batch_params.kind == RT_MEMCPY_DEVICE_TO_HOST) {
+    // 输出批拷贝D2H
+    attr.srcLoc.type = RT_MEMORY_LOC_DEVICE;
+    attr.srcLoc.id = memcpy_batch_params.device_id;
+    attr.dstLoc.type = RT_MEMORY_LOC_HOST;
+  } else {
+    // 输入批拷贝H2D
+    attr.srcLoc.type = RT_MEMORY_LOC_HOST;
+    attr.dstLoc.type = RT_MEMORY_LOC_DEVICE;
+    attr.dstLoc.id = memcpy_batch_params.device_id;
+  }
 
   memcpy_batch_params.dsts.emplace_back(param.dst);
   memcpy_batch_params.dst_aligned_sizes.emplace_back(param.dst_aligned_size);
@@ -540,9 +548,9 @@ Status TensorTransUtils::TryBatchMemcpy(MemcpyBatchParam &args) {
     return SUCCESS;
   }
   if (args.dsts.size() == 1) {
-    GELOGW("The switch of input_batch_cpy is open but only one input remains, not enable batch memcpy");
+    GELOGW("The switch of batch_cpy is open but only one tensor remains, not enable batch memcpy");
     GE_ASSERT_TRUE(args.dst_aligned_sizes.size() == 1);
-    return rtMemcpy(args.dsts[0],args.dst_aligned_sizes[0], args.srcs[0], args.src_sizes[0], RT_MEMCPY_HOST_TO_DEVICE);
+    return rtMemcpy(args.dsts[0], args.dst_aligned_sizes[0], args.srcs[0], args.src_sizes[0], args.kind);
   }
   size_t fail_idx = -1;
   rtError_t ret =
@@ -553,7 +561,7 @@ Status TensorTransUtils::TryBatchMemcpy(MemcpyBatchParam &args) {
     GELOGW("Batch memcpy not supported, ret=%d, fallback to individual memcpy.", ret);
     for (size_t i = 0; i < args.srcs.size(); ++i) {
       GE_ASSERT_RT_OK(rtMemcpy(args.dsts[i], args.dst_aligned_sizes[i], args.srcs[i],
-        args.src_sizes[i], RT_MEMCPY_HOST_TO_DEVICE));
+        args.src_sizes[i], args.kind));
     }
     GELOGI("Fallback individual memcpy completed successfully for %zu items", args.dsts.size());
     return SUCCESS;

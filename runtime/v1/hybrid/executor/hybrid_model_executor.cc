@@ -244,6 +244,13 @@ Status HybridModelExecutor::CopyOutputs(HybridModelExecutor::ExecuteArgs &args, 
   }
 
   GELOGD("Number of outputs = %zu", output_tensor_desc_list.size());
+  // 动态shape输出默认使能D2H批拷贝，将各输出的device->host拷贝合并为一次批量拷贝
+  int32_t device_id = 0;
+  (void)rtGetDevice(&device_id);
+  MemcpyBatchParam memcpy_batch_param;
+  memcpy_batch_param.kind = RT_MEMCPY_DEVICE_TO_HOST;
+  memcpy_batch_param.device_id = device_id;
+  size_t batch_idx = 0U;
   for (size_t i = 0U; i < output_tensors.size(); ++i) {
     GELOGD("Start to process output[%zu]", i);
     auto &output_tensor = output_tensors[i];
@@ -294,8 +301,11 @@ Status HybridModelExecutor::CopyOutputs(HybridModelExecutor::ExecuteArgs &args, 
         GE_CHECK_NOTNULL(aligned_ptr);
         auto data_buf = aligned_ptr->MutableGet();
         GE_CHECK_NOTNULL(data_buf);
-        GE_CHK_RT_RET(rtMemcpy(data_buf, static_cast<uint64_t>(output_size), output_tensor.GetData(),
-                               static_cast<uint64_t>(output_size), RT_MEMCPY_DEVICE_TO_HOST));
+        // host内存由下方的ge_tensor(outputs)持有，批拷贝在循环结束后统一执行，此处仅登记拷贝参数
+        MemcpyParam memcpy_param {data_buf, static_cast<uint64_t>(output_size),
+                                  const_cast<void *>(output_tensor.GetData()),
+                                  static_cast<uint64_t>(output_size), batch_idx++};
+        TensorTransUtils::AddMemcpyBatchParam(memcpy_param, memcpy_batch_param);
         GeTensor ge_tensor(ge_tensor_desc);
         ge_tensor.SetData(aligned_ptr, static_cast<size_t>(output_size));
         output_data->blobs.emplace_back(data_buf, static_cast<uint32_t>(output_size), false);
@@ -315,6 +325,10 @@ Status HybridModelExecutor::CopyOutputs(HybridModelExecutor::ExecuteArgs &args, 
            tensor_desc->GetShape().ToString().c_str(), output_size);
   }
 
+  if (!memcpy_batch_param.dsts.empty()) {
+    GE_CHK_STATUS_RET(TensorTransUtils::TryBatchMemcpy(memcpy_batch_param),
+                      "[Invoke][TryBatchMemcpy]Failed to batch copy outputs to host, model_id = %u.", model_id_);
+  }
   return SUCCESS;
 }
 
@@ -327,6 +341,13 @@ Status HybridModelExecutor::CopyOutputs(const std::vector<gert::Tensor> &executo
   std::vector<gert::Tensor> &uer_outputs) const {
   uer_outputs.clear();
   uer_outputs.reserve(executor_outputs.size());
+  // 动态shape输出默认使能D2H批拷贝，将各输出的device->host拷贝合并为一次批量拷贝
+  int32_t device_id = 0;
+  (void)rtGetDevice(&device_id);
+  MemcpyBatchParam memcpy_batch_param;
+  memcpy_batch_param.kind = RT_MEMCPY_DEVICE_TO_HOST;
+  memcpy_batch_param.device_id = device_id;
+  size_t batch_idx = 0U;
   for (size_t i = 0U; i < executor_outputs.size(); ++i) {
     GELOGD("Start to process output[%zu]", i);
     const auto &arg_output = executor_outputs.at(i);
@@ -371,8 +392,11 @@ Status HybridModelExecutor::CopyOutputs(const std::vector<gert::Tensor> &executo
         GE_CHECK_NOTNULL(aligned_ptr);
         auto data_buf = aligned_ptr->MutableGet();
         GE_CHECK_NOTNULL(data_buf);
-        GE_CHK_RT_RET(rtMemcpy(data_buf, static_cast<uint64_t>(output_size), arg_output.GetAddr(),
-                               static_cast<uint64_t>(output_size), RT_MEMCPY_DEVICE_TO_HOST));
+        // host内存由下方的host_tensor(uer_outputs)持有，批拷贝在循环结束后统一执行，此处仅登记拷贝参数
+        MemcpyParam memcpy_param {data_buf, static_cast<uint64_t>(output_size),
+                                  const_cast<void *>(arg_output.GetAddr()),
+                                  static_cast<uint64_t>(output_size), batch_idx++};
+        TensorTransUtils::AddMemcpyBatchParam(memcpy_param, memcpy_batch_param);
         GeTensor ge_tensor;
         ge_tensor.SetData(aligned_ptr, static_cast<size_t>(output_size));
         gert::Tensor host_tensor;
@@ -395,6 +419,11 @@ Status HybridModelExecutor::CopyOutputs(const std::vector<gert::Tensor> &executo
     GELOGD("Output[%zu] added, type = %s, shape = [%s], size = %ld", i,
            TypeUtils::DataTypeToSerialString(arg_output.GetDataType()).c_str(),
            ge_shape.ToString().c_str(), output_size);
+  }
+
+  if (!memcpy_batch_param.dsts.empty()) {
+    GE_CHK_STATUS_RET(TensorTransUtils::TryBatchMemcpy(memcpy_batch_param),
+                      "[Invoke][TryBatchMemcpy]Failed to batch copy outputs to host, model_id = %u.", model_id_);
   }
   return SUCCESS;
 }

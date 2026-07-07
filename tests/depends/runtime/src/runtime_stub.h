@@ -377,6 +377,7 @@ class RuntimeStub {
   std::vector<rtStream_t> model_bind_streams_;
   std::vector<rtStream_t> model_unbind_streams_;
   size_t input_mem_copy_batch_count_{0UL};
+  size_t output_mem_copy_batch_count_{0UL};
   int32_t cur_device_id = 0;
   int32_t batch_memcpy_device_id = 0;
 };
