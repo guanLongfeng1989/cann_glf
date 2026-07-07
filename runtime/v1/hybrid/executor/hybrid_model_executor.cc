@@ -246,7 +246,7 @@ Status HybridModelExecutor::CopyOutputs(HybridModelExecutor::ExecuteArgs &args, 
   GELOGD("Number of outputs = %zu", output_tensor_desc_list.size());
   // 动态shape输出默认使能D2H批拷贝，将各输出的device->host拷贝合并为一次批量拷贝
   int32_t device_id = 0;
-  (void)rtGetDevice(&device_id);
+  GE_CHK_RT_RET(rtGetDevice(&device_id));
   MemcpyBatchParam memcpy_batch_param;
   memcpy_batch_param.kind = RT_MEMCPY_DEVICE_TO_HOST;
   memcpy_batch_param.device_id = device_id;
@@ -301,7 +301,8 @@ Status HybridModelExecutor::CopyOutputs(HybridModelExecutor::ExecuteArgs &args, 
         GE_CHECK_NOTNULL(aligned_ptr);
         auto data_buf = aligned_ptr->MutableGet();
         GE_CHECK_NOTNULL(data_buf);
-        // host内存由下方的ge_tensor(outputs)持有，批拷贝在循环结束后统一执行，此处仅登记拷贝参数
+        // host内存由下方的ge_tensor(outputs)持有，批拷贝在循环结束后统一执行，
+        // 此处仅登记拷贝参数。
         MemcpyParam memcpy_param {data_buf, static_cast<uint64_t>(output_size),
                                   const_cast<void *>(output_tensor.GetData()),
                                   static_cast<uint64_t>(output_size), batch_idx++};
@@ -343,7 +344,7 @@ Status HybridModelExecutor::CopyOutputs(const std::vector<gert::Tensor> &executo
   uer_outputs.reserve(executor_outputs.size());
   // 动态shape输出默认使能D2H批拷贝，将各输出的device->host拷贝合并为一次批量拷贝
   int32_t device_id = 0;
-  (void)rtGetDevice(&device_id);
+  GE_CHK_RT_RET(rtGetDevice(&device_id));
   MemcpyBatchParam memcpy_batch_param;
   memcpy_batch_param.kind = RT_MEMCPY_DEVICE_TO_HOST;
   memcpy_batch_param.device_id = device_id;
@@ -392,7 +393,8 @@ Status HybridModelExecutor::CopyOutputs(const std::vector<gert::Tensor> &executo
         GE_CHECK_NOTNULL(aligned_ptr);
         auto data_buf = aligned_ptr->MutableGet();
         GE_CHECK_NOTNULL(data_buf);
-        // host内存由下方的host_tensor(uer_outputs)持有，批拷贝在循环结束后统一执行，此处仅登记拷贝参数
+        // host内存由下方的host_tensor(uer_outputs)持有，批拷贝在循环结束后统一执行，
+        // 此处仅登记拷贝参数。
         MemcpyParam memcpy_param {data_buf, static_cast<uint64_t>(output_size),
                                   const_cast<void *>(arg_output.GetAddr()),
                                   static_cast<uint64_t>(output_size), batch_idx++};

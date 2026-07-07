@@ -15,7 +15,7 @@
 #include "exe_graph/runtime/tensor.h"
 #include "graph/tensor.h"
 #include "graph/ge_tensor.h"
-#include "mem_base.h"
+#include "runtime/mem.h"
 namespace ge {
 
 struct MemcpyBatchParam {
