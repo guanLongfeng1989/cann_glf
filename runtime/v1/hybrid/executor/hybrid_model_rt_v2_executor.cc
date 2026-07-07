@@ -12,6 +12,8 @@
 
 #include <sys/syscall.h>
 #include <sys/mman.h>
+#include <time.h>
+#include <stdio.h>
 #include <memory>
 #include "lowering/model_converter.h"
 #include "framework/runtime/model_v2_executor.h"
@@ -703,8 +705,16 @@ static void InitTraningTraceInfo(const ComputeGraphPtr compute_graph,
 }
 
 Status HybridModelRtV2Executor::CheckInputIsOnDevice() {
-  // 如果输入Data是kOnDeviceHbm，后续rt2 lowering时就会减少构图，避免执行时判断是否需要H2D
   if (!run_ctx_.host_exec_flag_ && IsInputPlacementOnDeviceHbm()) {
+    for (size_t i = 0U; i < num_inputs_; i++) {
+      GE_ASSERT_TRUE(rt_inputs_[i]->GetPlacement() == gert::kOnDeviceHbm);
+    }
+  }
+  return SUCCESS;
+}
+
+Status HybridModelRtV2Executor::CheckInputIsOnDeviceNoStr() {
+  if (!run_ctx_.host_exec_flag_) {
     for (size_t i = 0U; i < num_inputs_; i++) {
       GE_ASSERT_TRUE(rt_inputs_[i]->GetPlacement() == gert::kOnDeviceHbm);
     }
@@ -872,11 +882,28 @@ Status HybridModelRtV2Executor::ExecuteOnlineModel(const InputData &input_data, 
 Status HybridModelRtV2Executor::ExecuteOnlineModel(const std::vector<gert::Tensor> &inputs,
                                                    std::shared_ptr<ModelListener> listener) {
   GELOGI("HybridModel will execute in rt2.0 mode");
+  struct timespec ts_enter;
+  clock_gettime(CLOCK_REALTIME, &ts_enter);
+  int64_t ts_enter_ns = (int64_t)ts_enter.tv_sec * 1000000000 + ts_enter.tv_nsec;
   HybridModelExecutor::CtrlArgs ctr_args;
   GE_TIMESTAMP_START(Execute);
   std::vector<gert::Tensor> outputs;
   auto execute_status = Execute(inputs, outputs, ctr_args);
   GE_TIMESTAMP_END(Execute, "HybridModelRtV2Executor::Execute");
+  printf("[thj_ts] exec_detail to_exec=%lld to_alloc=%lld to_input_loop=%lld to_h2d=%lld h2d_cost=%lld "
+         "host_exec_flag=%d input_on_device_hbm=%d num_inputs=%zu "
+         "check_with_str=%lld check_no_str=%lld check_diff=%lld\n",
+         (long long)(ctr_args.ts[0] - ts_enter_ns),
+         (long long)(ctr_args.ts[1] - ctr_args.ts[0]),
+         (long long)(ctr_args.ts[2] - ctr_args.ts[1]),
+         (long long)(ctr_args.ts[3] > 0 ? ctr_args.ts[3] - ctr_args.ts[2] : 0),
+         (long long)ctr_args.ts[4],
+         ctr_args.host_exec_flag,
+         ctr_args.input_on_device_hbm,
+         num_inputs_,
+         (long long)ctr_args.check_with_str,
+         (long long)ctr_args.check_no_str,
+         (long long)(ctr_args.check_with_str - ctr_args.check_no_str));
   iterator_count_++;
   GELOGI("run iterator count is %lu, model_id: %u", iterator_count_, model_->GetModelId());
   ge::ScopeGuard guarder([this]() { StepDoneV2(); });
@@ -1448,11 +1475,17 @@ Status HybridModelRtV2Executor::Execute(const std::vector<gert::Tensor> &inputs,
   gert::ModelExecuteArg model_args;
   model_args.stream = ctrl_args.stream != nullptr ? ctrl_args.stream : stream_;
   GELOGI("Start execute hybrid model v2 executor of graph %s, stream: %p", name_.c_str(), model_args.stream);
+  struct timespec ts_execute_enter;
+  clock_gettime(CLOCK_REALTIME, &ts_execute_enter);
+  ctrl_args.ts[0] = (int64_t)ts_execute_enter.tv_sec * 1000000000 + ts_execute_enter.tv_nsec;
   const auto allocators = allocator_manager_.GetAllocator(run_ctx_.graph_name_, model_args.stream);
   GE_ASSERT_NOTNULL(allocators, "Failed get scalable allocators");
   auto *allocator =
       allocators->GetAllocator(gert::kOnDeviceHbm, static_cast<size_t>(gert::AllocatorUsage::kAllocNodeOutput));
   GE_ASSERT_NOTNULL(allocator, "Failed get scalable allocator");
+  struct timespec ts_alloc;
+  clock_gettime(CLOCK_REALTIME, &ts_alloc);
+  ctrl_args.ts[1] = (int64_t)ts_alloc.tv_sec * 1000000000 + ts_alloc.tv_nsec;
   auto mem_synchronizer = dynamic_cast<gert::memory::MemSynchronizer*>(allocator);
   std::vector<MemBlock *> input_mem_block;
   auto free_mem_block_callback = [&input_mem_block] () {
@@ -1513,10 +1546,39 @@ Status HybridModelRtV2Executor::Execute(const std::vector<gert::Tensor> &inputs,
     }
     GELOGI("  Input %zu %s", i, DebugString(*ref_input).c_str());
   }
+  struct timespec ts_input_loop_done;
+  clock_gettime(CLOCK_REALTIME, &ts_input_loop_done);
+  ctrl_args.ts[2] = (int64_t)ts_input_loop_done.tv_sec * 1000000000 + ts_input_loop_done.tv_nsec;
+  ctrl_args.host_exec_flag = static_cast<int32_t>(run_ctx_.host_exec_flag_);
+  ctrl_args.input_on_device_hbm = static_cast<int32_t>(IsInputPlacementOnDeviceHbm());
+  for (int i = 0; i < 10000; ++i) {
+    (void)CheckInputIsOnDevice();
+  }
+  {
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_REALTIME, &t0);
+    for (int i = 0; i < 1000; ++i) {
+      (void)CheckInputIsOnDevice();
+    }
+    clock_gettime(CLOCK_REALTIME, &t1);
+    ctrl_args.check_with_str = (int64_t)(t1.tv_sec - t0.tv_sec) * 1000000000 + (t1.tv_nsec - t0.tv_nsec);
+    clock_gettime(CLOCK_REALTIME, &t0);
+    for (int i = 0; i < 1000; ++i) {
+      (void)CheckInputIsOnDeviceNoStr();
+    }
+    clock_gettime(CLOCK_REALTIME, &t1);
+    ctrl_args.check_no_str = (int64_t)(t1.tv_sec - t0.tv_sec) * 1000000000 + (t1.tv_nsec - t0.tv_nsec);
+  }
   GE_ASSERT_SUCCESS(CheckInputIsOnDevice());
 
   if (!memcpy_batch_params_.dsts.empty()) {
+    struct timespec ts_h2d_start, ts_h2d_end;
+    clock_gettime(CLOCK_REALTIME, &ts_h2d_start);
     GE_ASSERT_SUCCESS(TensorTransUtils::TryBatchMemcpy(memcpy_batch_params_));
+    clock_gettime(CLOCK_REALTIME, &ts_h2d_end);
+    ctrl_args.ts[3] = (int64_t)ts_h2d_start.tv_sec * 1000000000 + ts_h2d_start.tv_nsec;
+    ctrl_args.ts[4] = (int64_t)(ts_h2d_end.tv_sec - ts_h2d_start.tv_sec) * 1000000000 +
+                      (ts_h2d_end.tv_nsec - ts_h2d_start.tv_nsec);
   }
 
   outputs.clear();

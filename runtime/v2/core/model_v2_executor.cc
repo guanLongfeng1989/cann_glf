@@ -12,6 +12,8 @@
 #include "runtime/exe_graph_executor.h"
 
 #include <utility>
+#include <chrono>
+#include <time.h>
 #include "framework/common/debug/ge_log.h"
 #include "builder/model_v2_executor_builder.h"
 #include "register/kernel_registry.h"
@@ -245,8 +247,10 @@ ge::graphStatus ModelV2Executor::Execute(const ModelExecuteArg &arg, Tensor **in
   GE_RETURN_IF_ERROR(graph_executor.SpecifyOutputs(reinterpret_cast<void *const *>(outputs), output_num));
 
   if (subscribers_.IsEnable()) {
+    printf("***************thj start to graph_executor.Execute scriber modify\n");
     return graph_executor.Execute(kMainExeGraph, &subscribers_.GetSubscriber(kMainExeGraph));
   } else {
+    printf("***************thj start to graph_executor.Execute modify\n");
     return graph_executor.Execute();
   }
 }

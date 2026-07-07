@@ -9,6 +9,7 @@
  */
 
 #include "session_v2/ge_session_manager.h"
+#include <cstdlib>
 #include <memory>
 #include <utility>
 #include "common/plugin/ge_make_unique_util.h"
@@ -56,7 +57,14 @@ Status GeSessionManager::CreateSession(const std::map<std::string, std::string> 
     return GE_SESSION_MANAGER_NOT_INIT;
   }
 
-  for (const auto &item : options) {
+  std::map<std::string, std::string> session_options = options;
+  const char *const_lifecycle_env = getenv("GE_ENABLE_CONST_LIFECYCLE_SESSION");
+  if ((const_lifecycle_env != nullptr) && (std::string(const_lifecycle_env) == "1")) {
+    session_options["ge.constLifecycle"] = "session";
+    GELOGI("Env GE_ENABLE_CONST_LIFECYCLE_SESSION is enabled, set ge.constLifecycle to session.");
+  }
+
+  for (const auto &item : session_options) {
     GELOGI("GE option: %s, value: %s.", item.first.c_str(), item.second.c_str());
   }
 
@@ -68,7 +76,7 @@ Status GeSessionManager::CreateSession(const std::map<std::string, std::string> 
     return nextSessionIdRet;
   }
 
-  InnerGeSessionPtr sessionPtr = MakeShared<InnerGeSession>(next_session_id, options);
+  InnerGeSessionPtr sessionPtr = MakeShared<InnerGeSession>(next_session_id, session_options);
   if (sessionPtr == nullptr) {
     return MEMALLOC_FAILED;
   }

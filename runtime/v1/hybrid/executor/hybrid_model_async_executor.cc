@@ -9,6 +9,8 @@
  */
 
 #include "hybrid/executor/hybrid_model_async_executor.h"
+#include <time.h>
+#include <stdio.h>
 #include "base/err_mgr.h"
 #include "graph/load/model_manager/model_utils.h"
 #include "graph/utils/tensor_utils.h"
@@ -303,6 +305,9 @@ Status HybridModelAsyncExecutor::RunInternalV2() {
     // Model indeedly start running
     GE_IF_BOOL_EXEC((args == nullptr) || (ret != SUCCESS),
       GELOGI("data_wrapper is null!, ret = %u", ret); continue);
+    struct timespec ts_now;
+    clock_gettime(CLOCK_REALTIME, &ts_now);
+    args->ts[4] = (int64_t)ts_now.tv_sec * 1000000000 + ts_now.tv_nsec;
 
     GELOGI("Getting the input data, model_id:[%u]", model_id_);
     GE_IF_BOOL_EXEC(!run_flag_, break);
@@ -311,6 +316,17 @@ Status HybridModelAsyncExecutor::RunInternalV2() {
     GELOGI("Model thread Run begin, model id:[%u].", model_id_);
 
     ret = executor_->ExecuteOnlineModel(args->input_tensor, listener_);
+    printf("[thj_ts] graph_id=%u ts[0]=%lld ts[1]=%lld ts[2]=%lld ts[3]=%lld ts[5]=%lld ts[4]=%lld "
+           "q1_wait=%lld prerun=%lld q2_wait=%lld runthread=%lld q3_wait=%lld total=%lld\n",
+           args->graph_id,
+           (long long)args->ts[0], (long long)args->ts[1], (long long)args->ts[2],
+           (long long)args->ts[3], (long long)args->ts[5], (long long)args->ts[4],
+           (long long)(args->ts[1] - args->ts[0]),
+           (long long)(args->ts[2] - args->ts[1]),
+           (long long)(args->ts[3] - args->ts[2]),
+           (long long)(args->ts[5] - args->ts[3]),
+           (long long)(args->ts[4] - args->ts[5]),
+           (long long)(args->ts[4] - args->ts[0]));
     if (ret != SUCCESS) {
       GELOGI("Executor execute model:[%u] is not success.", model_id_);
       continue;

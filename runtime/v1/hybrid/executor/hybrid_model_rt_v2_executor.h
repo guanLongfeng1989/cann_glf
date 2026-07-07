@@ -158,6 +158,7 @@ class HybridModelRtV2Executor : public HybridModelExecutor {
   Status PostProcResult(std::vector<GeTensor> &outputs) const;
   Status InitCtx();
   Status CheckInputIsOnDevice();
+  Status CheckInputIsOnDeviceNoStr();
   Status AllocatorRecycle(const rtStream_t stream) const;
   Status RecycleOutputs(HybridModelExecutor::ExecuteArgs &args, const rtStream_t stream) const;
   Status RecycleOutputs(std::vector<gert::Tensor> &outputs, const rtStream_t stream) const;
