@@ -35,20 +35,24 @@ Status MemcpyAsyncTaskCodeBuilder::Contribute(TaskSemanticContributeContext &con
 
   CheckIoRefresh(context);
 
-  dst_max_ = memcpy_async.dst_max();
-  count_ = memcpy_async.count();
-  kind_ = memcpy_async.kind();
+  build_data_.dst_max = memcpy_async.dst_max();
+  build_data_.count = memcpy_async.count();
+  build_data_.kind = memcpy_async.kind();
 
-  if (io_refresh_) {
+  if (build_data_.io_refresh) {
     SetupIoAddrRefresh(context);
-    kind_ = RT_MEMCPY_ADDR_DEVICE_TO_DEVICE;
+    build_data_.kind = RT_MEMCPY_ADDR_DEVICE_TO_DEVICE;
   }
   GE_ASSERT_TRUE(header_.stream_id < context.runtime->stream_num, "[OM2][Check][Param] stream list size:%u, cur:%u!",
                  context.runtime->stream_num, header_.stream_id);
   GELOGI("Memcpy Async Task Codegen: op[%s], dst max[%" PRIu64 "], count[%" PRIu64 "], kind[%u], stream id[%u].",
-         context.op_desc->GetName().c_str(), dst_max_, count_, kind_, header_.stream_id);
+         context.op_desc->GetName().c_str(), build_data_.dst_max, build_data_.count, build_data_.kind,
+         header_.stream_id);
   GELOGI("op_index %u, op_id %" PRId64, memcpy_async.op_index(), context.op_desc->GetId());
-  GE_ASSERT_SUCCESS(AssembleBuildData());
+  build_data_.stream_id = header_.stream_id;
+  build_data_.ordered_args.push_back(TaskCodeBuilderUtil::ConvertAddrDesc(input_addr_node_));
+  build_data_.ordered_args.push_back(TaskCodeBuilderUtil::ConvertAddrDesc(output_addr_node_));
+  build_data_.args_table_idx = static_cast<uint32_t>(entry_.has_value() ? entry_->table_index : 0U);
   return SUCCESS;
 }
 
@@ -66,7 +70,7 @@ void MemcpyAsyncTaskCodeBuilder::ResolveInternalIndex(TaskSemanticContributeCont
 void MemcpyAsyncTaskCodeBuilder::CheckIoRefresh(TaskSemanticContributeContext &context) {
   for (auto &item : context.model_io->entries) {
     if (item.memory_offset == input_addr_node_.mem_offset || item.memory_offset == output_addr_node_.mem_offset) {
-      io_refresh_ = true;
+      build_data_.io_refresh = true;
       GELOGI("memcpy async is linked to io. input offset[%ld], output offset[%ld]", input_addr_node_.mem_offset,
              output_addr_node_.mem_offset);
       break;
@@ -209,25 +213,11 @@ int64_t MemcpyAsyncTaskCodeBuilder::ParseOpIndex(const domi::TaskDef &task_def) 
   return static_cast<int64_t>(memcpy_async.op_index());
 }
 
-Status MemcpyAsyncTaskCodeBuilder::AssembleBuildData() {
-  build_data_ = MemcpyAsyncBuildData{};
-  build_data_.ordered_args.push_back(TaskCodeBuilderUtil::ConvertAddrDesc(input_addr_node_));
-  build_data_.ordered_args.push_back(TaskCodeBuilderUtil::ConvertAddrDesc(output_addr_node_));
-  build_data_.dst_max = dst_max_;
-  build_data_.count = count_;
-  build_data_.kind = kind_;
-  build_data_.stream_id = header_.stream_id;
-  build_data_.args_table_idx = static_cast<uint32_t>(entry_.has_value() ? entry_->table_index : 0U);
-  build_data_.io_refresh = io_refresh_;
-  return SUCCESS;
-}
-
 std::string MemcpyAsyncTaskCodeBuilder::GetFuncName() const {
   return kDispatchFuncName;
 }
 
 Status MemcpyAsyncTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) {
-  // build_data_ 已在 Contribute 中通过 AssembleBuildData 填充
   fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
   fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
   fields.push_back(

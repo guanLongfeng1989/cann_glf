@@ -31,48 +31,19 @@ constexpr uint64_t kMaxTilingDataSize = 16UL * 1024UL;
 
 struct AicoreTaskData {
   uint32_t kernel_type{0U};
-  uint32_t args_idx{0U};
-  uint32_t func_idx{0U};
-  uint32_t block_dim{0U};
-  uint8_t schedule_mode{0U};
   uint32_t engine_type{0U};
-  uint32_t block_dim_offset{0U};
-  bool is_block_task_prefetch{false};
-  uint16_t time_out{0U};
-  uint32_t local_memory_size{0U};
-  uint32_t task_type{0U};
   uint32_t need_assert_or_printf{0U};
-  std::vector<AddrSemantic> ordered_arg_values;
-  uint32_t args_info_num{0U};
-  uint32_t stream_id{0U};
 };
 
 struct AicpuTaskData {
   uint32_t kernel_type{1U};
-  uint32_t args_idx{0U};
-  uint32_t args_info_num{0U};
-  uint32_t func_idx{0U};
-  uint32_t block_dim{0U};
-  uint8_t schedule_mode{0U};
   uint32_t engine_type{0U};
-  uint32_t block_dim_offset{0U};
-  bool is_block_task_prefetch{false};
-  uint16_t time_out{0U};
-  uint32_t local_memory_size{0U};
-  uint32_t ext_info_len{0U};
-  int32_t session_info_offset{-1};
-  uint32_t aicpu_task_index{0U};
-  uint32_t task_type{0U};
-  uint32_t stream_id{0U};
-  std::vector<uint8_t> args_blob;
-  uint32_t args_blob_len{0U};
-  std::vector<uint8_t> ext_info_blob;
-  uint32_t ext_info_blob_len{0U};
 };
 
 struct KernelBuildData {
   std::vector<OpArgDesc> ordered_args;
   std::variant<AicoreTaskData, AicpuTaskData> dispatch_info;
+  KernelTaskSemantic semantic{};
 };
 
 class KernelTaskCodeBuilder : public TaskCodeBuilder {
@@ -88,7 +59,7 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
   Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
   int64_t ParseOpIndex(const domi::TaskDef &task_def) override;
   const KernelTaskSemantic &GetTaskSemantic() const {
-    return semantic_;
+    return build_data_.semantic;
   }
 
  private:
@@ -221,15 +192,14 @@ class KernelTaskCodeBuilder : public TaskCodeBuilder {
                       const std::string &node_name, const bool all_shape) const;
 
   // ── Task data factories & utilities ──
-  AicoreTaskData BuildAicoreTaskData(uint32_t args_idx, uint32_t args_info_num) const;
-  AicpuTaskData BuildAicpuTaskData(uint32_t args_idx, uint32_t args_info_num) const;
+  AicoreTaskData BuildAicoreTaskData() const;
+  AicpuTaskData BuildAicpuTaskData() const;
   Status GetKernelTaskMeta(const domi::TaskDef &task_def, domi::KernelContext &kernel_context, uint32_t &args_size,
                            uint32_t &kernel_type) const;
   std::string SerializeBytesToOctalString(const std::vector<uint8_t> &buffer) const;
 
   // ── Member variables ──
   KernelBuildData build_data_;
-  KernelTaskSemantic semantic_;
   std::string kernel_name_;
   std::string tiling_data_{""};
   std::vector<size_t> materialized_output_indices_;

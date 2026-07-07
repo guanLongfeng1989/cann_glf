@@ -23,9 +23,9 @@ Status LabelSwitchByIndexTaskCodeBuilder::Contribute(TaskSemanticContributeConte
   FillTaskSemanticHeader(context, header_);
   // labelList
   const domi::LabelSwitchByIndexDef &label_switch = context.task_def.label_switch_by_index();
-  branch_max_ = label_switch.label_max();
+  build_data_.branch_max = label_switch.label_max();
 
-  GE_ASSERT_TRUE(AttrUtils::GetListInt(context.op_desc, ATTR_NAME_LABEL_SWITCH_LIST, label_idx_list_),
+  GE_ASSERT_TRUE(AttrUtils::GetListInt(context.op_desc, ATTR_NAME_LABEL_SWITCH_LIST, build_data_.label_indices),
                  "[Get][Attr] %s in op:%s(%s) fail, attribute value not set", ATTR_NAME_LABEL_SWITCH_LIST.c_str(),
                  context.op_desc->GetName().c_str(), context.op_desc->GetType().c_str());
 
@@ -33,23 +33,28 @@ Status LabelSwitchByIndexTaskCodeBuilder::Contribute(TaskSemanticContributeConte
     return std::all_of(ids.cbegin(), ids.cend(),
                        [&context](const uint32_t id) -> bool { return id < context.runtime->label_num; });
   };
-  GE_ASSERT_TRUE(
-      !label_idx_list_.empty() && label_idx_list_.size() == branch_max_ && validate_label_id(label_idx_list_),
-      "[Check][Param] %s(%s) label index size:%zu, task branch max:%u.", context.op_desc->GetName().c_str(),
-      context.op_desc->GetType().c_str(), label_idx_list_.size(), branch_max_);
+  GE_ASSERT_TRUE(!build_data_.label_indices.empty() && build_data_.label_indices.size() == build_data_.branch_max &&
+                     validate_label_id(build_data_.label_indices),
+                 "[Check][Param] %s(%s) label index size:%zu, task branch max:%u.", context.op_desc->GetName().c_str(),
+                 context.op_desc->GetType().c_str(), build_data_.label_indices.size(), build_data_.branch_max);
 
   GE_ASSERT_SUCCESS(Om2ModelUtils::ResolveInputAddrs(context, input_addr_nodes_));
 
   GE_ASSERT_TRUE(header_.stream_id < context.runtime->stream_num, "[OM2][Check][Param] stream list size:%u, cur:%u!",
                  context.runtime->stream_num, header_.stream_id);
-  GE_ASSERT_SUCCESS(AssembleBuildData());
+  build_data_.stream_id = header_.stream_id;
+  for (const auto &addr : input_addr_nodes_) {
+    auto arg = TaskCodeBuilderUtil::ConvertAddrDesc(addr);
+    arg.has_tensor_info = false;
+    build_data_.ordered_args.push_back(std::move(arg));
+  }
   return SUCCESS;
 }
 
 Status LabelSwitchByIndexTaskCodeBuilder::RenderInitResource(std::vector<BodyItem> &items) {
   std::vector<Arg> label_args;
-  label_args.reserve(label_idx_list_.size());
-  for (const auto label_id : label_idx_list_) {
+  label_args.reserve(build_data_.label_indices.size());
+  for (const auto label_id : build_data_.label_indices) {
     (void)label_args.emplace_back(static_cast<int64_t>(label_id));
   }
   (void)items.push_back(
@@ -91,24 +96,11 @@ int64_t LabelSwitchByIndexTaskCodeBuilder::ParseOpIndex(const domi::TaskDef &tas
   return static_cast<int64_t>(label_switch.op_index());
 }
 
-Status LabelSwitchByIndexTaskCodeBuilder::AssembleBuildData() {
-  build_data_.branch_max = branch_max_;
-  build_data_.stream_id = header_.stream_id;
-  build_data_.label_indices = label_idx_list_;
-  for (const auto &addr : input_addr_nodes_) {
-    auto arg = TaskCodeBuilderUtil::ConvertAddrDesc(addr);
-    arg.has_tensor_info = false;
-    build_data_.ordered_args.push_back(std::move(arg));
-  }
-  return SUCCESS;
-}
-
 std::string LabelSwitchByIndexTaskCodeBuilder::GetFuncName() const {
   return kDispatchFuncName;
 }
 
 Status LabelSwitchByIndexTaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) {
-  // build_data_ 已在 Contribute 中通过 AssembleBuildData 填充
   fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
   fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
   fields.push_back(

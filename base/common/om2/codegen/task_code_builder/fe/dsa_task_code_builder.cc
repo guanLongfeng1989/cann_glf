@@ -90,11 +90,11 @@ Status DSATaskCodeBuilder::InitHbmArgsTable(TaskSemanticContributeContext &conte
   const uint64_t dev_size = static_cast<uint64_t>(
       MemSizeAlign(static_cast<size_t>(workspace_bytes[wks_count - 1U]), static_cast<uint32_t>(sizeof(uint64_t))));
   const uint64_t io_size = sizeof(uint64_t) * (input_addrs_.size() + output_addrs_.size());
-  hbm_args_len_ = dev_size + io_size;
+  const uint64_t hbm_args_len = dev_size + io_size;
 
   (void)hbm_entry_.emplace();
   hbm_entry_->table_index = *context.next_args_table_index;
-  hbm_entry_->args_size = static_cast<uint32_t>(hbm_args_len_);
+  hbm_entry_->args_size = static_cast<uint32_t>(hbm_args_len);
   hbm_entry_->host_offset = *context.next_host_args_offset;
   args_table_entry_ = &(*hbm_entry_);
   ++(*context.next_args_table_index);
@@ -117,7 +117,7 @@ Status DSATaskCodeBuilder::InitHbmArgsTable(TaskSemanticContributeContext &conte
 
 Status DSATaskCodeBuilder::Contribute(TaskSemanticContributeContext &context) {
   FillTaskSemanticHeader(context, header_);
-  task_type_ = context.task_type;
+  build_data_.task_type = static_cast<uint32_t>(context.task_type);
   GE_ASSERT_NOTNULL(context.runtime);
   GE_ASSERT_NOTNULL(context.op_desc);
 
@@ -143,13 +143,7 @@ Status DSATaskCodeBuilder::Contribute(TaskSemanticContributeContext &context) {
                  context.runtime->stream_num, header_.stream_id);
   GELOGI("DSA Task Codegen: op[%s], sqe_type[%u], stream_idsa_data[%u].", header_.op_name.c_str(), build_data_.sqe_type,
          header_.stream_id);
-  GE_ASSERT_SUCCESS(AssembleBuildData());
-  return SUCCESS;
-}
-
-Status DSATaskCodeBuilder::AssembleBuildData() {
   uint64_t current_args_offset = 0U;
-  // input_addrs_, output_addrs_, workspace_addrs_ using ConvertAddrDesc
   auto add_addr_entries = [&](const std::vector<AddrSemantic> &addrs) {
     for (const auto &addr : addrs) {
       OpArgDesc arg = TaskCodeBuilderUtil::ConvertAddrDesc(addr);
@@ -161,11 +155,9 @@ Status DSATaskCodeBuilder::AssembleBuildData() {
   add_addr_entries(input_addrs_);
   add_addr_entries(output_addrs_);
   add_addr_entries(workspace_addrs_);
-  // Index computation
   const uint32_t num_inputs = static_cast<uint32_t>(input_addrs_.size());
   const uint32_t num_outputs = static_cast<uint32_t>(output_addrs_.size());
-  const uint32_t output_base = num_inputs;
-  const uint32_t ws_base = output_base + num_outputs;
+  const uint32_t ws_base = num_inputs + num_outputs;
   const uint32_t state_from_ws = (workspace_addrs_.size() == kDSAWorkspaceAddrSize) ? 1U : 0U;
   const bool has_input2 =
       (input_addrs_.size() == kDSAStateInputAddrSize) ||
@@ -176,8 +168,8 @@ Status DSATaskCodeBuilder::AssembleBuildData() {
   build_data_.dump_flag = 0U;
   build_data_.hbm_table_index = static_cast<uint32_t>(hbm_entry_.has_value() ? hbm_entry_->table_index : 0U);
   build_data_.hbm_args_size = static_cast<uint32_t>(hbm_entry_.has_value() ? hbm_entry_->args_size : 0U);
-  build_data_.idx_output = output_base;
-  build_data_.state_addr_idx = state_from_ws ? ws_base : (output_base - 1U);
+  build_data_.idx_output = num_inputs;
+  build_data_.state_addr_idx = state_from_ws ? ws_base : (num_inputs - 1U);
   build_data_.idx_seed = 1U;
   build_data_.idx_count = 0U;
   build_data_.idx_input1 = kDSAInput1AddrIndex;
@@ -185,7 +177,7 @@ Status DSATaskCodeBuilder::AssembleBuildData() {
   build_data_.num_iov_entries = num_inputs + num_outputs;
   build_data_.state_from_workspace = (state_from_ws != 0U);
   build_data_.has_input2 = has_input2;
-  build_data_.task_type = static_cast<uint32_t>(task_type_);
+  build_data_.task_type = static_cast<uint32_t>(context.task_type);
   return SUCCESS;
 }
 
@@ -445,7 +437,6 @@ Status DSATaskCodeBuilder::RenderDispatchFuncReportSubmit(std::vector<BodyItem> 
 }
 
 Status DSATaskCodeBuilder::RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) {
-  // build_data_ 已在 Contribute 中通过 AssembleBuildData 填充
   fields.push_back({"dispatch_type", ast_.StaticCast("OpDispatchType", static_cast<int64_t>(kDispatchType))});
   fields.push_back({"op_name", Arg::StringLiteral(header_.op_name)});
   const auto &data = build_data_;

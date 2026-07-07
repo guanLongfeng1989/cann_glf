@@ -17,10 +17,8 @@
 namespace ge {
 struct CmoBuildData {
   std::vector<OpArgDesc> ordered_args;
-  uint32_t qos{0U}, part_id{0U}, pmg{0U}, cmo_type{0U}, op_code{0U};
-  uint32_t num_inner{0U}, num_outer{0U}, logic_id{0U}, length_inner{0U};
-  uint32_t strider_outer{0U}, strider_inner{0U}, stream_id{0U};
-  uint64_t source_addr{0U};
+  rtCmoTaskInfo_t task_info{};
+  uint32_t stream_id{0U};
 };
 
 class CmoTaskCodeBuilder : public TaskCodeBuilder {
@@ -35,10 +33,7 @@ class CmoTaskCodeBuilder : public TaskCodeBuilder {
   Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
-  Status AssembleBuildData();
   CmoBuildData build_data_;
-  rtCmoTaskInfo_t cmo_task_info_{};
-  AddrSemantic source_addr_{};
 };
 
 }  // namespace ge

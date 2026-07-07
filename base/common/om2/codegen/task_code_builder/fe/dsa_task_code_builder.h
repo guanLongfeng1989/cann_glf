@@ -53,9 +53,7 @@ class DSATaskCodeBuilder : public TaskCodeBuilder {
   Status RenderOpDefTableFields(std::vector<std::pair<std::string, Arg>> &fields) override;
 
  private:
-  Status AssembleBuildData();
   DsaBuildData build_data_;
-  ModelTaskType task_type_{ModelTaskType::MODEL_TASK_NOP};
   Status InitSqe(const domi::DSATaskDef &dsa_task);
   Status InitHbmArgsTable(TaskSemanticContributeContext &context);
   FunctionDef *RenderKernelDsaTaskDistribute() const;
@@ -86,7 +84,6 @@ class DSATaskCodeBuilder : public TaskCodeBuilder {
 
   // HBM args table entry (for IO refresh)
   std::optional<ArgsTableEntrySemantic> hbm_entry_;
-  uint64_t hbm_args_len_{0U};
 };
 }  // namespace ge
 
