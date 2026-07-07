@@ -19,7 +19,6 @@ from typing import Dict, List, Optional, Type
 
 from .base import BaseCustomOp, EagerExecuteOp
 
-CUSTOM_OP_KIND = "custom_op"
 INTERFACE_EAGER_EXECUTE = "eager_execute"
 _INTERFACE_SPECS = ((INTERFACE_EAGER_EXECUTE, EagerExecuteOp),)
 
@@ -37,7 +36,6 @@ class CustomOpDescriptor:
 
     def to_bridge_dict(self) -> dict:
         return {
-            "kind": CUSTOM_OP_KIND,
             "descriptor_key": self.descriptor_key,
             "op_type": self.op_type,
             "module_name": self.module_name,

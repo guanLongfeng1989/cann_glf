@@ -8,11 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "binding_utils.h"
 #include "bindings.h"
 #include "exe_graph/runtime/eager_op_execution_context.h"
 #include "runtime/native_bindings/runtime_type_wrappers.h"
 
+#include <memory>
 #include <stdexcept>
 
 namespace ge {
@@ -20,9 +20,10 @@ namespace python_custom_op_native {
 namespace {
 namespace runtime_native = ::ge::python_runtime_native;
 
-class BorrowedEagerOpExecutionContext : public BorrowedPtr<gert::EagerOpExecutionContext> {
+class BorrowedEagerOpExecutionContext {
  public:
-  using BorrowedPtr::BorrowedPtr;
+  explicit BorrowedEagerOpExecutionContext(gert::EagerOpExecutionContext *ctx)
+      : ctx_(ctx), valid_(std::make_shared<bool>(true)) {}
 
   py::object GetInputTensor(size_t index) const {
     const auto *tensor = Get()->GetInputTensor(index);
@@ -57,7 +58,7 @@ class BorrowedEagerOpExecutionContext : public BorrowedPtr<gert::EagerOpExecutio
     if (tensor == nullptr) {
       throw std::runtime_error("Failed to make output reference input");
     }
-    return py::cast(runtime_native::NativeTensor::Borrow(tensor, GetValidity()));
+    return py::cast(runtime_native::NativeTensor::Borrow(tensor, valid_));
   }
 
   py::object MallocOutputTensor(size_t index, const py::object &shape_obj, const py::object &format_obj,
@@ -68,7 +69,7 @@ class BorrowedEagerOpExecutionContext : public BorrowedPtr<gert::EagerOpExecutio
     if (tensor == nullptr) {
       throw std::runtime_error("Failed to malloc output tensor");
     }
-    return py::cast(runtime_native::NativeTensor::Borrow(tensor, GetValidity()));
+    return py::cast(runtime_native::NativeTensor::Borrow(tensor, valid_));
   }
 
   uintptr_t MallocWorkSpace(size_t size) const {
@@ -86,16 +87,30 @@ class BorrowedEagerOpExecutionContext : public BorrowedPtr<gert::EagerOpExecutio
     if (kernel_args == nullptr) {
       throw std::runtime_error("Failed to malloc read-only device args");
     }
-    return py::cast(runtime_native::NativeKernelArgs::Borrow(kernel_args, GetValidity()));
+    return py::cast(runtime_native::NativeKernelArgs::Borrow(const_cast<gert::KernelArgs *>(kernel_args), valid_));
   }
 
   uintptr_t GetStream() const {
     return reinterpret_cast<uintptr_t>(Get()->GetStream());
   }
 
+  void Invalidate() {
+    if (valid_ != nullptr) {
+      *valid_ = false;
+    }
+    ctx_ = nullptr;
+  }
+
  private:
+  gert::EagerOpExecutionContext *Get() const {
+    if ((valid_ == nullptr) || (!(*valid_)) || (ctx_ == nullptr)) {
+      throw std::runtime_error("Borrowed native object has expired");
+    }
+    return ctx_;
+  }
+
   py::object CastTensor(const gert::Tensor *tensor) const {
-    return py::cast(runtime_native::NativeTensor::Borrow(const_cast<gert::Tensor *>(tensor), GetValidity()));
+    return py::cast(runtime_native::NativeTensor::Borrow(const_cast<gert::Tensor *>(tensor), valid_));
   }
 
   py::object CastRequiredTensor(const gert::Tensor *tensor, const char *message) const {
@@ -104,6 +119,9 @@ class BorrowedEagerOpExecutionContext : public BorrowedPtr<gert::EagerOpExecutio
     }
     return CastTensor(tensor);
   }
+
+  gert::EagerOpExecutionContext *ctx_{nullptr};
+  std::shared_ptr<bool> valid_;
 };
 
 BorrowedEagerOpExecutionContext BorrowEagerOpExecutionContext(uintptr_t ctx_handle) {

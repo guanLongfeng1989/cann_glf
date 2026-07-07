@@ -66,7 +66,6 @@ def test_register_custom_op_exports_descriptor_dict():
     descriptors = custom_op.get_registered_custom_op_dicts()
 
     assert len(descriptors) == 1
-    assert descriptors[0]["kind"] == "custom_op"
     assert descriptors[0]["op_type"] == "AddCustom"
     assert descriptors[0]["class_name"] == "AddCustom"
     assert descriptors[0]["interfaces"] == ["eager_execute"]

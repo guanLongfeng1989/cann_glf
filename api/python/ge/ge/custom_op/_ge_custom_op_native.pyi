@@ -21,7 +21,7 @@ __all__: List[str] = [
 
 
 class EagerOpExecutionContext:
-    """Borrowed view of ``gert::EagerOpExecutionContext``.
+    """Eager op execution context (Python view of ``gert::EagerOpExecutionContext``).
 
     Injected by the GE custom op bridge into ``EagerExecuteOp.execute(ctx)`` for
     querying input/output tensors, allocating output/workspace memory, allocating
@@ -34,39 +34,35 @@ class EagerOpExecutionContext:
     - All ``Tensor`` / ``Shape`` / ``StorageShape`` / ``StorageFormat`` /
       ``KernelArgs`` objects returned from this context share the same validity
       marker and expire with the context.
-    - ``get_optional_input_tensor`` represents an underlying ``nullptr`` as
-      ``None``. Other unexpected ``nullptr`` results are converted to Python
-      exceptions.
 
     **Example**
 
         def execute(self, ctx: EagerOpExecutionContext):
             x = ctx.get_input_tensor(0)
             y = ctx.malloc_output_tensor(0, x.shape, x.format, x.data_type)
-            launch_kernel(x.addr, y.addr, x.size, stream=ctx.get_stream())
             return True
     """
 
     def get_input_tensor(self, index: int) -> Tensor:
         """Return input tensor by runtime input index.
 
-        Raises ``RuntimeError`` if the underlying C++ API returns ``nullptr``.
+        Raises ``RuntimeError`` if unavailable.
         """
         ...
 
     def get_required_input_tensor(self, ir_index: int) -> Tensor:
-        """Return ``REQUIRED_INPUT`` tensor by IR prototype index.
+        """Return input tensor by ir index.
 
-        Raises ``RuntimeError`` if the required input is unavailable.
+        Raises ``RuntimeError`` if unavailable.
         """
         ...
 
     def get_optional_input_tensor(self, ir_index: int) -> Optional[Tensor]:
-        """Return ``OPTIONAL_INPUT`` tensor by IR prototype index, or ``None`` if unavailable."""
+        """Return input tensor by ir index, or ``None`` if unavailable."""
         ...
 
     def get_dynamic_input_tensor(self, ir_index: int, relative_index: int) -> Tensor:
-        """Return ``DYNAMIC_INPUT`` tensor by IR prototype index and relative index.
+        """Return `input tensor by ir index and relative index.
 
         ``relative_index`` is the index inside the instantiated dynamic input group, for
         example ``0..2`` when that dynamic input expands to three inputs. Raises
@@ -82,9 +78,6 @@ class EagerOpExecutionContext:
         dtype: DataType,
     ) -> Tensor:
         """Allocate device memory for one output tensor and initialize its metadata.
-
-        This mirrors C++ ``MallocOutputTensor(size_t, const StorageShape &,
-        const StorageFormat &, ge::DataType)``.
 
         Raises ``RuntimeError`` if allocation or initialization fails. The output tensor
         memory is managed by the context provider and must not be freed by Python code.

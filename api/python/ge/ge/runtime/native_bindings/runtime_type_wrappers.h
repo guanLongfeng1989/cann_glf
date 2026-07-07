@@ -13,7 +13,6 @@
 
 #include <cstdint>
 #include <memory>
-#include <new>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -29,19 +28,6 @@
 
 namespace ge {
 namespace python_runtime_native {
-inline std::shared_ptr<bool> MakeValidity() {
-  return std::make_shared<bool>(true);
-}
-
-template <typename T, typename... Args>
-std::unique_ptr<T> MakeNativeOwned(Args &&...args) {
-  std::unique_ptr<T> owned(new (std::nothrow) T(std::forward<Args>(args)...));
-  if (owned == nullptr) {
-    throw std::bad_alloc();
-  }
-  return owned;
-}
-
 inline std::vector<int64_t> ShapeToDims(const gert::Shape &shape) {
   std::vector<int64_t> dims;
   const size_t dim_num = shape.GetDimNum();
@@ -81,27 +67,21 @@ class NativeObjectBase {
     }
   }
 
-  const T *Get() const {
-    if ((valid_ == nullptr) || (!(*valid_)) || (ptr_ == nullptr)) {
-      throw std::runtime_error("Native runtime object has expired");
-    }
+  T *Get() const {
+    EnsureValid();
     return ptr_;
   }
 
-  T *MutableGet() const {
-    return const_cast<T *>(Get());
-  }
-
   const std::shared_ptr<bool> &GetValidity() const {
+    EnsureValid();
     return valid_;
   }
 
  protected:
   explicit NativeObjectBase(std::unique_ptr<T> owned)
-      : owned_(std::move(owned)), ptr_(owned_.get()), valid_(MakeValidity()), owns_validity_(true) {}
+      : owned_(std::move(owned)), ptr_(owned_.get()), valid_(std::make_shared<bool>(true)), owns_validity_(true) {}
 
-  NativeObjectBase(const T *ptr, std::shared_ptr<bool> valid)
-      : ptr_(ptr), valid_(std::move(valid)), owns_validity_(false) {}
+  NativeObjectBase(T *ptr, std::shared_ptr<bool> valid) : ptr_(ptr), valid_(std::move(valid)), owns_validity_(false) {}
 
   void Invalidate() {
     if (valid_ != nullptr) {
@@ -110,21 +90,27 @@ class NativeObjectBase {
     ptr_ = nullptr;
   }
 
+  void EnsureValid() const {
+    if ((valid_ == nullptr) || (!(*valid_)) || (ptr_ == nullptr)) {
+      throw std::runtime_error("handle has expired");
+    }
+  }
+
  private:
   std::unique_ptr<T> owned_;
-  const T *ptr_{nullptr};
+  T *ptr_{nullptr};
   std::shared_ptr<bool> valid_;
   bool owns_validity_{false};
 };
 
 class PYBIND11_EXPORT NativeShape : public NativeObjectBase<gert::Shape> {
  public:
-  NativeShape() : NativeObjectBase(MakeNativeOwned<gert::Shape>()) {}
+  NativeShape() : NativeObjectBase(std::make_unique<gert::Shape>()) {}
 
   explicit NativeShape(const std::vector<int64_t> &dims)
-      : NativeObjectBase(MakeNativeOwned<gert::Shape>(DimsToShape(dims))) {}
+      : NativeObjectBase(std::make_unique<gert::Shape>(DimsToShape(dims))) {}
 
-  static NativeShape Borrow(const gert::Shape *ptr, std::shared_ptr<bool> valid) {
+  static NativeShape Borrow(gert::Shape *ptr, std::shared_ptr<bool> valid) {
     return NativeShape(ptr, std::move(valid));
   }
 
@@ -148,14 +134,11 @@ class PYBIND11_EXPORT NativeShape : public NativeObjectBase<gert::Shape> {
     if (index >= Get()->GetDimNum()) {
       throw std::invalid_argument("shape dimension index out of range");
     }
-    MutableGet()->SetDim(index, value);
+    Get()->SetDim(index, value);
   }
 
   NativeShape &AppendDim(int64_t value) {
-    if (Get()->GetDimNum() >= gert::Shape::kMaxDimNum) {
-      throw std::invalid_argument("shape dimension number exceeds gert::Shape::kMaxDimNum");
-    }
-    (void)MutableGet()->AppendDim(value);
+    (void)Get()->AppendDim(value);
     return *this;
   }
 
@@ -168,53 +151,57 @@ class PYBIND11_EXPORT NativeShape : public NativeObjectBase<gert::Shape> {
   }
 
   void SetScalar() const {
-    MutableGet()->SetScalar();
+    Get()->SetScalar();
   }
 
  private:
-  NativeShape(const gert::Shape *ptr, std::shared_ptr<bool> valid) : NativeObjectBase(ptr, std::move(valid)) {}
+  NativeShape(gert::Shape *ptr, std::shared_ptr<bool> valid) : NativeObjectBase(ptr, std::move(valid)) {}
 };
 
 class PYBIND11_EXPORT NativeStorageShape : public NativeObjectBase<gert::StorageShape> {
  public:
-  NativeStorageShape() : NativeObjectBase(MakeNativeOwned<gert::StorageShape>()) {}
+  NativeStorageShape() : NativeObjectBase(std::make_unique<gert::StorageShape>()) {}
 
   NativeStorageShape(const std::vector<int64_t> &origin_shape, const std::vector<int64_t> &storage_shape)
-      : NativeObjectBase(MakeNativeOwned<gert::StorageShape>()) {
-    MutableGet()->MutableOriginShape() = DimsToShape(origin_shape);
-    MutableGet()->MutableStorageShape() = DimsToShape(storage_shape);
+      : NativeObjectBase(std::make_unique<gert::StorageShape>()) {
+    Get()->MutableOriginShape() = DimsToShape(origin_shape);
+    Get()->MutableStorageShape() = DimsToShape(storage_shape);
   }
 
-  static NativeStorageShape Borrow(const gert::StorageShape *ptr, std::shared_ptr<bool> valid) {
+  static NativeStorageShape Borrow(gert::StorageShape *ptr, std::shared_ptr<bool> valid) {
     return NativeStorageShape(ptr, std::move(valid));
   }
 
   NativeShape GetOriginShape() const {
-    return NativeShape::Borrow(&Get()->GetOriginShape(), GetValidity());
+    return NativeShape::Borrow(&Get()->MutableOriginShape(), GetValidity());
   }
 
   NativeShape GetStorageShape() const {
-    return NativeShape::Borrow(&Get()->GetStorageShape(), GetValidity());
+    return NativeShape::Borrow(&Get()->MutableStorageShape(), GetValidity());
+  }
+
+  void SetOriginShape(const NativeShape &shape) const {
+    Get()->MutableOriginShape() = *shape.Get();
+  }
+
+  void SetStorageShape(const NativeShape &shape) const {
+    Get()->MutableStorageShape() = *shape.Get();
   }
 
  private:
-  NativeStorageShape(const gert::StorageShape *ptr, std::shared_ptr<bool> valid)
-      : NativeObjectBase(ptr, std::move(valid)) {}
+  NativeStorageShape(gert::StorageShape *ptr, std::shared_ptr<bool> valid) : NativeObjectBase(ptr, std::move(valid)) {}
 };
 
 class PYBIND11_EXPORT NativeExpandDimsType : public NativeObjectBase<gert::ExpandDimsType> {
  public:
-  NativeExpandDimsType() : NativeObjectBase(MakeNativeOwned<gert::ExpandDimsType>()) {}
+  NativeExpandDimsType() : NativeObjectBase(std::make_unique<gert::ExpandDimsType>()) {}
 
   explicit NativeExpandDimsType(const std::string &rule)
-      : NativeObjectBase(MakeNativeOwned<gert::ExpandDimsType>(rule.empty() ? nullptr : rule.c_str())) {}
+      : NativeObjectBase(std::make_unique<gert::ExpandDimsType>(rule.empty() ? nullptr : rule.c_str())) {}
 
-  explicit NativeExpandDimsType(int64_t rule) : NativeObjectBase(MakeNativeOwned<gert::ExpandDimsType>(rule)) {}
+  explicit NativeExpandDimsType(int64_t rule) : NativeObjectBase(std::make_unique<gert::ExpandDimsType>(rule)) {}
 
-  explicit NativeExpandDimsType(const gert::ExpandDimsType &value)
-      : NativeObjectBase(MakeNativeOwned<gert::ExpandDimsType>(value)) {}
-
-  static NativeExpandDimsType Borrow(const gert::ExpandDimsType *ptr, std::shared_ptr<bool> valid) {
+  static NativeExpandDimsType Borrow(gert::ExpandDimsType *ptr, std::shared_ptr<bool> valid) {
     return NativeExpandDimsType(ptr, std::move(valid));
   }
 
@@ -227,24 +214,11 @@ class PYBIND11_EXPORT NativeExpandDimsType : public NativeObjectBase<gert::Expan
   }
 
   void SetExpandIndex(uint64_t index) const {
-    MutableGet()->SetExpandIndex(index);
-  }
-
-  NativeShape ExpandToShape(const NativeShape &shape) const {
-    gert::Shape out_shape;
-    const auto ret = Get()->Expand(*shape.Get(), out_shape);
-    if (ret != ge::GRAPH_SUCCESS) {
-      throw std::runtime_error("ExpandDimsType.expand failed");
-    }
-    return NativeShape(ShapeToDims(out_shape));
-  }
-
-  int32_t ExpandInplace(const NativeShape &shape) const {
-    return static_cast<int32_t>(Get()->Expand(*shape.MutableGet()));
+    Get()->SetExpandIndex(index);
   }
 
  private:
-  NativeExpandDimsType(const gert::ExpandDimsType *ptr, std::shared_ptr<bool> valid)
+  NativeExpandDimsType(gert::ExpandDimsType *ptr, std::shared_ptr<bool> valid)
       : NativeObjectBase(ptr, std::move(valid)) {}
 };
 
@@ -255,11 +229,11 @@ class PYBIND11_EXPORT NativeStorageFormat : public NativeObjectBase<gert::Storag
                             NativeExpandDimsType()) {}
 
   NativeStorageFormat(int32_t origin_format, int32_t storage_format, const NativeExpandDimsType &expand_dims_type)
-      : NativeObjectBase(MakeNativeOwned<gert::StorageFormat>(
+      : NativeObjectBase(std::make_unique<gert::StorageFormat>(
             static_cast<ge::Format>(origin_format), static_cast<ge::Format>(storage_format), *expand_dims_type.Get())) {
   }
 
-  static NativeStorageFormat Borrow(const gert::StorageFormat *ptr, std::shared_ptr<bool> valid) {
+  static NativeStorageFormat Borrow(gert::StorageFormat *ptr, std::shared_ptr<bool> valid) {
     return NativeStorageFormat(ptr, std::move(valid));
   }
 
@@ -272,39 +246,39 @@ class PYBIND11_EXPORT NativeStorageFormat : public NativeObjectBase<gert::Storag
   }
 
   NativeExpandDimsType GetExpandDimsType() const {
-    return NativeExpandDimsType(Get()->GetExpandDimsType());
+    return NativeExpandDimsType::Borrow(&Get()->MutableExpandDimsType(), GetValidity());
   }
 
   void SetOriginFormat(int32_t origin_format) const {
-    MutableGet()->SetOriginFormat(static_cast<ge::Format>(origin_format));
+    Get()->SetOriginFormat(static_cast<ge::Format>(origin_format));
   }
 
   void SetStorageFormat(int32_t storage_format) const {
-    MutableGet()->SetStorageFormat(static_cast<ge::Format>(storage_format));
+    Get()->SetStorageFormat(static_cast<ge::Format>(storage_format));
   }
 
   void SetExpandDimsType(const NativeExpandDimsType &expand_dims_type) const {
-    MutableGet()->SetExpandDimsType(*expand_dims_type.Get());
+    Get()->SetExpandDimsType(*expand_dims_type.Get());
   }
 
  private:
-  NativeStorageFormat(const gert::StorageFormat *ptr, std::shared_ptr<bool> valid)
+  NativeStorageFormat(gert::StorageFormat *ptr, std::shared_ptr<bool> valid)
       : NativeObjectBase(ptr, std::move(valid)) {}
 };
 
 class PYBIND11_EXPORT NativeTensor : public NativeObjectBase<gert::Tensor> {
  public:
-  NativeTensor() : NativeObjectBase(MakeNativeOwned<gert::Tensor>()) {}
+  NativeTensor() : NativeObjectBase(std::make_unique<gert::Tensor>()) {}
 
   NativeTensor(const NativeStorageShape &shape, const NativeStorageFormat &format, int32_t data_type)
       : NativeObjectBase(
-            MakeNativeOwned<gert::Tensor>(*shape.Get(), *format.Get(), static_cast<ge::DataType>(data_type))) {}
+            std::make_unique<gert::Tensor>(*shape.Get(), *format.Get(), static_cast<ge::DataType>(data_type))) {}
 
   NativeTensor(const NativeStorageShape &shape, const NativeStorageFormat &format, gert::TensorPlacement placement,
                int32_t data_type, uintptr_t addr)
-      : NativeObjectBase(MakeNativeOwned<gert::Tensor>(*shape.Get(), *format.Get(), placement,
-                                                       static_cast<ge::DataType>(data_type),
-                                                       reinterpret_cast<gert::TensorAddress>(addr))) {}
+      : NativeObjectBase(std::make_unique<gert::Tensor>(*shape.Get(), *format.Get(), placement,
+                                                        static_cast<ge::DataType>(data_type),
+                                                        reinterpret_cast<gert::TensorAddress>(addr))) {}
 
   static NativeTensor Borrow(gert::Tensor *ptr, std::shared_ptr<bool> valid) {
     return NativeTensor(ptr, std::move(valid));
@@ -327,15 +301,15 @@ class PYBIND11_EXPORT NativeTensor : public NativeObjectBase<gert::Tensor> {
   }
 
   NativeShape GetStorageShape() const {
-    return NativeShape::Borrow(&Get()->GetStorageShape(), GetValidity());
+    return NativeShape::Borrow(&Get()->MutableStorageShape(), GetValidity());
   }
 
   NativeShape GetOriginShape() const {
-    return NativeShape::Borrow(&Get()->GetOriginShape(), GetValidity());
+    return NativeShape::Borrow(&Get()->MutableOriginShape(), GetValidity());
   }
 
   NativeStorageFormat GetFormat() const {
-    return NativeStorageFormat::Borrow(&Get()->GetFormat(), GetValidity());
+    return NativeStorageFormat::Borrow(&Get()->MutableFormat(), GetValidity());
   }
 
   py::object GetStorageFormat() const {
@@ -347,7 +321,7 @@ class PYBIND11_EXPORT NativeTensor : public NativeObjectBase<gert::Tensor> {
   }
 
   NativeExpandDimsType GetExpandDimsType() const {
-    return NativeExpandDimsType(Get()->GetExpandDimsType());
+    return NativeExpandDimsType::Borrow(&Get()->MutableFormat().MutableExpandDimsType(), GetValidity());
   }
 
   py::object GetDataType() const {
@@ -364,16 +338,7 @@ class PYBIND11_EXPORT NativeTensor : public NativeObjectBase<gert::Tensor> {
 
 class PYBIND11_EXPORT NativeKernelArgs : public NativeObjectBase<gert::KernelArgs> {
  public:
-  NativeKernelArgs() : NativeKernelArgs(0U, 0U, static_cast<int32_t>(ge::kPlacementHost)) {}
-
-  NativeKernelArgs(uintptr_t args_data, size_t args_size, int32_t placement)
-      : NativeObjectBase(MakeNativeOwned<gert::KernelArgs>()) {
-    MutableGet()->args_data = reinterpret_cast<void *>(args_data);
-    MutableGet()->args_size = args_size;
-    MutableGet()->placement = static_cast<ge::Placement>(placement);
-  }
-
-  static NativeKernelArgs Borrow(const gert::KernelArgs *ptr, std::shared_ptr<bool> valid) {
+  static NativeKernelArgs Borrow(gert::KernelArgs *ptr, std::shared_ptr<bool> valid) {
     return NativeKernelArgs(ptr, std::move(valid));
   }
 
@@ -390,8 +355,7 @@ class PYBIND11_EXPORT NativeKernelArgs : public NativeObjectBase<gert::KernelArg
   }
 
  private:
-  NativeKernelArgs(const gert::KernelArgs *ptr, std::shared_ptr<bool> valid)
-      : NativeObjectBase(ptr, std::move(valid)) {}
+  NativeKernelArgs(gert::KernelArgs *ptr, std::shared_ptr<bool> valid) : NativeObjectBase(ptr, std::move(valid)) {}
 };
 
 }  // namespace python_runtime_native

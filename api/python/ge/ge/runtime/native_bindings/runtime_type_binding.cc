@@ -37,6 +37,8 @@ void BindRuntimeTypes(py::module_ &m) {
       .def(py::init<>())
       .def(py::init<const std::vector<int64_t> &, const std::vector<int64_t> &>(), py::arg("origin_shape"),
            py::arg("storage_shape"))
+      .def("set_origin_shape", &NativeStorageShape::SetOriginShape, py::arg("shape"))
+      .def("set_storage_shape", &NativeStorageShape::SetStorageShape, py::arg("shape"))
       .def_property_readonly("origin_shape", &NativeStorageShape::GetOriginShape)
       .def_property_readonly("storage_shape", &NativeStorageShape::GetStorageShape);
 
@@ -46,8 +48,6 @@ void BindRuntimeTypes(py::module_ &m) {
       .def(py::init<int64_t>(), py::arg("rule"))
       .def("is_expand_index", &NativeExpandDimsType::IsExpandIndex, py::arg("index"))
       .def("set_expand_index", &NativeExpandDimsType::SetExpandIndex, py::arg("index"))
-      .def("expand", &NativeExpandDimsType::ExpandToShape, py::arg("shape"))
-      .def("expand_inplace", &NativeExpandDimsType::ExpandInplace, py::arg("shape"))
       .def_property_readonly("full_size", &NativeExpandDimsType::GetFullSize);
 
   py::class_<NativeStorageFormat>(m, "StorageFormat", "Python view of gert::StorageFormat")
@@ -82,8 +82,6 @@ void BindRuntimeTypes(py::module_ &m) {
       .def_property_readonly("placement", &NativeTensor::GetPlacement);
 
   py::class_<NativeKernelArgs>(m, "KernelArgs", "Python view of gert::KernelArgs")
-      .def(py::init<>())
-      .def(py::init<uintptr_t, size_t, int32_t>(), py::arg("args_data"), py::arg("args_size"), py::arg("placement"))
       .def_property_readonly("args_data", &NativeKernelArgs::GetArgsData)
       .def_property_readonly("args_size", &NativeKernelArgs::GetArgsSize)
       .def_property_readonly("placement", &NativeKernelArgs::GetPlacement);
