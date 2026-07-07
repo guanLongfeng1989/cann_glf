@@ -33,6 +33,8 @@ bool IsSingleThreadCompile() {
 }
 }  // namespace
 
+ThreadPool::ThreadPool(uint32_t size) : ThreadPool("", size, true) {}
+
 ThreadPool::ThreadPool(std::string thread_name_prefix, const uint32_t size, const bool with_context)
     : thread_name_prefix_(std::move(thread_name_prefix)), is_stoped_(false) {
   idle_thrd_num_ = ((size < 1U) || IsSingleThreadCompile()) ? 1U : size;

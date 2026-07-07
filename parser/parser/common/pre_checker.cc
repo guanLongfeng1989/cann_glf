@@ -13,7 +13,7 @@
 #include "base/err_msg.h"
 
 #include <nlohmann/json.hpp>
-#include "common/model_saver.h"
+#include "common/helper/model_saver.h"
 #include "common/op_map.h"
 #include "common/util.h"
 #include "base/err_msg.h"
@@ -239,7 +239,7 @@ Status PreChecker::Save(const string &file) {
   }
 
   // Save JSON data to a file
-  GE_RETURN_WITH_LOG_IF_ERROR(ge::parser::ModelSaver::SaveJsonToFile(file.c_str(), model),
+  GE_RETURN_WITH_LOG_IF_ERROR(ge::ModelSaver::SaveJsonToFile(file.c_str(), model),
                               "[Invoke][SaveJsonToFile]Save failed, file:%s.", file.c_str());
 
   return SUCCESS;

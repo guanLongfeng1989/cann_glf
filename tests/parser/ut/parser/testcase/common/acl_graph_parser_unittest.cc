@@ -23,7 +23,7 @@
 #include "omg/parser/parser_factory.h"
 #include "parser/caffe/caffe_parser_internal.h"
 #include "graph_metadef/register/graph_register.h"
-#include "parser/common/pass_manager.h"
+#include "graph/passes/pass_manager.h"
 #include "parser/common/tbe_plugin_loader.h"
 #include "parser/common/parser_fp16_t.h"
 #include "parser/common/pre_checker.h"
@@ -236,7 +236,7 @@ TEST_F(UtestAclGraphParser, test_WriteProtoFile) {
 
 TEST_F(UtestAclGraphParser, test_GraphPasses) {
   std::vector<std::pair<std::string, GraphPass *>> v;
-  ge::parser::PassManager manager;
+  ge::PassManager manager;
   v = manager.GraphPasses();
   EXPECT_TRUE(v.empty());
 }

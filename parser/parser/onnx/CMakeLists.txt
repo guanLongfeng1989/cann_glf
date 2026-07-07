@@ -24,6 +24,7 @@ add_library(fmk_onnx_parser SHARED ${SRC_LIST})
 
 add_dependencies(fmk_onnx_parser
     parser_protos
+    graphengine_protos
 )
 
 target_compile_options(fmk_onnx_parser PRIVATE
@@ -44,9 +45,12 @@ target_include_directories(fmk_onnx_parser PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/subgraph_adapter
     ${CMAKE_BINARY_DIR}
     ${CMAKE_BINARY_DIR}/proto/parser_protos
+    ${CMAKE_BINARY_DIR}/proto/graphengine_protos
     ${AIR_CODE_DIR}/inc/parser
     ${AIR_CODE_DIR}/parser/parser
     ${AIR_CODE_DIR}/parser/
+    ${AIR_CODE_DIR}/base
+    ${AIR_CODE_DIR}/compiler
 )
 
 target_link_options(fmk_onnx_parser PRIVATE
