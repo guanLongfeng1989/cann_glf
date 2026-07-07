@@ -231,6 +231,16 @@ rtError_t RuntimeStubImpl::rtMemcpyAsync(void *dst, uint64_t dest_max, const voi
 
 rtError_t RuntimeStubImpl::rtsMemcpyBatch(void **dsts, void **srcs, size_t *sizes, size_t count,
     rtMemcpyBatchAttr *attrs, size_t *attrs_idxs, size_t num_attrs, size_t *fail_idx) {
+  if ((dsts != nullptr) && (srcs != nullptr) && (sizes != nullptr)) {
+    const std::lock_guard<std::mutex> lk(mtx_);
+    for (size_t i = 0UL; i < count; ++i) {
+      if ((dsts[i] != nullptr) && (srcs[i] != nullptr)) {
+        (void)memcpy_s(dsts[i], sizes[i], srcs[i], sizes[i]);
+      }
+      dst_addrs_to_src_addrs_[reinterpret_cast<uintptr_t>(dsts[i])] = reinterpret_cast<uintptr_t>(srcs[i]);
+      rt_memcpy_sync_args_.emplace_back(ge::GeFakeRtMemcpyArgs::RtMemcpy(dsts[i], sizes[i], srcs[i], sizes[i]));
+    }
+  }
   return RT_ERROR_NONE;
 }
 
