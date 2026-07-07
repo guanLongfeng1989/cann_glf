@@ -32,36 +32,13 @@ enum class MakeSureTensorAtHostInputs {
 
 enum class MakeSureTensorAtDeviceInputs { kStream, kAllocator, kAddrAndLengthStart };
 
-enum class LaunchH2DCopyInputs {
-  kDstAddress,
-  kStream,
-  kSrcAddress,
-  kTensorSize,
-  kNum
-};
+enum class LaunchH2DCopyInputs { kDstAddress, kStream, kSrcAddress, kTensorSize, kNum };
 
-enum class CalcDeviceCopySizesInputs {
-  kSrcAddress,
-  kAllocator,
-  kDataType,
-  kStorageShape,
-  kStream,
-  kNum
-};
+enum class CalcDeviceCopySizesInputs { kSrcAddress, kAllocator, kDataType, kStorageShape, kStream, kNum };
 
-enum class CalcDeviceCopySizesOutputs {
-  kAllocSize,
-  kCopySize,
-  kNum
-};
+enum class CalcDeviceCopySizesOutputs { kAllocSize, kCopySize, kNum };
 
-enum class MemoryCopyH2HInputs {
-  kSrcAddress,
-  kSrcShape,
-  kSrcDataType,
-  kAllocator,
-  kNum
-};
+enum class MemoryCopyH2HInputs { kSrcAddress, kSrcShape, kSrcDataType, kAllocator, kNum };
 
 enum class MemoryCopyD2DInputs { kSrcAddress, kDstAddress, kTensorSize, kStream, kNum };
 

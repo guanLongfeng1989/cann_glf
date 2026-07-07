@@ -285,8 +285,8 @@ TEST_F(PrunerUT, Prune_DeleteCalcDeviceCopySizes) {
   auto dt_holder = bg::ValueHolder::CreateConst(&dt, sizeof(dt));
   auto shape = bg::ValueHolder::CreateFeed(2);
   auto stream = bg::ValueHolder::CreateFeed(3);
-  auto copy_sizes = bg::ValueHolder::CreateDataOutput("CalcDeviceCopySizes",
-      {src_address, allocator, dt_holder, shape, stream}, 2U);
+  auto copy_sizes =
+      bg::ValueHolder::CreateDataOutput("CalcDeviceCopySizes", {src_address, allocator, dt_holder, shape, stream}, 2U);
 
   auto frame = bg::ValueHolder::PopGraphFrame();
   ASSERT_NE(frame, nullptr);

@@ -16,19 +16,8 @@ namespace kernel {
 constexpr const ge::char_t *kCopyFlowLaunch = "CopyFlowLaunch";
 constexpr const ge::char_t *kCalcCopyFlowAllocSizes = "CalcCopyFlowAllocSizes";
 constexpr const ge::char_t *kUpdateLaunchArgsAndCopy = "UpdateLaunchArgsAndCopy";
-enum class CopyFlowLaunchInputs {
-  kInputsNum,
-  kInputsIndex,
-  kRtArg,
-  kStream,
-  kAllocator,
-  kAddrAndLengthStart
-};
-enum class CalcCopyFlowAllocSizesInputs {
-  kInputsNum,
-  kRtArg,
-  kAddrAndLengthStart
-};
+enum class CopyFlowLaunchInputs { kInputsNum, kInputsIndex, kRtArg, kStream, kAllocator, kAddrAndLengthStart };
+enum class CalcCopyFlowAllocSizesInputs { kInputsNum, kRtArg, kAddrAndLengthStart };
 enum class UpdateLaunchArgsAndCopyInputs {
   kInputsNum,
   kInputsIndex,
@@ -37,10 +26,7 @@ enum class UpdateLaunchArgsAndCopyInputs {
   kAllocatedAddrs,
   kAddrAndLengthStart
 };
-enum class CopyFlowLaunchOutputs {
-  kAddress,
-  kNum
-};
+enum class CopyFlowLaunchOutputs { kAddress, kNum };
 }  // namespace kernel
 }  // namespace gert
 #endif  // AIR_CXX_RUNTIME_V2_KERNEL_COPY_FLOW_LAUNCH_H_

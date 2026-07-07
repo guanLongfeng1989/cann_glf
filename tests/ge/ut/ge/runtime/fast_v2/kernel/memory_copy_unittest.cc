@@ -910,7 +910,6 @@ TEST_F(MemCopyKernelTest, LaunchH2DCopy_ZeroHostCopySizeShareDst) {
   EXPECT_EQ(output_tensor_data->GetPlacement(), dst_tensor_data.GetPlacement());
 }
 
-
 TEST_F(MemCopyKernelTest, SinkWeightDataTestFail) {
   ASSERT_NE(registry.FindKernelFuncs("SinkWeightData"), nullptr);
   int64_t weight_size = 110;

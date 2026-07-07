@@ -138,8 +138,10 @@ TEST_F(MemoryKernelUT, AllocSizeZeroSuccess) {
   memory::CachingMemAllocator allocator(0, RT_MEMORY_HBM);
   memory::SingleStreamL2Allocator single_stream_l2_allocator(&allocator);
 
-  auto alloc_context_holder =
-      KernelRunContextFaker().KernelIONum(2, 1).Inputs({&single_stream_l2_allocator, reinterpret_cast<void *>(0UL)}).Build();
+  auto alloc_context_holder = KernelRunContextFaker()
+                                  .KernelIONum(2, 1)
+                                  .Inputs({&single_stream_l2_allocator, reinterpret_cast<void *>(0UL)})
+                                  .Build();
   auto alloc_context = alloc_context_holder.GetContext<KernelContext>();
 
   ASSERT_NE(registry.FindKernelFuncs("AllocMemHbm"), nullptr);

@@ -55,7 +55,8 @@ void CheckUpdateLaunchArgsNodes(ge::ExecuteGraph *graph, size_t expected_size) {
   auto update_launch_nodes = ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph, "UpdateLaunchArgsAndCopy");
   ASSERT_EQ(update_launch_nodes.size(), expected_size);
   for (auto &node : update_launch_nodes) {
-    const auto in_edge = node->GetInDataEdgeByIndex(static_cast<int32_t>(kernel::UpdateLaunchArgsAndCopyInputs::kRtArg));
+    const auto in_edge =
+        node->GetInDataEdgeByIndex(static_cast<int32_t>(kernel::UpdateLaunchArgsAndCopyInputs::kRtArg));
     ASSERT_NE(in_edge, nullptr);
     const auto src_node = in_edge->src;
     ASSERT_NE(src_node, nullptr);
@@ -933,7 +934,8 @@ TEST_F(CopyFlowLaunchFuseUT, TestLaunchKernelWithFlag_1H1D_H2D) {
                                         {"NetOutput", 1}}),
             "success");
 
-  auto update_launch_args_nodes = ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "UpdateLaunchArgsAndCopy");
+  auto update_launch_args_nodes =
+      ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "UpdateLaunchArgsAndCopy");
   ASSERT_EQ(update_launch_args_nodes.size(), 1UL);
   const auto in_edge = update_launch_args_nodes[0]->GetInDataEdgeByIndex(
       static_cast<int32_t>(kernel::UpdateLaunchArgsAndCopyInputs::kRtArg));

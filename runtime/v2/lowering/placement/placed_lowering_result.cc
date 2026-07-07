@@ -40,14 +40,14 @@ bg::ValueHolderPtr GetTensorSize(LoweringGlobalData &global_data, ge::DataType d
 }
 
 ge::graphStatus HostToDevice(bg::ValueHolderPtr &dst_allocator, LoweringGlobalData &global_data, ge::DataType data_type,
-                              const OutputLowerResult &src, int64_t dst_logic_stream_id, OutputLowerResult &dst) {
+                             const OutputLowerResult &src, int64_t dst_logic_stream_id, OutputLowerResult &dst) {
   // 因为当前host计算是同步的、不是基于流的，因此H2D拷贝不需要流同步，调度到时直接拷贝就可以了
   auto dt_holder = bg::ValueHolder::CreateConst(&data_type, sizeof(data_type));
   auto dst_stream = global_data.GetStreamById(dst_logic_stream_id);
-  auto copy_sizes = bg::ValueHolder::CreateDataOutput("CalcDeviceCopySizes",
-      {src.address, dst_allocator, dt_holder, src.shape, dst_stream}, 2U);
-  auto alloc_address = bg::DevMemValueHolder::CreateSingleDataOutput("AllocMemHbm", {dst_allocator, copy_sizes[0]},
-                                                                      dst_logic_stream_id);
+  auto copy_sizes = bg::ValueHolder::CreateDataOutput(
+      "CalcDeviceCopySizes", {src.address, dst_allocator, dt_holder, src.shape, dst_stream}, 2U);
+  auto alloc_address =
+      bg::DevMemValueHolder::CreateSingleDataOutput("AllocMemHbm", {dst_allocator, copy_sizes[0]}, dst_logic_stream_id);
   GE_ASSERT_NOTNULL(alloc_address);
   alloc_address->SetPlacement(dst_allocator->GetPlacement());
   auto dst_address = bg::DevMemValueHolder::CreateSingleDataOutput(
@@ -211,10 +211,10 @@ ge::graphStatus MakeSureAtDevice(const ge::Node *node, LoweringGlobalData &globa
 
   const int64_t stream_id = node->GetOpDescBarePtr()->GetStreamId();
   auto dt_holder = bg::ValueHolder::CreateConst(&data_type, sizeof(data_type));
-  auto copy_sizes = bg::ValueHolder::CreateDataOutput("CalcDeviceCopySizes",
-      {src.address, allocator, dt_holder, src.shape, global_data.GetStream()}, 2U);
-  auto alloc_address = bg::DevMemValueHolder::CreateSingleDataOutput("AllocMemHbm", {allocator, copy_sizes[0]},
-                                                                      stream_id);
+  auto copy_sizes = bg::ValueHolder::CreateDataOutput(
+      "CalcDeviceCopySizes", {src.address, allocator, dt_holder, src.shape, global_data.GetStream()}, 2U);
+  auto alloc_address =
+      bg::DevMemValueHolder::CreateSingleDataOutput("AllocMemHbm", {allocator, copy_sizes[0]}, stream_id);
   GE_ASSERT_NOTNULL(alloc_address);
   alloc_address->SetPlacement(allocator->GetPlacement());
 

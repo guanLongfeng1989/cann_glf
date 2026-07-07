@@ -165,8 +165,8 @@ ge::graphStatus CopyFlowLaunchWithAllocatedAddrs(KernelContext *context) {
   auto stream = context->GetInputValue<aclrtStream>(static_cast<size_t>(UpdateLaunchArgsAndCopyInputs::kStream));
   auto allocated_addrs = context->GetInputPointer<TypedContinuousVector<GertTensorData *>>(
       static_cast<size_t>(UpdateLaunchArgsAndCopyInputs::kAllocatedAddrs));
-  auto inputs_index_cvv =
-      context->GetInputValue<ContinuousVectorVector *>(static_cast<size_t>(UpdateLaunchArgsAndCopyInputs::kInputsIndex));
+  auto inputs_index_cvv = context->GetInputValue<ContinuousVectorVector *>(
+      static_cast<size_t>(UpdateLaunchArgsAndCopyInputs::kInputsIndex));
   GE_ASSERT_NOTNULL(args);
   GE_ASSERT_NOTNULL(allocated_addrs);
   GE_ASSERT_NOTNULL(inputs_index_cvv);
@@ -211,7 +211,8 @@ ge::graphStatus CopyFlowLaunchWithAllocatedAddrs(KernelContext *context) {
              allocated_tensor_data->GetSize());
       if (host_tensor_size > 0U) {
         GE_ASSERT_RT_OK(aclrtMemcpyAsync(allocated_tensor_data->GetAddr(), allocated_tensor_data->GetSize(),
-            tensor_data->GetAddr(), static_cast<size_t>(host_tensor_size), ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE, stream));
+                                         tensor_data->GetAddr(), static_cast<size_t>(host_tensor_size),
+                                         ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE, stream));
       }
       out_tensor_data->ShareFrom(*allocated_tensor_data);
       continue;
@@ -306,9 +307,7 @@ REGISTER_KERNEL(CopyFlowLaunch)
     .RunFunc(CopyFlowLaunch)
     .OutputsCreator(CreateCopyFlowLaunchTensorData)
     .ConcurrentCriticalSectionKey(kKernelUseMemory);
-REGISTER_KERNEL(CalcCopyFlowAllocSizes)
-    .RunFunc(CalcCopyFlowAllocSizes)
-    .OutputsCreator(CreateCopyFlowAllocSizes);
+REGISTER_KERNEL(CalcCopyFlowAllocSizes).RunFunc(CalcCopyFlowAllocSizes).OutputsCreator(CreateCopyFlowAllocSizes);
 REGISTER_KERNEL(UpdateLaunchArgsAndCopy)
     .RunFunc(CopyFlowLaunchWithAllocatedAddrs)
     .OutputsCreator(CreateCopyFlowLaunchTensorData)

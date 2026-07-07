@@ -24,7 +24,7 @@ bg::DevMemValueHolderPtr CopyTensor2D(LoweringGlobalData *global_data, const ge:
                                       const bg::ValueHolderPtr &src_addr, const bg::ValueHolderPtr &tensor_size) {
   auto allocator = global_data->GetOrCreateAllocator({kOnDeviceHbm, AllocatorUsage::kAllocNodeOutput});
   auto alloc_address = bg::DevMemValueHolder::CreateSingleDataOutput("AllocMemHbm", {allocator, tensor_size},
-                                                                      node->GetOpDescBarePtr()->GetStreamId());
+                                                                     node->GetOpDescBarePtr()->GetStreamId());
   GE_ASSERT_NOTNULL(alloc_address);
   alloc_address->SetPlacement(kOnDeviceHbm);
   auto dst_address = bg::DevMemValueHolder::CreateSingleDataOutput(
