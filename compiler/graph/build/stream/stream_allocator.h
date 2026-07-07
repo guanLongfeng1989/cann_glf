@@ -46,6 +46,11 @@ struct StreamSplitSyncInfo {
   int64_t pre_stream_id;
   int64_t next_stream_id;
 };
+struct StandaloneWaitEvent {
+  NodePtr consumer_node;
+  uint32_t event_id;
+  bool generated;
+};
 using TaskNumInfos = std::map<int64_t, size_t>;
 using Nodes2SyncInfos = std::map<NodePtr, std::vector<uint32_t>, NodeCompareKey>;
 using Node2AttachedStreamId2EventId = std::map<NodePtr, std::map<int64_t, std::vector<uint32_t>>, NodeCompareKey>;
@@ -104,8 +109,18 @@ class StreamAllocator {
     return notify_types_;
   }
 
+  Status AddExternalWaitRequest(const NodePtr &consumer_node);
+  const std::vector<StandaloneWaitEvent> &GetStandaloneWaitEvents() const {
+    return external_wait_events_;
+  }
+  Status GetMaxStreamAndTask(bool huge_stream, uint32_t &max_stream_count, uint32_t &max_task_count) const;
+
   std::map<int64_t, int64_t> GetSplitStreamToLogicStream() {
     return split_stream_id_to_logic_stream_id_;
+  }
+
+  int64_t GetStreamNum() const {
+    return stream_num_;
   }
 
  private:
@@ -183,10 +198,12 @@ class StreamAllocator {
       const std::map<NodePtr, std::vector<uint32_t>, NodeCompareKey> &peer_sync_info) const;
 
   Status GenerateSyncEventNodes(bool change_topo = true);
+  Status AssignStandaloneWaitEvents();
   Status InsertSyncSendEventNode(const NodePtr &node, const std::vector<uint32_t> &event_id_list, int64_t stream_id,
                                  int32_t &total_num, std::unordered_map<std::string, uint32_t> &sync_event_name);
   Status InsertSyncRecvEventNode(const NodePtr &node, const std::vector<uint32_t> &event_id_list, int64_t stream_id,
                                  int32_t &total_num, std::unordered_map<std::string, uint32_t> &sync_event_name);
+  Status InsertStandaloneWaitEventNodes(std::unordered_map<std::string, uint32_t> &sync_event_name);
   Status InsertSyncSendNotifyNode(const NodePtr &node, int32_t &total_num,
                                   std::unordered_map<std::string, uint32_t> &sync_notify_name);
   Status InsertSyncRecvNotifyNode(const NodePtr &node, int32_t &total_num,
@@ -200,7 +217,6 @@ class StreamAllocator {
                   std::map<NodePtr, std::vector<uint32_t>, NodeCompareKey> &node_to_send_events,
                   std::map<NodePtr, std::vector<uint32_t>, NodeCompareKey> &node_to_recv_events) const;
 
-  Status GetMaxStreamAndTask(bool huge_stream, uint32_t &max_stream_count, uint32_t &max_task_count) const;
   void AddTaskNum(const NodePtr &node, int64_t &task_num, size_t task_size, bool is_attached_stream) const;
 
   Status AddEventPair(const NodePtr &send_node, const NodePtr &recv_node, Nodes2SyncInfos &nodes_2_send_sync_infos,
@@ -277,8 +293,9 @@ class StreamAllocator {
 
   // send events and recv events for node with attached stream, split stream use
   // node may have multi attached stream(SuperKernel)
-  Node2AttachedStreamId2EventId  attached_node_to_stream_id_to_send_event_id_;
-  Node2AttachedStreamId2EventId  attached_node_to_stream_id_to_recv_event_id_;
+  Node2AttachedStreamId2EventId attached_node_to_stream_id_to_send_event_id_;
+  Node2AttachedStreamId2EventId attached_node_to_stream_id_to_recv_event_id_;
+  std::vector<StandaloneWaitEvent> external_wait_events_;
 };
 }  // namespace ge
 #endif  // GE_GRAPH_BUILD_STREAM_STREAM_ALLOCATOR_H_
