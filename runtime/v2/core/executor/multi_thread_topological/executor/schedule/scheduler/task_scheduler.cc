@@ -87,9 +87,8 @@ ge::Status TaskScheduler::SleepWorkers() {
 
 ge::Status TaskScheduler::WaitLaunchSubmitted(size_t launch_submitted_waterline) const {
   std::unique_lock<std::mutex> lock(launch_submitted_mutex_);
-  launch_submitted_cv_.wait(lock, [this, launch_submitted_waterline] {
-    return launch_submitted_count_ >= launch_submitted_waterline;
-  });
+  launch_submitted_cv_.wait(
+      lock, [this, launch_submitted_waterline] { return launch_submitted_count_ >= launch_submitted_waterline; });
   return ge::SUCCESS;
 }
 
@@ -221,6 +220,9 @@ void TaskScheduler::RecycleTaskWhenExecuteFailed() {
         worker_group.FetchResult(completed_tasks);
       }
       total_completed_count_ += completed_tasks.size();
+      if (completed_tasks.size() > 0) {
+        (void)task_producer_->Recycle(completed_tasks);
+      }
     }
   }
 }
@@ -241,6 +243,8 @@ KernelStatus TaskScheduler::Schedule() {
     auto ret = RecycleTasks();
     if (ret != ge::SUCCESS) {
       RecycleTaskWhenExecuteFailed();
+      (void)EndUp();
+      SleepWorkers();
       return ret;
     }
   }
@@ -287,6 +291,8 @@ KernelStatus TaskScheduler::Schedule(int sub_graph_type, ExecutorSubscriber *es)
     auto ret = RecycleTasks();
     if (ret != ge::SUCCESS) {
       RecycleTaskWhenExecuteFailed();
+      (void)EndUp();
+      SleepWorkers();
       return ret;
     }
   }

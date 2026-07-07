@@ -565,14 +565,14 @@ TEST_F(PlacedLowerResultUT, ResultGet_HostToHbm) {
   }
   EXPECT_EQ(checker.StrictConnectFrom(dependency_node, true), "success");
 
-  auto alloc_mem = ge::ExecuteGraphUtils::FindFirstNodeMatchType(result->address->GetCurrentExecuteGraph(),
-                                                                 "AllocMemHbm");
+  auto alloc_mem =
+      ge::ExecuteGraphUtils::FindFirstNodeMatchType(result->address->GetCurrentExecuteGraph(), "AllocMemHbm");
   ASSERT_NE(alloc_mem, nullptr);
-  EXPECT_EQ(FastNodeTopoChecker(alloc_mem)
-                .StrictConnectFrom({{"SelectL2Allocator", 0}, {"CalcDeviceCopySizes", 0}}, true),
-            "success");
-  auto calc_copy_sizes = ge::ExecuteGraphUtils::FindFirstNodeMatchType(result->address->GetCurrentExecuteGraph(),
-                                                                       "CalcDeviceCopySizes");
+  EXPECT_EQ(
+      FastNodeTopoChecker(alloc_mem).StrictConnectFrom({{"SelectL2Allocator", 0}, {"CalcDeviceCopySizes", 0}}, true),
+      "success");
+  auto calc_copy_sizes =
+      ge::ExecuteGraphUtils::FindFirstNodeMatchType(result->address->GetCurrentExecuteGraph(), "CalcDeviceCopySizes");
   ASSERT_NE(calc_copy_sizes, nullptr);
   EXPECT_EQ(FastNodeTopoChecker(calc_copy_sizes)
                 .StrictConnectFrom({address, {"SelectL2Allocator", 0}, {"Const", 0}, shape, streams[0]}, true),
@@ -628,7 +628,8 @@ TEST_F(PlacedLowerResultUT, ResultGet_HostToHbmOnInit_Const) {
   EXPECT_EQ(in_data_edge->src->GetType(), "SplitTensor");
   EXPECT_EQ(in_data_edge->src_output, 0);
 
-  auto copy_h2d_node = ge::ExecuteGraphUtils::FindFirstNodeMatchType(init_frame_->GetExecuteGraph().get(), "LaunchH2DCopy");
+  auto copy_h2d_node =
+      ge::ExecuteGraphUtils::FindFirstNodeMatchType(init_frame_->GetExecuteGraph().get(), "LaunchH2DCopy");
   ASSERT_NE(copy_h2d_node, nullptr);
 
   EXPECT_EQ(FastNodeTopoChecker(copy_h2d_node)
@@ -908,14 +909,10 @@ TEST_F(PlacedLowerResultUT, ResultGet_StringDataDependentyFromPlacemenEnd) {
   ASSERT_NE(result->shape, nullptr);
   EXPECT_EQ(result->shape->GetFastNode()->GetType(), "Data");
   FastNodeTopoChecker tensor_checker(result->address);
-  EXPECT_EQ(tensor_checker.StrictConnectFrom(std::vector<FastSrcNode>({{"SplitRtStreams", 0},
-                                                                       {"SelectL2Allocator", 0},
-                                                                       {"Data", 0},
-                                                                       {"CalcStringTensorSize", 0},
-                                                                       {"Data", 0},
-                                                                       {"Const", 0}})),
+  EXPECT_EQ(tensor_checker.StrictConnectFrom(std::vector<FastSrcNode>(
+                {{"AllocMemHbm", 0}, {"SplitRtStreams", 0}, {"Data", 0}, {"CalcDeviceCopySizes", 1}})),
             "success");
-  EXPECT_EQ(tensor_checker.InChecker().DataFromByType("CalcStringTensorSize").DataFrom(address).Result(), "success");
+  EXPECT_EQ(tensor_checker.InChecker().DataFromByType("CalcDeviceCopySizes").DataFrom(address).Result(), "success");
 }
 
 TEST_F(PlacedLowerResultUT, ResultGet_StringDataHbmToHost) {
@@ -1028,8 +1025,10 @@ TEST_F(PlacedLowerResultUT, ResultGet_PlacementEndToHbm) {
   LoweringGlobalData global_data = GlobalDataFaker(root_model).Build();
   auto streams = global_data.LoweringAndSplitRtStreams(1);
 
-  LowerResult lower_result = {
-      HyperStatus::Success(), {ValueHolder::CreateFeed(2)}, {ValueHolder::CreateFeed(0)}, {DevMemValueHolder::CreateSingleDataOutput("Data", {}, 0)}};
+  LowerResult lower_result = {HyperStatus::Success(),
+                              {ValueHolder::CreateFeed(2)},
+                              {ValueHolder::CreateFeed(0)},
+                              {DevMemValueHolder::CreateSingleDataOutput("Data", {}, 0)}};
   lower_result.out_addrs[0]->SetPlacement(kTensorPlacementEnd);
   auto address = lower_result.out_addrs[0];
   auto shape = lower_result.out_shapes[0];
@@ -1043,15 +1042,15 @@ TEST_F(PlacedLowerResultUT, ResultGet_PlacementEndToHbm) {
                 .StrictConnectFrom({{"AllocMemHbm", 0}, streams[0], address, {"CalcDeviceCopySizes", 1}}, true),
             "success");
 
-  auto alloc_mem = ge::ExecuteGraphUtils::FindFirstNodeMatchType(result->address->GetCurrentExecuteGraph(),
-                                                                 "AllocMemHbm");
+  auto alloc_mem =
+      ge::ExecuteGraphUtils::FindFirstNodeMatchType(result->address->GetCurrentExecuteGraph(), "AllocMemHbm");
   ASSERT_NE(alloc_mem, nullptr);
-  EXPECT_EQ(FastNodeTopoChecker(alloc_mem)
-                .StrictConnectFrom({{"SelectL2Allocator", 0}, {"CalcDeviceCopySizes", 0}}, true),
-            "success");
+  EXPECT_EQ(
+      FastNodeTopoChecker(alloc_mem).StrictConnectFrom({{"SelectL2Allocator", 0}, {"CalcDeviceCopySizes", 0}}, true),
+      "success");
 
-  auto calc_copy_sizes = ge::ExecuteGraphUtils::FindFirstNodeMatchType(result->address->GetCurrentExecuteGraph(),
-                                                                       "CalcDeviceCopySizes");
+  auto calc_copy_sizes =
+      ge::ExecuteGraphUtils::FindFirstNodeMatchType(result->address->GetCurrentExecuteGraph(), "CalcDeviceCopySizes");
   ASSERT_NE(calc_copy_sizes, nullptr);
   EXPECT_EQ(FastNodeTopoChecker(calc_copy_sizes)
                 .StrictConnectFrom({address, {"SelectL2Allocator", 0}, {"Const", 0}, shape, streams[0]}, true),

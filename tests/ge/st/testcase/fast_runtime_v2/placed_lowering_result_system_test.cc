@@ -173,7 +173,7 @@ TEST_F(PlaceLoweringResultSystemTest, H2DRunAfterLaunch_PlacedLoweringResult) {
   op_impl->inputs_dependency = 0;
   mem_block->Free();
   int64_t index1 = ess->GetExecuteIndexByNodeNameAndKernelType("add1", "HostComputeKernelFaker");
-  int64_t index2 = ess->GetExecuteIndexByNodeNameAndKernelType("add1", "CopyH2D");
+  int64_t index2 = ess->GetExecuteIndexByNodeNameAndKernelType("add1", "LaunchH2DCopy");
   int64_t index3 = ess->GetExecuteIndexByNodeNameAndKernelType("add2", "InferShape");
   ASSERT_NE(index1, -1);
   ASSERT_NE(index2, -1);
@@ -295,7 +295,7 @@ TEST_F(PlaceLoweringResultStringTest, ResultGet_StringDataHostToHbm) {
   auto result = plr.GetOutputResult(global_data, 0, {kOnDeviceHbm, bg::kMainStream}, false);
   EXPECT_EQ(result->shape, shape);
 
-  EXPECT_EQ(result->address->GetFastNode()->GetType(), "CopyH2D");
+  EXPECT_EQ(result->address->GetFastNode()->GetType(), "LaunchH2DCopy");
 }
 
 TEST_F(PlaceLoweringResultStringTest, ResultGet_AclnnHostToHbm) {
@@ -319,9 +319,9 @@ TEST_F(PlaceLoweringResultStringTest, ResultGet_AclnnHostToHbm) {
   PlacedLoweringResult plr(node, std::move(lower_result));
   auto result = plr.GetOutputTensorResult(global_data, 0, {kOnDeviceHbm, bg::kMainStream});
   // EXPECT_EQ(result->shape, shape);
-  EXPECT_EQ(result->address->GetFastNode()->GetType(), "CopyH2D");
+  EXPECT_EQ(result->address->GetFastNode()->GetType(), "LaunchH2DCopy");
   result = plr.GetOutputTensorResult(global_data, 0, {kOnDeviceHbm, bg::kMainStream});
-  EXPECT_EQ(result->address->GetFastNode()->GetType(), "CopyH2D");
+  EXPECT_EQ(result->address->GetFastNode()->GetType(), "LaunchH2DCopy");
 }
 
 TEST_F(PlaceLoweringResultStringTest, ResultGet_AclnnHbmToHost) {
