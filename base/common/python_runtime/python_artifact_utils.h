@@ -17,6 +17,8 @@
 
 #include <cctype>
 #include <cstdint>
+#include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -33,6 +35,11 @@ constexpr const char *kGePackageRelativePath = "python/site-packages/ge";
 constexpr const char *kPythonPathEnvName = "PYTHONPATH";
 constexpr const char *kPyIsInitializedSymbol = "Py_IsInitialized";
 constexpr const char *kPyGetVersionSymbol = "Py_GetVersion";
+constexpr const char *kPyGetPathSymbol = "Py_GetPath";
+constexpr const char *kPyGetPrefixSymbol = "Py_GetPrefix";
+constexpr const char *kHomeEnvName = "HOME";
+constexpr const char *kUserSitePackagesFormat = "/.local/lib/python%d.%d/site-packages";
+constexpr const char *kSystemSitePackagesFormat = "/lib/python%d.%d/site-packages";
 
 struct BridgeLibraryCandidate {
   std::string bridge_path;
@@ -345,19 +352,89 @@ inline void AppendPythonPathGePackageDirCandidate(const std::string &python_path
 
 inline void AppendPythonPathGePackageDirCandidates(std::vector<std::string> &ge_package_dirs) {
   const char *python_path = std::getenv(kPythonPathEnvName);
-  if ((python_path == nullptr) || (python_path[0] == '\0')) {
-    return;
+  if ((python_path != nullptr) && (python_path[0] != '\0')) {
+    const std::string paths(python_path);
+    size_t start = 0U;
+    while (start <= paths.size()) {
+      const auto end = paths.find(':', start);
+      AppendPythonPathGePackageDirCandidate(paths.substr(start, end - start), ge_package_dirs);
+      if (end == std::string::npos) {
+        break;
+      }
+      start = end + 1U;
+    }
   }
 
-  const std::string paths(python_path);
-  size_t start = 0U;
-  while (start <= paths.size()) {
-    const auto end = paths.find(':', start);
-    AppendPythonPathGePackageDirCandidate(paths.substr(start, end - start), ge_package_dirs);
-    if (end == std::string::npos) {
-      break;
+  // Also search Python's built-in search paths via Py_GetPath.
+  using PyGetPathFn = const wchar_t *(*)();
+  auto *py_get_path = reinterpret_cast<PyGetPathFn>(dlsym(RTLD_DEFAULT, kPyGetPathSymbol));
+  if (py_get_path != nullptr) {
+    const wchar_t *wpath = py_get_path();
+    if (wpath != nullptr) {
+      std::string narrow_path;
+      for (const wchar_t *p = wpath; *p != L'\0'; ++p) {
+        if (*p < 128) {
+          narrow_path.push_back(static_cast<char>(*p));
+        } else {
+          narrow_path.push_back('?');
+        }
+      }
+      if (!narrow_path.empty()) {
+        size_t start = 0U;
+        while (start <= narrow_path.size()) {
+          const auto end = narrow_path.find(':', start);
+          AppendPythonPathGePackageDirCandidate(narrow_path.substr(start, end - start), ge_package_dirs);
+          if (end == std::string::npos) {
+            break;
+          }
+          start = end + 1U;
+        }
+      }
     }
-    start = end + 1U;
+  }
+
+  // Py_GetPath does not include user site-packages (e.g. ~/.local/lib/pythonX.Y/site-packages)
+  // when the `site` module adds them at runtime. Derive user and system site-packages from
+  // HOME env and Python version (obtained via Py_GetVersion) to discover pip-installed `ge`.
+  using PyGetVersionFn = const char *(*)();
+  auto *py_get_version = reinterpret_cast<PyGetVersionFn>(dlsym(RTLD_DEFAULT, kPyGetVersionSymbol));
+  if (py_get_version != nullptr) {
+    const char *version = py_get_version();
+    int major = 0;
+    int minor = 0;
+    if ((version != nullptr) && (sscanf(version, "%d.%d", &major, &minor) == 2) && (major > 0) && (minor >= 0)) {
+      // User site-packages: $HOME/.local/lib/pythonX.Y/site-packages
+      const char *home = std::getenv(kHomeEnvName);
+      if ((home != nullptr) && (home[0] != '\0')) {
+        char buf[512];
+        const int ret = snprintf(buf, sizeof(buf), "%s/.local/lib/python%d.%d/site-packages", home, major, minor);
+        if ((ret > 0) && (static_cast<size_t>(ret) < sizeof(buf))) {
+          AppendPythonPathGePackageDirCandidate(std::string(buf), ge_package_dirs);
+        }
+      }
+
+      // System site-packages: <prefix>/lib/pythonX.Y/site-packages
+      using PyGetPrefixFn = const wchar_t *(*)();
+      auto *py_get_prefix = reinterpret_cast<PyGetPrefixFn>(dlsym(RTLD_DEFAULT, kPyGetPrefixSymbol));
+      if (py_get_prefix != nullptr) {
+        const wchar_t *wprefix = py_get_prefix();
+        if (wprefix != nullptr) {
+          std::string prefix;
+          for (const wchar_t *p = wprefix; *p != L'\0'; ++p) {
+            if (*p < 128) {
+              prefix.push_back(static_cast<char>(*p));
+            }
+          }
+          if (!prefix.empty()) {
+            char buf[512];
+            const int ret = snprintf(buf, sizeof(buf), "%s/lib/python%d.%d/site-packages", prefix.c_str(), major, minor);
+            if ((ret > 0) && (static_cast<size_t>(ret) < sizeof(buf))) {
+              AppendPythonPathGePackageDirCandidate(std::string(buf), ge_package_dirs);
+            }
+          }
+        }
+      }
+    }
   }
 }
 

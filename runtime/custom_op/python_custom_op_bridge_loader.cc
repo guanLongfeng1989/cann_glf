@@ -15,6 +15,7 @@
 #include <sys/stat.h>
 
 #include <cstdlib>
+#include <cstdio>
 #include <cstring>
 #include <mutex>
 #include <new>
@@ -253,7 +254,43 @@ class PythonCustomOpBridgeLoader {
   bool TryLoadPrebuiltBridge(const artifact::PythonRuntimeKey &runtime_key) {
     const auto candidates = artifact::BuildPrebuiltBridgeLibraryCandidates(
         runtime_key, GetLoaderLibraryPath(), kCustomOpArtifactsRelativePath, kPythonCustomOpBridgeAbiVersion);
-    return TryLoadBridgeCandidates(runtime_key, candidates);
+
+    // Fallback: if BuildPrebuiltBridgeLibraryCandidates returned no candidates,
+    // try to discover the ge package via HOME + Python version. This handles
+    // pip-installed ge packages in user site-packages (~/.local/lib/pythonX.Y/site-packages)
+    // which the header logic may miss because Py_GetPath does not include user site
+    // and PYTHONPATH may not point to the pip install location.
+    auto all_candidates = candidates;
+    if (all_candidates.empty()) {
+      using PyGetVersionFn = const char *(*)();
+      auto *py_get_version = reinterpret_cast<PyGetVersionFn>(dlsym(RTLD_DEFAULT, "Py_GetVersion"));
+      const char *version_str = (py_get_version != nullptr) ? py_get_version() : nullptr;
+      int major = 0;
+      int minor = 0;
+      const char *home = std::getenv("HOME");
+      if ((version_str != nullptr) && (sscanf(version_str, "%d.%d", &major, &minor) == 2) &&
+          (major > 0) && (minor >= 0) && (home != nullptr) && (home[0] != '\0')) {
+        char buf[512];
+        const int ret = snprintf(buf, sizeof(buf), "%s/.local/lib/python%d.%d/site-packages/ge/%s",
+                                 home, major, minor, kCustomOpArtifactsRelativePath);
+        if ((ret > 0) && (static_cast<size_t>(ret) < sizeof(buf))) {
+          std::vector<std::string> manifest_paths;
+          artifact::AppendManifestCandidatesFromRoot(std::string(buf), manifest_paths);
+          std::vector<artifact::BridgeLibraryCandidate> fallback_candidates;
+          for (const auto &manifest_path : manifest_paths) {
+            artifact::PythonArtifactSet artifact_set;
+            if (artifact::LoadArtifactManifest(manifest_path, artifact_set)) {
+              artifact::AppendMatchedArtifactCandidate(runtime_key, artifact_set,
+                                                        artifact::CurrentPlatformTag(),
+                                                        kPythonCustomOpBridgeAbiVersion, fallback_candidates);
+            }
+          }
+          all_candidates.insert(all_candidates.end(), fallback_candidates.begin(), fallback_candidates.end());
+        }
+      }
+    }
+
+    return TryLoadBridgeCandidates(runtime_key, all_candidates);
   }
 
   bool TryLoadBridgeCandidates(const artifact::PythonRuntimeKey &runtime_key,
