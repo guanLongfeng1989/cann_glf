@@ -1121,4 +1121,43 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleHostCopyToTwoAiCoreN
   aclrtDestroyStream(stream);
   dlog_setlevel(GE_MODULE_NAME, 3, 0);
 }
+
+TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowSplit_FullPipeline) {
+  auto graph = ShareGraph::BuildSingleNodeGraph();
+  auto add_node = graph->FindNode("add1");
+  AttrUtils::SetBool(add_node->GetOpDesc(), "globalworkspace_type", true);
+  AttrUtils::SetInt(add_node->GetOpDesc(), "globalworkspace_size", 32U);
+  graph->TopologicalSorting();
+
+  auto root_model = GeModelBuilder(graph).BuildGeRootModel();
+  auto global_data = GlobalDataFaker(root_model)
+                         .AddTaskDef("Add", AiCoreTaskDefFaker("AddStubBin").AtomicStubNum(DynamicAtomicStubName))
+                         .Build();
+  ModelDescHolder model_desc_holder = ModelDescHolderFaker().Build();
+  model_desc_holder.SetSpaceRegistry(gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry());
+  auto graph_convert = GraphConverter().SetModelDescHolder(&model_desc_holder);
+  auto exe_graph = graph_convert.ConvertComputeGraphToExecuteGraph(graph, global_data);
+  ASSERT_NE(exe_graph, nullptr);
+
+  GertRuntimeStub runtime_stub;
+  runtime_stub.GetKernelStub().StubTiling();
+
+  auto model_executor = ModelV2Executor::Create(exe_graph, root_model);
+  ASSERT_NE(model_executor, nullptr);
+  EXPECT_EQ(model_executor->Load(), ge::GRAPH_SUCCESS);
+
+  auto outputs = FakeTensors({2048}, 1);
+  auto input_tensor1 = TensorFaker().Placement(kOnDeviceHbm).DataType(ge::DT_INT32).Build();
+  auto input_tensor2 = TensorFaker().Placement(kOnHost).DataType(ge::DT_INT32).Build();
+  std::vector<Tensor *> inputs{input_tensor1.GetTensor(), input_tensor2.GetTensor()};
+  rtStream_t stream;
+  ASSERT_EQ(aclrtCreateStreamWithConfig(&stream, static_cast<uint32_t>(RT_STREAM_PRIORITY_DEFAULT), 0), RT_ERROR_NONE);
+  auto stream_value = FakeValue<uint64_t>(reinterpret_cast<uint64_t>(stream));
+
+  ASSERT_EQ(model_executor->Execute({stream_value.value}, inputs.data(), inputs.size(),
+                                    reinterpret_cast<Tensor **>(outputs.GetAddrList()), outputs.size()),
+            ge::GRAPH_SUCCESS);
+  ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
+  aclrtDestroyStream(stream);
+}
 }  // namespace gert
