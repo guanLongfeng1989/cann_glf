@@ -28,14 +28,16 @@
 #include "framework/common/ge_inner_error_codes.h"
 #include "ge/ge_api_error_codes.h"
 #include "common/plugin/ge_make_unique_util.h"
+#include "graph/compiler_options.h"
 #include "base/err_msg.h"
 #include "base/err_mgr.h"
 
 namespace ge {
 using ThreadTask = std::function<void()>;
 
-class ThreadPool {
+class GE_FUNC_DEV_VISIBILITY GE_FUNC_HOST_VISIBILITY ThreadPool {
  public:
+  explicit ThreadPool(uint32_t size = 4U);
   explicit ThreadPool(std::string thread_name_prefix, const uint32_t size = 4U, const bool with_context = true);
   ~ThreadPool();
   void Destroy();

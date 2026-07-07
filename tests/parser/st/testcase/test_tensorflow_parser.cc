@@ -65,7 +65,7 @@
 #include "parser/common/op_parser_factory.h"
 #include "parser/common/prototype_pass_manager.h"
 #include "parser/common/op_registration_tbe.h"
-#include "parser/common/pass_manager.h"
+#include "graph/passes/pass_manager.h"
 #include "parser/tensorflow/parser_graph_optimizer.h"
 #include "register/scope/scope_pass_registry_impl.h"
 #include "register/scope/scope_fusion_pass_register.h"
@@ -4429,7 +4429,7 @@ TEST_F(STestTensorflowParser, graph_pass_error)
 {
   ComputeGraphPtr graph = std::make_shared<ComputeGraph>("test");
   ErrorGraphPass pass;
-  ge::parser::PassManager passManager;
+  ge::PassManager passManager;
   std::vector<std::pair<string, GraphPass*>> passes;
   passes.emplace_back("", &pass);
   Status status = passManager.Run(graph, passes);

@@ -31,9 +31,7 @@ COMMON_LOCAL_SRC_FILES := \
     op_def/operator.cc \
     op_map.cc \
     parser_types.cc \
-    pass_manager.cc \
     parser_fp16_t.cc \
-    thread_pool.cc \
     parser_utils.cc \
 
 FMK_COMMON_SRC_FILES := \
