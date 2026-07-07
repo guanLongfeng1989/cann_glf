@@ -139,6 +139,8 @@ struct CopyHostInputInfo {
   CopyHostInputInfo() :input_index(0), host_addr(nullptr), device_addr(0u), tensor_size(0U) {}
 };
 
+class InputH2DOverlapRuntimePlan;
+
 // comments
 class DavinciModel {
  public:
@@ -271,8 +273,13 @@ class DavinciModel {
   Status CopyModelData(const std::vector<gert::Tensor> &input_tensor,
                        const std::vector<gert::Tensor> &output_tensor);
 
-  void GetGeTensorBlobs(InputData &input_data,
-                        const std::vector<gert::Tensor> &input_tensor) const;
+  Status PrepareModelData(InputData &input_data, OutputData &output_data,
+                          const std::vector<gert::Tensor> &input_tensor,
+                          const std::vector<gert::Tensor> &output_tensor);
+
+  Status CopyLegacyInputData(const InputData &input_data, const std::vector<gert::Tensor> &input_tensor);
+
+  void GetGeTensorBlobs(InputData &input_data, const std::vector<gert::Tensor> &input_tensor) const;
 
   Status UpdateAllNodeArgs(const InputData &input_data, const OutputData &output_data,
                            const std::vector<gert::Tensor> &input_tensor,
@@ -1007,11 +1014,16 @@ class DavinciModel {
   Status CopyModelData(InputData &input_data, OutputData &output_data,
       const std::vector<GeTensor> &input_tensor, const std::vector<GeTensor> &output_tensor);
 
-  Status ConstructZeroCopyIoActiveBaseAddrs(std::vector<std::pair<uint32_t, uint32_t>> &refreshable_index_to_allocation_ids,
-                                            const std::vector<DataBuffer> &blobs,
-                                            const std::vector<GeTensor> &tensors,
-                                            bool is_input, uint32_t &ret_up,
-                                            std::vector<uint32_t>& id_to_plicy);
+  Status PrepareModelData(InputData &input_data, OutputData &output_data,
+                          const std::vector<GeTensor> &input_tensor,
+                          const std::vector<GeTensor> &output_tensor);
+
+  Status CopyLegacyInputData(const InputData &input_data, const std::vector<GeTensor> &input_tensor);
+
+  Status ConstructZeroCopyIoActiveBaseAddrs(
+      std::vector<std::pair<uint32_t, uint32_t>> &refreshable_index_to_allocation_ids,
+      const std::vector<DataBuffer> &blobs, const std::vector<GeTensor> &tensors, bool is_input, uint32_t &ret_up,
+      std::vector<uint32_t> &id_to_plicy);
 
   Status UpdateAllNodeArgs(const InputData &input_data, const OutputData &output_data,
                            const std::vector<GeTensor> &input_tensor, const std::vector<GeTensor> &output_tensor);
@@ -1514,6 +1526,7 @@ class DavinciModel {
 
   std::vector<rtNotify_t> notify_list_;
   std::vector<aclrtEvent> event_list_;
+  std::set<uint32_t> input_h2d_overlap_legacy_prepared_inputs_;
 
   std::unordered_set<std::string> hccl_group_id_set_;
   std::vector<aclrtEvent> hccl_group_ordered_event_list_;
@@ -1709,8 +1722,9 @@ class DavinciModel {
   std::vector<std::pair<uint32_t, uint32_t>> fixed_fm_index_and_allocation_ids_;
   std::map<uint32_t, MemAllocationSlice> input_indexes_to_copy_info_;
   std::map<uint32_t, MemAllocationSlice> output_indexes_to_copy_info_;
-  std::vector<uint32_t> input_index_to_allocation_ids_;  // 保存零拷贝的input index和allocation id的关系
-  std::vector<uint32_t> output_index_to_allocation_ids_; // 保存零拷贝的output index和allocation id的关系
+  std::unique_ptr<InputH2DOverlapRuntimePlan> input_h2d_overlap_plan_;
+  std::vector<uint32_t> input_index_to_allocation_ids_;         // 保存零拷贝的input index和allocation id的关系
+  std::vector<uint32_t> output_index_to_allocation_ids_;        // 保存零拷贝的output index和allocation id的关系
   std::vector<uint64_t> input_index_to_active_mem_base_addrs_;  // 保存零拷贝的input index和对应的active mem base的关系
   std::vector<uint64_t> output_index_to_active_mem_base_addrs_; // 保存零拷贝的output index和对应的active mem base的关系
   std::vector<uint32_t> zero_copy_input_indexes_;               // 保存零拷贝的input indexes

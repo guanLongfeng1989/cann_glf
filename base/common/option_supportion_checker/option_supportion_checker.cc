@@ -18,6 +18,10 @@
 
 namespace ge {
 // todo llm的option不應該傳給GE，後續刪除
+namespace {
+constexpr char const *kInputH2DOverlapOptionName = "ge.compile.inputH2DOverlap";
+}
+
 const std::string LLM_OPTION_CLUSTER_INFO = "llm.ClusterInfo";
 const std::string LLM_OPTION_ROLE = "llm.Role";
 const std::string LLM_OPTION_SYNC_KV_CACHE_WAIT_TIME = "llm.SyncKvCacheWaitTime";
@@ -160,6 +164,7 @@ const std::set<std::string> ir_builder_global_options = {CORE_TYPE,
   OPTION_VARIABLE_USE_1G_HUGE_PAGE,
   configure_option::INPUT_BATCH_CPY,
   OPTIMIZATION_SWITCH,
+  kInputH2DOverlapOptionName,
   OPTION_OUTPUT_REUSE_INPUT_MEM_INDEXES
 };
 }  // namespace ir_option
@@ -604,6 +609,7 @@ const std::set<std::string> session_options = {OPTION_GRAPH_RUN_MODE,
   OPTION_ALLOW_MULTI_GRAPH_PARALLEL_COMPILE,
   OPTIMIZATION_SWITCH,
   OUTPUT_DATATYPE,
+  kInputH2DOverlapOptionName,
   TILING_SCHEDULE_OPTIMIZE
 };
 
@@ -792,6 +798,7 @@ const std::set<std::string> graph_options = {OPTION_EXEC_DEVICE_ID,
   configure_option::INPUT_BATCH_CPY,
   OPTIMIZATION_SWITCH,
   OUTPUT_DATATYPE,
+  kInputH2DOverlapOptionName,
   OPTION_OUTPUT_REUSE_INPUT_MEM_INDEXES,
   TILING_SCHEDULE_OPTIMIZE
 };
