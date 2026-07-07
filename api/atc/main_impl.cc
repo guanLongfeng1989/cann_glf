@@ -75,6 +75,7 @@ const std::map<ge::RunMode, std::string> kFilePrefixMap = {
 
 const int64_t kEnableFlag = 1;
 const int32_t kBaseOfIntergerValue = 10;
+const char *const kInputH2DOverlapOption = "ge.compile.inputH2DOverlap";
 const std::string kOffline = "offline";
 void SetSingleCompileThread(std::map<std::string, std::string> &options) {
   const char_t *compile_thread_env = nullptr;
@@ -152,7 +153,7 @@ void SetOptionNameMap(std::map<std::string, std::string> &options) {
   option_name_map.emplace(ge::ENABLE_SINGLE_STREAM, "--enable_single_stream");
   option_name_map.emplace(ge::AC_PARALLEL_ENABLE, "--ac_parallel_enable");
   option_name_map.emplace(ge::TILING_SCHEDULE_OPTIMIZE, "--tiling_schedule_optimize");
-  option_name_map.emplace(ge::OPTION_INPUT_H2D_OVERLAP, "--input_h2d_overlap");
+  option_name_map.emplace(kInputH2DOverlapOption, "--input_h2d_overlap");
   option_name_map.emplace(ge::STATUS_CHECK, "--status_check");
   option_name_map.emplace(ge::SAVE_ORIGINAL_MODEL, "--save_original_model");
   option_name_map.emplace(ge::SHAPE_GENERALIZED_BUILD_MODE, "--shape_generalized_build_mode");
@@ -1882,7 +1883,7 @@ Status GenerateOmModel() {
   options.insert(std::pair<std::string, std::string>(std::string(TILING_SCHEDULE_OPTIMIZE),
                                                      FLAGS_tiling_schedule_optimize));
   if (!FLAGS_input_h2d_overlap.empty()) {
-    options.insert(std::pair<std::string, std::string>(std::string(OPTION_INPUT_H2D_OVERLAP),
+    options.insert(std::pair<std::string, std::string>(std::string(kInputH2DOverlapOption),
                                                        FLAGS_input_h2d_overlap));
   }
 
