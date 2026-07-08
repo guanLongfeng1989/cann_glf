@@ -78,6 +78,7 @@ if(ASCEND_HOME_PATH)
     ge_compiler
     ascendcl
     graph_base
+    opp_registry
     register
     ge_common
     pthread

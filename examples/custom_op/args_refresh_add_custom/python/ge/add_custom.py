@@ -24,9 +24,12 @@ _KERNEL_NAME = "add_custom"
 _KERNEL_BLOCK_SIZE = 1024
 _KERNEL_SOURCE_ENV = "ADD_CUSTOM_KERNEL_SOURCE_PATH"
 _KERNEL_LOADER_ENV = "ADD_CUSTOM_KERNEL_LOADER_PATH"
+_ACL_MEM_MALLOC_NORMAL_ONLY = 2
+_ACL_MEMCPY_HOST_TO_DEVICE = 1
 _KERNEL_LOCK = threading.Lock()
 _KERNEL_LOADER = None
 _FUNC_HANDLE = None
+_DEV_ARGS = []
 
 
 def _format_addr(addr: int) -> str:
@@ -72,8 +75,13 @@ def _get_kernel_loader_path() -> Path:
 
 
 def _cleanup_kernel():
-    global _KERNEL_LOADER, _FUNC_HANDLE
+    global _KERNEL_LOADER, _FUNC_HANDLE, _DEV_ARGS
     try:
+        import acl  # pylint: disable=import-outside-toplevel
+
+        for dev_args in _DEV_ARGS:
+            acl.rt.free(dev_args)
+        _DEV_ARGS = []
         if _KERNEL_LOADER is not None:
             _KERNEL_LOADER.UnloadAddCustomKernel()
     except Exception:
@@ -119,9 +127,31 @@ def _ensure_func_handle() -> int:
         return _FUNC_HANDLE
 
 
+def _malloc_device_args(host_args: bytes):
+    import acl  # pylint: disable=import-outside-toplevel
+
+    args_size = len(host_args)
+    dev_args, ret = acl.rt.malloc(args_size, _ACL_MEM_MALLOC_NORMAL_ONLY)
+    _check_ret(ret, "acl.rt.malloc(dev_args)")
+    try:
+        ret = acl.rt.memcpy(
+            dev_args,
+            args_size,
+            acl.util.bytes_to_ptr(host_args),
+            args_size,
+            _ACL_MEMCPY_HOST_TO_DEVICE,
+        )
+        _check_ret(ret, "acl.rt.memcpy(dev_args)")
+    except Exception:
+        acl.rt.free(dev_args)
+        raise
+    return dev_args, args_size
+
+
 @register_custom_op(op_type="AddPythonCustomOp")
 class AddPythonCustomOp(EagerExecuteOp):
     def execute(self, ctx):
+        global _DEV_ARGS
         input_x = ctx.get_input_tensor(0)
         input_y = ctx.get_input_tensor(1)
         output_z = ctx.malloc_output_tensor(
@@ -135,11 +165,11 @@ class AddPythonCustomOp(EagerExecuteOp):
                 )
             )
         num_blocks = element_count // _KERNEL_BLOCK_SIZE
+        func_handle = _ensure_func_handle()
         host_args = struct.pack(
             "QQQ", int(input_x.addr), int(input_y.addr), int(output_z.addr)
         )
-        kernel_args = ctx.malloc_read_only_dev_args(host_args)
-        func_handle = _ensure_func_handle()
+        dev_args, args_size = _malloc_device_args(host_args)
 
         print("[PythonCustomOp] AddPythonCustomOp.execute called")
         print(
@@ -160,7 +190,7 @@ class AddPythonCustomOp(EagerExecuteOp):
         print("[PythonCustomOp] stream={}".format(_format_addr(ctx.get_stream())))
         print(
             "[PythonCustomOp] kernel args addr={}, size={}, num_blocks={}".format(
-                _format_addr(kernel_args.args_data), kernel_args.args_size, num_blocks
+                _format_addr(dev_args), args_size, num_blocks
             )
         )
 
@@ -169,9 +199,13 @@ class AddPythonCustomOp(EagerExecuteOp):
         ret = acl.rt.launch_kernel(
             func_handle,
             num_blocks,
-            kernel_args.args_data,
-            kernel_args.args_size,
+            dev_args,
+            args_size,
             ctx.get_stream(),
         )
         print("[PythonCustomOp] acl.rt.launch_kernel ret={}".format(ret))
-        return ret == 0
+        if ret != 0:
+            acl.rt.free(dev_args)
+            return False
+        _DEV_ARGS.append(dev_args)
+        return True
