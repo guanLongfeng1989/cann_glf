@@ -15,6 +15,7 @@
 #include "nlohmann/json.hpp"
 #include "mmpa_api.h"
 #include "eager_style_graph_builder/esb_funcs_cpp.h"
+#include "eager_style_graph_builder/esb_graph.h"
 #include "eager_style_graph_builder/all_ops.h"
 #include "graph/fusion/fusion_utils.h"
 #include "graph/utils/graph_utils_ex.h"
