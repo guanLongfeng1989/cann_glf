@@ -144,7 +144,7 @@ void MarkHostTensorOnDataNodes(const std::vector<gert::Tensor> &inputs, const Ex
       continue;
     }
     if (inputs[data_index].GetPlacement() == gert::TensorPlacement::kOnHost) {
-      (void)AttrUtils::SetBool(node->GetOpDesc(), ATTR_NAME_HOST_TENSOR, true);
+      (void)AttrUtils::SetBool(node->GetOpDesc(), ATTR_NAME_HOST_TENSOR_AS_MODEL_INPUT, true);
     }
   }
 }
@@ -391,9 +391,9 @@ Status JitExecutor::ProcessAndExecuteGraphAsync(UserGraphExecution &task, const 
 }
 
 Status JitExecutor::TryExecuteWithoutProcess(UserGraphExecution &task) {
-  const auto first_ep = order_.GetFirstPoint();
-  if (first_ep == nullptr || !first_ep->IsLast()) {
-    return ge::UNSUPPORTED;
+   const auto first_ep = order_.GetFirstPoint();	 
+   if (first_ep == nullptr || !first_ep->IsLast()) {	 
+     return ge::UNSUPPORTED;
   }
   GELOGD("Get EP[%ld] of USER_GRAPH[%u] for LoadGraph", first_ep->GetId(), task.user_graph_id);
   const auto gep = first_ep->FindGuarded(*(task.external_rt_inputs));
