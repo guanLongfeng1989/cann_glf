@@ -133,6 +133,7 @@ ge::graphStatus TilingAddFail(TilingContext *tiling_context) {
   return ge::GRAPH_FAILED;
 }
 ge::graphStatus TilingAddSuccess(TilingContext *tiling_context) {
+  tiling_context->SetBlockDim(1);
   return ge::GRAPH_SUCCESS;
 }
 struct V4CompileInfo : public optiling::CompileInfoBase {
@@ -143,7 +144,8 @@ struct V4CompileInfo : public optiling::CompileInfoBase {
 bool V4TilingFail(const ge::Operator &, const optiling::CompileInfoPtr, optiling::OpRunInfoV2 &) {
   return false;
 }
-bool V4TilingSuccess(const ge::Operator &, const optiling::CompileInfoPtr, optiling::OpRunInfoV2 &) {
+bool V4TilingSuccess(const ge::Operator &, const optiling::CompileInfoPtr, optiling::OpRunInfoV2 &run_info) {
+  run_info.SetBlockDim(1);
   return true;
 }
 void *V3TilingParse(const ge::Operator &, const ge::AscendString &) {
@@ -153,7 +155,8 @@ void *V3TilingParse(const ge::Operator &, const ge::AscendString &) {
 bool V3TilingFail(const ge::Operator &, const void *, optiling::OpRunInfoV2 &) {
   return false;
 }
-bool V3TilingSuccess(const ge::Operator &, const void *, optiling::OpRunInfoV2 &) {
+bool V3TilingSuccess(const ge::Operator &, const void *, optiling::OpRunInfoV2 &run_info) {
+  run_info.SetBlockDim(1);
   return true;
 }
 optiling::CompileInfoPtr V4TilingParse(const ge::Operator &, const ge::AscendString &) {

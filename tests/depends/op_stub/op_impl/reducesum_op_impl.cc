@@ -103,6 +103,7 @@ ge::graphStatus InferShape4ReduceCommon(InferShapeContext *context) {
 
 ge::graphStatus TilingForReduceSum(TilingContext *context) {
   (void)context;
+  context->SetBlockDim(1);
   return ge::GRAPH_SUCCESS;
 }
 struct StubReduceSumTilingData {
