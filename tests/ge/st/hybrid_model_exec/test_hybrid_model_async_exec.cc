@@ -815,6 +815,7 @@ TEST_F(HybridModelAsyncTest, Test_run_with_stream_async_with_int4) {
   }
 
   runtime_stub.Clear();
+  runtime_stub.GetKernelStub().StubTiling();
   ASSERT_EQ(executor.ExecuteWithStreamAsync(input_tensors, output_tensors, stream), SUCCESS);
 
   // check outputsize for int4, size is (4 * 16 * 16 * 3) * 4 / 8 = 1536
