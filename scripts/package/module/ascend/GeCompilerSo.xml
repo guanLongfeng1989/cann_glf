@@ -58,6 +58,8 @@
         <file value="llm_datadist_v1-0.0.1-py3-none-any.whl" file_type="whl"/>
         <file value="ge_py-0.0.1-py3-none-any.whl" file_type="whl"/>
         <file value="dataflow-0.0.1-py3-none-any.whl" file_type="whl"/>
+        <file value="ge_py_pass_bridge-0.0.1-cp311-cp311-linux_$(ARCH).whl" file_type="whl"/>
+        <file value="ge_py_pass_bridge-0.0.1-cp310-cp310-linux_$(ARCH).whl" file_type="whl"/>
         <file value="libcompress.so" file_type="shared"/>
         <file value="libcompressweight.so" file_type="shared"/>
         <file value="libacl_op_compiler.so" file_type="shared"/>
