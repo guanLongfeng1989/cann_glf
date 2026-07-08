@@ -293,6 +293,7 @@ set(PASS_TEST_FILES
     "fusion/pass/decompose_pass_v2_unittest.cc"
     "fusion/pass/reg_pass_unittest.cc"
     "fusion/pass/graph_fuse_inspector_utils_unittest.cc"
+    "session/autofuse_open_unittest.cc"
 )
 
 set(KERNEL_TEST_FILES
@@ -917,6 +918,7 @@ target_compile_options(ut_libge_others_utest PRIVATE ${AIR_COMMON_COMPILE_OPTION
 
 target_include_directories(ut_libge_others_utest PRIVATE
     ${AIR_CODE_DIR}/tests/framework/ge_runtime_stub/include
+    ${AIR_CODE_DIR}/tests/depends/aihacb_autofusion/src
     ${ASCEND_INSTALL_PATH}/include
     ${ASCEND_INSTALL_PATH}/include/exe_graph
     ${ASCGEN_DIR}/inc

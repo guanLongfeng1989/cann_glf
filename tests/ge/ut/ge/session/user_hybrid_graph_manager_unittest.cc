@@ -218,6 +218,7 @@ TEST_F(UserHybridGraphManagerlUT, SelectExecuteGraph_MatchDynamicShape) {
 }
 
 TEST_F(UserHybridGraphManagerlUT, RunGraphAsyncTest) {
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   vector<Tensor> inputs;
   vector<Tensor> outputs;
   ge::Tensor tensor1;
@@ -354,6 +355,7 @@ TEST_F(UserHybridGraphManagerlUT, RunGraphAsyncTest) {
   RuntimeStub::Reset();
   AclRuntimeStub::Reset();
   ge_env.Reset();
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 }  // namespace ge

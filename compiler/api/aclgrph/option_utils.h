@@ -52,6 +52,12 @@ constexpr char const *kSliceScheduleOption = "--experimental_enable_jit_executor
  */
 std::string GetAutofuseFlagValue(const std::string &option);
 
+bool IsAutofuseOpen();
+
+bool IsDisableAutofuse();
+
+bool IsEnableAutofuse();
+
 bool CheckDynamicBatchSizeInputShapeValid(std::map<std::string, std::vector<int64_t>> shape_map,
                                           std::string &dynamic_batch_size);
 
