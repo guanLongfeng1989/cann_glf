@@ -41,6 +41,7 @@ public:
   Status GenerateAllLoadCase(ascir::HintGraph &graph,
                             std::vector<ascir::ImplGraph> &graphs,
                             const std::vector<std::string> &score_functions);
+  std::vector<std::pair<ge::AscNodePtr, ge::AscNodePtr>> FindNormLoops(ascir::ImplGraph &graph);
 
 private:
   Status GeneratorGeneralTask(ascir::HintGraph &optimize_graph, std::vector<ScheduleTask> &tasks);
@@ -62,6 +63,7 @@ private:
   Status ReducePartitionMultipleCitations(ascir::ImplGraph &impl_graph);
   bool FindOutputReduce(const ge::AscNodePtr &node, ge::AscNodePtr &reduce_node);
   Status PartitionReduce(ge::AscNodePtr &src_node, ascir::ImplGraph &impl_graph);
+  bool ShouldForceAllLoad(ascir::HintGraph &graph);
 
   bool partition_{false};
   std::vector<ge::AscNodePtr> node_order_{};
