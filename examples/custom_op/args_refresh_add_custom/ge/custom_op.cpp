@@ -27,7 +27,16 @@
  */
 
 #include <algorithm>
+#include <cstdint>
+#include <dlfcn.h>
+#include <fstream>
+#include <map>
+#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
 #include "acl/acl_rt.h"
+#include "acl/acl_rt_compile.h"
 #include "graph/custom_op.h"
 #include "add_custom.h"
 #include "add_custom_kernel.h"
@@ -49,6 +58,11 @@ constexpr size_t kInputY = 1U;
 constexpr size_t kOutputZ = 0U;
 constexpr uint32_t kMaxBlocks = 65535;
 constexpr const char *kKernelSourceFile = "add_custom.asc";
+constexpr const char *kPlatformInfoVersionGroup = "version";
+constexpr const char *kPlatformInfoNpuArch = "NpuArch";
+constexpr const char *kRtcNpuArchPrefix = "dav-";
+using KernelBinary = std::vector<uint8_t>;
+using KernelBinaryMap = std::map<std::string, KernelBinary>;
 
 /**
  * @brief Kernel 参数结构体
@@ -74,6 +88,142 @@ struct __attribute__((packed)) AddArgs {
  * 首次调用 Load() 时编译并加载 kernel，后续调用直接返回
  */
 RtcKernelLoader g_kernel_loader;
+
+std::string BuildBinaryKey(const gert::Shape &shape) {
+  std::ostringstream builder;
+  builder << "[";
+  for (size_t i = 0U; i < shape.GetDimNum(); ++i) {
+    if (i != 0U) {
+      builder << ",";
+    }
+    builder << shape.GetDim(i);
+  }
+  builder << "]";
+  return builder.str();
+}
+
+std::string GetCurrentLibraryDir() {
+  Dl_info info{};
+  if ((dladdr(reinterpret_cast<void *>(&GetCurrentLibraryDir), &info) == 0) || (info.dli_fname == nullptr)) {
+    return {};
+  }
+  const std::string library_path = info.dli_fname;
+  const auto pos = library_path.find_last_of('/');
+  if (pos == std::string::npos) {
+    return ".";
+  }
+  if (pos == 0U) {
+    return "/";
+  }
+  return library_path.substr(0U, pos);
+}
+
+std::string LoadTextFromFile(const std::string &file_path) {
+  std::ifstream file(file_path, std::ios::in);
+  if (!file) {
+    return {};
+  }
+  std::ostringstream buffer;
+  buffer << file.rdbuf();
+  return buffer.str();
+}
+
+bool GetNpuArch(fe::PlatFormInfos &platform_infos, std::string &npu_arch) {
+  if (!platform_infos.GetPlatformResWithLock(kPlatformInfoVersionGroup, kPlatformInfoNpuArch, npu_arch)) {
+    npu_arch.clear();
+    return false;
+  }
+  return !npu_arch.empty();
+}
+
+std::string NormalizeRtcNpuArch(const std::string &npu_arch) {
+  if (npu_arch.rfind(kRtcNpuArchPrefix, 0U) == 0U) {
+    return npu_arch;
+  }
+  return std::string(kRtcNpuArchPrefix) + npu_arch;
+}
+
+ge::graphStatus BuildRtcCompileOptionFromContext(gert::OpCompileContext *ctx, std::string &rtc_compile_option) {
+  if (ctx == nullptr) {
+    LOG_ERROR("Compile context is null, can not build rtc compile option");
+    return ge::GRAPH_FAILED;
+  }
+  fe::PlatFormInfos platform_infos;
+  fe::OptionalInfos optional_infos;
+  const auto ret = ctx->GetPlatformInfos(platform_infos, optional_infos);
+  if (ret != ge::GRAPH_SUCCESS) {
+    LOG_ERROR("GetPlatformInfos failed, ret: ", ret);
+    return ret;
+  }
+  std::string npu_arch;
+  if (!GetNpuArch(platform_infos, npu_arch)) {
+    LOG_ERROR("Failed to get NpuArch from platform infos, optional soc_version: ", optional_infos.GetSocVersion());
+    return ge::GRAPH_FAILED;
+  }
+  rtc_compile_option = std::string("--npu-arch=") + NormalizeRtcNpuArch(npu_arch);
+  LOG_INFO("Build rtc compile option: ", rtc_compile_option);
+  return ge::GRAPH_SUCCESS;
+}
+
+std::string GetKernelSourcePath() {
+  const auto library_dir = GetCurrentLibraryDir();
+  if (library_dir.empty()) {
+    return {};
+  }
+  if (library_dir == "/") {
+    return library_dir + kKernelSourceFile;
+  }
+  return library_dir + "/" + kKernelSourceFile;
+}
+
+ge::graphStatus CompileKernelBinary(gert::OpCompileContext *ctx, KernelBinary &device_elf) {
+  const auto source_path = GetKernelSourcePath();
+  const auto source = LoadTextFromFile(source_path);
+  if (source.empty()) {
+    LOG_ERROR("Failed to load kernel source from: ", source_path);
+    return ge::GRAPH_FAILED;
+  }
+
+  std::string rtc_compile_option;
+  const auto build_option_ret = BuildRtcCompileOptionFromContext(ctx, rtc_compile_option);
+  if (build_option_ret != ge::GRAPH_SUCCESS) {
+    return build_option_ret;
+  }
+
+  aclrtcProg prog = nullptr;
+  aclError ret = aclrtcCreateProg(&prog, source.c_str(), kAddCustomKernelName, 0, nullptr, nullptr);
+  if (ret != ACL_ERROR_NONE) {
+    LOG_ERROR("aclrtcCreateProg failed, error: ", ret);
+    return ge::GRAPH_FAILED;
+  }
+
+  const char *options[] = {rtc_compile_option.c_str()};
+  ret = aclrtcCompileProg(prog, sizeof(options) / sizeof(options[0]), options);
+  if (ret != ACL_ERROR_NONE) {
+    LOG_ERROR("aclrtcCompileProg failed, error: ", ret);
+    aclrtcDestroyProg(&prog);
+    return ge::GRAPH_FAILED;
+  }
+
+  size_t bin_size = 0U;
+  ret = aclrtcGetBinDataSize(prog, &bin_size);
+  if (ret != ACL_ERROR_NONE) {
+    LOG_ERROR("aclrtcGetBinDataSize failed, error: ", ret);
+    aclrtcDestroyProg(&prog);
+    return ge::GRAPH_FAILED;
+  }
+
+  KernelBinary compiled_binary(bin_size);
+  ret = aclrtcGetBinData(prog, reinterpret_cast<char *>(compiled_binary.data()));
+  if (ret != ACL_ERROR_NONE) {
+    LOG_ERROR("aclrtcGetBinData failed, error: ", ret);
+    aclrtcDestroyProg(&prog);
+    return ge::GRAPH_FAILED;
+  }
+  aclrtcDestroyProg(&prog);
+  device_elf.swap(compiled_binary);
+  return ge::GRAPH_SUCCESS;
+}
 
 /**
  * @brief 加载 kernel
@@ -122,41 +272,41 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
    * @brief 执行算子
    *
    * 执行流程：
-    * 1. 加载 kernel（模型加载时）
-    * 2. 获取输入输出张量
-    * 3. 计算 block 数量
-    * 4. 通过 MallocReadOnlyDevArgs 注册 args
-     * 5. 使用 aclrtLaunchKernelV2 下发 kernel
-    */
-   graphStatus Execute(gert::EagerOpExecutionContext *ctx) override {
-     // 加载 kernel（模型加载时编译并缓存）
-     if (LoadKernel() != GRAPH_SUCCESS) {
-       LOG_ERROR("LoadKernel failed");
-       return GRAPH_FAILED;
-     }
+   * 1. 加载 kernel（模型加载时）
+   * 2. 获取输入输出张量
+   * 3. 计算 block 数量
+   * 4. 通过 MallocReadOnlyDevArgs 注册 args
+   * 5. 使用 aclrtLaunchKernelV2 下发 kernel
+   */
+  graphStatus Execute(gert::EagerOpExecutionContext *ctx) override {
+    // 加载 kernel（模型加载时编译并缓存）
+    if (LoadKernel() != GRAPH_SUCCESS) {
+      LOG_ERROR("LoadKernel failed");
+      return GRAPH_FAILED;
+    }
 
-     // 获取输入张量
-     const gert::Tensor *input_x = ctx->GetInputTensor(kInputX);
-     const gert::Tensor *input_y = ctx->GetInputTensor(kInputY);
-     if (input_x == nullptr || input_y == nullptr) {
-       LOG_ERROR("GetInputTensor failed, input_x=", input_x, " input_y=", input_y);
-       return GRAPH_FAILED;
-     }
+    // 获取输入张量
+    const gert::Tensor *input_x = ctx->GetInputTensor(kInputX);
+    const gert::Tensor *input_y = ctx->GetInputTensor(kInputY);
+    if (input_x == nullptr || input_y == nullptr) {
+      LOG_ERROR("GetInputTensor failed, input_x=", input_x, " input_y=", input_y);
+      return GRAPH_FAILED;
+    }
 
-     // 分配输出张量（与输入相同的 shape/format/datatype）
-     gert::Tensor *output_z =
-         ctx->MallocOutputTensor(kOutputZ, input_x->GetShape(), input_x->GetFormat(), input_x->GetDataType());
-     if (output_z == nullptr) {
-       LOG_ERROR("MallocOutputTensor failed");
-       return GRAPH_FAILED;
-     }
+    // 分配输出张量（与输入相同的 shape/format/datatype）
+    gert::Tensor *output_z =
+        ctx->MallocOutputTensor(kOutputZ, input_x->GetShape(), input_x->GetFormat(), input_x->GetDataType());
+    if (output_z == nullptr) {
+      LOG_ERROR("MallocOutputTensor failed");
+      return GRAPH_FAILED;
+    }
 
-     // 计算 kernel 启动参数
-     const uint32_t num_blocks = CalcNumBlocks(static_cast<uint32_t>(input_x->GetShapeSize()));
-     AddArgs args = {input_x->GetAddr(), input_y->GetAddr(), const_cast<void *>(output_z->GetAddr())};
+    // 计算 kernel 启动参数
+    const uint32_t num_blocks = CalcNumBlocks(static_cast<uint32_t>(input_x->GetShapeSize()));
+    AddArgs args = {input_x->GetAddr(), input_y->GetAddr(), const_cast<void *>(output_z->GetAddr())};
 
-     // 关键优化：通过 MallocReadOnlyDevArgs 注册 args
-     // - 模型加载时：在 device 侧分配只读内存并拷贝 args
+    // 关键优化：通过 MallocReadOnlyDevArgs 注册 args
+    // - 模型加载时：在 device 侧分配只读内存并拷贝 args
     // - 后续执行：GE 框架调用 UpdateHostArgs 刷新地址，避免重新分配
     const gert::KernelArgs *registered_args = ctx->MallocReadOnlyDevArgs(&args, sizeof(args));
     if (registered_args == nullptr) {
@@ -245,6 +395,127 @@ class AddRefreshOp : public EagerExecuteOp, public ArgsUpdater, public ShapeInfe
 REG_AUTO_MAPPING_OP(AddRefreshOp);
 
 /**
+ * @brief 声明式地址刷新的 Add 算子
+ *
+ * 继承关系：
+ * - CompilableOp: 编译期通过 RTC 生成 kernel binary
+ * - ArgUpdateableOp: 在 GenerateTask 阶段声明 kernel launch 和 args 布局
+ * - ShapeInferOp: 提供 InferShape/InferDataType 接口
+ *
+ * 与 AddRefreshOp 的区别：
+ * - 不实现 ArgsUpdater::UpdateHostArgs 回调
+ * - 通过 AnnotatedKernelArgs 声明 args 中的输入/输出地址槽位
+ * - GE 根据 TaskDef.kernel().args() 和 args_format 在执行期刷新地址
+ */
+class AddDeclarativeRefreshOp : public CompilableOp, public ArgUpdateableOp, public ShapeInferOp {
+ public:
+  graphStatus Compile(gert::OpCompileContext *ctx) override {
+    if (ctx == nullptr) {
+      LOG_ERROR("Compile context is null");
+      return GRAPH_FAILED;
+    }
+    const gert::Tensor *input_x = ctx->GetInputTensor(kInputX);
+    if (input_x == nullptr) {
+      LOG_ERROR("Compile failed, input_x is null");
+      return GRAPH_FAILED;
+    }
+
+    const auto key = BuildBinaryKey(input_x->GetShape().GetStorageShape());
+    KernelBinary device_elf;
+    const auto compile_ret = CompileKernelBinary(ctx, device_elf);
+    if (compile_ret != GRAPH_SUCCESS) {
+      return compile_ret;
+    }
+
+    const auto existing_binary = device_elves_.find(key);
+    if (existing_binary == device_elves_.end()) {
+      device_elves_.emplace(key, std::move(device_elf));
+      LOG_INFO("AddDeclarativeRefreshOp stored kernel binary, key: ", key,
+               ", kernel binary count: ", device_elves_.size());
+      return GRAPH_SUCCESS;
+    }
+    if (existing_binary->second == device_elf) {
+      LOG_INFO("AddDeclarativeRefreshOp reused duplicated kernel binary, key: ", key);
+      return GRAPH_SUCCESS;
+    }
+
+    LOG_ERROR("AddDeclarativeRefreshOp compile binary key collision, key: ", key);
+    return GRAPH_FAILED;
+  }
+
+  graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
+    if (device_elves_.empty()) {
+      LOG_ERROR("AddDeclarativeRefreshOp device_elves_ is empty");
+      return GRAPH_FAILED;
+    }
+
+    const gert::Tensor *input_x = ctx.GetInputTensor(kInputX);
+    const gert::Tensor *input_y = ctx.GetInputTensor(kInputY);
+    const gert::Tensor *output_z = ctx.GetOutputTensor(kOutputZ);
+    if (input_x == nullptr || input_y == nullptr || output_z == nullptr) {
+      LOG_ERROR("DeclareOfflineLaunch failed, input_x=", input_x, " input_y=", input_y, " output_z=", output_z);
+      return GRAPH_FAILED;
+    }
+
+    const auto key = BuildBinaryKey(input_x->GetShape().GetStorageShape());
+    const auto binary_it = device_elves_.find(key);
+    if (binary_it == device_elves_.end()) {
+      LOG_ERROR("Failed to find kernel binary for key: ", key);
+      return GRAPH_FAILED;
+    }
+
+    const uint32_t num_blocks = CalcNumBlocks(static_cast<uint32_t>(input_x->GetShapeSize()));
+    if (num_blocks == 0U) {
+      LOG_ERROR("Invalid block dim, element count: ", input_x->GetShapeSize());
+      return GRAPH_FAILED;
+    }
+
+    gert::AnnotatedKernelArgs args(gert::InputAddr{kInputX, input_x->GetAddr()},
+                                   gert::InputAddr{kInputY, input_y->GetAddr()},
+                                   gert::OutputAddr{kOutputZ, output_z->GetAddr()});
+    auto task = gert::OfflineLaunchTask::CreateBuilder()
+                    .SetKernel(kAddCustomKernelName, binary_it->second.data(), binary_it->second.size())
+                    .SetBlockDim(num_blocks)
+                    .SetArgs(std::move(args))
+                    .Build();
+    if (task.GetStatus() != GRAPH_SUCCESS) {
+      LOG_ERROR("Build offline launch task failed");
+      return GRAPH_FAILED;
+    }
+
+    const auto ret = ctx.AddLaunch(std::move(task));
+    if (ret == GRAPH_SUCCESS) {
+      LOG_INFO("DeclareOfflineLaunch completed, key: ", key, ", block_dim: ", num_blocks,
+               ", bin size: ", binary_it->second.size());
+    }
+    return ret;
+  }
+
+  graphStatus InferShape(gert::InferShapeContext *ctx) override {
+    const auto *input_shape = ctx->GetInputShape(kInputX);
+    auto *output_shape = ctx->GetOutputShape(kOutputZ);
+    if (input_shape == nullptr || output_shape == nullptr) {
+      LOG_ERROR("InferShape failed, input_shape=", input_shape, " output_shape=", output_shape);
+      return GRAPH_FAILED;
+    }
+    output_shape->SetDimNum(input_shape->GetDimNum());
+    for (size_t i = 0; i < input_shape->GetDimNum(); ++i) {
+      output_shape->SetDim(i, input_shape->GetDim(i));
+    }
+    return GRAPH_SUCCESS;
+  }
+
+  graphStatus InferDataType(gert::InferDataTypeContext *ctx) override {
+    return ctx->SetOutputDataType(kOutputZ, ctx->GetInputDataType(kInputX));
+  }
+
+ private:
+  KernelBinaryMap device_elves_;
+};
+
+REG_AUTO_MAPPING_OP(AddDeclarativeRefreshOp);
+
+/**
  * @brief 不带 ArgsUpdater 的 Add 算子
  *
  * 继承关系：
@@ -274,33 +545,33 @@ class AddNoRefreshOp : public EagerExecuteOp, public ShapeInferOp {
    * 产生额外的 MEMCPY_ASYNC 开销，这是与 AddRefreshOp 的性能差异来源。
    */
   graphStatus Execute(gert::EagerOpExecutionContext *ctx) override {
-     // 加载 kernel（模型加载时编译并缓存）
-     if (LoadKernel() != GRAPH_SUCCESS) {
-       LOG_ERROR("LoadKernel failed");
-       return GRAPH_FAILED;
-     }
+    // 加载 kernel（模型加载时编译并缓存）
+    if (LoadKernel() != GRAPH_SUCCESS) {
+      LOG_ERROR("LoadKernel failed");
+      return GRAPH_FAILED;
+    }
 
-     // 获取输入张量
-     const gert::Tensor *input_x = ctx->GetInputTensor(kInputX);
-     const gert::Tensor *input_y = ctx->GetInputTensor(kInputY);
-     if (input_x == nullptr || input_y == nullptr) {
-       LOG_ERROR("GetInputTensor failed, input_x=", input_x, " input_y=", input_y);
-       return GRAPH_FAILED;
-     }
+    // 获取输入张量
+    const gert::Tensor *input_x = ctx->GetInputTensor(kInputX);
+    const gert::Tensor *input_y = ctx->GetInputTensor(kInputY);
+    if (input_x == nullptr || input_y == nullptr) {
+      LOG_ERROR("GetInputTensor failed, input_x=", input_x, " input_y=", input_y);
+      return GRAPH_FAILED;
+    }
 
-     // 分配输出张量（与输入相同的 shape/format/datatype）
-     gert::Tensor *output_z =
-         ctx->MallocOutputTensor(kOutputZ, input_x->GetShape(), input_x->GetFormat(), input_x->GetDataType());
-     if (output_z == nullptr) {
-       LOG_ERROR("MallocOutputTensor failed");
-       return GRAPH_FAILED;
-     }
+    // 分配输出张量（与输入相同的 shape/format/datatype）
+    gert::Tensor *output_z =
+        ctx->MallocOutputTensor(kOutputZ, input_x->GetShape(), input_x->GetFormat(), input_x->GetDataType());
+    if (output_z == nullptr) {
+      LOG_ERROR("MallocOutputTensor failed");
+      return GRAPH_FAILED;
+    }
 
-     // 计算 kernel 启动参数
-     const uint32_t num_blocks = CalcNumBlocks(static_cast<uint32_t>(input_x->GetShapeSize()));
-     AddArgs args = {input_x->GetAddr(), input_y->GetAddr(), const_cast<void *>(output_z->GetAddr())};
+    // 计算 kernel 启动参数
+    const uint32_t num_blocks = CalcNumBlocks(static_cast<uint32_t>(input_x->GetShapeSize()));
+    AddArgs args = {input_x->GetAddr(), input_y->GetAddr(), const_cast<void *>(output_z->GetAddr())};
 
-     // 分配 device 内存（Execute 仅在加载时调用一次）
+    // 分配 device 内存（Execute 仅在加载时调用一次）
     void *dev_args = nullptr;
     aclError ret = aclrtMalloc(&dev_args, sizeof(args), ACL_MEM_MALLOC_HUGE_FIRST);
     if (ret != ACL_ERROR_NONE) {

@@ -32,6 +32,7 @@ namespace {
  *
  * kRefreshGraphId: 使用 ArgsUpdater 的图 ID
  * kNoRefreshGraphId: 不使用 ArgsUpdater 的图 ID
+ * kDeclarativeRefreshGraphId: 使用声明式地址刷新的图 ID
  * kDim0/kDim1: 输入张量维度 [4096, 4096]
  * kNumElements: 总元素数量
  * kDataSizeBytes: 数据总字节数 (64MB)
@@ -40,6 +41,7 @@ namespace {
  */
 constexpr uint32_t kRefreshGraphId = 0U;
 constexpr uint32_t kNoRefreshGraphId = 1U;
+constexpr uint32_t kDeclarativeRefreshGraphId = 2U;
 constexpr int64_t kDim0 = 4096;
 constexpr int64_t kDim1 = 4096;
 constexpr int64_t kNumElements = kDim0 * kDim1;
@@ -53,18 +55,24 @@ constexpr int kMaxErrorPrints = 10;
 constexpr float kErrorTolerance = 1e-5f;
 constexpr size_t kBytesPerMB = 1024 * 1024;
 
+enum class AddOpKind {
+  kArgsUpdater,
+  kNoRefresh,
+  kDeclarativeRefresh,
+};
+
 /**
  * @brief 构建计算图
  *
- * 根据 use_refresh 参数选择使用 AddRefreshOp（带 ArgsUpdater）或 AddNoRefreshOp（不带 ArgsUpdater）
- * 两个算子功能相同，区别在于是否支持地址刷新优化
+ * 根据 op_kind 参数选择使用 AddRefreshOp（带 ArgsUpdater）、AddNoRefreshOp（不带地址刷新）
+ * 或 AddDeclarativeRefreshOp（声明式地址刷新）。三个算子功能相同，区别在于地址刷新机制。
  *
  * @param name 图名称
  * @param op_name 算子名称
- * @param use_refresh 是否使用 ArgsUpdater
+ * @param op_kind 算子类型
  * @return 构建好的图对象
  */
-std::unique_ptr<ge::Graph> BuildGraph(const char *name, const char *op_name, bool use_refresh) {
+std::unique_ptr<ge::Graph> BuildGraph(const char *name, const char *op_name, AddOpKind op_kind) {
   // 创建输入张量描述：[4096, 4096] 的 float32 数据，ND 格式
   ge::TensorDesc input_desc(ge::Shape({kDim0, kDim1}), ge::FORMAT_ND, ge::DT_FLOAT);
 
@@ -80,12 +88,22 @@ std::unique_ptr<ge::Graph> BuildGraph(const char *name, const char *op_name, boo
   std::vector<Operator> outputs;
 
   // 根据参数选择算子类型
-  if (use_refresh) {
-    auto add = ge::op::AddRefreshOp(op_name).set_input_x(data_x).set_input_y(data_y);
-    outputs.push_back(add);
-  } else {
-    auto add = ge::op::AddNoRefreshOp(op_name).set_input_x(data_x).set_input_y(data_y);
-    outputs.push_back(add);
+  switch (op_kind) {
+    case AddOpKind::kArgsUpdater: {
+      auto add = ge::op::AddRefreshOp(op_name).set_input_x(data_x).set_input_y(data_y);
+      outputs.push_back(add);
+      break;
+    }
+    case AddOpKind::kNoRefresh: {
+      auto add = ge::op::AddNoRefreshOp(op_name).set_input_x(data_x).set_input_y(data_y);
+      outputs.push_back(add);
+      break;
+    }
+    case AddOpKind::kDeclarativeRefresh: {
+      auto add = ge::op::AddDeclarativeRefreshOp(op_name).set_input_x(data_x).set_input_y(data_y);
+      outputs.push_back(add);
+      break;
+    }
   }
 
   auto graph = std::make_unique<ge::Graph>(name);
@@ -363,7 +381,10 @@ double BenchmarkGraph(ge::Session &session, uint32_t graph_id, aclrtStream strea
 
   aclrtMemcpy(ctx.host_z.data(), kDataSizeBytes, ctx.z_ptrs[(iters - 1) % kMemorySets], kDataSizeBytes,
               ACL_MEMCPY_DEVICE_TO_HOST);
-  VerifyResult(ctx.host_x, ctx.host_y, ctx.host_z);
+  if (!VerifyResult(ctx.host_x, ctx.host_y, ctx.host_z)) {
+    ctx.Cleanup();
+    return -1.0;
+  }
 
   ctx.Cleanup();
   return total_us;
@@ -411,7 +432,8 @@ bool SetupGraph(ge::Session &session, uint32_t graph_id, const std::unique_ptr<g
 /**
  * @brief 运行性能对比测试
  *
- * 对比 AddRefreshOp（带 ArgsUpdater）和 AddNoRefreshOp（不带 ArgsUpdater）的性能
+ * 对比 AddRefreshOp（带 ArgsUpdater）、AddDeclarativeRefreshOp（声明式地址刷新）
+ * 和 AddNoRefreshOp（不带地址刷新）的性能
  * 输出每轮平均耗时和加速比
  *
  * @param session GE 会话对象
@@ -422,22 +444,29 @@ int RunPerformanceComparison(ge::Session &session, aclrtStream stream) {
   LOG_INFO("[Perf] input shape: [", kDim0, ", ", kDim1, "], float32, ", kDataSizeBytes / kBytesPerMB, "MB");
   LOG_INFO("[Perf] iters: ", kBenchIters);
 
-  // 分别测试两个图的性能
+  // 分别测试三个图的性能
   const double refresh_us = BenchmarkGraph(session, kRefreshGraphId, stream, kWarmupIters, kBenchIters);
   const double no_refresh_us = BenchmarkGraph(session, kNoRefreshGraphId, stream, kWarmupIters, kBenchIters);
+  const double declarative_refresh_us =
+      BenchmarkGraph(session, kDeclarativeRefreshGraphId, stream, kWarmupIters, kBenchIters);
   // 检查测试是否成功
-  if (refresh_us < 0.0 || no_refresh_us < 0.0) {
+  if (refresh_us < 0.0 || no_refresh_us < 0.0 || declarative_refresh_us < 0.0) {
     return 1;
   }
 
   // 计算并输出性能对比结果
   const double refresh_avg = refresh_us / kBenchIters;
   const double no_refresh_avg = no_refresh_us / kBenchIters;
-  const double speedup = no_refresh_us / refresh_us;
+  const double declarative_refresh_avg = declarative_refresh_us / kBenchIters;
+  const double callback_speedup = no_refresh_us / refresh_us;
+  const double declarative_speedup = no_refresh_us / declarative_refresh_us;
 
-  LOG_INFO("[Perf] With    ArgsUpdater: ", refresh_us, " us (avg ", refresh_avg, " us/iter)");
-  LOG_INFO("[Perf] Without ArgsUpdater: ", no_refresh_us, " us (avg ", no_refresh_avg, " us/iter)");
-  LOG_INFO("[Perf] Speedup: ", speedup, " x");
+  LOG_INFO("[Perf] With       ArgsUpdater: ", refresh_us, " us (avg ", refresh_avg, " us/iter)");
+  LOG_INFO("[Perf] Declarative ArgsRefresh: ", declarative_refresh_us, " us (avg ", declarative_refresh_avg,
+           " us/iter)");
+  LOG_INFO("[Perf] Without    ArgsRefresh: ", no_refresh_us, " us (avg ", no_refresh_avg, " us/iter)");
+  LOG_INFO("[Perf] ArgsUpdater speedup: ", callback_speedup, " x");
+  LOG_INFO("[Perf] Declarative speedup: ", declarative_speedup, " x");
 
   return 0;
 }
@@ -447,7 +476,7 @@ int RunPerformanceComparison(ge::Session &session, aclrtStream stream) {
  *
  * 执行流程：
  * 1. 初始化 GE 框架和 ACL
- * 2. 构建两个计算图（带/不带 ArgsUpdater）
+ * 2. 构建三个计算图（ArgsUpdater / 不刷新 / 声明式地址刷新）
  * 3. 编译并加载图
  * 4. 运行性能对比测试
  * 5. 清理资源
@@ -484,12 +513,15 @@ int main(int argc, char *argv[]) {
     // 创建 GE 会话
     ge::Session session(options);
 
-    // 构建两个计算图：一个带 ArgsUpdater，一个不带
-    auto refresh_graph = BuildGraph("refresh_graph", "add_refresh", true);
-    auto no_refresh_graph = BuildGraph("no_refresh_graph", "add_no_refresh", false);
-    // 编译并加载两个图
+    // 构建三个计算图：一个带 ArgsUpdater，一个不带地址刷新，一个使用声明式地址刷新
+    auto refresh_graph = BuildGraph("refresh_graph", "add_refresh", AddOpKind::kArgsUpdater);
+    auto no_refresh_graph = BuildGraph("no_refresh_graph", "add_no_refresh", AddOpKind::kNoRefresh);
+    auto declarative_refresh_graph =
+        BuildGraph("declarative_refresh_graph", "add_declarative_refresh", AddOpKind::kDeclarativeRefresh);
+    // 编译并加载三个图
     if (!SetupGraph(session, kRefreshGraphId, refresh_graph, stream, "refresh") ||
-        !SetupGraph(session, kNoRefreshGraphId, no_refresh_graph, stream, "no_refresh")) {
+        !SetupGraph(session, kNoRefreshGraphId, no_refresh_graph, stream, "no_refresh") ||
+        !SetupGraph(session, kDeclarativeRefreshGraphId, declarative_refresh_graph, stream, "declarative_refresh")) {
       ret_code = 1;
     }
 
@@ -501,6 +533,7 @@ int main(int argc, char *argv[]) {
     // 移除图
     (void)session.RemoveGraph(kRefreshGraphId);
     (void)session.RemoveGraph(kNoRefreshGraphId);
+    (void)session.RemoveGraph(kDeclarativeRefreshGraphId);
   }
 
   // 销毁执行流

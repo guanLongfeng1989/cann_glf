@@ -27,6 +27,13 @@ REG_OP(AddNoRefreshOp)
     .OUTPUT(z, "T")
     .DATATYPE(T, TensorType({DT_FLOAT}))
     .OP_END_FACTORY_REG(AddNoRefreshOp);
+
+REG_OP(AddDeclarativeRefreshOp)
+    .INPUT(x, "T")
+    .INPUT(y, "T")
+    .OUTPUT(z, "T")
+    .DATATYPE(T, TensorType({DT_FLOAT}))
+    .OP_END_FACTORY_REG(AddDeclarativeRefreshOp);
 }  // namespace ge
 
 #endif  // EXAMPLES_CUSTOM_OP_ARGS_REFRESH_ADD_CUSTOM_GE_ADD_CUSTOM_H_
