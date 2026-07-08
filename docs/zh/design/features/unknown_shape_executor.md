@@ -289,10 +289,12 @@ Lowering 是 RT2.0 的核心转换机制，定义在 `runtime/v2/lowering/` 目�
 1. **Init Graph 生成**：将所有初始化操作（常量加载、流分配、内存分配器创建）提取到独立的 Init 子图
 2. **Main Graph 生成**：对每个 ComputeGraph 节点，通过 `NodeConverterRegistry` 查找对应的 `NodeConverter`，调用其 lowering 函数生成一个或多个 ExecuteGraph 节点
 3. **事件同步 Lowering**：`LoweringEventSync` 处理跨流的 Send/Wait 事件同步
-4. **离线优化**：`OfflineOptimizer` 对生成的 ExecuteGraph 进行优化（常量折叠、死代码消除等）
+4. **离线优化**：`OfflineOptimizer` 对生成的 ExecuteGraph 进行优化（常量折叠、死代码消除、解除纯 Launch 节点到 Free 节点的控制依赖等）
 5. **拓扑排序**：对节点进行拓扑排序，确定执行顺序
 6. **优先级计算**：`NodePriorityCalculator` 为节点计算优先级
 7. **图级数据追加**：将 Stream、Event、Notify 等图级资源追加到 ExecuteGraph
+
+离线优化阶段中，`RemoveLaunchFreeEdge` 仅允许移除纯 Launch 节点到设备 Free 节点的控制边。纯 Launch 节点包含 `ExecuteOpLaunch` 以及通过 `ConcurrentCriticalSectionKey(kKernelLaunch)` 注册到 Launch 线程的 Kernel；包含内存状态变更的混合 Kernel 不能直接按 Launch 节点处理。
 
 #### 5.1.2 NodeConverter 注册机制
 
