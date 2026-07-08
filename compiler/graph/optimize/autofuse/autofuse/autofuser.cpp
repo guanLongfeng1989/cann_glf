@@ -116,7 +116,7 @@ ge::Status UpdateAutoFuseConfigByChipType() {
   // 先初始化platform信息
   std::string soc_version;
   (void)ge::GetContext().GetOption(ge::SOC_VERSION, soc_version);
-  GELOGD("Get soc_version [%s] from context.", soc_version.c_str());
+  GELOGD("XZX Get soc_version [%s] from context.", soc_version.c_str());
   fe::PlatFormInfos plat_form_infos;
   fe::OptionalInfos optional_infos;
   if (fe::PlatformInfoManager::GeInstance().GetPlatformInfos(soc_version, plat_form_infos, optional_infos) == 0U) {
