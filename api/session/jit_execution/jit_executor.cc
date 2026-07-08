@@ -144,7 +144,7 @@ void MarkHostTensorOnDataNodes(const std::vector<gert::Tensor> &inputs, const Ex
       continue;
     }
     if (inputs[data_index].GetPlacement() == gert::TensorPlacement::kOnHost) {
-      (void)AttrUtils::SetBool(node->GetOpDesc(), ATTR_NAME_HOST_TENSOR, true);
+      (void)AttrUtils::SetBool(node->GetOpDesc(), ATTR_NAME_HOST_TENSOR_AS_MODEL_INPUT, true);
     }
   }
 }
@@ -391,9 +391,23 @@ Status JitExecutor::ProcessAndExecuteGraphAsync(UserGraphExecution &task, const 
 }
 
 Status JitExecutor::TryExecuteWithoutProcess(UserGraphExecution &task) {
-  const auto first_ep = order_.GetFirstPoint();
-  if (first_ep == nullptr || !first_ep->IsLast()) {
-    return ge::UNSUPPORTED;
+  auto first_ep = order_.GetFirstPoint();
+  if (first_ep != nullptr && first_ep->IsLast()) {
+    GELOGD("Get EP[%ld] of USER_GRAPH[%u] for LoadGraph", first_ep->GetId(), task.user_graph_id);
+    auto gep = first_ep->FindGuarded(*(task.external_rt_inputs));
+    if (gep == nullptr || !gep->Compiled()) {
+      return ge::UNSUPPORTED;
+    }
+    GELOGD("Get GEP[compiled_graph_id:%u] [compiled? %d] of EP[%ld] USER_GRAPH[%u].", gep->GetCompiledGraphId(),
+           gep->Compiled(), first_ep->GetId(), task.user_graph_id);
+    auto iter = geps_to_inner_ge_graph_id_.find(gep);
+    if (iter != geps_to_inner_ge_graph_id_.end()) {
+      GELOGD("Graph id:%u No need Execute with Jit process.", iter->second);
+      rtStream_t const stream = (task.stream == nullptr) ? stream_ : task.stream;
+      GE_ASSERT_SUCCESS(
+          graph_manager_.ExecuteGraphWithStreamAsync(iter->second, stream, *(task.external_rt_inputs), *(task.rt_outputs)));
+      return SUCCESS;
+    }
   }
   GELOGD("Get EP[%ld] of USER_GRAPH[%u] for LoadGraph", first_ep->GetId(), task.user_graph_id);
   const auto gep = first_ep->FindGuarded(*(task.external_rt_inputs));
