@@ -429,7 +429,7 @@ struct AiKernelLaunchContext {
   void *stream;
   void *handle;
 
-  uint64_t t_block_dim;
+  uint64_t t_block_dim = 1;
   uint64_t schem;
   gert::DfxExeArg dfx_arg;
   uint32_t local_mem_size = 200;
