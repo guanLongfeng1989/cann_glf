@@ -11,6 +11,7 @@
 #ifndef AIR_CXX_L2_MEM_POOL_H
 #define AIR_CXX_L2_MEM_POOL_H
 
+#include <functional>
 #include "ge/ge_allocator.h"
 #include "kernel/memory/allocator/scalable_allocator.h"
 #include "caching_mem_allocator.h"
@@ -69,13 +70,20 @@ class L2MemPool : public ge::Allocator, public MemSynchronizer {
   }
   aclrtStream GetStream();
   void SetStream(aclrtStream stream);
+  void SetLaunchSubmittedWaiter(std::function<ge::Status(size_t)> waiter) {
+    launch_submitted_waiter_ = std::move(waiter);
+  }
   ge::MemBlock *MoveL2ToL1(ge::MemBlock *block);
+
+ private:
+  ge::Status WaitLaunchSubmitted() const;
 
  private:
   MultiStreamL1Allocator first_level_pool_;
   SpanAllocatorImp span_allocator_;
   std::unique_ptr<MemoryPool> memory_pool_;
   aclrtStream stream_;
+  std::function<ge::Status(size_t)> launch_submitted_waiter_;
 };
 }  // namespace memory
 }  // namespace gert
