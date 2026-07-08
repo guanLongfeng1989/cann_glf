@@ -42,9 +42,14 @@ ge::graphStatus AllocBatchHbm(KernelContext *context);
 ge::graphStatus AllocHbmMem(KernelContext *context);
 }  // namespace kernel
 namespace {
-class MockStreamSync : public ge::RuntimeStub {
+class MockRtStreamSync : public ge::RuntimeStub {
  public:
   MOCK_METHOD2(rtStreamSynchronizeWithTimeout, int32_t(rtStream_t stm, int32_t timeout));
+};
+
+class MockAclStreamSync : public ge::AclRuntimeStub {
+ public:
+  MOCK_METHOD2(aclrtSynchronizeStreamWithTimeout, int32_t(aclrtStream stm, int32_t timeout));
 };
 KernelRegistry &registry = KernelRegistry::GetInstance();
 std::unique_ptr<gert::Allocators> CreateDefaultAllocators() {
@@ -127,6 +132,32 @@ TEST_F(MemoryKernelUT, AllocFreeSuccess) {
   allocator.Finalize();
   alloc_context_holder.FreeAll();
   free_context_holder.FreeAll();
+}
+
+TEST_F(MemoryKernelUT, AllocSizeZeroSuccess) {
+  memory::CachingMemAllocator allocator(0, RT_MEMORY_HBM);
+  memory::SingleStreamL2Allocator single_stream_l2_allocator(&allocator);
+
+  auto alloc_context_holder = KernelRunContextFaker()
+                                  .KernelIONum(2, 1)
+                                  .Inputs({&single_stream_l2_allocator, reinterpret_cast<void *>(0UL)})
+                                  .Build();
+  auto alloc_context = alloc_context_holder.GetContext<KernelContext>();
+
+  ASSERT_NE(registry.FindKernelFuncs("AllocMemHbm"), nullptr);
+  ASSERT_NE(registry.FindKernelFuncs("AllocMemHbm")->outputs_creator, nullptr);
+  ASSERT_NE(registry.FindKernelFuncs("AllocMemHbm")->run_func, nullptr);
+  ASSERT_EQ(registry.FindKernelFuncs("AllocMemHbm")->outputs_creator(nullptr, alloc_context), ge::GRAPH_SUCCESS);
+  ASSERT_EQ(kernel::AllocHbmMem(alloc_context), ge::GRAPH_SUCCESS);
+
+  auto tensor_data = alloc_context->GetOutputPointer<GertTensorData>(0);
+  ASSERT_NE(tensor_data, nullptr);
+  EXPECT_EQ(tensor_data->GetAddr(), nullptr);
+  EXPECT_EQ(tensor_data->GetSize(), 0U);
+  EXPECT_EQ(tensor_data->GetPlacement(), kOnDeviceHbm);
+
+  allocator.Finalize();
+  alloc_context_holder.FreeAll();
 }
 
 TEST_F(MemoryKernelUT, FreeHoldAddrSuccess) {
@@ -952,11 +983,34 @@ TEST_F(MemoryKernelUT, SelectL1Allocator_ExternalCachingMemAllocator_SetStreamSu
     std::cerr << " stream not correct! " << std::endl;
     return -1;
   };
-  auto runtime_stub = std::make_shared<MockStreamSync>();
+  auto runtime_stub = std::make_shared<MockRtStreamSync>();
   ge::RuntimeStub::SetInstance(runtime_stub);
   EXPECT_CALL(*runtime_stub, rtStreamSynchronizeWithTimeout).WillRepeatedly(testing::Invoke(mock_memcpy));
   EXPECT_EQ(reinterpret_cast<memory::CachingMemAllocator *>(created_allocator.get())->Synchronize(), ge::SUCCESS);
   ge::RuntimeStub::Reset();
+}
+
+TEST_F(MemoryKernelUT, CachingMemAllocator_Synchronize_WaitLaunchSubmittedBeforeStreamSync) {
+  std::vector<std::string> call_order;
+  auto runtime_stub = std::make_shared<MockAclStreamSync>();
+  ge::AclRuntimeStub::SetInstance(runtime_stub);
+  EXPECT_CALL(*runtime_stub, aclrtSynchronizeStreamWithTimeout)
+      .WillOnce(testing::Invoke([&call_order](aclrtStream, int32_t) -> int {
+        call_order.emplace_back("stream_sync");
+        return 0;
+      }));
+
+  memory::CachingMemAllocator allocator(0, RT_MEMORY_HBM);
+  allocator.SetStream(reinterpret_cast<aclrtStream>(0x20240622));
+  allocator.SetLaunchSubmittedWaiter([&call_order](size_t launch_submitted_waterline) -> ge::Status {
+    EXPECT_EQ(launch_submitted_waterline, 1U);
+    call_order.emplace_back("wait_launch_submitted");
+    return ge::SUCCESS;
+  });
+
+  EXPECT_EQ(allocator.Synchronize(), ge::SUCCESS);
+  EXPECT_EQ(call_order, std::vector<std::string>({"wait_launch_submitted", "stream_sync"}));
+  ge::AclRuntimeStub::Reset();
 }
 
 TEST_F(MemoryKernelUT, SelectL1Allocator_SelectInner_ExternalNull) {
