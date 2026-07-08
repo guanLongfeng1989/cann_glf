@@ -37,9 +37,9 @@ TEST_F(RemoveLaunchFreeEdgeUT, LaunchCriticalNodeToFreeEdgeRemoved) {
   auto allocator = ValueHolder::CreateFeed(1);
   auto alloc = ValueHolder::CreateSingleDataOutput("AllocMemory", {size, allocator});
   auto stream = ValueHolder::CreateFeed(2);
-  auto sync_stream = ValueHolder::CreateVoid<ValueHolder>("SyncStream", {stream});
+  auto launch = ValueHolder::CreateVoid<ValueHolder>("ExecuteOpLaunch", {stream});
   auto free = ValueHolder::CreateVoidGuarder("FreeMemory", alloc, {});
-  ASSERT_TRUE(ValueHolder::AddDependency(sync_stream, free).IsSuccess());
+  ASSERT_TRUE(ValueHolder::AddDependency(launch, free).IsSuccess());
 
   auto frame = ValueHolder::PopGraphFrame();
   ASSERT_NE(frame, nullptr);
@@ -51,14 +51,14 @@ TEST_F(RemoveLaunchFreeEdgeUT, LaunchCriticalNodeToFreeEdgeRemoved) {
   ASSERT_TRUE(changed);
 
   auto alloc_node = FindNodeByType(graph.get(), "AllocMemory");
-  auto sync_node = FindNodeByType(graph.get(), "SyncStream");
+  auto launch_node = FindNodeByType(graph.get(), "ExecuteOpLaunch");
   auto free_hold_node = FindNodeByType(graph.get(), "FreeMemoryHoldAddr");
 
   int64_t remove_edge_alloc = 0;
   ASSERT_TRUE(ge::AttrUtils::GetInt(alloc_node->GetOpDescBarePtr(), kRemoveLaunchFreeEdgeAllocAttr, remove_edge_alloc));
   EXPECT_EQ(remove_edge_alloc, 1);
   EXPECT_EQ(FastNodeTopoChecker(free_hold_node).StrictConnectFrom({{"AllocMemory", 0}}), "success");
-  EXPECT_EQ(FastNodeTopoChecker(sync_node).StrictConnectTo(-1, {}), "success");
+  EXPECT_EQ(FastNodeTopoChecker(launch_node).StrictConnectTo(-1, {}), "success");
 }
 }  // namespace bg
 }  // namespace gert
