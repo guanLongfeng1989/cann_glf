@@ -18,6 +18,29 @@
 namespace att {
 namespace {
 using namespace ge::sym;
+constexpr uint32_t kV1CacheLineSize = 512U;
+
+ge::Status AppendCacheLineConfig(const NodeDetail &node_info, CacheLineDirection direction,
+                                 vector<CacheLineConfig> *cache_line_config) {
+  if (cache_line_config == nullptr) {
+    return ge::SUCCESS;
+  }
+  GE_ASSERT_TRUE(!node_info.input_dims.empty(), "Check cache line dims failed, node[%s]", node_info.ToString().c_str());
+  auto data_type_size = kDataTypeSizeMap.find(node_info.input_dtype[0]);
+  GE_ASSERT_TRUE(data_type_size != kDataTypeSizeMap.end(), "Check data type size failed, node[%s]",
+                 node_info.ToString().c_str());
+  const Expr &transfer_len = node_info.repeats.empty() ? node_info.input_dims.back() : node_info.repeats.back();
+  CacheLineConfig cfg{node_info.name, Mul(transfer_len, data_type_size->second), kV1CacheLineSize, direction};
+  Expr dim_product = accumulate(node_info.input_dims.begin(), node_info.input_dims.end(), CreateExpr(1),
+                                [](const Expr &a, const Expr &b) { return a * b; });
+  Expr total_bytes = Mul(dim_product, data_type_size->second);
+  if (!total_bytes.IsConstExpr()) {
+    cfg.solver_cache_line_expr = std::move(total_bytes);
+  }
+  cache_line_config->push_back(std::move(cfg));
+  return ge::SUCCESS;
+}
+
 ge::Status GetLoadCase(const NodeDetail &node_info, Expr &data_size, int32_t &use_case) {
   constexpr uint64_t kLoadSizeThres = 25000U;
   auto dims = node_info.input_dims;
@@ -121,6 +144,7 @@ ge::Status LoadPerf(const NodeDetail &node_info, PerfOutputInfo &perf) {
   GE_ASSERT_SUCCESS(GetPerf({kMoveGmToUb + "SmallBlk", node_info.input_dtype[0], node_info.output_dtype[0],
                              node_info.input_dims, CreateExpr(0)}, res_small_blk));
   GE_ASSERT_SUCCESS(GetLoadCase(node_info, data_size, use_case));
+  GE_ASSERT_SUCCESS(AppendCacheLineConfig(node_info, CacheLineDirection::kGmToUb, perf.cache_line_config));
   res_normal = res_continuous + res_stride;
   res_small_blk = res_small_blk + res_stride;
   GELOGD("%s: continuous[%s], stride[%s], ub_stride[%s], normal[%s], small_blk[%s]", node_info.ToString().c_str(),
@@ -180,6 +204,7 @@ ge::Status StorePerf(const NodeDetail &node_info, PerfOutputInfo &perf) {
   GELOGD("Dma with store: %s", node_info.ToString().c_str());
   GE_ASSERT_SUCCESS(GetStorePerf(node_info, res_normal, res_large_blk, res_middle_blk, res_small_blk));
   GE_ASSERT_SUCCESS(GetStoreCase(node_info, case1, case2, case3, use_case));
+  GE_ASSERT_SUCCESS(AppendCacheLineConfig(node_info, CacheLineDirection::kUbToGm, perf.cache_line_config));
   if (use_case == kCaseOne) {
     perf.pipe_res[PipeType::AIV_MTE3] = res_normal;
   } else if (use_case == kCaseTwo) {

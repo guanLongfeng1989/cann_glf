@@ -35,10 +35,10 @@ class TilingScheduleConfigTableV1 : public TilingScheduleConfigTable {
     return false;
   }
   [[nodiscard]] bool IsEnableCacheLineCheck() const override {
-    return false;
+    return true;
   }
   [[nodiscard]] TradeOffConfig GetTradeOffConfig() const override {
-    return TradeOffConfig{false};
+    return {true, ge::Symbol(0.2), ge::Symbol(0.4)};
   }
   [[nodiscard]] double GetUbThresholdPerfValEffect() const override {
     constexpr double kDefaultUbThresholdPerfValEffect = 0.19;
@@ -53,9 +53,9 @@ class TilingScheduleConfigTableV1 : public TilingScheduleConfigTable {
   [[nodiscard]] uint32_t GetCacheLineSize() const override {
     return 512;  // V1 CacheLine 大小为 512 字节
   }
-  // 新增：V1形态不使能Reduce分核惩罚
+  // 新增：V1形态使能Reduce分核惩罚
   [[nodiscard]] bool IsCoreNumThresholdPenaltyEnable() const override {
-    return false;
+    return true;
   }
 };
 
