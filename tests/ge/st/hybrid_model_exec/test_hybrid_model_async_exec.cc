@@ -796,6 +796,7 @@ TEST_F(HybridModelAsyncTest, Test_run_with_stream_async_with_int4) {
   EXPECT_EQ(hybrid_model.Init(), SUCCESS);
   EXPECT_TRUE(hybrid_model.execute_by_rt_v2_);
 
+  runtime_stub.GetKernelStub().StubTiling();
   HybridModelAsyncExecutor executor(&hybrid_model);
   rtStream_t stream = (void *)0x01;
   EXPECT_EQ(executor.Init(stream), SUCCESS);
@@ -814,7 +815,6 @@ TEST_F(HybridModelAsyncTest, Test_run_with_stream_async_with_int4) {
     output_tensors[i].SetData(nullptr, 0U);
   }
 
-  runtime_stub.Clear();
   ASSERT_EQ(executor.ExecuteWithStreamAsync(input_tensors, output_tensors, stream), SUCCESS);
 
   // check outputsize for int4, size is (4 * 16 * 16 * 3) * 4 / 8 = 1536
@@ -871,6 +871,7 @@ TEST_F(HybridModelAsyncTest, Test_execute_with_stream_async_with_int4) {
   EXPECT_EQ(hybrid_model.Init(), SUCCESS);
   EXPECT_TRUE(hybrid_model.execute_by_rt_v2_);
 
+  runtime_stub.GetKernelStub().StubTiling();
   HybridModelAsyncExecutor executor(&hybrid_model);
   rtStream_t stream = (void *)0x01;
   EXPECT_EQ(executor.Init(stream), SUCCESS);
@@ -896,8 +897,7 @@ TEST_F(HybridModelAsyncTest, Test_execute_with_stream_async_with_int4) {
   }
 
   runtime_stub.Clear();
-  // ASSERT_EQ(executor.ExecuteWithStreamAsync(input_tensors, output_tensors, stream), SUCCESS);
-  executor.ExecuteWithStreamAsync(input_tensors, output_tensors, stream);
+  ASSERT_EQ(executor.ExecuteWithStreamAsync(input_tensors, output_tensors, stream), SUCCESS);
   const auto &stream_res_limit_records = runtime_stub.GetAclRuntimeStub().GetStreamResLimitRecords();
   const auto &use_stream_res_records = runtime_stub.GetAclRuntimeStub().GetUseStreamResRecords();
   auto has_stream_res_limit = [stream, &stream_res_limit_records](const aclrtDevResLimitType type,
@@ -1002,6 +1002,8 @@ TEST_F(HybridModelAsyncTest, ExecuteWithStreamAsync_execute_model_online_host_in
   EXPECT_EQ(hybrid_model.Init(), SUCCESS);
   EXPECT_TRUE(hybrid_model.execute_by_rt_v2_);
   rtStream_t stream = (void *)0x01;
+  GertRuntimeStub runtime_stub;
+  runtime_stub.GetKernelStub().StubTiling();
   HybridModelRtV2Executor executor_rt_v2(&hybrid_model, 0, stream);
   auto ret = executor_rt_v2.Init();
   EXPECT_EQ(ret, SUCCESS);
@@ -1071,6 +1073,8 @@ TEST_F(HybridModelAsyncTest, ExecuteWithStreamAsync_execute_model_online_BatchH2
   EXPECT_EQ(hybrid_model.Init(), SUCCESS);
   EXPECT_TRUE(hybrid_model.execute_by_rt_v2_);
   rtStream_t stream = (void *)0x01;
+  GertRuntimeStub runtime_stub;
+  runtime_stub.GetKernelStub().StubTiling();
   HybridModelRtV2Executor executor_rt_v2(&hybrid_model, 0, stream);
   auto ret = executor_rt_v2.Init();
   EXPECT_EQ(ret, SUCCESS);
@@ -1134,6 +1138,8 @@ TEST_F(HybridModelAsyncTest, Execute_Success_SkipBatchMemcpyWhenSizeIsZero) {
   EXPECT_EQ(hybrid_model.Init(), SUCCESS);
   EXPECT_TRUE(hybrid_model.execute_by_rt_v2_);
   rtStream_t stream = (void *)0x01;
+  GertRuntimeStub runtime_stub;
+  runtime_stub.GetKernelStub().StubTiling();
   HybridModelRtV2Executor executor_rt_v2(&hybrid_model, 0, stream);
   auto ret = executor_rt_v2.Init();
   EXPECT_EQ(ret, SUCCESS);
@@ -1191,6 +1197,8 @@ TEST_F(HybridModelAsyncTest, ExecuteWithStreamAsync_execute_model_online_BatchH2
   EXPECT_EQ(hybrid_model.Init(), SUCCESS);
   EXPECT_TRUE(hybrid_model.execute_by_rt_v2_);
   rtStream_t stream = (void *)0x01;
+  GertRuntimeStub runtime_stub;
+  runtime_stub.GetKernelStub().StubTiling();
   HybridModelRtV2Executor executor_rt_v2(&hybrid_model, 0, stream);
   auto ret = executor_rt_v2.Init();
   EXPECT_EQ(ret, SUCCESS);
@@ -1454,6 +1462,8 @@ TEST_F(HybridModelAsyncTest, ExecuteWithStreamAsync_execute_with_preassigned_out
   EXPECT_EQ(hybrid_model.Init(), SUCCESS);
   EXPECT_TRUE(hybrid_model.execute_by_rt_v2_);
   rtStream_t stream = (void *)0x01;
+  GertRuntimeStub runtime_stub;
+  runtime_stub.GetKernelStub().StubTiling();
   HybridModelRtV2Executor executor_rt_v2(&hybrid_model, 0, stream);
   auto ret = executor_rt_v2.Init();
   EXPECT_EQ(ret, SUCCESS);
@@ -2322,6 +2332,11 @@ TEST_F(StestHybridRt2Executor, run_graph_with_ref_fileconstant_success) {
  */
 TEST_F(StestHybridRt2Executor, run_graph_with_recycle_memory_success) {
   auto graph = ShareGraph::AicoreGraphTwoAdd();
+  for (auto &node : graph->GetAllNodes()) {
+    if (node->GetType() == "Add") {
+      node->GetOpDesc()->SetWorkspaceBytes({4096});
+    }
+  }
   auto netoutput = graph->FindFirstNodeMatchType(ge::NETOUTPUT);
   ASSERT_NE(netoutput, nullptr);
   auto desc = netoutput->GetOpDesc()->MutableInputDesc(0);
@@ -2342,6 +2357,8 @@ TEST_F(StestHybridRt2Executor, run_graph_with_recycle_memory_success) {
   EXPECT_EQ(hybrid_model.Init(), SUCCESS);
   EXPECT_TRUE(hybrid_model.execute_by_rt_v2_);
 
+  GertRuntimeStub runtime_stub;
+  runtime_stub.GetKernelStub().StubTiling();
   HybridModelAsyncExecutor executor(&hybrid_model);
   rtStream_t stream = (void *)0x01;
   EXPECT_EQ(executor.Init(stream), SUCCESS);
@@ -2360,6 +2377,8 @@ TEST_F(StestHybridRt2Executor, run_graph_with_recycle_memory_success) {
     output_tensors[i].SetData(nullptr, 0U);
   }
 
+  ge::AclRuntimeStub::UnInstall(nullptr);
+
   auto sync_check = [](aclrtStream stm, int32_t timeout) -> int {
     if (stm != nullptr) {
       return 0;
@@ -2368,16 +2387,17 @@ TEST_F(StestHybridRt2Executor, run_graph_with_recycle_memory_success) {
     return -1;
   };
 
-  size_t malloc_cnt = 0U;
-  auto malloc_failed = [&malloc_cnt](void **dev_ptr, size_t size, aclrtMemMallocPolicy policy) -> int {
-    ++malloc_cnt;
-    if (malloc_cnt == 1) {
-      *dev_ptr = nullptr;
-      return -1;
-    } else {
-      *dev_ptr = new uint8_t[size];
-      return 0;
+  size_t large_malloc_cnt = 0U;
+  auto malloc_failed = [&large_malloc_cnt](void **dev_ptr, size_t size, aclrtMemMallocPolicy policy) -> int {
+    if (size > 100000) {
+      ++large_malloc_cnt;
+      if (large_malloc_cnt == 1) {
+        *dev_ptr = nullptr;
+        return -1;
+      }
     }
+    *dev_ptr = new uint8_t[size];
+    return 0;
   };
 
   auto rts_stub = std::make_shared<MockStreamSync>();
