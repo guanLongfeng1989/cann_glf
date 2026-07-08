@@ -18,6 +18,7 @@
 #include "kernel/memory/span/span_buddy_link.h"
 #include "kernel/memory/mem_block.h"
 #include "graph/types.h"
+#include "framework/common/debug/ge_log.h"
 
 namespace gert {
 class ScalableAllocator;
@@ -27,7 +28,9 @@ class PageSpan : public ge::MemBlock, public LinkNode<PageSpan> {
  public:
   PageSpan(ge::Allocator &allocator, ScalableAllocator &scalable_allocator, BlockAddr block_addr, MemAddr addr,
            size_t mem_size)
-      : ge::MemBlock(allocator, addr, mem_size), block_addr_{block_addr}, scalable_allocator_{scalable_allocator} {}
+      : ge::MemBlock(allocator, addr, mem_size), block_addr_{block_addr}, scalable_allocator_{scalable_allocator} {
+    GELOGI("%p buddy_link_:%p", this, &buddy_link_);
+  }
 
   ~PageSpan() override {
     page_len_ = 0;
@@ -38,6 +41,7 @@ class PageSpan : public ge::MemBlock, public LinkNode<PageSpan> {
     real_size_ = 0U;
     new_va_span_ = false;
     pa_list_.clear();
+    GELOGI(":%p buddy_link_:%p", this, &buddy_link_);
   }
 
   void Alloc(PageLen page_len) {

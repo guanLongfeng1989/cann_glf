@@ -43,7 +43,7 @@ ScalableAllocator::ScalableAllocator(SpanAllocator &span_allocator, DeviceMemAll
 
 ScalableAllocator::~ScalableAllocator() {
   try {
-    Finalize(true);
+    Finalize(false);
     span_layers_.clear();
     new_span_layers_.clear();
     new_span_layer_ids_.clear();
@@ -66,7 +66,7 @@ ge::Status ScalableAllocator::Finalize(bool no_log) {
     return ge::FAILED;
   }
   if (!no_log) {
-    PrintDetails(GeLogLevel::kEvent);
+    PrintDetails(GeLogLevel::kInfo);
   }
 
   if (!graph_name_.empty()) {
@@ -156,6 +156,7 @@ PageSpan *ScalableAllocator::FetchNewVaLayerSpan(const SpanLayerId layer_id) {
 }
 
 SpanLayer *ScalableAllocator::FetchNewVaSpanLayer(const SpanLayerId layer_id) {
+  GELOGI("layer_id:%ld span_layer_capacity_:%ld new_span_layers_.size:%zu", layer_id, span_layer_capacity_, new_span_layers_.size());
   if (new_span_layers_.empty() || (layer_id >= span_layer_capacity_)) {
     return nullptr;
   }
@@ -177,7 +178,9 @@ BlockAddr ScalableAllocator::DevAlloc(const MemSize size) {
 
 PageSpan *ScalableAllocator::BlockAlloc(ge::Allocator &allocator, const BlockAddr block_addr, const MemAddr addr,
                                         const size_t size) {
+  GELOGI("BlockAlloc %p", addr);
   auto span = new (span_allocator_.Alloc()) PageSpan{allocator, *this, block_addr, addr, size};
+  GELOGI("BlockAlloc span:%p %p GetPageLen:%ld", span, addr, span->GetPageLen());
   return span;
 }
 
@@ -567,8 +570,9 @@ void ScalableAllocator::Free(ge::MemBlock *block) {
     device_allocator_.GetExpandableAllocator().SetTheorySize(theory_size_);
   }
   LOG_BY_TYPE(GeLogLevel::kInfo,
-              "Free block device_id:%u theory_size_:%zu theory_min_size_:%zu allock_size:%zu mem_addr:%p.",
-              device_allocator_.GetDeviceId(), theory_size_, theory_min_size_, span->GetSize(), span->GetAddr());
+              "Free block device_id:%u theory_size_:%zu theory_min_size_:%zu allock_size:%zu mem_addr:%p span:%p IsBuddyHeader:%d IsNewVaSpan:%d.",
+              device_allocator_.GetDeviceId(), theory_size_, theory_min_size_, span->GetSize(), span->GetAddr(), span,
+              span->IsBuddyHeader(), span->IsNewVaSpan());
 
   if (span->IsNewVaSpan()) {
     (void)device_allocator_.GetExpandableAllocator().FreePhysicalMemory(reinterpret_cast<MemAddr>(span->GetAddr()),
@@ -617,6 +621,7 @@ void ScalableAllocator::OccupySpan(PageSpan &span, PageLen page_len) {
 
 void ScalableAllocator::FreeSpan(PageSpan &span) {
   SpanLayer *layer = nullptr;
+  GELOGI("span:%p IsNewVaSpan:%d GetPageLen:%ld", &span, span.IsNewVaSpan(), span.GetPageLen());
   if (span.IsNewVaSpan()) {
     layer = FetchNewVaSpanLayer(span.GetPageLen());
     if (layer != nullptr) {
