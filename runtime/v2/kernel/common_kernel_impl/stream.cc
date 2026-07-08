@@ -21,7 +21,7 @@ ge::graphStatus SyncStream(KernelContext *context) {
   auto stream = context->GetInputValue<rtStream_t>(0);
   return DoRtStreamSyncWithTimeout(stream);
 }
-REGISTER_KERNEL(SyncStream).RunFunc(SyncStream).ConcurrentCriticalSectionKey(kKernelLaunch);
+REGISTER_KERNEL(SyncStream).RunFunc(SyncStream);
 /**
  * Get rts stream from logic stream id.
  *

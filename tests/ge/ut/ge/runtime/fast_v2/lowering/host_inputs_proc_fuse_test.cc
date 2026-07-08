@@ -195,7 +195,7 @@ TEST_F(HostInputsProcFuseUT, TestTwoAicoreGraph) {
 #if 0
   EXPECT_EQ(ExeGraphSummaryChecker(main_graph)
                 .StrictDirectNodeTypes({{"AllocBatchHbm", 2},
-                                        {"AllocMemHbm", 1},
+                                        {"AllocMemHbm", 3},
                                         {"AllocModelOutTensor", 1},
                                         {"EnsureTensorAtOutMemory", 1},
                                         {"CalcTensorSizeFromShape", 2},
@@ -298,20 +298,20 @@ TEST_F(HostInputsProcFuseUT, TestAicoreStaticGraph) {
   ASSERT_NE(main_graph, nullptr);
   EXPECT_EQ(ExeGraphSummaryChecker(main_graph)
                 .StrictDirectNodeTypes({{"AllocBatchHbm", 1},
-                                        {"AllocMemHbm", 1},
+                                        {"AllocMemHbm", 3},
                                         {"BuildTensor", 1},
                                         {"InferShape", 1},
-                                        {"CalcTensorSizeFromStorage", 2},
+                                        {"CalcDeviceCopySizes", 2},
                                         {"Data", 6},
                                         {"CopyD2H", 1},
                                         {"EnsureTensorAtOutMemory", 1},
                                         {"FreeBatchHbm", 1},
                                         {"FreeMemory", 4},
                                         {"FreeTensorMemory", 1},
-                                        {"InnerData", 28},
+                                        {"InnerData", 26},
                                         {"SplitRtStreams", 1},
                                         {"LaunchKernelWithFlag", 1},
-                                        {"CopyFlowLaunch", 1},
+                                        {"LaunchH2DCopy", 2},
                                         {"OutputData", 1},
                                         {"NetOutput", 1},
                                         {"SelectL1Allocator", 2},

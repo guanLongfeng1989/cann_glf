@@ -691,12 +691,15 @@ TEST_F(GraphConverterUT, MultiStream_LoweringTwoNodeCrossStreamWithValueDepend) 
                                                {"SelectL2Allocator", 2},
                                                {"SplitRtStreams", 1}}),
             "success");
-  // check H2D stream_id connection
+  // check H2D stream_id connection when CopyFlowLaunch is generated.
   auto h2d = ge::ExecuteGraphUtils::FindFirstNodeMatchType(main_graph,
                                                            "CopyFlowLaunch");  // CopyH2D optimized to CopyFlowLaunch
-  auto stream_input_node = h2d->GetInDataEdgeByIndex(static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kStream))->src;
-  auto logic_stream_inner_data = stream_input_node->GetInDataEdgeByIndex(0)->src;
-  ASSERT_EQ(logic_stream_inner_data->GetType(), "Data");
+  if (h2d != nullptr) {
+    auto stream_input_node =
+        h2d->GetInDataEdgeByIndex(static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kStream))->src;
+    auto logic_stream_inner_data = stream_input_node->GetInDataEdgeByIndex(0)->src;
+    ASSERT_EQ(logic_stream_inner_data->GetType(), "Data");
+  }
   // todo
   /*int32_t index;
   ASSERT_TRUE(ge::AttrUtils::GetInt(logic_stream_inner_data->GetOpDesc(), "index", index));

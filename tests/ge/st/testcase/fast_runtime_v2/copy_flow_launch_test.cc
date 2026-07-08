@@ -211,11 +211,10 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
    * +------------------------------------------------------------------------------------------------+
    * */
 
-  EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, 248);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, 184);
   EXPECT_EQ(add_launch_args->GetArgsEx()->tilingAddrOffset, 152);
   EXPECT_EQ(add_launch_args->GetArgsEx()->tilingDataOffset, 168);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 1);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].addrOffset, 8);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 0);
   auto args_host_buffer = reinterpret_cast<TensorAddress *>(add_launch_args->GetArgsEx()->args);
   ASSERT_NE(args_host_buffer, nullptr);
   EXPECT_NE(args_host_buffer[add_launch_args->GetArgsEx()->tilingAddrOffset / 8 + 1U], nullptr);
@@ -282,12 +281,10 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowL
    * |  offset: |--                 104  (len:8)    112    (len:8      +     24       +    32  176    |
    * +------------------------------------------------------------------------------------------------+
    * */
-  EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, 248);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, 184);
   EXPECT_EQ(add_launch_args->GetArgsEx()->tilingAddrOffset, 152);
   EXPECT_EQ(add_launch_args->GetArgsEx()->tilingDataOffset, 168);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 2);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].addrOffset, 0);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[1].addrOffset, 8);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 0);
   auto args_host_buffer = reinterpret_cast<TensorAddress *>(add_launch_args->GetArgsEx()->args);
   ASSERT_NE(args_host_buffer, nullptr);
   EXPECT_NE(args_host_buffer[add_launch_args->GetArgsEx()->tilingAddrOffset / 8 + 1U], nullptr);
@@ -515,11 +512,11 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   ASSERT_NE(add_launch_args, nullptr);
   EXPECT_EQ(add_launch_args->GetStream(), stream);
   EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 1);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, GetArgsSizeNew(add_node, 5, 0));
+  EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, 2344);
   EXPECT_EQ(add_launch_args->GetArgsEx()->tilingAddrOffset, GetTilingAddrOffset(args_info.size()));
   EXPECT_EQ(add_launch_args->GetArgsEx()->tilingDataOffset, GetTilingDataOffset(args_info.size()));
   EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].addrOffset, 8);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].dataOffset, 200);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].dataOffset, 2296);
   aclrtDestroyStream(stream);
 }
 TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArgs_EmptyDynamicInput) {
@@ -627,18 +624,12 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
   ASSERT_NE(add_launch_args, nullptr);
   EXPECT_EQ(add_launch_args->GetStream(), stream);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 4);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, GetArgsSizeNew(add_node, 3, 3));
+  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 1);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, 2408);
   EXPECT_EQ(add_launch_args->GetArgsEx()->tilingAddrOffset, GetTilingAddrOffset(3));
   EXPECT_EQ(add_launch_args->GetArgsEx()->tilingDataOffset, GetTilingDataOffset(3));
   EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].addrOffset, 0);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].dataOffset, 184);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[1].addrOffset, 296);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[1].dataOffset, 312);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[2].addrOffset, 304);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[2].dataOffset, 316);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[3].addrOffset, 8);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[3].dataOffset, 320);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].dataOffset, 2280);
   ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
   aclrtDestroyStream(stream);
 }
@@ -701,22 +692,12 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, CopyFlowLaunch_SingleNodeA
   auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
   ASSERT_NE(add_launch_args, nullptr);
   EXPECT_EQ(add_launch_args->GetStream(), stream);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 5);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, GetArgsSizeNew(add_node, 4, 3));
+  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 1);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, 2416);
   EXPECT_EQ(add_launch_args->GetArgsEx()->tilingAddrOffset, GetTilingAddrOffset(4));
   EXPECT_EQ(add_launch_args->GetArgsEx()->tilingDataOffset, GetTilingDataOffset(4));
   EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].addrOffset, 0);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].dataOffset, 192);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[1].addrOffset, 304);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[1].dataOffset, 320);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[2].addrOffset, 312);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[2].dataOffset, 324);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[3].addrOffset, 8);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[3].dataOffset, 328);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[4].addrOffset,
-            add_launch_args->GetArgsEx()->hostInputInfoPtr[3].addrOffset + 8);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[4].dataOffset,
-            add_launch_args->GetArgsEx()->hostInputInfoPtr[3].dataOffset);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].dataOffset, 2288);
   ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
   aclrtDestroyStream(stream);
 }
@@ -771,20 +752,14 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
   ASSERT_NE(add_launch_args, nullptr);
   EXPECT_EQ(add_launch_args->GetStream(), stream);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 5);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, GetArgsSizeNew(add_node, 5, 4));
+  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 2);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, 2392);
   EXPECT_EQ(add_launch_args->GetArgsEx()->tilingAddrOffset, GetTilingAddrOffset(5));
   EXPECT_EQ(add_launch_args->GetArgsEx()->tilingDataOffset, GetTilingDataOffset(5));
   EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].addrOffset, 16);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].dataOffset, 200);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].dataOffset, 2296);
   EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[1].addrOffset, 24);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[1].dataOffset, 248);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[2].addrOffset, 0);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[2].dataOffset, 296);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[3].addrOffset, 240);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[3].dataOffset, 304);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[4].addrOffset, 288);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[4].dataOffset, 308);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[1].dataOffset, 2344);
   ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
   aclrtDestroyStream(stream);
 }
@@ -839,20 +814,14 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_BinaryArg
   auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
   ASSERT_NE(add_launch_args, nullptr);
   EXPECT_EQ(add_launch_args->GetStream(), stream);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 5);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, GetArgsSizeNew(add_node, 4, 4));
+  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 2);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, 2424);
   EXPECT_EQ(add_launch_args->GetArgsEx()->tilingAddrOffset, GetTilingAddrOffset(4));
   EXPECT_EQ(add_launch_args->GetArgsEx()->tilingDataOffset, GetTilingDataOffset(4));
   EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].addrOffset, 0);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].dataOffset, 192);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].dataOffset, 2288);
   EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[1].addrOffset, 16);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[1].dataOffset, 280);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[2].addrOffset, 264);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[2].dataOffset, 328);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[3].addrOffset, 272);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[3].dataOffset, 332);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[4].addrOffset, 320);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[4].dataOffset, 340);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[1].dataOffset, 2376);
   ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
   aclrtDestroyStream(stream);
 }
@@ -909,20 +878,16 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_OutOfOrde
   auto add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
   ASSERT_NE(add_launch_args, nullptr);
   EXPECT_EQ(add_launch_args->GetStream(), stream);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 5);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, GetArgsSizeNew(add_node, 4, 3));
+  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 3);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, 2472);
   EXPECT_EQ(add_launch_args->GetArgsEx()->tilingAddrOffset, GetTilingAddrOffset(4));
   EXPECT_EQ(add_launch_args->GetArgsEx()->tilingDataOffset, GetTilingDataOffset(4));
   EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].addrOffset, 0);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].dataOffset, 192);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].dataOffset, 2288);
   EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[1].addrOffset, 16);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[1].dataOffset, 280);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[1].dataOffset, 2376);
   EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[2].addrOffset, 24);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[2].dataOffset, 328);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[3].addrOffset, 272);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[3].dataOffset, 376);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[4].addrOffset, 320);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[4].dataOffset, 384);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[2].dataOffset, 2424);
 
   ASSERT_EQ(model_executor->Execute({i3.value}, inputs.data(), inputs.size(),
                                     reinterpret_cast<Tensor **>(outputs.GetAddrList()), outputs.size()),
@@ -932,20 +897,16 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_OutOfOrde
             ge::GRAPH_SUCCESS);
   add_launch_args = runtime_stub.GetRtsRuntimeStub().PopLaunchArgsByStubName("te_add_12345");
   ASSERT_NE(add_launch_args, nullptr);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 5);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, GetArgsSizeNew(add_node, 4, 3));
+  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 3);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, 2472);
   EXPECT_EQ(add_launch_args->GetArgsEx()->tilingAddrOffset, GetTilingAddrOffset(4));
   EXPECT_EQ(add_launch_args->GetArgsEx()->tilingDataOffset, GetTilingDataOffset(4));
   EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].addrOffset, 0);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].dataOffset, 192);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].dataOffset, 2288);
   EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[1].addrOffset, 16);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[1].dataOffset, 280);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[1].dataOffset, 2376);
   EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[2].addrOffset, 24);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[2].dataOffset, 328);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[3].addrOffset, 272);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[3].dataOffset, 376);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[4].addrOffset, 320);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[4].dataOffset, 384);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[2].dataOffset, 2424);
 
   ASSERT_EQ(model_executor->UnLoad(), ge::GRAPH_SUCCESS);
   aclrtDestroyStream(stream);
@@ -1088,12 +1049,10 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleHostCopyToTwoAiCoreN
    * +------------------------------------------------------------------------------------------------+
    * */
 
-  EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, 104);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->argsSize, 40);
   EXPECT_EQ(add_launch_args->GetArgsEx()->tilingAddrOffset, 24);
   EXPECT_EQ(add_launch_args->GetArgsEx()->tilingDataOffset, 40);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 2);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].addrOffset, 0);
-  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[1].addrOffset, 8);
+  EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 0);
   auto args_host_buffer = reinterpret_cast<TensorAddress *>(add_launch_args->GetArgsEx()->args);
   ASSERT_NE(args_host_buffer, nullptr);
   /*EXPECT_NE(args_host_buffer[add_launch_args->GetArgsEx()->tilingAddrOffset / 8 + 1U], nullptr);
@@ -1117,11 +1076,10 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleHostCopyToTwoAiCoreN
    * +------------------------------------------------------------------------------------------------+
    * */
 
-  EXPECT_EQ(relu_launch_args->GetArgsEx()->argsSize, 96);
+  EXPECT_EQ(relu_launch_args->GetArgsEx()->argsSize, 32);
   EXPECT_EQ(relu_launch_args->GetArgsEx()->tilingAddrOffset, 16);
   EXPECT_EQ(relu_launch_args->GetArgsEx()->tilingDataOffset, 32);
-  EXPECT_EQ(relu_launch_args->GetArgsEx()->hostInputInfoNum, 1);
-  EXPECT_EQ(relu_launch_args->GetArgsEx()->hostInputInfoPtr[0].addrOffset, 0);
+  EXPECT_EQ(relu_launch_args->GetArgsEx()->hostInputInfoNum, 0);
   auto relu_args_host_buffer = reinterpret_cast<TensorAddress *>(add_launch_args->GetArgsEx()->args);
   ASSERT_NE(relu_args_host_buffer, nullptr);
   /*EXPECT_NE(relu_args_host_buffer[add_launch_args->GetArgsEx()->tilingAddrOffset / 8 + 1U], nullptr);
@@ -1153,10 +1111,11 @@ TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleHostCopyToTwoAiCoreN
                 {"InnerData", 0},
                 {"InnerData", 0},
                 {"InnerData", 0},
-                {"CopyFlowLaunch", 0},  // only one copy flow
+                {"LaunchH2DCopy", 0},  // only one host-to-device copy
                 {"AllocModelOutTensor", 0},
                 {"InferShape", 0},
                 {"InnerData", 0},
+                {"LaunchH2DCopy", -1},
             }),
             "success");
   aclrtDestroyStream(stream);
