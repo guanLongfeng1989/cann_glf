@@ -14,7 +14,6 @@ import atexit
 import ctypes
 import os
 from pathlib import Path
-import struct
 import threading
 
 from ge.custom_op import EagerExecuteOp, register_custom_op
@@ -30,6 +29,14 @@ _KERNEL_LOCK = threading.Lock()
 _KERNEL_LOADER = None
 _FUNC_HANDLE = None
 _DEV_ARGS = []
+
+
+class _AddKernelArgs(ctypes.Structure):
+    _fields_ = [
+        ("x", ctypes.c_uint64),
+        ("y", ctypes.c_uint64),
+        ("z", ctypes.c_uint64),
+    ]
 
 
 def _format_addr(addr: int) -> str:
@@ -127,17 +134,17 @@ def _ensure_func_handle() -> int:
         return _FUNC_HANDLE
 
 
-def _malloc_device_args(host_args: bytes):
+def _malloc_device_args(host_args: _AddKernelArgs):
     import acl  # pylint: disable=import-outside-toplevel
 
-    args_size = len(host_args)
+    args_size = ctypes.sizeof(host_args)
     dev_args, ret = acl.rt.malloc(args_size, _ACL_MEM_MALLOC_NORMAL_ONLY)
     _check_ret(ret, "acl.rt.malloc(dev_args)")
     try:
         ret = acl.rt.memcpy(
             dev_args,
             args_size,
-            acl.util.bytes_to_ptr(host_args),
+            ctypes.addressof(host_args),
             args_size,
             _ACL_MEMCPY_HOST_TO_DEVICE,
         )
@@ -166,8 +173,8 @@ class AddPythonCustomOp(EagerExecuteOp):
             )
         num_blocks = element_count // _KERNEL_BLOCK_SIZE
         func_handle = _ensure_func_handle()
-        host_args = struct.pack(
-            "QQQ", int(input_x.addr), int(input_y.addr), int(output_z.addr)
+        host_args = _AddKernelArgs(
+            int(input_x.addr), int(input_y.addr), int(output_z.addr)
         )
         dev_args, args_size = _malloc_device_args(host_args)
 
