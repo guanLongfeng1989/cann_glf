@@ -298,6 +298,7 @@ TEST_F(KernelTaskProducerUnitTest, kerne_fail_then_success_graph_success) {
 
   GertRuntimeStub runtime_stub;
   runtime_stub.GetKernelStub().SetUp("CalcTensorSizeFromStorage", CalcTensorSizeFromStorageFailedFake);
+  runtime_stub.GetKernelStub().StubTiling();
 
   auto option = MultiThreadExecutorOption(3U);
   auto model_executor = ModelV2Executor::Create(exe_graph, option, root_model);
