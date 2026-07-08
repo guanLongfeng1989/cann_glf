@@ -72,6 +72,9 @@ class L2MemPool : public ge::Allocator, public MemSynchronizer {
   ge::MemBlock *MoveL2ToL1(ge::MemBlock *block);
 
  private:
+  ge::Status WaitLaunchSubmitted() const;
+
+ private:
   MultiStreamL1Allocator first_level_pool_;
   SpanAllocatorImp span_allocator_;
   std::unique_ptr<MemoryPool> memory_pool_;
