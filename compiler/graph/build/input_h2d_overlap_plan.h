@@ -157,16 +157,14 @@ struct InputH2DOverlapFinalPlan {
 Status AnalyzeInputs(const ComputeGraphPtr &compute_graph, InputH2DOverlapCandidatePlan &plan);
 Status BuildCopyInfosFromFeatureMap(const InputH2DOverlapCandidatePlan &plan, uint32_t feature_map_allocation_id,
                                     uint64_t feature_map_size, std::vector<InputH2DOverlapCopyInfo> &copy_infos);
-Status SelectInputs(const InputH2DOverlapCandidatePlan &plan,
-                    const std::vector<InputH2DOverlapCopyInfo> &copy_infos,
+Status SelectInputs(const InputH2DOverlapCandidatePlan &plan, const std::vector<InputH2DOverlapCopyInfo> &copy_infos,
                     InputH2DOverlapCopyGroupPlan &group_plan);
 Status BuildPendingPlan(const InputH2DOverlapCopyGroupPlan &group_plan, InputH2DOverlapPendingPlan &pending_plan);
 Status AddCopyStream(InputH2DOverlapPendingPlan &pending_plan, int64_t &stream_num);
 Status RegisterWaits(const InputH2DOverlapPendingPlan &pending_plan, StreamAllocator &stream_allocator);
-Status BuildFinalPlan(const InputH2DOverlapPendingPlan &pending_plan,
-                      const StreamAllocator &stream_allocator,
-                      uint32_t copy_stream_id, const domi::ModelTaskDef &model_task_def,
-                      InputH2DOverlapFinalPlan &final_plan);
+Status BuildFinalPlan(const InputH2DOverlapPendingPlan &pending_plan, const StreamAllocator &stream_allocator,
+                      uint32_t copy_stream_id, uint32_t stream_num, uint32_t event_num,
+                      const domi::ModelTaskDef &model_task_def, InputH2DOverlapFinalPlan &final_plan);
 Status SerializePlan(const InputH2DOverlapFinalPlan &final_plan, NamedAttrs &plan_attr);
 }  // namespace input_h2d_overlap
 }  // namespace ge

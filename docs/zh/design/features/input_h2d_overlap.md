@@ -77,7 +77,7 @@ GE 静态 Shape 执行器采用 Task Sink 模式，加载阶段预下发模型 t
 - `ModelBuilder::BuildModelForGetTask` 已在 `CompileSingleOp` 之后、`InsertSyncNodesByLogicStream` 之前接入 feature gate。option 开启时会构建 pending plan，并把 wait request 登记到 `StreamAllocator`。
 - 动态 shape 和 unknown shape 不支持本特性。`GraphBuilder::Build` 在动态根图入口显式返回 `UNSUPPORTED`；动态根图拆出的 known 子图若进入 known-shape build，`InputH2DOverlapPlanner` 会沿父图链路识别动态标记并返回 `UNSUPPORTED`，避免生成运行时才失败的 feature OM。
 - compiler plan builder 基于 Data index、Data output offset/size、下游 consumer 逻辑 stream 和拓扑顺序，筛选每条 consumer stream 的最早 wait point；显式 `_no_task=true` 和 `kEngineNameGeLocal` 节点会作为透明节点继续向后查找真实消费点，避免 wait 落在不生成 task 的节点上。
-- copy-only 目标映射已覆盖默认单 feature map 场景；带 `sub_mem_offsets_` 的分段 feature map 场景不在编译期写死 allocation id/offset，因为加载期 `logical_mem_allocations_` 顺序可能与编译期分段信息不一致，planned 输入会作为 runtime-resolved 输入写入 plan，由加载期从 `input_index_to_allocation_ids_` 或 `input_indexes_to_copy_info_` 解析真实目标 allocation/slice。编译期先按单输入生成 base group，再按最早 `consumer_topo_index` 升序排列；`1` 模式默认用单流 DP 估算 legacy 同步 H2D、planned worker H2D、可覆盖 compute 窗口和 event 成本，由 DP 决定哪些 base group 保持 legacy、哪些连续 base group 合并为最终 planned copy group。该合并是 DP 输出结果，不是 DP 前的固定预处理；它减少 event/wait 数，并让运行期以合并后的 group 作为 batch H2D 单元，但不会把多个 host buffer 或 device slice 合成一段连续 memcpy。若 wait point 涉及多条 logical stream，默认 DP 不生成 plan。copy stream record count 复用 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 返回的 normal stream 单流 task 上限做硬件拦截。配置文件路径中若包含 include/exclude、topo 或 bytes 过滤规则，则按显式配置选择 plan；只配置 `dp_estimation` 时仍走默认 DP。配置不能绕过正确性准入和可查询硬件限制。真实 `wait_task_id` 位置校准仍未实现。
+- copy-only 目标映射已覆盖默认单 feature map 场景；带 `sub_mem_offsets_` 的分段 feature map 场景不在编译期写死 allocation id/offset，因为加载期 `logical_mem_allocations_` 顺序可能与编译期分段信息不一致，planned 输入会作为 runtime-resolved 输入写入 plan，由加载期从 `input_index_to_allocation_ids_` 或 `input_indexes_to_copy_info_` 解析真实目标 allocation/slice。编译期先按单输入生成 base group，再按最早 `consumer_topo_index` 升序排列；`1` 模式默认用单流 DP 估算 legacy 同步 H2D、planned worker H2D、可覆盖 compute 窗口和 event 成本，由 DP 决定哪些 base group 保持 legacy、哪些连续 base group 合并为最终 planned copy group。该合并是 DP 输出结果，不是 DP 前的固定预处理；它减少 event/wait 数，并让运行期以合并后的 group 作为 batch H2D 单元，但不会把多个 host buffer 或 device slice 合成一段连续 memcpy。若 wait point 涉及多条 logical stream，默认 DP 不生成 plan。copy stream record count 复用 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 返回的 normal stream 单流 task 上限做硬件拦截。配置文件路径只支持顶层 `planned_ranges` manual plan，用于显式指定 planned base group 区间；未配置文件时走默认 DP。配置不能绕过正确性准入和可查询硬件限制。真实 `wait_task_id` 位置校准仍未实现。
 - `StreamAllocator` 已提供通用 external wait request：外部调用可登记 consumer node，由 `InsertSyncNodesByLogicStream` 分配连续 event id，并在生成同步节点阶段只插入 standalone `Recv` wait 节点，不生成配对 `Send`。
 - `ModelBuilder::RefreshRealStream` 已在 stream split 刷新后追加一条无模型 task 的 copy stream，并把 `copy_stream_id` 保存到 builder 内 pending plan。
 - `GraphBuilder::BuildForKnownShapeGraph` 已在 `ReGetTaskInfo` 之后、`SaveDataToModel` 之前调用 `ModelBuilder::SaveInputH2DOverlapPlan`，基于最终 `ModelTaskDef` 回填 plan attr。
@@ -266,21 +266,14 @@ planned_h2d_us(group) =
 
 原因是执行期虽然调用 `aclrtMemcpyBatch`，但 batch 内仍是多个 src/dst item，runtime/driver 内部仍可能逐 item 校验、建描述和调度 DMA。PB1 这类小块多 item 网络若按总字节估算，会明显低估 planned H2D 成本。`h2d_item_us` 只修正新增 worker planned 路径；原有 legacy `InputCopy` 路径内部实现不同，暂不共用该固定成本。
 
-这些估计值不建议全部暴露为正式 GE option。首期可在配置文件中增加一个内部 `dp_estimation` 节点用于穿刺验证；只配置 `dp_estimation` 时仍走默认 DP，只配置 include/exclude、topo、bytes 过滤规则时才进入显式配置选择模式。
+这些估计值不作为配置文件或正式 GE option 暴露。配置文件只用于 manual plan，未配置文件时使用内置默认 DP 估值。
 
 ```json
 {
-  "dp_estimation": {
-    "compute_op_us": 2,
-    "h2d_peak_bandwidth_gbps": 32,
-    "h2d_large_alpha": 0.31,
-    "h2d_mid_alpha": 0.15,
-    "h2d_small_us": 6,
-    "h2d_small_threshold": 65536,
-    "h2d_large_threshold": 8388608,
-    "h2d_item_us": 16,
-    "event_us": 1
-  }
+  "planned_ranges": [
+    { "begin": 44, "end": 64 },
+    { "begin": 64, "end": 68 }
+  ]
 }
 ```
 
@@ -294,27 +287,24 @@ planned_h2d_us(group) =
 ge.compile.inputH2DOverlap=/path/to/input_h2d_overlap.json
 ```
 
-配置只在编译期过滤 base group，不影响单输入正确性检查和 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 等硬件上限。过滤发生在单输入 base group 生成之后、默认 DP 之前；显式配置时跳过默认 DP，便于定位某个输入或某段 first consumer topo 对性能的影响。
+配置只在编译期指定 planned base group 区间，不影响单输入正确性检查和 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 等硬件上限。显式配置时跳过默认 DP，直接按 `planned_ranges` 合并连续 base group。
 
 支持字段：
 
 | 字段 | 类型 | 语义 |
 | --- | --- | --- |
-| `min_first_consumer_topo` / `max_first_consumer_topo` | 非负整数 | 过滤 first consumer topo 范围。 |
-| `min_group_bytes` / `max_group_bytes` | 非负整数 | 过滤 group 字节数范围；`max_group_bytes=0` 表示不限制。 |
-| `include_input_indexes` / `exclude_input_indexes` | 整数数组 | 按 group 内 input index 保留或排除。 |
-| `include_wait_points` / `exclude_wait_points` | 字符串数组 | 按 wait point 节点名保留或排除。 |
+| `planned_ranges` | 对象数组 | 每个对象使用 `begin` 和 `end` 表示 `[begin,end)` base group 区间。 |
 
-exclude 优先级高于 include。include 为空表示不按 include 收窄；多个 include 字段之间任一命中即可。min/max 范围字段与 include/exclude 结果为“与”关系。配置按输入对应的 base group 生效，最终是否合并为 copy group 由显式过滤后的 group 列表决定。日志中的 `plan group[n]` 只用于人工定位，不作为配置接口，避免过滤后重编号导致配置漂移。
+base group index 来自编译期 DFX 日志。每个 range 内连续 base group 合并为一个 planned group；未覆盖的 base group 保持 legacy。
 
 示例：
 
 ```json
 {
-  "min_first_consumer_topo": 1300,
-  "min_group_bytes": 262144,
-  "exclude_wait_points": ["imported/Vn7qBHdZzK"],
-  "include_input_indexes": [181, 254, 250]
+  "planned_ranges": [
+    { "begin": 44, "end": 64 },
+    { "begin": 64, "end": 68 }
+  ]
 }
 ```
 

@@ -14,7 +14,7 @@
 
 - 编译期默认 DP 选择 planned 输入。
 - 运行期使用常驻 worker 线程执行 planned H2D。
-- 配置优先级为 `manual_plan > default DP`。
+- 配置文件显式指定 planned ranges；未配置文件时使用 default DP。
 
 不讨论未纳入最终方案的历史验证路径。
 
@@ -203,9 +203,9 @@ default DP 使用编译期静态结构和估值参数做选择，不依赖 profi
 
 ## 配置思路
 
-config 支持两类调优方式。
+config 支持面向结果的 manual plan 调优。
 
-### 面向结果的调优：manual plan
+### manual plan
 
 manual plan 直接描述最终 planned ranges。用户根据编译期 DFX 和 profiling 观察 wait point，如果某段 planned range 实际造成 wait 拖尾，可以把它移回 legacy；如果后段输入有更大覆盖窗口，也可以扩大 planned range。
 
@@ -215,18 +215,16 @@ manual plan 直接描述最终 planned ranges。用户根据编译期 DFX 和 pr
 - 每个 range 为 `[begin,end)`。
 - range 内连续 base group 合并成一个 planned group。
 - 未覆盖 base group 保持 legacy。
-- 配置 `manual_plan` 后跳过 default DP。
+- 配置文件存在时跳过 default DP，直接按 `planned_ranges` 生成 planned group。
 
 示例：
 
 ```json
 {
-  "manual_plan": {
-    "planned_ranges": [
-      { "begin": 44, "end": 64 },
-      { "begin": 64, "end": 68 }
-    ]
-  }
+  "planned_ranges": [
+    { "begin": 44, "end": 64 },
+    { "begin": 64, "end": 68 }
+  ]
 }
 ```
 
@@ -238,29 +236,9 @@ base group [64,68) 合并为一个 planned group；
 其它 base group 保持 legacy。
 ```
 
-### 面向建模指标的调优：dp_estimation
+default DP 的估值参数当前使用内置默认值，不通过配置文件暴露。
 
-`dp_estimation` 用于调整 default DP 的估值参数。它不直接指定哪些 group planned，而是影响 DP 对 H2D 成本、计算覆盖窗口和 event 成本的判断。
-
-示例：
-
-```json
-{
-  "dp_estimation": {
-    "compute_op_us": 2.0,
-    "h2d_peak_bandwidth_gbps": 32.0,
-    "h2d_large_alpha": 0.31,
-    "h2d_mid_alpha": 0.15,
-    "h2d_small_us": 6.0,
-    "h2d_small_threshold": 65536,
-    "h2d_large_threshold": 8388608,
-    "h2d_item_us": 16.0,
-    "event_us": 1.0
-  }
-}
-```
-
-字段说明：
+内置字段说明：
 
 | 字段 | 默认值示例 | 说明 | 调整影响 |
 | --- | ---: | --- | --- |
@@ -298,7 +276,7 @@ ATC 命令行对应参数：
 | --- | --- |
 | `0` / 空值 | 关闭，不生成 feature OM。 |
 | `1` | 开启，编译期使用 default DP 尝试生成 feature OM；不承诺一定收益。 |
-| 文件路径 | 开启，并读取 JSON 配置。配置含 `manual_plan` 时使用 manual plan，否则使用 default DP 和可选 `dp_estimation`。 |
+| 文件路径 | 开启，并读取 JSON 配置。配置文件仅支持顶层 `planned_ranges`，使用 manual plan。 |
 
 raw options 示例：
 
