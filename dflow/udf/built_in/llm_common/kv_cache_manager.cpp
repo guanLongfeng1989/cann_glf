@@ -21,50 +21,8 @@ KvCacheManager &KvCacheManager::GetInstance() {
 }
 
 KvCacheManager::~KvCacheManager() {
-  ClearDecoderKvCache();
   ClearPromptKvCache();
-  decoder_req_to_kv_cache_.clear();
   kv_blocks_tensors_.clear();
-}
-
-std::shared_ptr<FlowMsg> KvCacheManager::QueryDecoderKvCache(const ReqKey &req_key) {
-  std::unique_lock<std::mutex> lock(mutex_);
-  const auto iter = decoder_req_to_kv_cache_.find(req_key);
-  if (iter == decoder_req_to_kv_cache_.end()) {
-    uint64_t cached_req_id =
-        decoder_req_to_kv_cache_.empty() ? UINT64_MAX : decoder_req_to_kv_cache_.begin()->first.req_id;
-    UDF_LOG_ERROR("Cannot find kv cache for req_id:%lu, current cached req_id:%lu.", req_key.req_id, cached_req_id);
-    return nullptr;
-  }
-  return iter->second;
-}
-
-FsmStatus KvCacheManager::SaveDecoderKvCache(const ReqKey &req_key, const std::shared_ptr<FlowMsg> &kv_cache) {
-  std::unique_lock<std::mutex> lock(mutex_);
-  const auto iter = decoder_req_to_kv_cache_.find(req_key);
-  if (iter != decoder_req_to_kv_cache_.end()) {
-    UDF_LOG_ERROR("Exist kv cache in decoder, req_id:%lu, model_id:%lu.", req_key.req_id, req_key.model_id);
-  }
-  decoder_req_to_kv_cache_[req_key] = kv_cache;
-  UDF_LOG_INFO("Success to save kv cache for decoder, req_id:%lu, model_id:%lu.", req_key.req_id, req_key.model_id);
-  return FsmStatus::kFsmSuccess;
-}
-
-FsmStatus KvCacheManager::ReleaseDecoderKvCache(const ReqKey &req_key) {
-  std::unique_lock<std::mutex> lock(mutex_);
-  const auto iter = decoder_req_to_kv_cache_.find(req_key);
-  if (iter == decoder_req_to_kv_cache_.end()) {
-    UDF_LOG_INFO("Not exist kv cache in decoder, req_id:%lu, model_id:%lu.", req_key.req_id, req_key.model_id);
-    return FsmStatus::kFsmSuccess;
-  }
-  (void)decoder_req_to_kv_cache_.erase(iter);
-  return FsmStatus::kFsmSuccess;
-}
-
-FsmStatus KvCacheManager::ReleaseDecoderKvCaches() {
-  std::unique_lock<std::mutex> lock(mutex_);
-  (void)decoder_req_to_kv_cache_.clear();
-  return FsmStatus::kFsmSuccess;
 }
 
 void KvCacheManager::SaveKvCacheForPrompt(const ReqKey &req_key, uint64_t cache_id,
@@ -153,18 +111,6 @@ FsmStatus KvCacheManager::ReleaseKvCacheForPrefix(const PrefixReqKey &prefix_req
   return FsmStatus::kFsmSuccess;
 }
 
-void KvCacheManager::SetDecoderKvCache(const std::vector<std::shared_ptr<FlowMsg>> &kv_caches) {
-  decoder_kv_caches_ = kv_caches;
-}
-
-std::shared_ptr<FlowMsg> KvCacheManager::GetDecoderKvCache(uint64_t model_id) const {
-  return decoder_kv_caches_[model_id];
-}
-
-void KvCacheManager::ClearDecoderKvCache() {
-  decoder_kv_caches_.clear();
-}
-
 uint64_t KvCacheManager::GetPromptKvCacheCount() {
   std::unique_lock<std::mutex> lock(mutex_);
   uint64_t count = 0;
@@ -178,11 +124,6 @@ uint64_t KvCacheManager::GetPromptKvCacheCount() {
     count += batch_num;
   }
   return count;
-}
-
-uint64_t KvCacheManager::GetDecoderKvCacheCount(const ReqKey &req_key) {
-  std::unique_lock<std::mutex> lock(mutex_);
-  return decoder_req_to_kv_cache_.count(req_key);
 }
 
 std::vector<KvTensor> KvCacheManager::QueryKvTensor(uint64_t cache_id, uint64_t tensor_id) {

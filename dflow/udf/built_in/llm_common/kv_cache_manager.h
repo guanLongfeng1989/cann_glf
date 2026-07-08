@@ -52,15 +52,7 @@ class KvCacheManager {
 
   static KvCacheManager &GetInstance();
   virtual ~KvCacheManager();
-  std::shared_ptr<FlowMsg> QueryDecoderKvCache(const ReqKey &req_key);
-  FsmStatus SaveDecoderKvCache(const ReqKey &req_key, const std::shared_ptr<FlowMsg> &kv_cache);
-  FsmStatus ReleaseDecoderKvCache(const ReqKey &req_key);
-  FsmStatus ReleaseDecoderKvCaches();
-  void SetDecoderKvCache(const std::vector<std::shared_ptr<FlowMsg>> &kv_caches);
-  std::shared_ptr<FlowMsg> GetDecoderKvCache(uint64_t model_id) const;
-  void ClearDecoderKvCache();
   uint64_t GetPromptKvCacheCount();
-  uint64_t GetDecoderKvCacheCount(const ReqKey &req_key);
   std::vector<KvTensor> QueryPromptKvCache(const ReqKey &req_key);
   std::vector<KvTensor> QueryPromptPrefixKvCache(const PrefixReqKey &prefix_req_key);
   FsmStatus ShrinkKvCacheForPrefix(const PrefixReqKey &prefix_req_key,
@@ -94,12 +86,8 @@ class KvCacheManager {
     std::unordered_map<uint64_t, std::pair<int64_t, int64_t>> id_to_offset_and_size;
   };
 
-  // only one reserved kv cache for decoder
-  std::vector<std::shared_ptr<FlowMsg>> decoder_kv_caches_;
-  // mutex for decoder and prompt kv map
+  // mutex for prompt kv map
   std::mutex mutex_;
-  // synced kv cache for decoder
-  std::unordered_map<ReqKey, std::shared_ptr<FlowMsg>, ReqKeyHash> decoder_req_to_kv_cache_;
   // kv physical blocks tensor list, count = layerNum * 2
   std::vector<std::vector<std::shared_ptr<FlowMsg>>> kv_blocks_tensors_;
 
