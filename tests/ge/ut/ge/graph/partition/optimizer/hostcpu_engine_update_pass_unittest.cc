@@ -17,6 +17,7 @@
 #include "engines/manager/opskernel_manager/ops_kernel_manager.h"
 #include "common/opskernel/ops_kernel_info_types.h"
 #include "graph/utils/node_utils.h"
+#include "graph/utils/tensor_utils.h"
 #include "mmpa/mmpa_api.h"
 #include "macro_utils/dt_public_unscope.h"
 #include "ge/ge_api_types.h"
@@ -62,6 +63,15 @@ void SetShapeRangeNoStorage(const ge::OpDescPtr &op_desc, std::initializer_list<
   for (size_t i = 0; i < op_desc->GetOutputsSize(); ++i) {
     op_desc->MutableOutputDesc(i)->SetOriginShapeRange(range);
     op_desc->MutableOutputDesc(i)->SetShapeRange(range);
+  }
+}
+
+void SetCpuDeviceType(const ge::OpDescPtr &op_desc) {
+  for (const auto &input_desc : op_desc->GetAllInputsDescPtr()) {
+    ge::TensorUtils::SetDeviceType(*input_desc, ge::CPU);
+  }
+  for (const auto &output_desc : op_desc->GetAllOutputsDescPtr()) {
+    ge::TensorUtils::SetDeviceType(*output_desc, ge::CPU);
   }
 }
 
@@ -284,8 +294,7 @@ ComputeGraphPtr BuildGraphMapIndex() {
   sub_graph2->FindNode("const")->GetOpDesc()->SetOpKernelLibName(kEngineNameGeLocal);
   sub_graph2->FindNode("mapindex")->GetOpDesc()->SetOpKernelLibName(kEngineNameAiCore);
   sub_graph2->FindNode("netoutput")->GetOpDesc()->SetOpKernelLibName(kEngineNameGeLocal);
-  bool is_execute_host = true;
-  (void)ge::AttrUtils::SetBool(sub_graph2->FindNode("data")->GetOpDesc(), "_host_tensor", is_execute_host);
+  SetCpuDeviceType(sub_graph2->FindNode("data")->GetOpDesc());
   return sub_graph2;
 }
 
@@ -415,6 +424,12 @@ TEST_F(UtestHostcpuEngineUpdatePass, IsExecOnHost) {
   ge::ComputeGraphPtr graph = std::make_shared<ge::ComputeGraph>("default");
   ge::NodePtr node = graph->AddNode(op_desc);
   EXPECT_EQ(pass.IsExecOnHost(node), true);
+
+  ge::OpDescPtr device_type_op_desc = std::make_shared<OpDesc>("cpu_data", "Data");
+  device_type_op_desc->AddInputDesc(GeTensorDesc(GeShape(std::vector<int64_t>{4}), FORMAT_NCHW, DT_INT32));
+  SetCpuDeviceType(device_type_op_desc);
+  ge::NodePtr device_type_node = graph->AddNode(device_type_op_desc);
+  EXPECT_EQ(pass.IsExecOnHost(device_type_node), true);
 }
 
 TEST_F(UtestHostcpuEngineUpdatePass, TestOolevelSucc) {
