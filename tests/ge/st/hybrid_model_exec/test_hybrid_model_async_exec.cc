@@ -796,6 +796,7 @@ TEST_F(HybridModelAsyncTest, Test_run_with_stream_async_with_int4) {
   EXPECT_EQ(hybrid_model.Init(), SUCCESS);
   EXPECT_TRUE(hybrid_model.execute_by_rt_v2_);
 
+  runtime_stub.GetKernelStub().StubTiling();
   HybridModelAsyncExecutor executor(&hybrid_model);
   rtStream_t stream = (void *)0x01;
   EXPECT_EQ(executor.Init(stream), SUCCESS);
@@ -814,7 +815,6 @@ TEST_F(HybridModelAsyncTest, Test_run_with_stream_async_with_int4) {
     output_tensors[i].SetData(nullptr, 0U);
   }
 
-  runtime_stub.Clear();
   ASSERT_EQ(executor.ExecuteWithStreamAsync(input_tensors, output_tensors, stream), SUCCESS);
 
   // check outputsize for int4, size is (4 * 16 * 16 * 3) * 4 / 8 = 1536
