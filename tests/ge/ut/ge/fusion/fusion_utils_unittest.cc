@@ -88,7 +88,7 @@ TEST_F(UtestFusionUtils, WillCauseCycleIfFuse_NullMatchResult_ReturnFalse) {
 }
 
 TEST_F(UtestFusionUtils, WillCauseCycleIfFuse_LinearGraphNoCycle_ReturnFalse) {
-  using namespace ge::es;
+  using namespace es;
 
   auto pattern_graph = es::Graph("linear_graph");
   auto esb_graph = pattern_graph.GetEsbGraph();
@@ -115,7 +115,7 @@ TEST_F(UtestFusionUtils, WillCauseCycleIfFuse_LinearGraphNoCycle_ReturnFalse) {
 }
 
 TEST_F(UtestFusionUtils, WillCauseCycleIfFuse_GraphWithControlEdgeCycle_ReturnTrue) {
-  using namespace ge::es;
+  using namespace es;
 
   auto graph_builder = es::Graph("cycle_graph");
   auto esb_graph = graph_builder.GetEsbGraph();
