@@ -80,16 +80,6 @@ class BorrowedEagerOpExecutionContext {
     return reinterpret_cast<uintptr_t>(workspace);
   }
 
-  py::object MallocReadOnlyDevArgs(py::buffer host_args) const {
-    py::buffer_info buffer_info = host_args.request();
-    const size_t args_size = static_cast<size_t>(buffer_info.size) * static_cast<size_t>(buffer_info.itemsize);
-    const auto *kernel_args = Get()->MallocReadOnlyDevArgs(buffer_info.ptr, args_size);
-    if (kernel_args == nullptr) {
-      throw std::runtime_error("Failed to malloc read-only device args");
-    }
-    return py::cast(runtime_native::NativeKernelArgs::Borrow(const_cast<gert::KernelArgs *>(kernel_args), valid_));
-  }
-
   uintptr_t GetStream() const {
     return reinterpret_cast<uintptr_t>(Get()->GetStream());
   }
@@ -147,7 +137,6 @@ void BindEagerOpExecutionContext(py::module_ &m) {
            py::arg("input_index"))
       .def("malloc_workspace", &BorrowedEagerOpExecutionContext::MallocWorkSpace, py::arg("size"))
       .def("get_output_tensor", &BorrowedEagerOpExecutionContext::GetOutputTensor, py::arg("index"))
-      .def("malloc_read_only_dev_args", &BorrowedEagerOpExecutionContext::MallocReadOnlyDevArgs, py::arg("host_args"))
       .def("get_stream", &BorrowedEagerOpExecutionContext::GetStream)
       .def("_invalidate", &BorrowedEagerOpExecutionContext::Invalidate);
   m.def("_borrow_eager_op_execution_context", &BorrowEagerOpExecutionContext, py::arg("ctx_handle"));

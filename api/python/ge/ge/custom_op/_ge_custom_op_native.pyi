@@ -10,10 +10,10 @@
 
 from __future__ import annotations
 
-from typing import List, Optional, Union
+from typing import List, Optional
 
 from ge.graph.types import DataType
-from ge.runtime import KernelArgs, StorageFormat, StorageShape, Tensor
+from ge.runtime import StorageFormat, StorageShape, Tensor
 
 __all__: List[str] = [
     "EagerOpExecutionContext",
@@ -24,16 +24,16 @@ class EagerOpExecutionContext:
     """Eager op execution context (Python view of ``gert::EagerOpExecutionContext``).
 
     Injected by the GE custom op bridge into ``EagerExecuteOp.execute(ctx)`` for
-    querying input/output tensors, allocating output/workspace memory, allocating
-    read-only device args, and retrieving the execution stream.
+    querying input/output tensors, allocating output/workspace memory, and
+    retrieving the execution stream.
 
     **Constraints**
 
     - Use only inside the current ``execute`` callback. The bridge calls
       ``_invalidate()`` in ``finally`` after the callback returns or raises.
-    - All ``Tensor`` / ``Shape`` / ``StorageShape`` / ``StorageFormat`` /
-      ``KernelArgs`` objects returned from this context share the same validity
-      marker and expire with the context.
+    - All ``Tensor`` / ``Shape`` / ``StorageShape`` / ``StorageFormat`` objects
+      returned from this context share the same validity marker and expire with
+      the context.
 
     **Example**
 
@@ -102,14 +102,6 @@ class EagerOpExecutionContext:
         """Return output tensor by output index.
 
         Raises ``RuntimeError`` if the output tensor is unavailable.
-        """
-        ...
-
-    def malloc_read_only_dev_args(self, host_args: Union[bytes, bytearray, memoryview]) -> KernelArgs:
-        """Copy host args into read-only device args memory and return ``KernelArgs``.
-
-        The host buffer may be released immediately after this call returns; GE handles
-        the host-to-device copy before model execution. Raises ``RuntimeError`` on failure.
         """
         ...
 

@@ -12,11 +12,10 @@ from __future__ import annotations
 
 from typing import List, overload
 
-from ge.graph.types import DataType, Format, Placement
+from ge.graph.types import DataType, Format
 
 __all__: List[str] = [
     "ExpandDimsType",
-    "KernelArgs",
     "Shape",
     "StorageFormat",
     "StorageShape",
@@ -321,31 +320,4 @@ class Tensor:
     @property
     def placement(self) -> TensorPlacement:
         """Return the tensor data placement."""
-        ...
-
-
-class KernelArgs:
-    """Kernel launch arguments.
-
-    Instances are returned by custom-op context APIs.
-
-    **Constraints**
-
-    - ``args_data`` is an integer address. The memory is owned by the context
-      provider and must not be freed by Python code.
-    """
-
-    @property
-    def args_data(self) -> int:
-        """Return the kernel argument data address as an integer."""
-        ...
-
-    @property
-    def args_size(self) -> int:
-        """Return the kernel argument data size in bytes."""
-        ...
-
-    @property
-    def placement(self) -> Placement:
-        """Return the memory placement of the argument data."""
         ...

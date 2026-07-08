@@ -336,28 +336,6 @@ class PYBIND11_EXPORT NativeTensor : public NativeObjectBase<gert::Tensor> {
   NativeTensor(gert::Tensor *ptr, std::shared_ptr<bool> valid) : NativeObjectBase(ptr, std::move(valid)) {}
 };
 
-class PYBIND11_EXPORT NativeKernelArgs : public NativeObjectBase<gert::KernelArgs> {
- public:
-  static NativeKernelArgs Borrow(gert::KernelArgs *ptr, std::shared_ptr<bool> valid) {
-    return NativeKernelArgs(ptr, std::move(valid));
-  }
-
-  uintptr_t GetArgsData() const {
-    return reinterpret_cast<uintptr_t>(Get()->args_data);
-  }
-
-  size_t GetArgsSize() const {
-    return Get()->args_size;
-  }
-
-  py::object GetPlacement() const {
-    return MakeGraphTypeEnum("Placement", static_cast<int32_t>(Get()->placement));
-  }
-
- private:
-  NativeKernelArgs(gert::KernelArgs *ptr, std::shared_ptr<bool> valid) : NativeObjectBase(ptr, std::move(valid)) {}
-};
-
 }  // namespace python_runtime_native
 }  // namespace ge
 

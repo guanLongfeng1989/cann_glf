@@ -16,7 +16,6 @@ from __future__ import annotations
 
 __all__ = [
     "ExpandDimsType",
-    "KernelArgs",
     "Shape",
     "StorageFormat",
     "StorageShape",
@@ -39,7 +38,6 @@ def _load_native_module():
 _native = _load_native_module()
 
 ExpandDimsType = _native.ExpandDimsType
-KernelArgs = _native.KernelArgs
 Shape = _native.Shape
 StorageFormat = _native.StorageFormat
 StorageShape = _native.StorageShape

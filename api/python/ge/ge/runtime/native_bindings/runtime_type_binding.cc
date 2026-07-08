@@ -80,11 +80,6 @@ void BindRuntimeTypes(py::module_ &m) {
       .def_property_readonly("expand_dims_type", &NativeTensor::GetExpandDimsType)
       .def_property_readonly("data_type", &NativeTensor::GetDataType)
       .def_property_readonly("placement", &NativeTensor::GetPlacement);
-
-  py::class_<NativeKernelArgs>(m, "KernelArgs", "Python view of gert::KernelArgs")
-      .def_property_readonly("args_data", &NativeKernelArgs::GetArgsData)
-      .def_property_readonly("args_size", &NativeKernelArgs::GetArgsSize)
-      .def_property_readonly("placement", &NativeKernelArgs::GetPlacement);
 }
 
 }  // namespace python_runtime_native

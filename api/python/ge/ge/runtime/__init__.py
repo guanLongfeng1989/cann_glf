@@ -13,7 +13,6 @@
 """Python GE runtime data structures."""
 
 from ._native import ExpandDimsType
-from ._native import KernelArgs
 from ._native import Shape
 from ._native import StorageFormat
 from ._native import StorageShape
@@ -22,7 +21,6 @@ from ._native import TensorPlacement
 
 __all__ = [
     "ExpandDimsType",
-    "KernelArgs",
     "Shape",
     "StorageFormat",
     "StorageShape",
