@@ -27,10 +27,13 @@ bool GenGraph(Graph &graph) {
   auto data = op::Data("data");
   data.update_input_desc_x(desc_data);
   data.update_output_desc_y(desc_data);
+  auto data2 = op::Data("data2");
+  data2.update_input_desc_x(desc_data);
+  data2.update_output_desc_y(desc_data);
 
-  auto add = op::AnnotatedAddCustom("annotated_add").set_input_x1(data).set_input_x2(data);
+  auto add = op::AnnotatedAddCustom("annotated_add").set_input_x1(data).set_input_x2(data2);
 
-  std::vector<Operator> inputs{data};
+  std::vector<Operator> inputs{data, data2};
   std::vector<Operator> outputs{add};
 
   graph.SetInputs(inputs).SetOutputs(outputs);

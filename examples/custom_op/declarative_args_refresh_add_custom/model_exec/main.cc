@@ -44,7 +44,7 @@ int main(int argc, char *argv[]) {
     aclrtMalloc(&devPtr, bufferSize, ACL_MEM_MALLOC_NORMAL_ONLY);
 
     // 构造一点测试数据 (全 1.0f)
-    std::vector<float> hostData(bufferSize / sizeof(float), 1.0f);
+    std::vector<float> hostData(bufferSize / sizeof(float), i + 1.0f);  // 第一个输入全 1.0f，第二个输入全 2.0f
     aclrtMemcpy(devPtr, bufferSize, hostData.data(), bufferSize, ACL_MEMCPY_HOST_TO_DEVICE);
 
     aclDataBuffer *inputData = aclCreateDataBuffer(devPtr, bufferSize);
