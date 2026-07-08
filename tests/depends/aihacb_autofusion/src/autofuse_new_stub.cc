@@ -13,15 +13,37 @@
 #include "graph/ascendc_ir/utils/asc_graph_utils.h"
 #include "common/scope_tracing_recorder.h"
 #include "common/autofuse_backend_spec_api.h"
+#include "autofuse_backend_spec_stub.h"
 
 namespace ge {
+static bool g_backend_spec_null = false;
+static bool g_backend_spec_default_enabled = true;
+
+void SetAutofuseBackendSpecDefaultEnabled(bool enabled) {
+  g_backend_spec_null = false;
+  g_backend_spec_default_enabled = enabled;
+}
+
+void SetAutofuseBackendSpecNull() {
+  g_backend_spec_null = true;
+}
+
+void ResetAutofuseBackendSpec() {
+  g_backend_spec_null = false;
+  g_backend_spec_default_enabled = true;
+}
+
 std::unique_ptr<AutofuseBackendSpec> GetAutofuseBackendSpec() {
+  if (g_backend_spec_null) {
+    return nullptr;
+  }
   auto instance = std::make_unique<AutofuseBackendSpec>();
   instance->concat_max_input_num = 0;
   instance->concat_alg = 0;
+  instance->is_default_enabled = g_backend_spec_default_enabled;
   return instance;
 }
-}  // namespace ge
+}
 namespace optimize::autoschedule {
 std::string optimize::autoschedule::AxisGroup::ToString() const {
   std::ostringstream oss;

@@ -197,6 +197,7 @@ add_executable(ge_common_atc
     "${AIR_CODE_DIR}/tests/ge/st/testcase/test_concat_notask_pass.cc"
     "${AIR_CODE_DIR}/tests/ge/st/testcase/test_pack_notask_pass.cc"
     "${AIR_CODE_DIR}/tests/ge/st/testcase/ffts_plus/scattered_collection_systemtest.cc"
+    "${AIR_CODE_DIR}/tests/ge/st/testcase/autofuse_open_stest.cc"
     "${AIR_CODE_DIR}/tests/graph_metadef/depends/faker/plugin_manager_stub.cc"
     )
 
@@ -219,6 +220,7 @@ target_include_directories(ge_common_atc PRIVATE
     ${AIR_CODE_DIR}/tests/framework/ge_runtime_stub/include
     ${AIR_CODE_DIR}/tests/framework/ge_running_env/include
     ${AIR_CODE_DIR}/tests/framework/macro_utils
+    ${AIR_CODE_DIR}/tests/depends/aihacb_autofusion/src
     ${ASCGEN_DIR}/inc
     ${AIR_CODE_DIR}/inc
     ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/autofuse

@@ -424,6 +424,7 @@ target_compile_options(ge_compiler PRIVATE
 target_include_directories(ge_compiler  PRIVATE
     ${AIR_CODE_DIR}/inc/graph_metadef
     ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/inc
+    ${AIR_CODE_DIR}/compiler/graph/optimize/autofuse/autofuse
 )
 
 target_include_directories(ge_compiler SYSTEM PRIVATE
