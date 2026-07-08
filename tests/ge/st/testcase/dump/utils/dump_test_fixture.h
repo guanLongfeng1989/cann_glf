@@ -79,6 +79,7 @@ class DumpST : public ::testing::Test {
 
  protected:
   void SetUp() override {
+    mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
     auto dump_checker_stub = std::make_shared<DumpCheckRuntimeStub>();
     auto dump_checker_stub_acl = std::make_shared<DumpCheckAclRuntimeStub>();
     RuntimeStub::SetInstance(dump_checker_stub);

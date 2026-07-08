@@ -813,6 +813,7 @@ TEST(UtestIrBuild, aclgrphConvertToWeightRefreshableGraphs) {
 }
 
 TEST(UtestIrBuild, check_aclgrphBundle) {
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   std::string path = GetModelPath();
   path = path.substr(0, path.rfind('/'));
   path = path.substr(0, path.rfind('/'));
@@ -953,6 +954,7 @@ TEST(UtestIrBuild, check_aclgrphBundle) {
   ge::aclgrphBuildFinalize();
   RuntimeStub::Reset();
   ge_env.Reset();
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST(UtestIrBuild, check_CheckVarDesc) {
