@@ -15,9 +15,14 @@
 #include "nlohmann/json.hpp"
 #include "mmpa_api.h"
 #include "eager_style_graph_builder/esb_funcs_cpp.h"
+#include "eager_style_graph_builder/esb_graph.h"
+#include "eager_style_graph_builder/all_ops.h"
 #include "graph/fusion/fusion_utils.h"
 #include "graph/utils/graph_utils_ex.h"
 #include "graph/utils/node_adapter.h"
+#include "graph/utils/graph_utils.h"
+#include "ge/fusion/pattern_matcher.h"
+#include "ge/fusion/pattern.h"
 #include "graph/ge_local_context.h"
 
 namespace ge {
@@ -77,6 +82,76 @@ TEST_F(UtestFusionUtils, ParseFusionSwitch) {
   EXPECT_EQ(pass_name_2_switches["CUSTOM_PASS2"], true);
   EXPECT_EQ(pass_name_2_switches["CUSTOM_PASS3"], false);
   remove("./fusion_switch_config.json");
+}
+
+TEST_F(UtestFusionUtils, WillCauseCycleIfFuse_NullMatchResult_ReturnFalse) {
+  EXPECT_FALSE(FusionUtils::WillCauseCycleIfFuse(nullptr));
+}
+
+TEST_F(UtestFusionUtils, WillCauseCycleIfFuse_LinearGraphNoCycle_ReturnFalse) {
+  using namespace es;
+
+  auto pattern_graph = es::Graph("linear_graph");
+  auto esb_graph = pattern_graph.GetEsbGraph();
+  auto data = EsCreateGraphInput(esb_graph, 0);
+  auto const_data = EsCreateScalarFloat(esb_graph, 1.0f);
+  auto add = EsAdd(data, const_data);
+  auto relu = EsRelu(add);
+  esb_graph->SetGraphOutput(relu, 0);
+  auto graph = std::make_shared<Graph>(*pattern_graph.Build());
+
+  auto p_builder = es::Graph("pattern");
+  auto p_esb = p_builder.GetEsbGraph();
+  auto p_data = EsCreateGraphInput(p_esb, 0);
+  auto p_const = EsCreateScalarFloat(p_esb, 1.0f);
+  auto p_add = EsAdd(p_data, p_const);
+  auto p_relu = EsRelu(p_add);
+  p_esb->SetGraphOutput(p_relu, 0);
+  auto pattern = std::make_unique<Pattern>(std::move(*p_builder.Build()));
+
+  PatternMatcher matcher(std::move(pattern), graph);
+  auto match_result = matcher.MatchNext();
+  ASSERT_NE(match_result, nullptr);
+  EXPECT_FALSE(FusionUtils::WillCauseCycleIfFuse(match_result));
+}
+
+TEST_F(UtestFusionUtils, WillCauseCycleIfFuse_GraphWithControlEdgeCycle_ReturnTrue) {
+  using namespace es;
+
+  auto graph_builder = es::Graph("cycle_graph");
+  auto esb_graph = graph_builder.GetEsbGraph();
+
+  auto data0 = EsCreateGraphInput(esb_graph, 0);
+  auto data1 = EsCreateGraphInput(esb_graph, 1);
+  auto abs = EsAbs(data0);
+  auto relu = EsRelu(abs);
+  auto abs1 = EsAbs(relu);
+  auto relu1 = EsRelu(data1);
+  auto add = EsAdd(abs1, relu1);
+
+  // abs -> relu1 -> abs1 形成控制边环：与融合集合 {abs, relu, abs1} 的外部后继 relu1 之间存在
+  // 绕回集合的控制边路径，WillCauseCycleIfFuse 应判为成环。
+  GraphUtils::AddEdge(abs->GetProducer()->GetOutControlAnchor(),
+                      relu1->GetProducer()->GetInControlAnchor());
+  GraphUtils::AddEdge(relu1->GetProducer()->GetOutControlAnchor(),
+                      abs1->GetProducer()->GetInControlAnchor());
+
+  esb_graph->SetGraphOutput(add, 0);
+  auto graph = std::make_shared<Graph>(*graph_builder.Build());
+
+  auto p_builder = es::Graph("pattern");
+  auto p_esb = p_builder.GetEsbGraph();
+  auto p_data = EsCreateGraphInput(p_esb, 0);
+  auto p_abs = EsAbs(p_data);
+  auto p_relu = EsRelu(p_abs);
+  auto p_abs1 = EsAbs(p_relu);
+  p_esb->SetGraphOutput(p_abs1, 0);
+  auto pattern = std::make_unique<Pattern>(std::move(*p_builder.Build()));
+
+  PatternMatcher matcher(std::move(pattern), graph);
+  auto match_result = matcher.MatchNext();
+  ASSERT_NE(match_result, nullptr);
+  EXPECT_TRUE(FusionUtils::WillCauseCycleIfFuse(match_result));
 }
 } // namespace fusion
 } // namespace ge

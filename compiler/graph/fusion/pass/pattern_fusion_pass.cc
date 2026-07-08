@@ -48,16 +48,30 @@ Status PatternFusionPass::Run(GraphPtr &graph, CustomPassContext &pass_context) 
       GE_ASSERT_NOTNULL(boundary);
       const auto replacement = Replacement(match_result);
       GE_ASSERT_NOTNULL(replacement);
-      (void)FusionUtils::MarkPassNameOnReplacementNodes(replacement, boundary, boost::core::demangle(typeid(*this).name()));
+      if (FusionUtils::MarkPassNameOnReplacementNodes(replacement, boundary,
+                                                      boost::core::demangle(typeid(*this).name())) != SUCCESS) {
+        GELOGW("Failed to mark pass name on replacement for match[%s], origin pass tracking may be incomplete.",
+               match_result->ToAscendString().GetString());
+      }
       if (SubgraphRewriter::Replace(*boundary, *replacement) != SUCCESS) {
         GELOGE(FAILED, "Failed to replace %s to %s", match_result->ToAscendString().GetString(), "");
         return FAILED;
       }
-      GE_ASSERT_SUCCESS(FusionUtils::UpdateToCycleDetector(match_result, replacement));
       if (!is_changed) {
         is_changed = true;
       }
       GELOGI("Replace [%s] to [%s] success", match_result->ToAscendString().GetString(), FusionUtils::ToString(replacement).c_str());
+    }
+  }
+  // 事后兜底（仅 DEBUG 日志级别）：前置 WillCauseCycleIfFuse 是局部判断，万一漏网，这里复用
+  // TopologicalSorting 做全图判环（有环返回非 success），把成环的融合就地拦下并定位到 pass，
+  // 避免带环图流到下游 pass 触发远端 core。release 下不执行，无开销。
+  if (is_changed && IsLogEnable(GE_MODULE_NAME, DLOG_DEBUG)) {
+    const auto compute_graph = GraphUtilsEx::GetComputeGraph(*graph);
+    if ((compute_graph != nullptr) && (compute_graph->TopologicalSorting() != GRAPH_SUCCESS)) {
+      GELOGE(FAILED, "[CycleGuard] Pass[%s] produced a cyclic graph after fusion.",
+             boost::core::demangle(typeid(*this).name()).c_str());
+      return FAILED;
     }
   }
   return is_changed ? SUCCESS : NOT_CHANGED;

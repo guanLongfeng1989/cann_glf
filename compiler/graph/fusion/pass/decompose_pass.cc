@@ -94,7 +94,11 @@ Status fusion::DecomposePass::Run(GraphPtr &graph, CustomPassContext &pass_conte
     GE_ASSERT_NOTNULL(boundary, "Failed to build boundary for node [%s][%s]", node->GetNamePtr(), node->GetTypePtr());
     auto replacement = Replacement(g_node);
     GE_ASSERT_NOTNULL(replacement, "Got null replacement graph");
-    (void)FusionUtils::MarkPassNameOnReplacementNodes(replacement, boundary, boost::core::demangle(typeid(*this).name()));
+    if (FusionUtils::MarkPassNameOnReplacementNodes(replacement, boundary,
+                                                    boost::core::demangle(typeid(*this).name())) != SUCCESS) {
+      GELOGW("Failed to mark pass name on replacement of node[%s][%s], origin pass tracking may be incomplete.",
+             node->GetNamePtr(), node->GetTypePtr());
+    }
     GE_ASSERT_SUCCESS(SubgraphRewriter::Replace(*boundary, *replacement), "Failed to replace node [%s][%s] with replacement graph",
                       node->GetNamePtr(), node->GetTypePtr());
     if (!is_changed) {
