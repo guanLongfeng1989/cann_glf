@@ -268,9 +268,9 @@ GeModelBuilder::ModelResult GeModelBuilder::BuildDetail() {
 
 ge::GeRootModelPtr GeModelBuilder::BuildGeRootModel() {
   compute_graph_->SetGraphUnknownFlag(true);
+  AddDefaultTasks();
   AddTbeKernelStoreFromNodes();
   BuildCommon();
-  AddDefaultTasks();
   AddDefaultWeights();
   GELOGD("Model has not been loaded!");
   std::shared_ptr<ge::GeRootModel> out_model = ge::MakeShared<ge::GeRootModel>();
