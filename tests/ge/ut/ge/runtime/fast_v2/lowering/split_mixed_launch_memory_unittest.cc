@@ -19,6 +19,7 @@
 #include "graph/utils/execute_graph_utils.h"
 #include "kernel/common_kernel_impl/memory_copy.h"
 #include "kernel/common_kernel_impl/tiling.h"
+#include "lowering/pass/copy_flow_launch_fuse.h"
 #include "mmpa/mmpa_api.h"
 #include "utils/utils.h"
 
@@ -113,19 +114,48 @@ TEST_F(SplitMixedLaunchMemoryUT, IsEnableRt2MultiThreadFollowsMaxRuntimeCoreNumb
   EXPECT_TRUE(IsEnableRt2MultiThread());
 }
 
-TEST_F(SplitMixedLaunchMemoryUT, SplitCopyFlowLaunchOnlyWhenPassRuns) {
+TEST_F(SplitMixedLaunchMemoryUT, SplitLegacyCopyFlowLaunchWhenPassRuns) {
   auto graph = BuildCopyToLaunchGraph();
   ASSERT_NE(graph, nullptr);
 
   EXPECT_EQ(ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CopyH2D").size(), 1UL);
+  EXPECT_EQ(ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CopyFlowLaunch").size(), 0UL);
   EXPECT_EQ(ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "UpdateLaunchArgsAndCopy").size(), 0UL);
 
   bool changed = false;
+  ASSERT_EQ(CopyFlowLaunchFuse().Run(graph.get(), changed), ge::GRAPH_SUCCESS);
+  EXPECT_TRUE(changed);
+
+  EXPECT_EQ(ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CopyH2D").size(), 0UL);
+  EXPECT_EQ(ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CopyFlowLaunch").size(), 1UL);
+  EXPECT_EQ(ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "UpdateLaunchArgsAndCopy").size(), 0UL);
+
+  changed = false;
   ASSERT_EQ(SplitMixedLaunchMemory().Run(graph.get(), changed), ge::GRAPH_SUCCESS);
   EXPECT_TRUE(changed);
 
   EXPECT_EQ(ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CopyH2D").size(), 0UL);
+  EXPECT_EQ(ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CopyFlowLaunch").size(), 0UL);
+  EXPECT_EQ(ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CalcCopyFlowAllocSizes").size(), 1UL);
+  EXPECT_EQ(ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "AllocBatchHbm").size(), 2UL);
   EXPECT_EQ(ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "UpdateLaunchArgsAndCopy").size(), 1UL);
+}
+
+TEST_F(SplitMixedLaunchMemoryUT, CopyFlowLaunchFuseKeepsLegacyCopyFlowLaunchForSingleThread) {
+  auto graph = BuildCopyToLaunchGraph();
+  ASSERT_NE(graph, nullptr);
+
+  EXPECT_EQ(ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CopyH2D").size(), 1UL);
+  EXPECT_EQ(ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CopyFlowLaunch").size(), 0UL);
+  EXPECT_EQ(ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "UpdateLaunchArgsAndCopy").size(), 0UL);
+
+  bool changed = false;
+  ASSERT_EQ(CopyFlowLaunchFuse().Run(graph.get(), changed), ge::GRAPH_SUCCESS);
+  EXPECT_TRUE(changed);
+
+  EXPECT_EQ(ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CopyH2D").size(), 0UL);
+  EXPECT_EQ(ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CopyFlowLaunch").size(), 1UL);
+  EXPECT_EQ(ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "UpdateLaunchArgsAndCopy").size(), 0UL);
 }
 
 TEST_F(SplitMixedLaunchMemoryUT, SplitCopyH2DToSeparateMemoryAndLaunchKernels) {

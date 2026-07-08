@@ -382,7 +382,7 @@ flowchart TD
 1. **Init Graph 生成**：将所有初始化操作（常量加载、流分配、内存分配器创建）提取到一个独立的 Init 子图中。
 2. **Main Graph 生成**：对每个 ComputeGraph 节点，查找对应的 `NodeConverter`（通过 `NodeConverterRegistry`），调用其 lowering 函数生成一个或多个 ExecuteGraph 节点。
 3. **事件同步**：`LoweringEventSync` 处理跨流的 Send/Wait 事件同步。
-4. **优化**：`OfflineOptimizer` 对生成的 ExecuteGraph 进行优化（如常量折叠、死代码消除、解除纯 Launch 节点到 Free 节点的控制依赖）。基础 lowering 默认保留 `CopyH2D`、`MakeSureTensorAtDevice`、`CopyFlowLaunch` 等混合 Kernel，避免单线程场景增加构图和调度节点数；当 `IsEnableRt2MultiThread()` 开启时，`SplitMixedLaunchMemory` 会在 `RemoveLaunchFreeEdge` 前运行，将混合 Kernel 拆成独立的 size 计算、内存申请/释放和 launch 提交节点。
+4. **优化**：`OfflineOptimizer` 对生成的 ExecuteGraph 进行优化（如常量折叠、死代码消除、解除纯 Launch 节点到 Free 节点的控制依赖）。`CopyFlowLaunchFuse` 始终将随路拷贝场景改写为 `CopyFlowLaunch` 混合 Kernel，保证单线程路径沿用原有随路拷贝构图；当 `IsEnableRt2MultiThread()` 开启时，`SplitMixedLaunchMemory` 会在 `RemoveLaunchFreeEdge` 前运行，将混合 Kernel 拆成独立的 size 计算、内存申请/释放和 launch 提交节点。
 
 v1 在运行时通过 `DistributeTask` 将 Task 逐个下发到设备，而 v2 在编译期就已经将 ComputeGraph 转换为可以直接执行的 ExecuteGraph。运行时不需要任何"翻译"步骤。
 
@@ -465,7 +465,7 @@ RT2 多线程拓扑执行器会将内存类 Kernel 与 Launch 类 Kernel 分发�
 
 对于仍同时包含内存访问和异步 RTS/ACL 提交的混合 Kernel（如 `ExecuteOpFunc`、`ExecuteCustomOp`、`ExecuteCustomOpWithInferShape`、`EnsureTensorAtOutMemory`、`AicpuFuseHost`、`CopyH2D`、`MakeSureTensorAtDevice`、`CopyFlowLaunch`），调度分类保持在 memory worker，避免阻塞 launch worker。`ExecTask` 在任务执行入口等待本批次 Launch 提交水位线达成，确保混合 Kernel 访问内存池地址或提交异步任务前，同批已就绪 Launch 任务已经进入 stream 队列。
 
-单线程路径优先保持原有混合 Kernel 构图，避免为一次 H2D 拷贝额外引入多个执行节点。RT2 多线程开启后，`SplitMixedLaunchMemory` 在 OfflineOptimizer 中将 `CopyH2D`/`MakeSureTensorAtDevice` 拆为 `CalcDeviceCopySizes`、`AllocMemHbm`、`LaunchH2DCopy`、`FreeMemory`，将 `CopyFlowLaunch` 拆为 `CalcCopyFlowAllocSizes`、`AllocBatchHbm`、`UpdateLaunchArgsAndCopy`；其中 `AllocMemHbm`/`AllocBatchHbm`/`FreeMemory` 表示内存临界区，`LaunchH2DCopy`/`UpdateLaunchArgsAndCopy` 表示异步提交边界，便于多线程调度器按 Kernel 类型建立正确的同步关系。
+单线程路径优先保持原有混合 Kernel 构图，避免为一次 H2D 拷贝额外引入多个执行节点。`CopyFlowLaunchFuse` 在单线程和多线程下都会先生成 `CopyFlowLaunch`；RT2 多线程开启后，`SplitMixedLaunchMemory` 在 OfflineOptimizer 中将 `CopyH2D`/`MakeSureTensorAtDevice` 拆为 `CalcDeviceCopySizes`、`AllocMemHbm`、`LaunchH2DCopy`、`FreeMemory`，将 `CopyFlowLaunch` 拆为 `CalcCopyFlowAllocSizes`、`AllocBatchHbm`、`UpdateLaunchArgsAndCopy`；其中 `AllocMemHbm`/`AllocBatchHbm`/`FreeMemory` 表示内存临界区，`LaunchH2DCopy`/`UpdateLaunchArgsAndCopy` 表示异步提交边界，便于多线程调度器按 Kernel 类型建立正确的同步关系。
 
 Kernel 注册时凡是提交 stream 队列的 RTS/ACL 动作，应使用 `kKernelLaunch` 标记，使调度器能在内存回收前等待这些异步提交完成。典型场景包括 AICore/AICPU/DVPP/CMO task launch、event record/wait、异步 copy（如 `LaunchH2DCopy`）、NPU float status get/clear。`SyncStream` 本身是 stream fence，不参与 launch 分类。
 

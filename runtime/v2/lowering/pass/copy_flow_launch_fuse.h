@@ -10,7 +10,7 @@
 
 #ifndef AIR_CXX_RUNTIME_V2_LOWERING_PASS_COPY_FLOW_LAUNCH_FUSE_H_
 #define AIR_CXX_RUNTIME_V2_LOWERING_PASS_COPY_FLOW_LAUNCH_FUSE_H_
-#include "split_mixed_launch_memory.h"
+#include "pass.h"
 namespace gert {
 namespace bg {
 /*
@@ -47,7 +47,10 @@ namespace bg {
  *                    data1                      data2
  *
  */
-using CopyFlowLaunchFuse = SplitMixedLaunchMemory;
+class CopyFlowLaunchFuse : public Pass {
+ public:
+  ge::graphStatus Run(ge::ExecuteGraph *const graph, bool &changed) override;
+};
 }  // namespace bg
 }  // namespace gert
 

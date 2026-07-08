@@ -10,6 +10,8 @@
 
 #include "split_mixed_launch_memory.h"
 
+#include "copy_flow_launch_fuse.h"
+
 #include <queue>
 #include <stack>
 #include "common/checker.h"
@@ -278,6 +280,56 @@ ge::graphStatus AddOutputDesc(const ge::OpDescPtr &op_desc, const std::vector<Co
   return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus AddLegacyCopyFlowInputDesc(const ge::OpDescPtr &op_desc, const std::vector<CopyNode> &copy_nodes) {
+  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(ge::GeTensorDesc()));  // CopyFlowLaunchInputs::kInputsNum
+  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(ge::GeTensorDesc()));  // CopyFlowLaunchInputs::kInputsIndex
+  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(ge::GeTensorDesc()));  // CopyFlowLaunchInputs::kRtArg from Tiling
+
+  const auto src_op_desc = copy_nodes[0].copy_node->GetOpDescBarePtr();
+  GE_ASSERT_NOTNULL(src_op_desc);
+  const auto input_addr_start = static_cast<int32_t>(kernel::MakeSureTensorAtDeviceInputs::kAddrAndLengthStart);
+  for (int32_t i = 0; i < input_addr_start; ++i) {
+    auto in_data_edge = copy_nodes[0].copy_node->GetInDataEdgeByIndex(i);
+    GE_ASSERT_NOTNULL(in_data_edge);
+    GE_ASSERT_SUCCESS(op_desc->AddInputDesc(src_op_desc->GetInputDesc(in_data_edge->dst_input)));
+  }
+
+  for (const auto &proc_node : copy_nodes) {
+    auto copy_node = proc_node.copy_node;
+    const auto copy_op_desc = copy_node->GetOpDescBarePtr();
+    GE_ASSERT_NOTNULL(copy_op_desc);
+    const uint32_t copy_node_in_data_size = copy_node->GetDataInNum();
+    if (copy_node_in_data_size < static_cast<uint32_t>(input_addr_start)) {
+      GELOGE(ge::GRAPH_FAILED, "node name %s, input data num is %u, less than %u", copy_node->GetName().c_str(),
+             copy_node_in_data_size, static_cast<uint32_t>(kernel::MakeSureTensorAtDeviceInputs::kAddrAndLengthStart));
+      return ge::GRAPH_FAILED;
+    }
+    for (uint32_t i = static_cast<uint32_t>(input_addr_start); i < copy_node_in_data_size; ++i) {
+      auto in_data_edge = copy_node->GetInDataEdgeByIndex(static_cast<int32_t>(i));
+      GE_ASSERT_NOTNULL(in_data_edge);
+      GE_ASSERT_SUCCESS(op_desc->AddInputDesc(copy_op_desc->GetInputDesc(in_data_edge->dst_input)));
+    }
+  }
+  return ge::GRAPH_SUCCESS;
+}
+
+ge::FastNode *CreateLegacyCopyFlowLaunchNode(ge::ExecuteGraph *const graph, const std::vector<CopyNode> &copy_nodes) {
+  const size_t input_addr_start = static_cast<size_t>(kernel::MakeSureTensorAtDeviceInputs::kAddrAndLengthStart);
+  const size_t in_data_size = copy_nodes[0].copy_node->GetDataInNum();
+  if (in_data_size < input_addr_start) {
+    GELOGE(ge::GRAPH_FAILED, "copy node name %s, input data size is %zu, less than %zu",
+           copy_nodes[0].copy_node->GetNamePtr(), in_data_size, input_addr_start);
+    return nullptr;
+  }
+
+  const std::string fused_node_name = "CopyFlowLaunch_To_" + copy_nodes[0].consumer_launch_node->GetName();
+  auto dst_op_desc = ge::MakeShared<ge::OpDesc>(fused_node_name, kernel::kCopyFlowLaunch);
+  GE_ASSERT_NOTNULL(dst_op_desc);
+  GE_ASSERT_SUCCESS(AddLegacyCopyFlowInputDesc(dst_op_desc, copy_nodes));
+  GE_ASSERT_SUCCESS(AddOutputDesc(dst_op_desc, copy_nodes));
+  return graph->AddNode(dst_op_desc);
+}
+
 SplitCopyFlowLaunchNodes CreateSplitCopyFlowLaunchNodes(ge::ExecuteGraph *const graph,
                                                         const std::vector<CopyNode> &copy_nodes) {
   std::string fused_node_name = "CopyFlowLaunch_To_" + copy_nodes[0].consumer_launch_node->GetName();
@@ -448,6 +500,68 @@ ge::graphStatus ReplaceCopyFlowLaunchNode(const ge::FastNode *launch_node, CopyN
   GE_ASSERT_SUCCESS(CopyGuarderNodes(launch_node, src_copy_node, copy_flow_launch_node));
 
   // 4 remove copy node and its guarder
+  GE_ASSERT_SUCCESS(RemoveCopyNodeAndGuarderIfNeed(src_copy_node));
+  return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ReplaceCopyNodeWithLegacyCopyFlowLaunch(const ge::FastNode *launch_node, CopyNode &src_copy_node,
+                                                        ge::FastNode *copy_flow_launch_node, int32_t &input_index,
+                                                        int32_t &output_index) {
+  const auto copy_node = src_copy_node.copy_node;
+  auto graph = copy_node->GetExtendInfo()->GetOwnerGraphBarePtr();
+  GE_ASSERT_NOTNULL(graph);
+  GELOGD("copy node name %s, type %s, input index %d, output index %d", copy_node->GetNamePtr(),
+         copy_node->GetTypePtr(), input_index, output_index);
+  uint32_t copy_node_index = 0;
+  for (auto in_data_edge : copy_node->GetAllInDataEdgesRef()) {
+    if (in_data_edge == nullptr) {
+      continue;
+    }
+    GE_ASSERT_TRUE(static_cast<size_t>(input_index) < copy_flow_launch_node->GetDataInNum(),
+                   "input index %d is invalid, valid range [0, %u).", input_index,
+                   copy_flow_launch_node->GetDataInNum());
+    if ((input_index < static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kAddrAndLengthStart)) ||
+        (copy_node_index >= static_cast<int32_t>(kernel::MakeSureTensorAtDeviceInputs::kAddrAndLengthStart))) {
+      GE_ASSERT_NOTNULL(
+          graph->AddEdge(in_data_edge->src, in_data_edge->src_output, copy_flow_launch_node, input_index++));
+    }
+    ++copy_node_index;
+  }
+  GE_ASSERT_SUCCESS(ge::ExecuteGraphUtils::CopyInCtrlEdges(copy_node, copy_flow_launch_node));
+
+  auto pass_changed_info =
+      src_copy_node.copy_node->GetOpDescBarePtr()->TryGetExtAttr(kPassChangedInfo, PassChangedKernels{});
+  for (const auto &out_data_edges : copy_node->GetAllOutDataEdgesRef()) {
+    for (const auto out_data_edge : out_data_edges) {
+      if (out_data_edge == nullptr) {
+        continue;
+      }
+      if (out_data_edge->dst->GetType() == "FreeMemory") {
+        src_copy_node.out_idxs_2_guarders[out_data_edge->src_output] = out_data_edge->dst;
+      }
+      if (out_data_edge->dst->GetName() != launch_node->GetName()) {
+        continue;
+      }
+      auto dst_endpoint = ge::FastNodeUtils::GetDstEndpoint(out_data_edge);
+      const auto src_index = out_data_edge->src_output;
+      GE_ASSERT_GRAPH_SUCCESS(graph->RemoveEdge(out_data_edge));
+      GE_ASSERT_TRUE(output_index < static_cast<int32_t>(copy_flow_launch_node->GetDataOutNum()),
+                     "output index %d is invalid, valid range [0, %u).", output_index,
+                     copy_flow_launch_node->GetDataOutNum());
+
+      GE_ASSERT_NOTNULL(graph->AddEdge(copy_flow_launch_node, output_index, dst_endpoint.node, dst_endpoint.index));
+      src_copy_node.out_idxs_2_copy_flow_out_indexes[src_index] = output_index;
+      pass_changed_info.pass_changed_kernels.emplace_back(std::pair<KernelNameAndIdx, KernelNameAndIdx>{
+          {src_copy_node.copy_node->GetName(), src_index, launch_node->GetName()},
+          {copy_flow_launch_node->GetName(), output_index}});
+      GELOGD("src copy node %s, copy flow node %s, launch node %s", src_copy_node.copy_node->GetNamePtr(),
+             copy_flow_launch_node->GetNamePtr(), launch_node->GetNamePtr());
+    }
+    ++output_index;
+  }
+  (void)src_copy_node.copy_node->GetOpDescBarePtr()->SetExtAttr(kPassChangedInfo, pass_changed_info);
+  GE_ASSERT_SUCCESS(ge::ExecuteGraphUtils::CopyOutCtrlEdges(copy_node, copy_flow_launch_node));
+  GE_ASSERT_SUCCESS(CopyGuarderNodes(launch_node, src_copy_node, copy_flow_launch_node));
   GE_ASSERT_SUCCESS(RemoveCopyNodeAndGuarderIfNeed(src_copy_node));
   return ge::GRAPH_SUCCESS;
 }
@@ -623,6 +737,237 @@ ge::graphStatus FuseCopyNodes(ge::FastNode *const launch_node, std::vector<CopyN
   return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus FuseCopyNodesToLegacyCopyFlowLaunch(ge::FastNode *const launch_node, std::vector<CopyNode> &copy_nodes,
+                                                    bool &changed) {
+  const auto graph = launch_node->GetExtendInfo()->GetOwnerGraphBarePtr();
+  GE_ASSERT_NOTNULL(graph);
+  if (copy_nodes.empty()) {
+    GELOGD("no need fuse host inputs node");
+    return ge::GRAPH_SUCCESS;
+  }
+
+  auto copy_flow_launch_node = CreateLegacyCopyFlowLaunchNode(graph, copy_nodes);
+  GE_ASSERT_NOTNULL(copy_flow_launch_node);
+
+  int64_t compute_node_index;
+  if (ge::AttrUtils::GetInt(copy_nodes[0].consumer_launch_node->GetOpDescBarePtr(), kComputeNodeIndex,
+                            compute_node_index)) {
+    GE_ASSERT_TRUE(
+        ge::AttrUtils::SetInt(copy_flow_launch_node->GetOpDescBarePtr(), kComputeNodeIndex, compute_node_index));
+  }
+
+  std::vector<std::vector<int32_t>> host_inputs_addr_index(copy_nodes.size());
+  for (size_t idx = 0U; idx < copy_nodes.size(); ++idx) {
+    host_inputs_addr_index[idx] = copy_nodes[idx].input_index_of_launch;
+  }
+  size_t host_inputs_num = host_inputs_addr_index.size();
+  std::string host_inputs_num_name = "Const_" + copy_flow_launch_node->GetName() + "_Num";
+  auto host_inputs_num_node =
+      CreateConstNode(graph, host_inputs_num_name, &host_inputs_num, sizeof(host_inputs_num), false);
+  GE_ASSERT_NOTNULL(host_inputs_num_node);
+  GE_ASSERT_NOTNULL(graph->AddEdge(host_inputs_num_node, 0, copy_flow_launch_node,
+                                   static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kInputsNum)));
+
+  std::string host_inputs_index_name = "Const_" + copy_flow_launch_node->GetName() + "_Index";
+  size_t cvv_total_size = 0U;
+  auto holder = GetContinuousVector2DByVector2D(host_inputs_addr_index, cvv_total_size);
+  GE_ASSERT_NOTNULL(holder);
+  auto host_inputs_index_node = CreateConstNode(graph, host_inputs_index_name, holder.get(), cvv_total_size, true);
+  GE_ASSERT_NOTNULL(host_inputs_index_node);
+  GE_ASSERT_NOTNULL(graph->AddEdge(host_inputs_index_node, 0, copy_flow_launch_node,
+                                   static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kInputsIndex)));
+
+  int32_t input_index = static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kStream);
+  int32_t output_index = static_cast<int32_t>(kernel::CopyFlowLaunchOutputs::kAddress);
+  for (auto &copy_node : copy_nodes) {
+    GE_ASSERT_SUCCESS(ReplaceCopyNodeWithLegacyCopyFlowLaunch(launch_node, copy_node, copy_flow_launch_node,
+                                                              input_index, output_index));
+  }
+  GE_ASSERT_SUCCESS(AddEdgeFromTilingNode(copy_flow_launch_node, copy_nodes[0].consumer_launch_node));
+  changed = true;
+  return ge::GRAPH_SUCCESS;
+}
+
+bool IsLegacyCopyFlowLaunchNode(const ge::FastNode *const node) {
+  return node->GetType() == kernel::kCopyFlowLaunch;
+}
+
+ge::graphStatus AddCalcAllocSizesInputDescFromCopyFlow(const ge::OpDescPtr &op_desc,
+                                                       const ge::FastNode *const copy_flow_node) {
+  const auto copy_flow_op_desc = copy_flow_node->GetOpDescBarePtr();
+  GE_ASSERT_NOTNULL(copy_flow_op_desc);
+  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(
+      copy_flow_op_desc->GetInputDesc(static_cast<uint32_t>(kernel::CopyFlowLaunchInputs::kInputsNum))));
+  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(
+      copy_flow_op_desc->GetInputDesc(static_cast<uint32_t>(kernel::CopyFlowLaunchInputs::kRtArg))));
+  for (uint32_t i = static_cast<uint32_t>(kernel::CopyFlowLaunchInputs::kAddrAndLengthStart);
+       i < copy_flow_node->GetDataInNum(); ++i) {
+    GE_ASSERT_SUCCESS(op_desc->AddInputDesc(copy_flow_op_desc->GetInputDesc(i)));
+  }
+  GE_ASSERT_SUCCESS(op_desc->AddOutputDesc(ge::GeTensorDesc()));
+  return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus AddAllocBatchInputDescFromCopyFlow(const ge::OpDescPtr &op_desc,
+                                                   const ge::FastNode *const copy_flow_node) {
+  const auto copy_flow_op_desc = copy_flow_node->GetOpDescBarePtr();
+  GE_ASSERT_NOTNULL(copy_flow_op_desc);
+  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(
+      copy_flow_op_desc->GetInputDesc(static_cast<uint32_t>(kernel::CopyFlowLaunchInputs::kAllocator))));
+  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(ge::GeTensorDesc()));
+  GE_ASSERT_SUCCESS(op_desc->AddOutputDesc(ge::GeTensorDesc()));
+  return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus AddUpdateLaunchInputDescFromCopyFlow(const ge::OpDescPtr &op_desc,
+                                                     const ge::FastNode *const copy_flow_node) {
+  const auto copy_flow_op_desc = copy_flow_node->GetOpDescBarePtr();
+  GE_ASSERT_NOTNULL(copy_flow_op_desc);
+  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(
+      copy_flow_op_desc->GetInputDesc(static_cast<uint32_t>(kernel::CopyFlowLaunchInputs::kInputsNum))));
+  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(
+      copy_flow_op_desc->GetInputDesc(static_cast<uint32_t>(kernel::CopyFlowLaunchInputs::kInputsIndex))));
+  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(
+      copy_flow_op_desc->GetInputDesc(static_cast<uint32_t>(kernel::CopyFlowLaunchInputs::kRtArg))));
+  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(
+      copy_flow_op_desc->GetInputDesc(static_cast<uint32_t>(kernel::CopyFlowLaunchInputs::kStream))));
+  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(ge::GeTensorDesc()));
+  for (uint32_t i = static_cast<uint32_t>(kernel::CopyFlowLaunchInputs::kAddrAndLengthStart);
+       i < copy_flow_node->GetDataInNum(); ++i) {
+    GE_ASSERT_SUCCESS(op_desc->AddInputDesc(copy_flow_op_desc->GetInputDesc(i)));
+  }
+  for (uint32_t i = 0U; i < copy_flow_node->GetDataOutNum(); ++i) {
+    GE_ASSERT_SUCCESS(op_desc->AddOutputDesc(copy_flow_op_desc->GetOutputDesc(i)));
+  }
+  return ge::GRAPH_SUCCESS;
+}
+
+SplitCopyFlowLaunchNodes CreateSplitCopyFlowLaunchNodesFromCopyFlow(ge::ExecuteGraph *const graph,
+                                                                    ge::FastNode *const copy_flow_node) {
+  const auto split_node_name = copy_flow_node->GetName();
+  auto calc_op_desc = ge::MakeShared<ge::OpDesc>(split_node_name + "_CalcAllocSizes", kernel::kCalcCopyFlowAllocSizes);
+  GE_ASSERT_NOTNULL(calc_op_desc);
+  GE_ASSERT_SUCCESS(AddCalcAllocSizesInputDescFromCopyFlow(calc_op_desc, copy_flow_node));
+  auto calc_node = graph->AddNode(calc_op_desc);
+  GE_ASSERT_NOTNULL(calc_node);
+
+  auto alloc_op_desc = ge::MakeShared<ge::OpDesc>(split_node_name + "_AllocBatchHbm", "AllocBatchHbm");
+  GE_ASSERT_NOTNULL(alloc_op_desc);
+  GE_ASSERT_SUCCESS(AddAllocBatchInputDescFromCopyFlow(alloc_op_desc, copy_flow_node));
+  auto alloc_node = graph->AddNode(alloc_op_desc);
+  GE_ASSERT_NOTNULL(alloc_node);
+
+  auto update_op_desc =
+      ge::MakeShared<ge::OpDesc>(split_node_name + "_UpdateLaunchArgsAndCopy", kernel::kUpdateLaunchArgsAndCopy);
+  GE_ASSERT_NOTNULL(update_op_desc);
+  GE_ASSERT_SUCCESS(AddUpdateLaunchInputDescFromCopyFlow(update_op_desc, copy_flow_node));
+  auto update_node = graph->AddNode(update_op_desc);
+  GE_ASSERT_NOTNULL(update_node);
+  return {calc_node, alloc_node, update_node};
+}
+
+ge::graphStatus AddSplitCopyFlowInputEdges(ge::FastNode *const copy_flow_node,
+                                           const SplitCopyFlowLaunchNodes &split_nodes) {
+  auto graph = copy_flow_node->GetExtendInfo()->GetOwnerGraphBarePtr();
+  GE_ASSERT_NOTNULL(graph);
+  const auto input_num_edge =
+      copy_flow_node->GetInDataEdgeByIndex(static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kInputsNum));
+  const auto inputs_index_edge =
+      copy_flow_node->GetInDataEdgeByIndex(static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kInputsIndex));
+  const auto rt_arg_edge =
+      copy_flow_node->GetInDataEdgeByIndex(static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kRtArg));
+  const auto stream_edge =
+      copy_flow_node->GetInDataEdgeByIndex(static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kStream));
+  const auto allocator_edge =
+      copy_flow_node->GetInDataEdgeByIndex(static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kAllocator));
+  GE_ASSERT_NOTNULL(input_num_edge);
+  GE_ASSERT_NOTNULL(inputs_index_edge);
+  GE_ASSERT_NOTNULL(rt_arg_edge);
+  GE_ASSERT_NOTNULL(stream_edge);
+  GE_ASSERT_NOTNULL(allocator_edge);
+
+  GE_ASSERT_NOTNULL(graph->AddEdge(input_num_edge->src, input_num_edge->src_output, split_nodes.calc_alloc_sizes_node,
+                                   static_cast<int32_t>(kernel::CalcCopyFlowAllocSizesInputs::kInputsNum)));
+  GE_ASSERT_NOTNULL(graph->AddEdge(rt_arg_edge->src, rt_arg_edge->src_output, split_nodes.calc_alloc_sizes_node,
+                                   static_cast<int32_t>(kernel::CalcCopyFlowAllocSizesInputs::kRtArg)));
+  int32_t calc_input_index = static_cast<int32_t>(kernel::CalcCopyFlowAllocSizesInputs::kAddrAndLengthStart);
+  for (int32_t i = static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kAddrAndLengthStart);
+       i < static_cast<int32_t>(copy_flow_node->GetDataInNum()); ++i) {
+    const auto in_edge = copy_flow_node->GetInDataEdgeByIndex(i);
+    GE_ASSERT_NOTNULL(in_edge);
+    GE_ASSERT_NOTNULL(
+        graph->AddEdge(in_edge->src, in_edge->src_output, split_nodes.calc_alloc_sizes_node, calc_input_index++));
+  }
+
+  GE_ASSERT_NOTNULL(graph->AddEdge(allocator_edge->src, allocator_edge->src_output, split_nodes.alloc_batch_node, 0));
+  GE_ASSERT_NOTNULL(graph->AddEdge(split_nodes.calc_alloc_sizes_node, 0, split_nodes.alloc_batch_node, 1));
+
+  GE_ASSERT_NOTNULL(graph->AddEdge(input_num_edge->src, input_num_edge->src_output, split_nodes.update_launch_node,
+                                   static_cast<int32_t>(kernel::UpdateLaunchArgsAndCopyInputs::kInputsNum)));
+  GE_ASSERT_NOTNULL(graph->AddEdge(inputs_index_edge->src, inputs_index_edge->src_output,
+                                   split_nodes.update_launch_node,
+                                   static_cast<int32_t>(kernel::UpdateLaunchArgsAndCopyInputs::kInputsIndex)));
+  GE_ASSERT_NOTNULL(graph->AddEdge(rt_arg_edge->src, rt_arg_edge->src_output, split_nodes.update_launch_node,
+                                   static_cast<int32_t>(kernel::UpdateLaunchArgsAndCopyInputs::kRtArg)));
+  GE_ASSERT_NOTNULL(graph->AddEdge(stream_edge->src, stream_edge->src_output, split_nodes.update_launch_node,
+                                   static_cast<int32_t>(kernel::UpdateLaunchArgsAndCopyInputs::kStream)));
+  GE_ASSERT_NOTNULL(graph->AddEdge(split_nodes.alloc_batch_node, 0, split_nodes.update_launch_node,
+                                   static_cast<int32_t>(kernel::UpdateLaunchArgsAndCopyInputs::kAllocatedAddrs)));
+  int32_t update_input_index = static_cast<int32_t>(kernel::UpdateLaunchArgsAndCopyInputs::kAddrAndLengthStart);
+  for (int32_t i = static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kAddrAndLengthStart);
+       i < static_cast<int32_t>(copy_flow_node->GetDataInNum()); ++i) {
+    const auto in_edge = copy_flow_node->GetInDataEdgeByIndex(i);
+    GE_ASSERT_NOTNULL(in_edge);
+    GE_ASSERT_NOTNULL(
+        graph->AddEdge(in_edge->src, in_edge->src_output, split_nodes.update_launch_node, update_input_index++));
+  }
+
+  GE_ASSERT_SUCCESS(ge::ExecuteGraphUtils::CopyInCtrlEdges(copy_flow_node, split_nodes.calc_alloc_sizes_node));
+  return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus MoveCopyFlowOutputEdges(ge::FastNode *const copy_flow_node, ge::FastNode *const update_launch_node) {
+  auto graph = copy_flow_node->GetExtendInfo()->GetOwnerGraphBarePtr();
+  GE_ASSERT_NOTNULL(graph);
+  std::vector<ge::Edge<ge::FastNode> *> output_edges;
+  const auto &all_out_edges = copy_flow_node->GetAllOutDataEdgesRef();
+  for (const auto &out_edges : all_out_edges) {
+    for (const auto edge : out_edges) {
+      if (edge != nullptr) {
+        output_edges.emplace_back(edge);
+      }
+    }
+  }
+  for (const auto edge : output_edges) {
+    const auto dst_endpoint = ge::FastNodeUtils::GetDstEndpoint(edge);
+    const auto src_output = edge->src_output;
+    GE_ASSERT_GRAPH_SUCCESS(graph->RemoveEdge(edge));
+    GE_ASSERT_NOTNULL(graph->AddEdge(update_launch_node, src_output, dst_endpoint.node, dst_endpoint.index));
+  }
+  GE_ASSERT_SUCCESS(ge::ExecuteGraphUtils::CopyOutCtrlEdges(copy_flow_node, update_launch_node));
+  return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus SplitLegacyCopyFlowLaunchNode(ge::FastNode *const copy_flow_node, bool &changed) {
+  auto graph = copy_flow_node->GetExtendInfo()->GetOwnerGraphBarePtr();
+  GE_ASSERT_NOTNULL(graph);
+  const auto split_nodes = CreateSplitCopyFlowLaunchNodesFromCopyFlow(graph, copy_flow_node);
+  GE_ASSERT_SUCCESS(AddSplitCopyFlowInputEdges(copy_flow_node, split_nodes));
+  GE_ASSERT_SUCCESS(MoveCopyFlowOutputEdges(copy_flow_node, split_nodes.update_launch_node));
+  GE_ASSERT_SUCCESS(ge::ExecuteGraphUtils::IsolateNode(copy_flow_node, {}));
+  GE_ASSERT_SUCCESS(ge::ExecuteGraphUtils::RemoveNodeWithoutRelink(graph, copy_flow_node));
+  changed = true;
+  return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus SplitLegacyCopyFlowLaunchNodes(ge::ExecuteGraph *const graph, bool &changed) {
+  const auto copy_flow_nodes = graph->GetAllNodes(IsLegacyCopyFlowLaunchNode);
+  for (const auto copy_flow_node : copy_flow_nodes) {
+    GE_ASSERT_SUCCESS(SplitLegacyCopyFlowLaunchNode(copy_flow_node, changed));
+  }
+  return ge::GRAPH_SUCCESS;
+}
+
 bool IsMixedDeviceCopyNode(const ge::FastNode *const node) {
   return (node->GetType() == kernel::kCopyH2D) || (node->GetType() == kernel::kMakeSureTensorAtDevice);
 }
@@ -795,8 +1140,26 @@ ge::graphStatus SplitRemainingMixedDeviceCopyNodes(ge::ExecuteGraph *const graph
 }
 }  // namespace
 
+ge::graphStatus CopyFlowLaunchFuse::Run(ge::ExecuteGraph *const graph, bool &changed) {
+  GE_TIMESTAMP_START(CopyFlowLaunchFuse);
+  const auto kernel_launch_nodes = graph->GetAllNodes(IsTargetLaunchNode);
+  for (const auto node : kernel_launch_nodes) {
+    std::vector<CopyNode> copy_nodes = {};
+    GE_ASSERT_SUCCESS(FindCopyNodes(node, copy_nodes));
+    GE_ASSERT_SUCCESS(
+        RemoveRedundanceCtrlFromCopyToConsumer(node->GetExtendInfo()->GetOwnerGraphBarePtr(), copy_nodes));
+    GE_ASSERT_SUCCESS(FuseCopyNodesToLegacyCopyFlowLaunch(node, copy_nodes, changed));
+  }
+  if (changed) {
+    ge::DumpGraph(graph, "AfterCopyFlowLaunch");
+  }
+  GE_TIMESTAMP_EVENT_END(CopyFlowLaunchFuse, "Pass::CopyFlowLaunchFuse");
+  return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus SplitMixedLaunchMemory::Run(ge::ExecuteGraph *const graph, bool &changed) {
   GE_TIMESTAMP_START(SplitMixedLaunchMemory);
+  GE_ASSERT_SUCCESS(SplitLegacyCopyFlowLaunchNodes(graph, changed));
   const auto kernel_launch_nodes = graph->GetAllNodes(IsTargetLaunchNode);
   for (const auto node : kernel_launch_nodes) {
     std::vector<CopyNode> copy_nodes = {};

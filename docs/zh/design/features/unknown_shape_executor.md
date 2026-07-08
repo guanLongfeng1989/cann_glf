@@ -294,7 +294,7 @@ Lowering 是 RT2.0 的核心转换机制，定义在 `runtime/v2/lowering/` 目�
 6. **优先级计算**：`NodePriorityCalculator` 为节点计算优先级
 7. **图级数据追加**：将 Stream、Event、Notify 等图级资源追加到 ExecuteGraph
 
-离线优化阶段中，`RemoveLaunchFreeEdge` 仅允许移除纯 Launch 节点到设备 Free 节点的控制边。纯 Launch 节点包含 `ExecuteOpLaunch` 以及通过 `ConcurrentCriticalSectionKey(kKernelLaunch)` 注册到 Launch 线程的 Kernel；包含内存状态变更的混合 Kernel 不能直接按 Launch 节点处理。基础 lowering 默认保留 `CopyH2D`、`MakeSureTensorAtDevice`、`CopyFlowLaunch` 等混合 Kernel，单线程路径不额外增加执行节点；当 `IsEnableRt2MultiThread()` 开启时，`SplitMixedLaunchMemory` 在 `RemoveLaunchFreeEdge` 前运行，将 H2D/MakeSure 拆为 `CalcDeviceCopySizes`、`AllocMemHbm`、`LaunchH2DCopy`、`FreeMemory`，将随路拷贝拆为 `CalcCopyFlowAllocSizes`、`AllocBatchHbm`、`UpdateLaunchArgsAndCopy`。
+离线优化阶段中，`RemoveLaunchFreeEdge` 仅允许移除纯 Launch 节点到设备 Free 节点的控制边。纯 Launch 节点包含 `ExecuteOpLaunch` 以及通过 `ConcurrentCriticalSectionKey(kKernelLaunch)` 注册到 Launch 线程的 Kernel；包含内存状态变更的混合 Kernel 不能直接按 Launch 节点处理。`CopyFlowLaunchFuse` 始终将随路拷贝场景改写为 `CopyFlowLaunch` 混合 Kernel，单线程路径保留该节点；当 `IsEnableRt2MultiThread()` 开启时，`SplitMixedLaunchMemory` 在 `RemoveLaunchFreeEdge` 前运行，将 H2D/MakeSure 拆为 `CalcDeviceCopySizes`、`AllocMemHbm`、`LaunchH2DCopy`、`FreeMemory`，将 `CopyFlowLaunch` 拆为 `CalcCopyFlowAllocSizes`、`AllocBatchHbm`、`UpdateLaunchArgsAndCopy`。
 
 RT2 多线程执行器对保留的混合 Kernel 采用调度层 barrier：`ExecuteOpFunc`、`ExecuteCustomOp`、`ExecuteCustomOpWithInferShape`、`EnsureTensorAtOutMemory`、`AicpuFuseHost`、`CopyH2D`、`MakeSureTensorAtDevice`、`CopyFlowLaunch` 仍归属 memory worker；执行到这些节点前，`ExecTask` 等待当前调度批次的 Launch 提交水位线达成。这样可以保护内存池地址不被同批未提交 Launch 漏等，同时避免混合 Kernel 进入 launch worker 后自等待。
 

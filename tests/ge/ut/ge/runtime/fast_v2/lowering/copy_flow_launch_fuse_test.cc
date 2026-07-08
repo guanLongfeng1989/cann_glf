@@ -43,24 +43,7 @@ void CheckFreeMemoryInControlEdge(const ge::ExecuteGraph *graph, const std::stri
   for (const auto node : free_nodes) {
     EXPECT_EQ(node->GetAllInControlEdgesSize(), 1);
     FastNodeTopoChecker topo_checker3(node);
-    auto check_result = topo_checker3.StrictConnectFrom({{"UpdateLaunchArgsAndCopy"}, {launch_type, -1}});
-    if (check_result != "success") {
-      check_result = topo_checker3.StrictConnectFrom({{"CopyFlowLaunch"}, {launch_type, -1}});
-    }
-    EXPECT_EQ(check_result, "success");
-  }
-}
-
-void CheckUpdateLaunchArgsNodes(ge::ExecuteGraph *graph, size_t expected_size) {
-  auto update_launch_nodes = ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph, "UpdateLaunchArgsAndCopy");
-  ASSERT_EQ(update_launch_nodes.size(), expected_size);
-  for (auto &node : update_launch_nodes) {
-    const auto in_edge =
-        node->GetInDataEdgeByIndex(static_cast<int32_t>(kernel::UpdateLaunchArgsAndCopyInputs::kRtArg));
-    ASSERT_NE(in_edge, nullptr);
-    const auto src_node = in_edge->src;
-    ASSERT_NE(src_node, nullptr);
-    EXPECT_EQ(src_node->GetType(), "Tiling");
+    EXPECT_EQ(topo_checker3.StrictConnectFrom({{"CopyFlowLaunch"}, {launch_type, -1}}), "success");
   }
 }
 std::vector<ValueHolderPtr> CreateTiling() {
@@ -245,21 +228,28 @@ TEST_F(CopyFlowLaunchFuseUT, TestLaunchKernelWithFlag_1H1D_MakeSureTensorAtDevic
   EXPECT_EQ(changed, true);
   ASSERT_NE(graph, nullptr);
   EXPECT_EQ(ExeGraphSummaryChecker(graph.get())
-                .StrictDirectNodeTypes({{"AllocBatchHbm", 2},
-                                        {"CalcCopyFlowAllocSizes", 1},
+                .StrictDirectNodeTypes({{"AllocBatchHbm", 1},
                                         {"CalcTensorSizeFromStorage", 1},
                                         {"Const", 3},
+                                        {"CopyFlowLaunch", 1},
                                         {"Data", 9},
                                         {"Tiling", 1},
                                         {"FreeMemory", 1},
                                         {"InnerData", 12},
                                         {"LaunchKernelWithFlag", 1},
                                         {"SplitTensor", 1},
-                                        {"UpdateLaunchArgsAndCopy", 1},
                                         {"NetOutput", 1}}),
             "success");
 
-  CheckUpdateLaunchArgsNodes(graph.get(), 1UL);
+  auto copy_flow_launch_nodes = ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CopyFlowLaunch");
+  for (auto &node : copy_flow_launch_nodes) {
+    const auto in_edge = node->GetInDataEdgeByIndex(static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kRtArg));
+    ASSERT_NE(in_edge, nullptr);
+    const auto src_node = in_edge->src;
+    ASSERT_NE(src_node, nullptr);
+    EXPECT_EQ(src_node->GetType(), "Tiling");
+    EXPECT_EQ(in_edge->src_output, static_cast<size_t>(kernel::TilingExOutputIndex::kRtArg));
+  }
   CheckFreeMemoryInControlEdge(graph.get(), "LaunchKernelWithFlag", 1);
 }
 
@@ -322,21 +312,28 @@ TEST_F(CopyFlowLaunchFuseUT, TestLaunchKernelWithFlag_2H1D) {
   EXPECT_EQ(changed, true);
   ASSERT_NE(graph, nullptr);
   EXPECT_EQ(ExeGraphSummaryChecker(graph.get())
-                .StrictDirectNodeTypes({{"AllocBatchHbm", 2},
-                                        {"CalcCopyFlowAllocSizes", 1},
+                .StrictDirectNodeTypes({{"AllocBatchHbm", 1},
                                         {"CalcTensorSizeFromStorage", 2},
                                         {"Const", 4},
+                                        {"CopyFlowLaunch", 1},
                                         {"Data", 11},
                                         {"Tiling", 1},
                                         {"FreeMemory", 2},
                                         {"InnerData", 14},
                                         {"LaunchKernelWithFlag", 1},
                                         {"SplitTensor", 2},
-                                        {"UpdateLaunchArgsAndCopy", 1},
                                         {"NetOutput", 1}}),
             "success");
 
-  CheckUpdateLaunchArgsNodes(graph.get(), 1UL);
+  auto copy_flow_launch_nodes = ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CopyFlowLaunch");
+  for (auto &node : copy_flow_launch_nodes) {
+    const auto in_edge = node->GetInDataEdgeByIndex(static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kRtArg));
+    ASSERT_NE(in_edge, nullptr);
+    const auto src_node = in_edge->src;
+    ASSERT_NE(src_node, nullptr);
+    EXPECT_EQ(src_node->GetType(), "Tiling");
+    EXPECT_EQ(in_edge->src_output, static_cast<size_t>(kernel::TilingExOutputIndex::kRtArg));
+  }
   CheckFreeMemoryInControlEdge(graph.get(), "LaunchKernelWithFlag", 2);
 }
 
@@ -400,10 +397,10 @@ TEST_F(CopyFlowLaunchFuseUT, TestLaunchKernelWithHandle_1H1D) {
   EXPECT_EQ(changed, true);
   ASSERT_NE(graph, nullptr);
   EXPECT_EQ(ExeGraphSummaryChecker(graph.get())
-                .StrictDirectNodeTypes({{"AllocBatchHbm", 2},
-                                        {"CalcCopyFlowAllocSizes", 1},
+                .StrictDirectNodeTypes({{"AllocBatchHbm", 1},
                                         {"CalcTensorSizeFromStorage", 1},
                                         {"Const", 3},
+                                        {"CopyFlowLaunch", 1},
                                         {"Data", 9},
                                         {"Tiling", 1},
                                         {"FreeMemory", 1},
@@ -411,11 +408,17 @@ TEST_F(CopyFlowLaunchFuseUT, TestLaunchKernelWithHandle_1H1D) {
                                         {"LaunchKernelWithHandle", 1},
                                         {"SplitTensor", 1},
                                         {"Tiling", 1},
-                                        {"UpdateLaunchArgsAndCopy", 1},
                                         {"NetOutput", 1}}),
             "success");
 
-  CheckUpdateLaunchArgsNodes(graph.get(), 1UL);
+  auto copy_flow_launch_nodes = ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CopyFlowLaunch");
+  for (auto &node : copy_flow_launch_nodes) {
+    const auto in_edge = node->GetInDataEdgeByIndex(static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kRtArg));
+    ASSERT_NE(in_edge, nullptr);
+    const auto src_node = in_edge->src;
+    ASSERT_NE(src_node, nullptr);
+    EXPECT_EQ(src_node->GetType(), "Tiling");
+  }
   CheckFreeMemoryInControlEdge(graph.get(), "LaunchKernelWithHandle", 1);
 }
 
@@ -479,26 +482,30 @@ TEST_F(CopyFlowLaunchFuseUT, TestLaunchKernelWithHandle_2H1D) {
   EXPECT_EQ(changed, true);
   ASSERT_NE(graph, nullptr);
   EXPECT_EQ(ExeGraphSummaryChecker(graph.get())
-                .StrictDirectNodeTypes({{"AllocBatchHbm", 2},
-                                        {"CalcCopyFlowAllocSizes", 1},
+                .StrictDirectNodeTypes({{"AllocBatchHbm", 1},
                                         {"CalcTensorSizeFromStorage", 2},
                                         {"Const", 4},
+                                        {"CopyFlowLaunch", 1},
                                         {"Data", 11},
                                         {"FreeMemory", 2},
                                         {"InnerData", 15},
                                         {"LaunchKernelWithHandle", 1},
                                         {"SplitTensor", 2},
                                         {"Tiling", 1},
-                                        {"UpdateLaunchArgsAndCopy", 1},
                                         {"NetOutput", 1}}),
             "success");
 
-  CheckUpdateLaunchArgsNodes(graph.get(), 1UL);
-  auto update_launch_nodes = ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "UpdateLaunchArgsAndCopy");
-  ASSERT_EQ(update_launch_nodes.size(), 1UL);
-  FastNodeTopoChecker topo_checker(update_launch_nodes[0]);
-  // RefFrom整改后, 数据边替代了原先的控制边, Tiling到UpdateLaunchArgsAndCopy之间没有控制边
-  EXPECT_NE(topo_checker.InChecker().CtrlFromByType("Tiling").Result(), "success");
+  auto copy_flow_launch_nodes = ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CopyFlowLaunch");
+  for (auto &node : copy_flow_launch_nodes) {
+    const auto in_edge = node->GetInDataEdgeByIndex(static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kRtArg));
+    ASSERT_NE(in_edge, nullptr);
+    const auto src_node = in_edge->src;
+    ASSERT_NE(src_node, nullptr);
+    EXPECT_EQ(src_node->GetType(), "Tiling");
+    FastNodeTopoChecker topo_checker(node);
+    // RefFrom整改后, 数据边替代了原先的控制边, Tiling到CopyFlowLaunch之间没有控制边
+    EXPECT_NE(topo_checker.InChecker().CtrlFromByType("Tiling").Result(), "success");
+  }
   CheckFreeMemoryInControlEdge(graph.get(), "LaunchKernelWithHandle", 2);
 }
 /*
@@ -577,21 +584,27 @@ TEST_F(CopyFlowLaunchFuseUT, TestLaunchKernelWithHandle_2LaunchKernel) {
   ge::DumpGraph(graph.get(), "AFTER TOPO");
   EXPECT_EQ(graph->TopologicalSorting(), ge::GRAPH_SUCCESS);
   EXPECT_EQ(ExeGraphSummaryChecker(graph.get())
-                .StrictDirectNodeTypes({{"AllocBatchHbm", 4},
-                                        {"CalcCopyFlowAllocSizes", 2},
+                .StrictDirectNodeTypes({{"AllocBatchHbm", 2},
                                         {"CalcTensorSizeFromStorage", 2},
                                         {"Const", 6},
+                                        {"CopyFlowLaunch", 2},
                                         {"Data", 18},
                                         {"FreeMemory", 3},
                                         {"InnerData", 26},
                                         {"LaunchKernelWithHandle", 2},
                                         {"SplitTensor", 2},
                                         {"Tiling", 2},
-                                        {"UpdateLaunchArgsAndCopy", 2},
                                         {"NetOutput", 1}}),
             "success");
 
-  CheckUpdateLaunchArgsNodes(graph.get(), 2UL);
+  auto copy_flow_launch_nodes = ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CopyFlowLaunch");
+  for (auto &node : copy_flow_launch_nodes) {
+    const auto in_edge = node->GetInDataEdgeByIndex(static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kRtArg));
+    ASSERT_NE(in_edge, nullptr);
+    const auto src_node = in_edge->src;
+    ASSERT_NE(src_node, nullptr);
+    EXPECT_EQ(src_node->GetType(), "Tiling");
+  }
 
   FastNodeTopoChecker topo_checker1(launch_kernel1);
   EXPECT_EQ(topo_checker1.ConnectFromByType({"MakeSureTensorAtDevice"}), false);
@@ -610,7 +623,7 @@ TEST_F(CopyFlowLaunchFuseUT, TestLaunchKernelWithHandle_2LaunchKernel) {
                 {"Tiling", TilingContext::kOutputTilingKey},
                 {"InnerData", 0},
                 {"InnerData", 0},
-                {"UpdateLaunchArgsAndCopy", 0},  // copy flow
+                {"CopyFlowLaunch", 0},  // copy flow
                 {"AllocBatchHbm", 0},
             }),
             "success");
@@ -631,9 +644,9 @@ TEST_F(CopyFlowLaunchFuseUT, TestLaunchKernelWithHandle_2LaunchKernel) {
                 {"Tiling", TilingContext::kOutputTilingKey},
                 {"InnerData", 0},
                 {"InnerData", 0},
-                {"UpdateLaunchArgsAndCopy", 0},  // copy flow
+                {"CopyFlowLaunch", 0},  // copy flow
                 {"AllocBatchHbm", 0},
-                {"UpdateLaunchArgsAndCopy", 1},  // copy flow
+                {"CopyFlowLaunch", 1},  // copy flow
                 {"LaunchKernelWithHandle", 0},
             }),
             "success");
@@ -721,21 +734,27 @@ TEST_F(CopyFlowLaunchFuseUT, TestLaunchKernelWithHandle_3LaunchKernel) {
   EXPECT_EQ(graph->TopologicalSorting(), ge::GRAPH_SUCCESS);
 
   EXPECT_EQ(ExeGraphSummaryChecker(graph.get())
-                .StrictDirectNodeTypes({{"AllocBatchHbm", 6},
-                                        {"CalcCopyFlowAllocSizes", 3},
+                .StrictDirectNodeTypes({{"AllocBatchHbm", 3},
                                         {"CalcTensorSizeFromStorage", 1},
                                         {"Const", 7},
+                                        {"CopyFlowLaunch", 3},
                                         {"Data", 23},
                                         {"FreeMemory", 3},
                                         {"InnerData", 35},
                                         {"LaunchKernelWithHandle", 3},
                                         {"SplitTensor", 1},
                                         {"Tiling", 3},
-                                        {"UpdateLaunchArgsAndCopy", 3},
                                         {"NetOutput", 1}}),
             "success");
 
-  CheckUpdateLaunchArgsNodes(graph.get(), 3UL);
+  auto copy_flow_launch_nodes = ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CopyFlowLaunch");
+  for (auto &node : copy_flow_launch_nodes) {
+    const auto in_edge = node->GetInDataEdgeByIndex(static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kRtArg));
+    ASSERT_NE(in_edge, nullptr);
+    const auto src_node = in_edge->src;
+    ASSERT_NE(src_node, nullptr);
+    EXPECT_EQ(src_node->GetType(), "Tiling");
+  }
 
   FastNodeTopoChecker topo_checker1(launch_kernel1);
   EXPECT_EQ(topo_checker1.ConnectFromByType({"MakeSureTensorAtDevice"}), false);
@@ -754,7 +773,7 @@ TEST_F(CopyFlowLaunchFuseUT, TestLaunchKernelWithHandle_3LaunchKernel) {
                 {"Tiling", TilingContext::kOutputTilingKey},
                 {"InnerData", 0},
                 {"InnerData", 0},
-                {"UpdateLaunchArgsAndCopy", 0},  // copy flow
+                {"CopyFlowLaunch", 0},  // copy flow
                 {"AllocBatchHbm", 0},
             }),
             "success");
@@ -774,7 +793,7 @@ TEST_F(CopyFlowLaunchFuseUT, TestLaunchKernelWithHandle_3LaunchKernel) {
                                              {"Tiling", TilingContext::kOutputTilingKey},
                                              {"InnerData", 0},
                                              {"InnerData", 0},
-                                             {"UpdateLaunchArgsAndCopy", 0},  // copy flow
+                                             {"CopyFlowLaunch", 0},  // copy flow
                                              {"AllocBatchHbm", 0}}),
             "success");
   CheckFreeMemoryInControlEdge(graph.get(), "LaunchKernelWithHandle", 3);
@@ -841,21 +860,27 @@ TEST_F(CopyFlowLaunchFuseUT, TestLaunchKernelWithHandle_2H1D_2) {
   EXPECT_EQ(changed, true);
   ASSERT_NE(graph, nullptr);
   EXPECT_EQ(ExeGraphSummaryChecker(graph.get())
-                .StrictDirectNodeTypes({{"AllocBatchHbm", 2},
-                                        {"CalcCopyFlowAllocSizes", 1},
+                .StrictDirectNodeTypes({{"AllocBatchHbm", 1},
                                         {"CalcTensorSizeFromStorage", 1},
                                         {"Const", 3},
+                                        {"CopyFlowLaunch", 1},
                                         {"Data", 9},
                                         {"FreeMemory", 1},
                                         {"InnerData", 13},
                                         {"LaunchKernelWithHandle", 1},
                                         {"SplitTensor", 1},
                                         {"Tiling", 1},
-                                        {"UpdateLaunchArgsAndCopy", 1},
                                         {"NetOutput", 1}}),
             "success");
 
-  CheckUpdateLaunchArgsNodes(graph.get(), 1UL);
+  auto copy_flow_launch_nodes = ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CopyFlowLaunch");
+  for (auto &node : copy_flow_launch_nodes) {
+    const auto in_edge = node->GetInDataEdgeByIndex(static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kRtArg));
+    ASSERT_NE(in_edge, nullptr);
+    const auto src_node = in_edge->src;
+    ASSERT_NE(src_node, nullptr);
+    EXPECT_EQ(src_node->GetType(), "Tiling");
+  }
   CheckFreeMemoryInControlEdge(graph.get(), "LaunchKernelWithHandle", 1);
 }
 
@@ -920,39 +945,34 @@ TEST_F(CopyFlowLaunchFuseUT, TestLaunchKernelWithFlag_1H1D_H2D) {
   EXPECT_EQ(changed, true);
   ASSERT_NE(graph, nullptr);
   EXPECT_EQ(ExeGraphSummaryChecker(graph.get())
-                .StrictDirectNodeTypes({{"AllocBatchHbm", 2},
-                                        {"CalcCopyFlowAllocSizes", 1},
+                .StrictDirectNodeTypes({{"AllocBatchHbm", 1},
                                         {"CalcTensorSizeFromStorage", 1},
                                         {"Const", 3},
+                                        {"CopyFlowLaunch", 1},
                                         {"Data", 9},
                                         {"Tiling", 1},
                                         {"FreeMemory", 1},
                                         {"InnerData", 12},
                                         {"LaunchKernelWithFlag", 1},
                                         {"SplitTensor", 1},
-                                        {"UpdateLaunchArgsAndCopy", 1},
                                         {"NetOutput", 1}}),
             "success");
 
-  auto update_launch_args_nodes =
-      ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "UpdateLaunchArgsAndCopy");
-  ASSERT_EQ(update_launch_args_nodes.size(), 1UL);
-  const auto in_edge = update_launch_args_nodes[0]->GetInDataEdgeByIndex(
-      static_cast<int32_t>(kernel::UpdateLaunchArgsAndCopyInputs::kRtArg));
+  auto copy_flow_launch_nodes = ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CopyFlowLaunch");
+  ASSERT_EQ(copy_flow_launch_nodes.size(), 1UL);
+  const auto in_edge =
+      copy_flow_launch_nodes[0]->GetInDataEdgeByIndex(static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kRtArg));
   ASSERT_NE(in_edge, nullptr);
   const auto src_node = in_edge->src;
   ASSERT_NE(src_node, nullptr);
   EXPECT_EQ(src_node->GetType(), "Tiling");
-  const auto allocated_addrs_edge = update_launch_args_nodes[0]->GetInDataEdgeByIndex(4);
-  ASSERT_NE(allocated_addrs_edge, nullptr);
-  EXPECT_EQ(allocated_addrs_edge->src->GetType(), "AllocBatchHbm");
   CheckFreeMemoryInControlEdge(graph.get(), "LaunchKernelWithFlag", 1);
   // 校验PassChangedInfo是否成功设置
   auto pass_changed_info =
       original_copyh2d_nodes[0]->GetOpDescBarePtr()->TryGetExtAttr(kPassChangedInfo, PassChangedKernels{});
   ASSERT_EQ(pass_changed_info.pass_changed_kernels.size(), 1UL);
   std::pair<KernelNameAndIdx, KernelNameAndIdx> expect_changed_info{{original_copyh2d_nodes[0]->GetName(), 0UL},
-                                                                    {update_launch_args_nodes[0]->GetName(), 0UL}};
+                                                                    {copy_flow_launch_nodes[0]->GetName(), 0UL}};
   EXPECT_EQ(pass_changed_info.pass_changed_kernels[0], expect_changed_info);
 }
 
@@ -1029,21 +1049,27 @@ TEST_F(CopyFlowLaunchFuseUT, TestLaunchKernelWithHandle_2LaunchKernel_H2D) {
   EXPECT_EQ(changed, true);
   ASSERT_NE(graph, nullptr);
   EXPECT_EQ(ExeGraphSummaryChecker(graph.get())
-                .StrictDirectNodeTypes({{"AllocBatchHbm", 4},
-                                        {"CalcCopyFlowAllocSizes", 2},
+                .StrictDirectNodeTypes({{"AllocBatchHbm", 2},
                                         {"CalcTensorSizeFromStorage", 2},
                                         {"Const", 6},
+                                        {"CopyFlowLaunch", 2},
                                         {"Data", 18},
                                         {"FreeMemory", 3},
                                         {"InnerData", 26},
                                         {"LaunchKernelWithHandle", 2},
                                         {"SplitTensor", 2},
                                         {"Tiling", 2},
-                                        {"UpdateLaunchArgsAndCopy", 2},
                                         {"NetOutput", 1}}),
             "success");
 
-  CheckUpdateLaunchArgsNodes(graph.get(), 2UL);
+  auto copy_flow_launch_nodes = ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CopyFlowLaunch");
+  for (auto &node : copy_flow_launch_nodes) {
+    const auto in_edge = node->GetInDataEdgeByIndex(static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kRtArg));
+    ASSERT_NE(in_edge, nullptr);
+    const auto src_node = in_edge->src;
+    ASSERT_NE(src_node, nullptr);
+    EXPECT_EQ(src_node->GetType(), "Tiling");
+  }
 
   FastNodeTopoChecker topo_checker1(launch_kernel1);
   EXPECT_EQ(topo_checker1.ConnectFromByType({"MakeSureTensorAtDevice"}), false);
@@ -1062,7 +1088,7 @@ TEST_F(CopyFlowLaunchFuseUT, TestLaunchKernelWithHandle_2LaunchKernel_H2D) {
                 {"Tiling", TilingContext::kOutputTilingKey},
                 {"InnerData", 0},
                 {"InnerData", 0},
-                {"UpdateLaunchArgsAndCopy", 0},  // copy flow
+                {"CopyFlowLaunch", 0},  // copy flow
                 {"AllocBatchHbm", 0},
             }),
             "success");
@@ -1083,9 +1109,9 @@ TEST_F(CopyFlowLaunchFuseUT, TestLaunchKernelWithHandle_2LaunchKernel_H2D) {
                 {"Tiling", TilingContext::kOutputTilingKey},
                 {"InnerData", 0},
                 {"InnerData", 0},
-                {"UpdateLaunchArgsAndCopy", 0},  // copy flow
+                {"CopyFlowLaunch", 0},  // copy flow
                 {"AllocBatchHbm", 0},
-                {"UpdateLaunchArgsAndCopy", 1},  // copy flow
+                {"CopyFlowLaunch", 1},  // copy flow
                 {"LaunchKernelWithHandle", 0},
             }),
             "success");
@@ -1152,10 +1178,10 @@ TEST_F(CopyFlowLaunchFuseUT, TestLaunchKernelWithHandle_1H1D_MEMCHECK) {
   EXPECT_EQ(changed, true);
   ASSERT_NE(graph, nullptr);
   EXPECT_EQ(ExeGraphSummaryChecker(graph.get())
-                .StrictDirectNodeTypes({{"AllocBatchHbm", 2},
-                                        {"CalcCopyFlowAllocSizes", 1},
+                .StrictDirectNodeTypes({{"AllocBatchHbm", 1},
                                         {"CalcTensorSizeFromStorage", 1},
                                         {"Const", 4},
+                                        {"CopyFlowLaunch", 1},
                                         {"Data", 9},
                                         {"FreeMemory", 1},
                                         {"InnerData", 13},
@@ -1164,16 +1190,20 @@ TEST_F(CopyFlowLaunchFuseUT, TestLaunchKernelWithHandle_1H1D_MEMCHECK) {
                                         {"Tiling", 1},
                                         {"TilingAppendDfxInfo", 1},
                                         {"TilingAppendWorkspace", 1},
-                                        {"UpdateLaunchArgsAndCopy", 1},
                                         {"NetOutput", 1}}),
             "success");
 
-  CheckUpdateLaunchArgsNodes(graph.get(), 1UL);
-  auto update_launch_nodes = ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "UpdateLaunchArgsAndCopy");
-  ASSERT_EQ(update_launch_nodes.size(), 1UL);
-  // TilingAppendDfxInfo仍然有一体控制边到UpdateLaunchArgsAndCopy
-  FastNodeTopoChecker topo_checker(update_launch_nodes[0]);
-  EXPECT_EQ(topo_checker.InChecker().CtrlFromByType("TilingAppendDfxInfo").Result(), "success");
+  auto copy_flow_launch_nodes = ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CopyFlowLaunch");
+  for (auto &node : copy_flow_launch_nodes) {
+    const auto in_edge = node->GetInDataEdgeByIndex(static_cast<int32_t>(kernel::CopyFlowLaunchInputs::kRtArg));
+    ASSERT_NE(in_edge, nullptr);
+    const auto src_node = in_edge->src;
+    ASSERT_NE(src_node, nullptr);
+    EXPECT_EQ(src_node->GetType(), "Tiling");
+    // TilingAppendDfxInfo仍然有一体控制边到CopyFlowLaunch
+    FastNodeTopoChecker topo_checker(node);
+    EXPECT_EQ(topo_checker.InChecker().CtrlFromByType("TilingAppendDfxInfo").Result(), "success");
+  }
   CheckFreeMemoryInControlEdge(graph.get(), "LaunchKernelWithHandle", 1);
 }
 }  // namespace bg
