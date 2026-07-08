@@ -12,6 +12,7 @@
 #define EXAMPLES_CUSTOM_OP_ARGS_REFRESH_ADD_CUSTOM_PYTHON_GE_ADD_PYTHON_CUSTOM_H_
 
 #include "graph/operator_reg.h"
+#include "register/op_impl_registry.h"
 
 namespace ge {
 REG_OP(AddPythonCustomOp)
@@ -21,5 +22,21 @@ REG_OP(AddPythonCustomOp)
     .DATATYPE(T, TensorType({DT_FLOAT}))
     .OP_END_FACTORY_REG(AddPythonCustomOp);
 }  // namespace ge
+
+inline ge::graphStatus InferShapeForAddPythonCustom(gert::InferShapeContext *context) {
+  const gert::Shape *input_shape = context->GetInputShape(0);
+  gert::Shape *output_shape = context->GetOutputShape(0);
+  if ((input_shape == nullptr) || (output_shape == nullptr)) {
+    return ge::GRAPH_FAILED;
+  }
+  *output_shape = *input_shape;
+  return ge::GRAPH_SUCCESS;
+}
+
+inline ge::graphStatus InferDataTypeForAddPythonCustom(gert::InferDataTypeContext *context) {
+  return context->SetOutputDataType(0, context->GetInputDataType(0));
+}
+
+IMPL_OP(AddPythonCustomOp).InferShape(InferShapeForAddPythonCustom).InferDataType(InferDataTypeForAddPythonCustom);
 
 #endif  // EXAMPLES_CUSTOM_OP_ARGS_REFRESH_ADD_CUSTOM_PYTHON_GE_ADD_PYTHON_CUSTOM_H_
