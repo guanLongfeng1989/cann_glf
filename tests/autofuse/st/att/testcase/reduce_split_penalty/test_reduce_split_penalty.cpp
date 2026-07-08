@@ -20,7 +20,7 @@ class STestReduceSplitPenalty : public ::testing::Test {
   void SetUp() override {
     setenv("ASCEND_GLOBAL_LOG_LEVEL", "4", 1);
     att::AutoFuseConfig::MutableAttStrategyConfig().Reset();
-    // V1形态默认开启Reduce分核惩罚，无需手动设置
+    // V1形态默认关闭Reduce分核惩罚，无需手动设置
   }
   void TearDown() override {
   }

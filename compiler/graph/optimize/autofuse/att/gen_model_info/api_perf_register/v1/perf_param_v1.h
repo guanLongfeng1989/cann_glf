@@ -53,9 +53,9 @@ class TilingScheduleConfigTableV1 : public TilingScheduleConfigTable {
   [[nodiscard]] uint32_t GetCacheLineSize() const override {
     return 512;  // V1 CacheLine 大小为 512 字节
   }
-  // 新增：V1形态使能Reduce分核惩罚
+  // 新增：V1形态不使能Reduce分核惩罚
   [[nodiscard]] bool IsCoreNumThresholdPenaltyEnable() const override {
-    return true;
+    return false;
   }
 };
 

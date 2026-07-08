@@ -40,7 +40,7 @@ void CheckCacheLineConfig(const std::vector<CacheLineConfig> &configs, CacheLine
 }
 }  // namespace
 
-TEST_F(STestV1OptimizationConfig, default_config_enables_selected_optimizations) {
+TEST_F(STestV1OptimizationConfig, default_config_matches_selected_optimizations) {
   TilingScheduleConfigTableV1 config_table;
   const auto trade_off_config = config_table.GetTradeOffConfig();
 
@@ -49,7 +49,7 @@ TEST_F(STestV1OptimizationConfig, default_config_enables_selected_optimizations)
   EXPECT_EQ(Str(trade_off_config.ub_ratio), "0.2");
   EXPECT_EQ(Str(trade_off_config.core_num_ratio), "0.4");
   EXPECT_EQ(config_table.GetCacheLineSize(), 512U);
-  EXPECT_TRUE(config_table.IsCoreNumThresholdPenaltyEnable());
+  EXPECT_FALSE(config_table.IsCoreNumThresholdPenaltyEnable());
   EXPECT_DOUBLE_EQ(config_table.GetUbThresholdPerfValEffect(), 0.19);
 }
 

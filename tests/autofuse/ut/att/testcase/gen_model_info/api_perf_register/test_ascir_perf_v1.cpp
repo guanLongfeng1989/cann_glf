@@ -47,7 +47,7 @@ void CheckV1TilingScheduleConfig(const TilingScheduleConfigTableV1 &config_table
   EXPECT_EQ(Str(trade_off_config.ub_ratio), "0.2");
   EXPECT_EQ(Str(trade_off_config.core_num_ratio), "0.4");
   EXPECT_EQ(config_table.GetCacheLineSize(), 512U);
-  EXPECT_TRUE(config_table.IsCoreNumThresholdPenaltyEnable());
+  EXPECT_FALSE(config_table.IsCoreNumThresholdPenaltyEnable());
   EXPECT_DOUBLE_EQ(config_table.GetUbThresholdPerfValEffect(), 0.19);
 
   const auto model_config = config_table.GetModelTilingScheduleConfig();
