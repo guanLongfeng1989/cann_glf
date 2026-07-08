@@ -46,6 +46,8 @@ void SpanLayer::Release(SpanAllocator &span_allocator, DeviceAllocator &device) 
       GELOGE(ge::INTERNAL_ERROR, "[SpanLayer]: releasing split span [addr : %p, len : %u]", span->GetBlockAddr(),
              span->GetPageLen());
     }
+    GELOGI("SpanLayer::Release device_id:%u  allock_size:%zu mem_addr:%p span:%p IsBuddyHeader:%d IsNewVaSpan:%d.",
+           device.GetDeviceId(), span->GetSize(), span->GetAddr(), span, span->IsBuddyHeader(), span->IsNewVaSpan());
     if (span->IsBuddyHeader()) {
       if (span->IsNewVaSpan()) {
         (void)device.GetExpandableAllocator().FreePhysicalMemory(reinterpret_cast<MemAddr>(span->GetAddr()),

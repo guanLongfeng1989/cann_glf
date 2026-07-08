@@ -10,15 +10,21 @@
 
 #ifndef H12EBE7B2_04A4_4EA1_9B67_A3A878EEECD0
 #define H12EBE7B2_04A4_4EA1_9B67_A3A878EEECD0
+#include <cstdio>
+#include "framework/common/debug/ge_log.h"
+
 namespace gert {
 class PageSpan;
 
 class SpanBuddyLink {
  public:
-  SpanBuddyLink() = default;
+  SpanBuddyLink() {
+    GELOGI("%p ", this);
+  };
 
   virtual ~SpanBuddyLink() {
-    Clear();
+    GELOGI("%p \n", this);
+    // Clear();
   }
 
   PageSpan *GetPrev() {
