@@ -1,12 +1,5 @@
 cmake_minimum_required(VERSION 3.14)
-find_package(ASC QUIET)
-if(ASC_FOUND)
-  project(args_refresh_add_python_custom LANGUAGES ASC CXX)
-else()
-  project(args_refresh_add_python_custom LANGUAGES CXX)
-  message(WARNING "ASC CMake package is not found. Configure succeeds, but building the reused Ascend C kernel "
-                  "requires a valid CANN toolkit path.")
-endif()
+project(args_refresh_add_python_custom LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -35,31 +28,32 @@ else()
   message(WARNING "ASCEND_HOME_PATH is empty. Configure succeeds, but compilation requires a valid CANN toolkit path.")
 endif()
 
-if(ASC_FOUND)
-  get_filename_component(KERNEL_SOURCE_FILE "${CMAKE_SOURCE_DIR}/../cpp/add_custom_kernel/add_custom.asc" ABSOLUTE)
-  set(KERNEL_OBJECT_FILE "${CMAKE_BINARY_DIR}/add_custom.o")
+add_library(add_python_custom_kernel_loader SHARED
+  ge/kernel_loader.cpp
+)
+target_compile_options(add_python_custom_kernel_loader PRIVATE ${COMMON_COMPILE_OPTIONS})
+target_compile_definitions(add_python_custom_kernel_loader PRIVATE _GLIBCXX_USE_CXX11_ABI=0)
 
-  add_library(add_python_custom_kernel OBJECT
-    "${KERNEL_SOURCE_FILE}"
+if(ASCEND_HOME_PATH)
+  target_include_directories(add_python_custom_kernel_loader PRIVATE
+    "${ASCEND_HOME_PATH}/include"
   )
-  target_compile_options(add_python_custom_kernel PRIVATE $<$<COMPILE_LANGUAGE:ASC>:--npu-arch=dav-2201>)
-  if(ASCEND_HOME_PATH)
-    target_include_directories(add_python_custom_kernel PRIVATE
-      "${ASCEND_HOME_PATH}/include"
-      "${ASCEND_HOME_PATH}/include/experiment"
-      "${ASCEND_HOME_PATH}/include/experiment/platform"
-      "${ASCEND_HOME_PATH}/include/experiment/runtime"
-    )
-  endif()
-
-  add_custom_command(
-    OUTPUT "${KERNEL_OBJECT_FILE}"
-    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_OBJECTS:add_python_custom_kernel> "${KERNEL_OBJECT_FILE}"
-    DEPENDS add_python_custom_kernel
-    COMMAND_EXPAND_LISTS
+  target_link_directories(add_python_custom_kernel_loader PRIVATE "${ASCEND_HOME_PATH}/lib64")
+  target_link_libraries(add_python_custom_kernel_loader PRIVATE
+    ascendcl
+    acl_rtc
+    acl_rt
+    pthread
+    dl
   )
-  add_custom_target(add_python_custom_kernel_binary ALL DEPENDS "${KERNEL_OBJECT_FILE}")
 endif()
+
+set_target_properties(add_python_custom_kernel_loader PROPERTIES
+  OUTPUT_NAME "add_python_custom_kernel_loader"
+  LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+  ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
 
 add_executable(args_refresh_add_python_custom_session_run
   session_run/main.cc

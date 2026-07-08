@@ -11,7 +11,7 @@ This directory provides samples related to custom operator graph integration, co
 | `compilable_add_custom` | Ascend C operator enters graph through GE and generates om offline model | GE + ATC offline compilation | Ascend C | RTC operator runtime compilation | Supports model sink to om offline model | [README](./compilable_add_custom/README_en.md) |
 | `data_dependent_shape_custom` | Data dependent shape operator | GE | Ascend C | CMake compilation | Not involved | [README](data_dependent_shape_custom/README_en.md) |
 | `args_refresh_add_custom/cpp` | ArgsUpdater address refresh + MallocReadOnlyDevArgs + performance comparison | GE online execution | Ascend C | RTC runtime compilation | Online address refresh performance comparison | [README](./args_refresh_add_custom/cpp/README_en.md) |
-| `args_refresh_add_custom/python` | Python EagerExecuteOp reusing Ascend C kernel execution | C++ Session | Python + Ascend C | C++ REG_OP + Python launch | Not involved | [README](./args_refresh_add_custom/python/README.md) |
+| `args_refresh_add_custom/python` | Python EagerExecuteOp reusing Ascend C kernel execution | C++ Session | Python + Ascend C | RTC helper + Python launch | Not involved | [README](./args_refresh_add_custom/python/README.md) |
 
 ## General Development Process
 

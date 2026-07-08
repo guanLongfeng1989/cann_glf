@@ -37,9 +37,10 @@ if [[ -z "${ASCEND_HOME_PATH:-}" ]]; then
 fi
 
 SESSION_RUN_BIN="${BUILD_DIR}/args_refresh_add_python_custom_session_run"
-KERNEL_BINARY_PATH="${BUILD_DIR}/add_custom.o"
+KERNEL_LOADER_PATH="${BUILD_DIR}/libadd_python_custom_kernel_loader.so"
+KERNEL_SOURCE_PATH="${SCRIPT_DIR}/../cpp/add_custom_kernel/add_custom.asc"
 
-info "Step 1/2: configure and build C++ session runner and reused Ascend C kernel"
+info "Step 1/2: configure and build C++ session runner and RTC kernel loader"
 cmake -S "${SCRIPT_DIR}" -B "${BUILD_DIR}" -DCMAKE_BUILD_TYPE=Release
 cmake --build "${BUILD_DIR}" -j"$(detect_jobs)"
 
@@ -47,15 +48,21 @@ if [[ ! -x "${SESSION_RUN_BIN}" ]]; then
   error "Session runner was not generated: ${SESSION_RUN_BIN}"
   exit 1
 fi
-if [[ ! -f "${KERNEL_BINARY_PATH}" ]]; then
-  error "Kernel binary was not generated: ${KERNEL_BINARY_PATH}"
+if [[ ! -f "${KERNEL_LOADER_PATH}" ]]; then
+  error "Kernel loader was not generated: ${KERNEL_LOADER_PATH}"
+  exit 1
+fi
+if [[ ! -f "${KERNEL_SOURCE_PATH}" ]]; then
+  error "Kernel source was not found: ${KERNEL_SOURCE_PATH}"
   exit 1
 fi
 
 export ASCEND_CUSTOM_OPP_PATH="${PY_CUSTOM_OP_DIR}${ASCEND_CUSTOM_OPP_PATH:+:${ASCEND_CUSTOM_OPP_PATH}}"
-export ADD_CUSTOM_KERNEL_BINARY_PATH="${KERNEL_BINARY_PATH}"
+export ADD_CUSTOM_KERNEL_LOADER_PATH="${KERNEL_LOADER_PATH}"
+export ADD_CUSTOM_KERNEL_SOURCE_PATH="${KERNEL_SOURCE_PATH}"
 info "ASCEND_CUSTOM_OPP_PATH=${ASCEND_CUSTOM_OPP_PATH}"
-info "ADD_CUSTOM_KERNEL_BINARY_PATH=${ADD_CUSTOM_KERNEL_BINARY_PATH}"
+info "ADD_CUSTOM_KERNEL_LOADER_PATH=${ADD_CUSTOM_KERNEL_LOADER_PATH}"
+info "ADD_CUSTOM_KERNEL_SOURCE_PATH=${ADD_CUSTOM_KERNEL_SOURCE_PATH}"
 
 info "Step 2/2: run C++ Session::RunGraph sample"
 "${SESSION_RUN_BIN}"

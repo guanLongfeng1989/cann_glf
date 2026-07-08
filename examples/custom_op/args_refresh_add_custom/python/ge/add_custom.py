@@ -22,11 +22,10 @@ from ge.custom_op import EagerExecuteOp, register_custom_op
 
 _KERNEL_NAME = "add_custom"
 _KERNEL_BLOCK_SIZE = 1024
-_KERNEL_BINARY_ENV = "ADD_CUSTOM_KERNEL_BINARY_PATH"
+_KERNEL_SOURCE_ENV = "ADD_CUSTOM_KERNEL_SOURCE_PATH"
+_KERNEL_LOADER_ENV = "ADD_CUSTOM_KERNEL_LOADER_PATH"
 _KERNEL_LOCK = threading.Lock()
-_KERNEL_BINARY_BUFFER = None
-_KERNEL_BINARY = None
-_BIN_HANDLE = None
+_KERNEL_LOADER = None
 _FUNC_HANDLE = None
 
 
@@ -43,47 +42,48 @@ def _check_ret(ret, action: str) -> None:
         raise RuntimeError("{} failed, ret={}".format(action, ret))
 
 
-def _get_kernel_binary_path() -> Path:
-    path = os.environ.get(_KERNEL_BINARY_ENV)
+def _get_kernel_source_path() -> Path:
+    path = os.environ.get(_KERNEL_SOURCE_ENV)
     if not path:
-        path = str(Path(__file__).resolve().parents[1] / "build" / "add_custom.o")
-    kernel_binary_path = Path(path).resolve()
-    if not kernel_binary_path.is_file():
-        raise RuntimeError("kernel binary not found: {}".format(kernel_binary_path))
-    return kernel_binary_path
+        path = str(
+            Path(__file__).resolve().parents[2]
+            / "cpp"
+            / "add_custom_kernel"
+            / "add_custom.asc"
+        )
+    kernel_source_path = Path(path).resolve()
+    if not kernel_source_path.is_file():
+        raise RuntimeError("kernel source not found: {}".format(kernel_source_path))
+    return kernel_source_path
 
 
-def _parse_create_binary_result(result):
-    if isinstance(result, tuple):
-        if len(result) != 2:
-            raise RuntimeError(
-                "acl.rt.create_binary returned unexpected result: {}".format(result)
-            )
-        binary, ret = result
-        _check_ret(ret, "acl.rt.create_binary")
-        return binary
-    return result
+def _get_kernel_loader_path() -> Path:
+    path = os.environ.get(_KERNEL_LOADER_ENV)
+    if not path:
+        path = str(
+            Path(__file__).resolve().parents[1]
+            / "build"
+            / "libadd_python_custom_kernel_loader.so"
+        )
+    kernel_loader_path = Path(path).resolve()
+    if not kernel_loader_path.is_file():
+        raise RuntimeError("kernel loader not found: {}".format(kernel_loader_path))
+    return kernel_loader_path
 
 
 def _cleanup_kernel():
-    global _KERNEL_BINARY_BUFFER, _KERNEL_BINARY, _BIN_HANDLE, _FUNC_HANDLE
+    global _KERNEL_LOADER, _FUNC_HANDLE
     try:
-        import acl  # pylint: disable=import-outside-toplevel
-
-        if _BIN_HANDLE is not None:
-            acl.rt.binary_unload(_BIN_HANDLE)
-        if _KERNEL_BINARY is not None:
-            acl.rt.destroy_binary(_KERNEL_BINARY)
+        if _KERNEL_LOADER is not None:
+            _KERNEL_LOADER.UnloadAddCustomKernel()
     except Exception:
         pass
     _FUNC_HANDLE = None
-    _BIN_HANDLE = None
-    _KERNEL_BINARY = None
-    _KERNEL_BINARY_BUFFER = None
+    _KERNEL_LOADER = None
 
 
 def _ensure_func_handle() -> int:
-    global _KERNEL_BINARY_BUFFER, _KERNEL_BINARY, _BIN_HANDLE, _FUNC_HANDLE
+    global _KERNEL_LOADER, _FUNC_HANDLE
     if _FUNC_HANDLE is not None:
         return _FUNC_HANDLE
 
@@ -91,29 +91,29 @@ def _ensure_func_handle() -> int:
         if _FUNC_HANDLE is not None:
             return _FUNC_HANDLE
 
-        import acl  # pylint: disable=import-outside-toplevel
+        kernel_source_path = _get_kernel_source_path()
+        kernel_loader_path = _get_kernel_loader_path()
+        _KERNEL_LOADER = ctypes.CDLL(str(kernel_loader_path))
+        _KERNEL_LOADER.GetAddCustomFuncHandle.argtypes = [
+            ctypes.c_char_p,
+            ctypes.POINTER(ctypes.c_void_p),
+        ]
+        _KERNEL_LOADER.GetAddCustomFuncHandle.restype = ctypes.c_int
+        _KERNEL_LOADER.UnloadAddCustomKernel.argtypes = []
+        _KERNEL_LOADER.UnloadAddCustomKernel.restype = None
 
-        kernel_binary_path = _get_kernel_binary_path()
-        kernel_binary_data = kernel_binary_path.read_bytes()
-        if not kernel_binary_data:
-            raise RuntimeError("kernel binary is empty: {}".format(kernel_binary_path))
-
-        _KERNEL_BINARY_BUFFER = ctypes.create_string_buffer(
-            kernel_binary_data, len(kernel_binary_data)
+        func_handle = ctypes.c_void_p()
+        ret = _KERNEL_LOADER.GetAddCustomFuncHandle(
+            str(kernel_source_path).encode(), ctypes.byref(func_handle)
         )
-        _KERNEL_BINARY = _parse_create_binary_result(
-            acl.rt.create_binary(
-                ctypes.addressof(_KERNEL_BINARY_BUFFER), len(kernel_binary_data)
-            )
-        )
-        _BIN_HANDLE, ret = acl.rt.binary_load(_KERNEL_BINARY)
-        _check_ret(ret, "acl.rt.binary_load")
-        _FUNC_HANDLE, ret = acl.rt.binary_get_function(_BIN_HANDLE, _KERNEL_NAME)
-        _check_ret(ret, "acl.rt.binary_get_function")
+        _check_ret(ret, "GetAddCustomFuncHandle")
+        if not func_handle.value:
+            raise RuntimeError("GetAddCustomFuncHandle returned null func handle")
+        _FUNC_HANDLE = int(func_handle.value)
         atexit.register(_cleanup_kernel)
         print(
-            "[PythonCustomOp] loaded kernel binary={}, kernel={}".format(
-                kernel_binary_path, _KERNEL_NAME
+            "[PythonCustomOp] loaded kernel loader={}, source={}, kernel={}".format(
+                kernel_loader_path, kernel_source_path, _KERNEL_NAME
             )
         )
         return _FUNC_HANDLE

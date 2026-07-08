@@ -8,7 +8,7 @@
 - 算子实现使用 Python `EagerExecuteOp.execute(ctx)`
 - 构图和执行入口暂时使用 C++ `Session::RunGraph`
 - Ascend C kernel 复用 `../cpp/add_custom_kernel/add_custom.asc`
-- `execute` 中分配输出、加载 kernel binary、准备 device args，并调用 `acl.rt.launch_kernel`
+- `execute` 中分配输出、通过 C++ helper 按 RTC 链路编译/加载 kernel、准备 device args，并调用 `acl.rt.launch_kernel`
 - 暂不使用 Python 脚本调 C++ 动态库构图；后续补齐 Python 自定义算子原型定义/构图能力后，再切回 Python 脚本入口
 - 不做 ArgsUpdater 地址刷新优化、性能对比或精度校验
 
@@ -26,7 +26,8 @@ args_refresh_add_custom
     ├── run.sh
     ├── ge
     │   ├── add_custom.h                # REG_OP 原型定义，供 C++ 构图入口直接包含
-    │   └── add_custom.py               # Python EagerExecuteOp 实现和 launch_kernel 调用
+    │   ├── add_custom.py               # Python EagerExecuteOp 实现和 launch_kernel 调用
+    │   └── kernel_loader.cpp           # aclrtc 编译/加载 helper，向 Python 返回 func_handle
     └── session_run
         └── main.cc                     # C++ 构图和执行入口
 ```
@@ -42,7 +43,9 @@ bash run.sh
 成功时可以看到类似输出：
 
 ```text
-[PythonCustomOp] loaded kernel binary=.../build/add_custom.o, kernel=add_custom
+[PythonCustomOp] aclrtc compiled kernel, option=--npu-arch=dav-..., bin_size=...
+[PythonCustomOp] loaded kernel source=.../cpp/add_custom_kernel/add_custom.asc, kernel=add_custom
+[PythonCustomOp] loaded kernel loader=.../build/libadd_python_custom_kernel_loader.so, source=.../cpp/add_custom_kernel/add_custom.asc, kernel=add_custom
 [PythonCustomOp] AddPythonCustomOp.execute called
 [PythonCustomOp] x shape=[1024], dtype=0, addr=0x...
 [PythonCustomOp] y shape=[1024], dtype=0, addr=0x...
@@ -56,6 +59,6 @@ bash run.sh
 
 ## 说明
 
-这里的 `AddPythonCustomOp` 使用 Python 完成 host 侧调度：读取输入/输出地址、通过 `ctx.malloc_read_only_dev_args()` 准备 device args、通过 ACL Python runtime 加载 `add_custom.o` 并下发 `add_custom` kernel。当前阶段 C++ 代码只承担 `REG_OP` 原型声明、构图和执行入口；真正的算子执行逻辑在 `ge/add_custom.py` 的 `execute(ctx)` 中。
+这里的 `AddPythonCustomOp` 使用 Python 完成 host 侧调度：读取输入/输出地址、通过 `ctx.malloc_read_only_dev_args()` 准备 device args，并通过 ACL Python runtime 下发 `add_custom` kernel。`ge/kernel_loader.cpp` 只负责复用 C++ 样例的 RTC 加载链路，读取 `add_custom.asc`、调用 `aclrtc` 编译、通过 `aclrtBinaryLoadFromData` 加载并向 Python 返回 `func_handle`。当前阶段 C++ 代码还承担 `REG_OP` 原型声明、构图和执行入口；真正的算子执行入口在 `ge/add_custom.py` 的 `execute(ctx)` 中。
 
 后续 Python 侧支持自定义算子原型定义和构图后，可以把 `session_run/main.cc` 替换为 Python 脚本入口，届时不再需要 C++ 构图样例。
