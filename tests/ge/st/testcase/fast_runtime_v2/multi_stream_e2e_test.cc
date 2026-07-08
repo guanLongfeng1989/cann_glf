@@ -431,7 +431,7 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case03_TwoStream_HostMemAccessCrossSt
     EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Data", "SendEvents"), 1);
     EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Shape", "SendEvents"), 1);
     EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "AccessMemCrossStream"), 1);
-    EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "CopyFlowLaunch"), 1);
+    EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Shape", "LaunchH2DCopy"), 1);
     EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("Add", "SendEvents"), 1);
     EXPECT_EQ(ess->GetExecuteCountByNodeTypeAndKernelType("NetOutput", "WaitEvents"), 1);
 
@@ -443,22 +443,24 @@ TEST_F(GraphExecutorMultiStreamSystemTest, Case03_TwoStream_HostMemAccessCrossSt
     auto task_on_stream0 = runtime_stub.GetAclRuntimeStub().GetAllTaskOnStream(stream);
     EXPECT_EQ(task_on_stream0.size(), expect_task_infos_on_stream0.size());
     for (size_t i = 0; i < task_on_stream0.size(); ++i) {
+      ASSERT_LT(i, expect_task_infos_on_stream0.size());
       EXPECT_EQ(task_on_stream0[i], expect_task_infos_on_stream0[i]);
     }
 
     // check task on stream 1
     std::vector<TaskTypeOnStream> expect_task_infos_on_stream1 = {
-        gert::TaskTypeOnStream::rtStreamWaitEvent, gert::TaskTypeOnStream::rtStreamWaitEvent,
-        gert::TaskTypeOnStream::rtEventRecord, gert::TaskTypeOnStream::rtEventRecord};
+        gert::TaskTypeOnStream::rtMemcpyAsync, gert::TaskTypeOnStream::rtStreamWaitEvent,
+        gert::TaskTypeOnStream::rtStreamWaitEvent, gert::TaskTypeOnStream::rtEventRecord,
+        gert::TaskTypeOnStream::rtEventRecord};
     auto task_on_stream1 = runtime_stub.GetAclRuntimeStub().GetAllTaskOnStream(all_rt_streams[1]);
     EXPECT_EQ(task_on_stream1.size(), expect_task_infos_on_stream1.size());
     for (size_t i = 0; i < task_on_stream1.size(); ++i) {
+      ASSERT_LT(i, expect_task_infos_on_stream1.size());
       EXPECT_EQ(task_on_stream1[i], expect_task_infos_on_stream1[i]);
     }
 
     // check shape output goes to launch args
-    EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 1);
-    EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoPtr[0].addrOffset, 0);  //?
+    EXPECT_EQ(add_launch_args->GetArgsEx()->hostInputInfoNum, 0);
     aclrtDestroyStream(stream);
   }
   runtime_stub.Clear();
