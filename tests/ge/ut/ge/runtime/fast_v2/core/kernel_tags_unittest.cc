@@ -49,14 +49,14 @@ TEST_F(KernelTagsUT, KernelWithLaunchCriticalSectionTaggedAsLaunch) {
   EXPECT_EQ(tags.GetByNode(&node), ExecTaskType::LAUNCH);
 }
 
-TEST_F(KernelTagsUT, SyncStreamTaggedAsLaunch) {
+TEST_F(KernelTagsUT, SyncStreamTaggedAsNormal) {
   KernelRunContextHolder context_holder;
   auto node = BuildNode(1U, context_holder, "SyncStream");
 
   KernelTags tags;
   tags.Reset(1U, 3U);
 
-  EXPECT_EQ(tags.GetByNode(&node), ExecTaskType::LAUNCH);
+  EXPECT_EQ(tags.GetByNode(&node), ExecTaskType::NORMAL);
 }
 
 TEST_F(KernelTagsUT, LaunchKernelsRegisterLaunchCriticalSection) {
@@ -70,6 +70,40 @@ TEST_F(KernelTagsUT, LaunchKernelsRegisterLaunchCriticalSection) {
     const auto kernel_info = KernelRegistry::GetInstance().FindKernelInfo(kernel_type.c_str());
     ASSERT_NE(kernel_info, nullptr) << kernel_type;
     EXPECT_EQ(kernel_info->critical_section, kKernelLaunch) << kernel_type;
+  }
+}
+TEST_F(KernelTagsUT, LaunchH2DCopyTaggedAsLaunch) {
+  KernelRunContextHolder context_holder;
+  auto node = BuildNode(1U, context_holder, "LaunchH2DCopy");
+
+  KernelTags tags;
+  tags.Reset(1U, 3U);
+
+  EXPECT_EQ(tags.GetByNode(&node), ExecTaskType::LAUNCH);
+}
+
+TEST_F(KernelTagsUT, UpdateLaunchArgsAndCopyTaggedAsLaunch) {
+  KernelRunContextHolder context_holder;
+  auto node = BuildNode(1U, context_holder, "UpdateLaunchArgsAndCopy");
+
+  KernelTags tags;
+  tags.Reset(1U, 3U);
+
+  EXPECT_EQ(tags.GetByNode(&node), ExecTaskType::LAUNCH);
+}
+
+TEST_F(KernelTagsUT, AsyncStreamSubmitKernelsTaggedAsLaunch) {
+  const std::vector<std::string> launch_kernels = {
+      "LaunchCmoTask",          "GenerateSqeAndLaunchTask", "NpuGetFloatStatus", "NpuClearFloatStatus",
+      "NpuGetFloatDebugStatus", "NpuClearFloatDebugStatus", "CopyD2D",           "CalcDeviceCopySizes"};
+
+  KernelTags tags;
+  tags.Reset(1U, 3U);
+
+  for (const auto &kernel_type : launch_kernels) {
+    KernelRunContextHolder context_holder;
+    auto node = BuildNode(1U, context_holder, kernel_type.c_str());
+    EXPECT_EQ(tags.GetByNode(&node), ExecTaskType::LAUNCH) << kernel_type;
   }
 }
 }  // namespace gert

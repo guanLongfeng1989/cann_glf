@@ -11,6 +11,7 @@
 - 调用RT2的加载和执行接口时，必须确保加载和执行使用相同的stream和allocator。如果使用不同的stream和allocator，需要在加载完成后调用流同步接口，以确保加载完成。
 - 在RT2执行器的构造过程中，不应修改计算图。否则，可能会导致多次构造执行器失败。
 - RT2 Lowering生成的执行节点顺序并不代表执行器执行节点的顺序。编写Lowering函数时，务必注意节点依赖关系，以确保执行时序的正确性。
+- Lowering 中张量搬运需要区分“size 计算”和“是否申请/拷贝”。当 lowering 阶段无法保证源 `TensorPlacement` 准确时，应通过 `CalcDeviceCopySizes` 在执行时基于真实源/目标 placement 判断是否需要申请和拷贝；无需拷贝时输出 size 0，避免 `AllocMemHbm` 申请内存和 `LaunchH2DCopy` 触发 D2D 拷贝。`DT_STRING` 仅在确定需要拷贝后决定使用 string size 计算。
 
 **执行时：**
 - 涉及资源处理时，需要考虑资源规格和限制，以及资源的生命周期。
@@ -46,6 +47,7 @@
 **具体原则：**
 
 - 新增kernel实现时，需要支持多线程调用。如果涉及处理临界资源（如内存相关kernel），需要给该kernel打上标记（通过kernel注册时注册ConcurrentCriticalSectionKey接口），以避免多线程执行场景下的资源竞争和异常。
+- RT2 多线程中应优先将内存申请/释放与异步 RTS/ACL 提交拆成独立 Kernel。必须保留混合 Kernel 时，应注册为 memory 临界区并纳入 `IsMixedLaunchMemoryNode`，由 `ExecTask` 在执行前等待 Launch 提交水位线；不得将这类 Kernel 放入 launch worker，避免 launch 线程自等待。
 
 ---
 
