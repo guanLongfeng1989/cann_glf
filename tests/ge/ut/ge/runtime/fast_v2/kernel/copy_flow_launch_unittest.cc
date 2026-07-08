@@ -967,6 +967,39 @@ TEST_F(CopyFlowLaunchKernelTest, CalcCopyFlowAllocSizes_MixedDeviceAndHostInputs
   context_holder.FreeAll();
 }
 
+TEST_F(CopyFlowLaunchKernelTest, CalcCopyFlowAllocSizes_InputNumMismatch) {
+  auto tensor_holder1 = TensorFaker().Placement(kOnDeviceHbm).Shape({10, 20}).Build();
+  auto shape1 = tensor_holder1.GetTensor()->GetShape();
+  auto data_type1 = tensor_holder1.GetTensor()->GetDataType();
+  auto size1 = ge::RoundUp(ge::GetSizeInBytes(shape1.GetStorageShape().GetShapeSize(), data_type1), 512);
+  GertTensorData input_tensor_data1;
+  TensorUtils::RefTdToGtd(tensor_holder1.GetTensor()->GetTensorData(), -1, input_tensor_data1);
+
+  size_t output_num = 1;
+  auto launch_args = CreateLaunchArg(output_num, output_num);
+  auto outputs = OutputsHolder::Fake(1);
+  size_t fewer_inputs = static_cast<size_t>(kernel::CalcCopyFlowAllocSizesInputs::kAddrAndLengthStart) + 2;
+  auto context_holder = KernelRunContextFaker()
+                            .KernelIONum(fewer_inputs, 1)
+                            .Inputs(std::vector<void *>({reinterpret_cast<void *>(output_num), launch_args.get(),
+                                                         &input_tensor_data1, reinterpret_cast<void *>(size1)}))
+                            .Outputs(outputs.pointer)
+                            .Build();
+
+  auto run_context = context_holder.GetContext<KernelContext>();
+  auto funcs = KernelRegistry::GetInstance().FindKernelFuncs(kernel::kCalcCopyFlowAllocSizes);
+  ASSERT_NE(funcs, nullptr);
+  ASSERT_NE(funcs->outputs_creator, nullptr);
+  ASSERT_NE(funcs->run_func, nullptr);
+
+  ASSERT_EQ(funcs->outputs_creator(nullptr, run_context), ge::GRAPH_SUCCESS);
+  GertRuntimeStub runtime_stub;
+  runtime_stub.GetSlogStub().NoConsoleOut().SetLevelInfo();
+  EXPECT_EQ(funcs->run_func(run_context), ge::GRAPH_FAILED);
+
+  context_holder.FreeAll();
+}
+
 // 测试 UpdateLaunchArgsAndCopy(CopyFlowLaunchWithAllocatedAddrs) - 全部 device 输入，无需拷贝
 TEST_F(CopyFlowLaunchKernelTest, UpdateLaunchArgsAndCopy_AllDeviceInputs) {
   auto tensor_holder1 = TensorFaker().Placement(kOnDeviceHbm).Shape({10, 20}).Build();
