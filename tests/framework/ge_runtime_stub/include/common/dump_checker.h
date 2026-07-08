@@ -408,7 +408,8 @@ class DumpCheckRuntimeStub : public gert::RuntimeStubImpl {
         const auto *ptr = reinterpret_cast<const CheckKernelSupportedConfig *>(args->args);
         *(reinterpret_cast<int32_t *>(reinterpret_cast<uintptr_t>(ptr->checkResultAddr))) = 0;
       }
-      return RT_ERROR_NONE;
+      return gert::RuntimeStubImpl::rtCpuKernelLaunchWithFlag(so_name, kernel_name, block_dim, args, smDesc, stream,
+                                                              flags);
     }
     GE_ASSERT_NOTNULL(args->args);
     size_t args_pos = sizeof(aicpu::AicpuParamHead);
@@ -481,7 +482,8 @@ class DumpCheckAclRuntimeStub : public gert::AclRuntimeStubImpl {
         const auto *ptr = reinterpret_cast<const CheckKernelSupportedConfig *>(args->args);
         *(reinterpret_cast<int32_t *>(reinterpret_cast<uintptr_t>(ptr->checkResultAddr))) = 0;
       }
-      return RT_ERROR_NONE;
+      return ge::RuntimeStub::GetInstance()->rtCpuKernelLaunchWithFlag(so_name, kernel_name, block_dim, args, smDesc,
+                                                                       stream, flags);
     }
     GE_ASSERT_NOTNULL(args->args);
     size_t args_pos = sizeof(aicpu::AicpuParamHead);
