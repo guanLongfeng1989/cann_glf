@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "copy_flow_launch_fuse.h"
+#include "split_mixed_launch_memory.h"
 
 #include <queue>
 #include <stack>
@@ -45,7 +45,7 @@ bool IsTargetLaunchNode(const ge::FastNode *const node) {
   return false;
 }
 
-// CopyFlowLaunchFuse里对于新生成的Free guarder节点是继承原来guarder全部的控制输入，这会导致很多冗余的控制边
+// SplitMixedLaunchMemory里对于新生成的Free guarder节点是继承原来guarder全部的控制输入，这会导致很多冗余的控制边
 // 新生成的Free guarder只接受来自于自己launch的控制输入以及其他非launch节点的控制输入
 ge::graphStatus FilterAndCopyInCtrlEdges(const ge::FastNode *launch_node, const ge::FastNode *origin_guarder_node,
                                          ge::FastNode *new_guarder_node) {
@@ -622,10 +622,181 @@ ge::graphStatus FuseCopyNodes(ge::FastNode *const launch_node, std::vector<CopyN
   changed = true;
   return ge::GRAPH_SUCCESS;
 }
+
+bool IsMixedDeviceCopyNode(const ge::FastNode *const node) {
+  return (node->GetType() == kernel::kCopyH2D) || (node->GetType() == kernel::kMakeSureTensorAtDevice);
+}
+
+ge::graphStatus AddCalcDeviceCopySizesInputDesc(const ge::OpDescPtr &op_desc, const ge::FastNode *const copy_node,
+                                                size_t output_index) {
+  const auto copy_op_desc = copy_node->GetOpDescBarePtr();
+  GE_ASSERT_NOTNULL(copy_op_desc);
+  const size_t addr_index = static_cast<size_t>(kernel::MakeSureTensorAtDeviceInputs::kAddrAndLengthStart) +
+                            (output_index * kernel::kSizeOfCopyToDevice);
+  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(copy_op_desc->GetInputDesc(static_cast<uint32_t>(addr_index))));
+  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(
+      copy_op_desc->GetInputDesc(static_cast<uint32_t>(kernel::MakeSureTensorAtDeviceInputs::kAllocator))));
+  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(copy_op_desc->GetInputDesc(static_cast<uint32_t>(addr_index + 3U))));
+  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(copy_op_desc->GetInputDesc(static_cast<uint32_t>(addr_index + 2U))));
+  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(
+      copy_op_desc->GetInputDesc(static_cast<uint32_t>(kernel::MakeSureTensorAtDeviceInputs::kStream))));
+  GE_ASSERT_SUCCESS(op_desc->AddOutputDesc(ge::GeTensorDesc()));
+  GE_ASSERT_SUCCESS(op_desc->AddOutputDesc(ge::GeTensorDesc()));
+  return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus AddAllocMemHbmInputDesc(const ge::OpDescPtr &op_desc, const ge::FastNode *const copy_node) {
+  const auto copy_op_desc = copy_node->GetOpDescBarePtr();
+  GE_ASSERT_NOTNULL(copy_op_desc);
+  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(
+      copy_op_desc->GetInputDesc(static_cast<uint32_t>(kernel::MakeSureTensorAtDeviceInputs::kAllocator))));
+  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(ge::GeTensorDesc()));
+  GE_ASSERT_SUCCESS(op_desc->AddOutputDesc(ge::GeTensorDesc()));
+  return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus AddLaunchH2DCopyInputDesc(const ge::OpDescPtr &op_desc, const ge::FastNode *const copy_node,
+                                          size_t output_index) {
+  const auto copy_op_desc = copy_node->GetOpDescBarePtr();
+  GE_ASSERT_NOTNULL(copy_op_desc);
+  const size_t addr_index = static_cast<size_t>(kernel::MakeSureTensorAtDeviceInputs::kAddrAndLengthStart) +
+                            (output_index * kernel::kSizeOfCopyToDevice);
+  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(ge::GeTensorDesc()));
+  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(
+      copy_op_desc->GetInputDesc(static_cast<uint32_t>(kernel::MakeSureTensorAtDeviceInputs::kStream))));
+  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(copy_op_desc->GetInputDesc(static_cast<uint32_t>(addr_index))));
+  GE_ASSERT_SUCCESS(op_desc->AddInputDesc(ge::GeTensorDesc()));
+  GE_ASSERT_SUCCESS(op_desc->AddOutputDesc(copy_op_desc->GetOutputDesc(static_cast<uint32_t>(output_index))));
+  return ge::GRAPH_SUCCESS;
+}
+
+struct SplitDeviceCopyNodes {
+  ge::FastNode *calc_copy_sizes_node;
+  ge::FastNode *alloc_node;
+  ge::FastNode *launch_copy_node;
+};
+
+SplitDeviceCopyNodes CreateSplitDeviceCopyNodes(ge::ExecuteGraph *const graph, ge::FastNode *const copy_node,
+                                                size_t output_index) {
+  const auto split_node_name = copy_node->GetName() + "_Split_" + std::to_string(output_index);
+  auto calc_op_desc = ge::MakeShared<ge::OpDesc>(split_node_name + "_CalcDeviceCopySizes", "CalcDeviceCopySizes");
+  GE_ASSERT_NOTNULL(calc_op_desc);
+  GE_ASSERT_SUCCESS(AddCalcDeviceCopySizesInputDesc(calc_op_desc, copy_node, output_index));
+  auto calc_node = graph->AddNode(calc_op_desc);
+  GE_ASSERT_NOTNULL(calc_node);
+
+  auto alloc_op_desc = ge::MakeShared<ge::OpDesc>(split_node_name + "_AllocMemHbm", "AllocMemHbm");
+  GE_ASSERT_NOTNULL(alloc_op_desc);
+  GE_ASSERT_SUCCESS(AddAllocMemHbmInputDesc(alloc_op_desc, copy_node));
+  auto alloc_node = graph->AddNode(alloc_op_desc);
+  GE_ASSERT_NOTNULL(alloc_node);
+
+  auto launch_op_desc = ge::MakeShared<ge::OpDesc>(split_node_name + "_LaunchH2DCopy", "LaunchH2DCopy");
+  GE_ASSERT_NOTNULL(launch_op_desc);
+  GE_ASSERT_SUCCESS(AddLaunchH2DCopyInputDesc(launch_op_desc, copy_node, output_index));
+  auto launch_node = graph->AddNode(launch_op_desc);
+  GE_ASSERT_NOTNULL(launch_node);
+  return {calc_node, alloc_node, launch_node};
+}
+
+ge::graphStatus AddSplitDeviceCopyInputEdges(ge::FastNode *const copy_node, size_t output_index,
+                                             const SplitDeviceCopyNodes &split_nodes) {
+  auto graph = copy_node->GetExtendInfo()->GetOwnerGraphBarePtr();
+  GE_ASSERT_NOTNULL(graph);
+  const auto stream_edge =
+      copy_node->GetInDataEdgeByIndex(static_cast<int32_t>(kernel::MakeSureTensorAtDeviceInputs::kStream));
+  const auto allocator_edge =
+      copy_node->GetInDataEdgeByIndex(static_cast<int32_t>(kernel::MakeSureTensorAtDeviceInputs::kAllocator));
+  const int32_t addr_index = static_cast<int32_t>(kernel::MakeSureTensorAtDeviceInputs::kAddrAndLengthStart) +
+                             static_cast<int32_t>(output_index * kernel::kSizeOfCopyToDevice);
+  const auto addr_edge = copy_node->GetInDataEdgeByIndex(addr_index);
+  const auto shape_edge = copy_node->GetInDataEdgeByIndex(addr_index + 2);
+  const auto data_type_edge = copy_node->GetInDataEdgeByIndex(addr_index + 3);
+  GE_ASSERT_NOTNULL(stream_edge);
+  GE_ASSERT_NOTNULL(allocator_edge);
+  GE_ASSERT_NOTNULL(addr_edge);
+  GE_ASSERT_NOTNULL(shape_edge);
+  GE_ASSERT_NOTNULL(data_type_edge);
+
+  GE_ASSERT_NOTNULL(graph->AddEdge(addr_edge->src, addr_edge->src_output, split_nodes.calc_copy_sizes_node,
+                                   static_cast<int32_t>(kernel::CalcDeviceCopySizesInputs::kSrcAddress)));
+  GE_ASSERT_NOTNULL(graph->AddEdge(allocator_edge->src, allocator_edge->src_output, split_nodes.calc_copy_sizes_node,
+                                   static_cast<int32_t>(kernel::CalcDeviceCopySizesInputs::kAllocator)));
+  GE_ASSERT_NOTNULL(graph->AddEdge(data_type_edge->src, data_type_edge->src_output, split_nodes.calc_copy_sizes_node,
+                                   static_cast<int32_t>(kernel::CalcDeviceCopySizesInputs::kDataType)));
+  GE_ASSERT_NOTNULL(graph->AddEdge(shape_edge->src, shape_edge->src_output, split_nodes.calc_copy_sizes_node,
+                                   static_cast<int32_t>(kernel::CalcDeviceCopySizesInputs::kStorageShape)));
+  GE_ASSERT_NOTNULL(graph->AddEdge(stream_edge->src, stream_edge->src_output, split_nodes.calc_copy_sizes_node,
+                                   static_cast<int32_t>(kernel::CalcDeviceCopySizesInputs::kStream)));
+
+  GE_ASSERT_NOTNULL(graph->AddEdge(allocator_edge->src, allocator_edge->src_output, split_nodes.alloc_node, 0));
+  GE_ASSERT_NOTNULL(graph->AddEdge(split_nodes.calc_copy_sizes_node,
+                                   static_cast<int32_t>(kernel::CalcDeviceCopySizesOutputs::kAllocSize),
+                                   split_nodes.alloc_node, 1));
+
+  GE_ASSERT_NOTNULL(graph->AddEdge(split_nodes.alloc_node, 0, split_nodes.launch_copy_node,
+                                   static_cast<int32_t>(kernel::LaunchH2DCopyInputs::kDstAddress)));
+  GE_ASSERT_NOTNULL(graph->AddEdge(stream_edge->src, stream_edge->src_output, split_nodes.launch_copy_node,
+                                   static_cast<int32_t>(kernel::LaunchH2DCopyInputs::kStream)));
+  GE_ASSERT_NOTNULL(graph->AddEdge(addr_edge->src, addr_edge->src_output, split_nodes.launch_copy_node,
+                                   static_cast<int32_t>(kernel::LaunchH2DCopyInputs::kSrcAddress)));
+  GE_ASSERT_NOTNULL(graph->AddEdge(
+      split_nodes.calc_copy_sizes_node, static_cast<int32_t>(kernel::CalcDeviceCopySizesOutputs::kCopySize),
+      split_nodes.launch_copy_node, static_cast<int32_t>(kernel::LaunchH2DCopyInputs::kTensorSize)));
+  GE_ASSERT_SUCCESS(ge::ExecuteGraphUtils::CopyInCtrlEdges(copy_node, split_nodes.calc_copy_sizes_node));
+  return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus MoveDeviceCopyOutputEdges(ge::FastNode *const copy_node, size_t output_index,
+                                          ge::FastNode *const launch_copy_node) {
+  auto graph = copy_node->GetExtendInfo()->GetOwnerGraphBarePtr();
+  GE_ASSERT_NOTNULL(graph);
+  std::vector<ge::Edge<ge::FastNode> *> output_edges;
+  const auto &all_out_edges = copy_node->GetAllOutDataEdgesRef();
+  if (output_index < all_out_edges.size()) {
+    for (const auto edge : all_out_edges[output_index]) {
+      if (edge != nullptr) {
+        output_edges.emplace_back(edge);
+      }
+    }
+  }
+  for (const auto edge : output_edges) {
+    const auto dst_endpoint = ge::FastNodeUtils::GetDstEndpoint(edge);
+    GE_ASSERT_GRAPH_SUCCESS(graph->RemoveEdge(edge));
+    GE_ASSERT_NOTNULL(graph->AddEdge(launch_copy_node, 0, dst_endpoint.node, dst_endpoint.index));
+  }
+  return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus SplitMixedDeviceCopyNode(ge::FastNode *const copy_node, bool &changed) {
+  auto graph = copy_node->GetExtendInfo()->GetOwnerGraphBarePtr();
+  GE_ASSERT_NOTNULL(graph);
+  std::vector<ge::FastNode *> launch_copy_nodes;
+  const size_t output_num = copy_node->GetDataOutNum();
+  for (size_t i = 0U; i < output_num; ++i) {
+    const auto split_nodes = CreateSplitDeviceCopyNodes(graph, copy_node, i);
+    GE_ASSERT_SUCCESS(AddSplitDeviceCopyInputEdges(copy_node, i, split_nodes));
+    GE_ASSERT_SUCCESS(MoveDeviceCopyOutputEdges(copy_node, i, split_nodes.launch_copy_node));
+    GE_ASSERT_SUCCESS(ge::ExecuteGraphUtils::CopyOutCtrlEdges(copy_node, split_nodes.launch_copy_node));
+    launch_copy_nodes.emplace_back(split_nodes.launch_copy_node);
+  }
+  GE_ASSERT_SUCCESS(ge::ExecuteGraphUtils::IsolateNode(copy_node, {}));
+  GE_ASSERT_SUCCESS(ge::ExecuteGraphUtils::RemoveNodeWithoutRelink(graph, copy_node));
+  changed = changed || (output_num > 0U);
+  return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus SplitRemainingMixedDeviceCopyNodes(ge::ExecuteGraph *const graph, bool &changed) {
+  const auto copy_nodes = graph->GetAllNodes(IsMixedDeviceCopyNode);
+  for (const auto copy_node : copy_nodes) {
+    GE_ASSERT_SUCCESS(SplitMixedDeviceCopyNode(copy_node, changed));
+  }
+  return ge::GRAPH_SUCCESS;
+}
 }  // namespace
 
-ge::graphStatus CopyFlowLaunchFuse::Run(ge::ExecuteGraph *const graph, bool &changed) {
-  GE_TIMESTAMP_START(CopyFlowLaunchFuse);
+ge::graphStatus SplitMixedLaunchMemory::Run(ge::ExecuteGraph *const graph, bool &changed) {
+  GE_TIMESTAMP_START(SplitMixedLaunchMemory);
   const auto kernel_launch_nodes = graph->GetAllNodes(IsTargetLaunchNode);
   for (const auto node : kernel_launch_nodes) {
     std::vector<CopyNode> copy_nodes = {};
@@ -634,10 +805,11 @@ ge::graphStatus CopyFlowLaunchFuse::Run(ge::ExecuteGraph *const graph, bool &cha
         RemoveRedundanceCtrlFromCopyToConsumer(node->GetExtendInfo()->GetOwnerGraphBarePtr(), copy_nodes));
     GE_ASSERT_SUCCESS(FuseCopyNodes(node, copy_nodes, changed));
   }
+  GE_ASSERT_SUCCESS(SplitRemainingMixedDeviceCopyNodes(graph, changed));
   if (changed) {
-    ge::DumpGraph(graph, "AfterCopyFlowLaunch");
+    ge::DumpGraph(graph, "AfterSplitMixedLaunchMemory");
   }
-  GE_TIMESTAMP_EVENT_END(CopyFlowLaunchFuse, "Pass::CopyFlowLaunchFuse");
+  GE_TIMESTAMP_EVENT_END(SplitMixedLaunchMemory, "Pass::SplitMixedLaunchMemory");
   return ge::GRAPH_SUCCESS;
 }
 }  // namespace bg
