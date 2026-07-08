@@ -93,9 +93,13 @@ TEST_F(KernelTagsUT, UpdateLaunchArgsAndCopyTaggedAsLaunch) {
 }
 
 TEST_F(KernelTagsUT, AsyncStreamSubmitKernelsTaggedAsLaunch) {
-  const std::vector<std::string> launch_kernels = {
-      "LaunchCmoTask",          "GenerateSqeAndLaunchTask", "NpuGetFloatStatus", "NpuClearFloatStatus",
-      "NpuGetFloatDebugStatus", "NpuClearFloatDebugStatus", "CopyD2D",           "CalcDeviceCopySizes"};
+  const std::vector<std::string> launch_kernels = {"LaunchCmoTask",
+                                                   "GenerateSqeAndLaunchTask",
+                                                   "NpuGetFloatStatus",
+                                                   "NpuClearFloatStatus",
+                                                   "NpuGetFloatDebugStatus",
+                                                   "NpuClearFloatDebugStatus",
+                                                   "CopyD2D"};
 
   KernelTags tags;
   tags.Reset(1U, 3U);

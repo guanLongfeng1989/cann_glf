@@ -113,6 +113,12 @@ ge::graphStatus CalcCopyFlowAllocSizes(KernelContext *context) {
   GE_ASSERT_NOTNULL(sizes_data);
   size_t host_input_data_size = args->GetMergedCopySize();
   const auto max_host_input_data_len = kMaxHostInputDataLen + args->GetMergedCopySize();
+  if (static_cast<size_t>(CalcCopyFlowAllocSizesInputs::kAddrAndLengthStart) + (output_num * kSizeOfCopyToDevice) !=
+      context->GetInputNum()) {
+    GELOGE(ge::GRAPH_FAILED, "input num is not matched, input start %zu, output num %zu, total input num %zu",
+           static_cast<size_t>(CalcCopyFlowAllocSizesInputs::kAddrAndLengthStart), output_num, context->GetInputNum());
+    return ge::GRAPH_FAILED;
+  }
   for (size_t i = 0U; i < output_num; ++i) {
     sizes_data[i] = 0U;
     auto addr_index = i * kSizeOfCopyToDevice + static_cast<size_t>(CalcCopyFlowAllocSizesInputs::kAddrAndLengthStart);

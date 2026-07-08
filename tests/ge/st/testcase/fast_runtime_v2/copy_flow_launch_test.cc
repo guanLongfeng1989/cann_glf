@@ -19,6 +19,7 @@
 #include "runtime/model_v2_executor.h"
 #include "engine/aicore/fe_rt2_common.h"
 #include "common/bg_test.h"
+#include "common/summary_checker.h"
 #include "acl/acl_rt.h"
 #include "kernel/memory/caching_mem_allocator.h"
 #include "stub/gert_runtime_stub.h"
@@ -30,6 +31,17 @@
 #include "register/op_tiling/op_tiling_constants.h"
 #include "aicore/launch_kernel/rt_kernel_launch_args_ex.h"
 #include "common/topo_checker.h"
+#include "ge/ut/ge/runtime/fast_v2/common/tiling_fwk_data_helper.h"
+#include "core/utils/tensor_utils.h"
+#include "exe_graph/lowering/value_holder.h"
+#include "exe_graph/runtime/tiling_context.h"
+#include "faker/continuous_vector_builder.h"
+#include "faker/kernel_outputs_faker.h"
+#include "faker/kernel_run_context_facker.h"
+#include "kernel/common_kernel_impl/copy_flow_launch.h"
+#include "kernel/common_kernel_impl/memory_copy.h"
+#include "kernel/common_kernel_impl/tiling.h"
+#include "lowering/pass/copy_flow_launch_fuse.h"
 
 using namespace ge;
 namespace gert {
@@ -138,6 +150,78 @@ size_t GetArgsSizeNew(const NodePtr node, size_t l1_addr_num, size_t host_input_
   }
   return host_input_data_offset + merged_copy_size;
 }
+
+std::unique_ptr<uint8_t[]> BuildContinuousVector2D(const std::vector<std::vector<int32_t>> &vector_2d,
+                                                   size_t &total_size) {
+  total_size = ContinuousVectorVector::GetOverHeadLength(vector_2d.size());
+  for (const auto &inner_vec : vector_2d) {
+    size_t inner_vec_length = sizeof(ContinuousVector) + inner_vec.size() * sizeof(int32_t);
+    GE_ASSERT_TRUE(!ge::AddOverflow(total_size, inner_vec_length, total_size));
+  }
+  auto holder = ge::MakeUnique<uint8_t[]>(total_size);
+  auto cvv = new (holder.get()) ContinuousVectorVector();
+  GE_ASSERT_NOTNULL(cvv);
+  cvv->Init(vector_2d.size());
+  for (const auto &inner_vec : vector_2d) {
+    auto cv = cvv->Add<int32_t>(inner_vec.size());
+    GE_ASSERT_NOTNULL(cv);
+    auto data = reinterpret_cast<int32_t *>(cv->MutableData());
+    GE_ASSERT_NOTNULL(data);
+    for (size_t i = 0U; i < inner_vec.size(); ++i) {
+      data[i] = inner_vec[i];
+    }
+  }
+  return holder;
+}
+
+std::vector<bg::ValueHolderPtr> CreateCopyFlowFuseTiling() {
+  std::vector<bg::ValueHolderPtr> inputs = {
+      bg::ValueHolder::CreateFeed(0),
+      bg::ValueHolder::CreateFeed(0),
+      bg::ValueHolder::CreateFeed(0),
+      bg::ValueHolder::CreateSingleDataOutput("InnerData", {}),
+      bg::ValueHolder::CreateSingleDataOutput("InnerData", {}),
+      bg::ValueHolder::CreateSingleDataOutput("InnerData", {}),
+  };
+  return bg::ValueHolder::CreateDataOutput("Tiling", inputs, static_cast<size_t>(kernel::TilingExOutputIndex::kNum));
+}
+
+std::vector<bg::ValueHolderPtr> CreateCopyFlowFuseLaunchInputs() {
+  auto tiling_out = CreateCopyFlowFuseTiling();
+  return {bg::ValueHolder::CreateFeed(0),
+          bg::ValueHolder::CreateSingleDataOutput("InnerData", {}),
+          tiling_out[TilingContext::kOutputBlockDim],
+          bg::ValueHolder::CreateSingleDataOutput("InnerData", {}),
+          bg::ValueHolder::CreateSingleDataOutput("InnerData", {}),
+          bg::ValueHolder::CreateSingleDataOutput("InnerData", {}),
+          bg::ValueHolder::CreateSingleDataOutput("InnerData", {}),
+          tiling_out[TilingContext::kOutputScheduleMode],
+          bg::ValueHolder::CreateSingleDataOutput("InnerData", {}),
+          tiling_out[static_cast<size_t>(kernel::TilingExOutputIndex::kRtArg)],
+          bg::ValueHolder::CreateFeed(0),
+          bg::ValueHolder::CreateSingleDataOutput("InnerData", {})};
+}
+
+bg::ValueHolderPtr CreateCopyFlowFuseAllocBatchHbm() {
+  return bg::ValueHolder::CreateSingleDataOutput("AllocBatchHbm",
+                                                 {bg::ValueHolder::CreateFeed(0), bg::ValueHolder::CreateFeed(0)});
+}
+
+bg::ValueHolderPtr CreateCopyFlowFuseMakeSureTensorAtDevice() {
+  auto data = bg::ValueHolder::CreateFeed(0);
+  auto dt_holder = bg::ValueHolder::CreateConst("Hello", 5, true);
+  auto tensor_size = bg::ValueHolder::CreateSingleDataOutput("CalcTensorSizeFromStorage", {dt_holder, data});
+  auto split_outputs = bg::ValueHolder::CreateDataOutput("SplitTensor", {}, 2);
+  std::vector<bg::ValueHolderPtr> copy_inputs = {bg::ValueHolder::CreateFeed(0),
+                                                 bg::ValueHolder::CreateSingleDataOutput("InnerData", {}),
+                                                 split_outputs[1],
+                                                 tensor_size,
+                                                 split_outputs[0],
+                                                 bg::ValueHolder::CreateSingleDataOutput("InnerData", {})};
+  auto make_sure_tensor_at_device = bg::ValueHolder::CreateSingleDataOutput("MakeSureTensorAtDevice", copy_inputs);
+  bg::ValueHolder::CreateVoidGuarder("FreeMemory", make_sure_tensor_at_device, {});
+  return make_sure_tensor_at_device;
+}
 }  // namespace
 class GraphExecutorWithCopyFlowLaunchKernelUnitTest : public bg::BgTest {
  protected:
@@ -146,7 +230,158 @@ class GraphExecutorWithCopyFlowLaunchKernelUnitTest : public bg::BgTest {
     aclrtSetDevice(0);
   }
 };
+class CopyFlowLaunchCoverageSystemTest : public bg::BgTestAutoCreateFrame {};
 const std::string DynamicAtomicStubName = "DynamicAtomicBin";
+
+/**
+ * 用例描述：测试 CopyFlowLaunchFuse 将 MakeSureTensorAtDevice 拆分为计算申请大小、批量申请和 launch copy 三段节点
+ * 预置条件：构造 MakeSureTensorAtDevice 作为 LaunchKernelWithFlag 输入的 ExecuteGraph
+ * 测试步骤：执行 CopyFlowLaunchFuse pass，并检查图中新增节点和原 copy 节点删除情况
+ * 预期结果：图中生成 CalcCopyFlowAllocSizes、AllocBatchHbm、UpdateLaunchArgsAndCopy 三段节点
+ */
+TEST_F(CopyFlowLaunchCoverageSystemTest, CopyFlowLaunchFuse_SplitToCalcAllocAndUpdateLaunch) {
+  auto make_sure_tensor_at_device = CreateCopyFlowFuseMakeSureTensorAtDevice();
+  auto launch_kernel_inputs = CreateCopyFlowFuseLaunchInputs();
+  launch_kernel_inputs.emplace_back(make_sure_tensor_at_device);
+  launch_kernel_inputs.emplace_back(CreateCopyFlowFuseAllocBatchHbm());
+  auto launch_kernel = bg::ValueHolder::CreateSingleDataOutput("LaunchKernelWithFlag", launch_kernel_inputs);
+
+  auto frame = bg::ValueHolder::PopGraphFrame({launch_kernel}, {});
+  ASSERT_NE(frame, nullptr);
+  auto graph = frame->GetExecuteGraph();
+  ASSERT_NE(graph, nullptr);
+
+  bool changed = false;
+  ASSERT_EQ(bg::CopyFlowLaunchFuse().Run(graph.get(), changed), ge::GRAPH_SUCCESS);
+  EXPECT_TRUE(changed);
+  EXPECT_EQ(ExeGraphSummaryChecker(graph.get())
+                .StrictDirectNodeTypes({{"AllocBatchHbm", 2},
+                                        {"CalcCopyFlowAllocSizes", 1},
+                                        {"CalcTensorSizeFromStorage", 1},
+                                        {"Const", 3},
+                                        {"Data", 9},
+                                        {"FreeMemory", 1},
+                                        {"InnerData", 12},
+                                        {"LaunchKernelWithFlag", 1},
+                                        {"NetOutput", 1},
+                                        {"SplitTensor", 1},
+                                        {"Tiling", 1},
+                                        {"UpdateLaunchArgsAndCopy", 1}}),
+            "success");
+}
+
+/**
+ * 用例描述：测试拆分后的 CopyFlowLaunch runtime kernel 可覆盖设备输入、已分配 HBM 拷贝和随路拷贝路径
+ * 预置条件：构造 1 个 device 输入、2 个 host 输入及 AllocBatchHbm 输出地址
+ * 测试步骤：依次执行 CalcCopyFlowAllocSizes 和 UpdateLaunchArgsAndCopy kernel
+ * 预期结果：申请大小计算正确，device 输入共享原地址，已分配 HBM 输入共享分配地址，剩余 host 输入记录到 launch 参数
+ */
+TEST_F(CopyFlowLaunchCoverageSystemTest, SplitCopyFlowLaunchKernels_RunAllCopyPaths) {
+  GertRuntimeStub runtime_stub;
+  auto device_tensor = TensorFaker().Placement(kOnDeviceHbm).Shape({10, 20}).Build();
+  auto device_shape = device_tensor.GetTensor()->GetShape();
+  auto device_type = device_tensor.GetTensor()->GetDataType();
+  auto device_size = ge::RoundUp(ge::GetSizeInBytes(device_shape.GetStorageShape().GetShapeSize(), device_type), 512);
+  GertTensorData device_data;
+  TensorUtils::RefTdToGtd(device_tensor.GetTensor()->GetTensorData(), -1, device_data);
+
+  auto small_host_tensor =
+      TensorFaker().Placement(kOnHost).Shape({}).DataType(ge::DT_INT32).Value<int32_t>({7}).Build();
+  auto small_host_shape = small_host_tensor.GetTensor()->GetShape();
+  auto small_host_type = small_host_tensor.GetTensor()->GetDataType();
+  auto small_host_size =
+      ge::RoundUp(ge::GetSizeInBytes(small_host_shape.GetStorageShape().GetShapeSize(), small_host_type), 512);
+  GertTensorData small_host_data;
+  TensorUtils::RefTdToGtd(small_host_tensor.GetTensor()->GetTensorData(), -1, small_host_data);
+
+  auto large_host_tensor = TensorFaker().Placement(kOnHost).Shape({10, 20}).Build();
+  auto large_host_shape = large_host_tensor.GetTensor()->GetShape();
+  auto large_host_type = large_host_tensor.GetTensor()->GetDataType();
+  auto large_host_size =
+      ge::RoundUp(ge::GetSizeInBytes(large_host_shape.GetStorageShape().GetShapeSize(), large_host_type), 512);
+  GertTensorData large_host_data;
+  TensorUtils::RefTdToGtd(large_host_tensor.GetTensor()->GetTensorData(), -1, large_host_data);
+
+  size_t output_num = 3U;
+  auto launch_args = CreateLaunchArg(output_num, output_num);
+  auto calc_outputs = OutputsHolder::Fake(1);
+  auto calc_context_holder =
+      KernelRunContextFaker()
+          .KernelIONum(static_cast<size_t>(kernel::CalcCopyFlowAllocSizesInputs::kAddrAndLengthStart) +
+                           output_num * kernel::kSizeOfCopyToDevice,
+                       1)
+          .Inputs(std::vector<void *>(
+              {reinterpret_cast<void *>(output_num), launch_args.get(), &device_data,
+               reinterpret_cast<void *>(device_size), &device_shape, reinterpret_cast<void *>(device_type),
+               &small_host_data, reinterpret_cast<void *>(small_host_size), &small_host_shape,
+               reinterpret_cast<void *>(small_host_type), &large_host_data, reinterpret_cast<void *>(large_host_size),
+               &large_host_shape, reinterpret_cast<void *>(large_host_type)}))
+          .Outputs(calc_outputs.pointer)
+          .Build();
+
+  auto calc_context = calc_context_holder.GetContext<KernelContext>();
+  auto calc_funcs = KernelRegistry::GetInstance().FindKernelFuncs(kernel::kCalcCopyFlowAllocSizes);
+  ASSERT_NE(calc_funcs, nullptr);
+  ASSERT_NE(calc_funcs->outputs_creator, nullptr);
+  ASSERT_NE(calc_funcs->run_func, nullptr);
+  ASSERT_EQ(calc_funcs->outputs_creator(nullptr, calc_context), ge::GRAPH_SUCCESS);
+  ASSERT_EQ(calc_funcs->run_func(calc_context), ge::GRAPH_SUCCESS);
+  auto alloc_sizes = calc_context->GetOutputPointer<TypedContinuousVector<size_t>>(0U);
+  ASSERT_NE(alloc_sizes, nullptr);
+  ASSERT_EQ(alloc_sizes->GetSize(), output_num);
+  EXPECT_EQ(alloc_sizes->GetData()[0], 0U);
+  EXPECT_EQ(alloc_sizes->GetData()[1], 0U);
+  EXPECT_EQ(alloc_sizes->GetData()[2], large_host_size);
+
+  auto allocated_tensor = TensorFaker().Placement(kOnDeviceHbm).Shape({10, 20}).Build();
+  GertTensorData allocated_data;
+  TensorUtils::RefTdToGtd(allocated_tensor.GetTensor()->GetTensorData(), -1, allocated_data);
+  GertTensorData empty_alloc_data;
+  auto alloc_addrs_holder =
+      ContinuousVectorBuilder::Create<GertTensorData *>({nullptr, &empty_alloc_data, &allocated_data});
+
+  std::vector<std::vector<int32_t>> host_inputs_addr_index = {{0}, {1}, {2}};
+  size_t cvv_total_size = 0U;
+  auto const_index_data = BuildContinuousVector2D(host_inputs_addr_index, cvv_total_size);
+  auto update_outputs = OutputsHolder::Fake(output_num);
+  auto update_context_holder =
+      KernelRunContextFaker()
+          .KernelIONum(static_cast<size_t>(kernel::UpdateLaunchArgsAndCopyInputs::kAddrAndLengthStart) +
+                           output_num * kernel::kSizeOfCopyToDevice,
+                       output_num)
+          .Inputs(std::vector<void *>(
+              {reinterpret_cast<void *>(output_num), const_index_data.get(), launch_args.get(),
+               reinterpret_cast<void *>(0x11), alloc_addrs_holder.get(), &device_data,
+               reinterpret_cast<void *>(device_size), &device_shape, reinterpret_cast<void *>(device_type),
+               &small_host_data, reinterpret_cast<void *>(small_host_size), &small_host_shape,
+               reinterpret_cast<void *>(small_host_type), &large_host_data, reinterpret_cast<void *>(large_host_size),
+               &large_host_shape, reinterpret_cast<void *>(large_host_type)}))
+          .Outputs(update_outputs.pointer)
+          .Build();
+
+  auto update_context = update_context_holder.GetContext<KernelContext>();
+  auto update_funcs = KernelRegistry::GetInstance().FindKernelFuncs(kernel::kUpdateLaunchArgsAndCopy);
+  ASSERT_NE(update_funcs, nullptr);
+  ASSERT_NE(update_funcs->outputs_creator, nullptr);
+  ASSERT_NE(update_funcs->run_func, nullptr);
+  ASSERT_EQ(update_funcs->outputs_creator(nullptr, update_context), ge::GRAPH_SUCCESS);
+  ASSERT_EQ(update_funcs->run_func(update_context), ge::GRAPH_SUCCESS);
+
+  auto addr_start = static_cast<size_t>(kernel::CopyFlowLaunchOutputs::kAddress);
+  auto out_device_data = update_context->GetOutputPointer<GertTensorData>(addr_start);
+  auto out_allocated_data = update_context->GetOutputPointer<GertTensorData>(addr_start + 2U);
+  ASSERT_NE(out_device_data, nullptr);
+  ASSERT_NE(out_allocated_data, nullptr);
+  EXPECT_EQ(out_device_data->GetAddr(), device_tensor.GetTensor()->GetAddr());
+  EXPECT_EQ(out_allocated_data->GetAddr(), allocated_tensor.GetTensor()->GetAddr());
+
+  auto args = update_context->MutableInputPointer<gert::RtKernelLaunchArgsEx>(
+      static_cast<size_t>(kernel::UpdateLaunchArgsAndCopyInputs::kRtArg));
+  ASSERT_NE(args, nullptr);
+  EXPECT_EQ(args->GetBase()->hostInputInfoNum, 1);
+  calc_context_holder.FreeAll();
+  update_context_holder.FreeAll();
+}
 
 TEST_F(GraphExecutorWithCopyFlowLaunchKernelUnitTest, SingleNodeAiCore_CopyFlowLaunch_WithOneFlowLaunch) {
   auto graph = ShareGraph::BuildSingleNodeGraph();
