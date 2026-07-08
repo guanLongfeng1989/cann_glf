@@ -14,6 +14,7 @@ set(COMMON_COMPILE_OPTIONS
   -Wextra
   -Wno-unused-parameter
 )
+set(CPP_GE_UTILS_DIR "${CMAKE_SOURCE_DIR}/../cpp/ge/utils")
 
 set(ASCEND_HOME_PATH_OVERRIDE "" CACHE PATH "Optional ASCEND_HOME_PATH override")
 if(ASCEND_HOME_PATH_OVERRIDE)
@@ -30,13 +31,18 @@ endif()
 
 add_library(add_python_custom_kernel_loader SHARED
   ge/kernel_loader.cpp
+  "${CPP_GE_UTILS_DIR}/rtc_kernel_loader.cpp"
 )
 target_compile_options(add_python_custom_kernel_loader PRIVATE ${COMMON_COMPILE_OPTIONS})
 target_compile_definitions(add_python_custom_kernel_loader PRIVATE _GLIBCXX_USE_CXX11_ABI=0)
+target_include_directories(add_python_custom_kernel_loader PRIVATE
+  "${CPP_GE_UTILS_DIR}"
+)
 
 if(ASCEND_HOME_PATH)
   target_include_directories(add_python_custom_kernel_loader PRIVATE
     "${ASCEND_HOME_PATH}/include"
+    "${ASCEND_HOME_PATH}/include/external"
   )
   target_link_directories(add_python_custom_kernel_loader PRIVATE "${ASCEND_HOME_PATH}/lib64")
   target_link_libraries(add_python_custom_kernel_loader PRIVATE

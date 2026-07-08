@@ -12,23 +12,15 @@
 
 import atexit
 import ctypes
-import os
 from pathlib import Path
-import threading
 
 from ge.custom_op import EagerExecuteOp, register_custom_op
 
 
 _KERNEL_NAME = "add_custom"
 _KERNEL_BLOCK_SIZE = 1024
-_KERNEL_SOURCE_ENV = "ADD_CUSTOM_KERNEL_SOURCE_PATH"
-_KERNEL_LOADER_ENV = "ADD_CUSTOM_KERNEL_LOADER_PATH"
 _ACL_MEM_MALLOC_NORMAL_ONLY = 2
 _ACL_MEMCPY_HOST_TO_DEVICE = 1
-_KERNEL_LOCK = threading.Lock()
-_KERNEL_LOADER = None
-_FUNC_HANDLE = None
-_DEV_ARGS = []
 
 
 class _AddKernelArgs(ctypes.Structure):
@@ -53,85 +45,59 @@ def _check_ret(ret, action: str) -> None:
 
 
 def _get_kernel_source_path() -> Path:
-    path = os.environ.get(_KERNEL_SOURCE_ENV)
-    if not path:
-        path = str(
-            Path(__file__).resolve().parents[2]
-            / "cpp"
-            / "add_custom_kernel"
-            / "add_custom.asc"
-        )
-    kernel_source_path = Path(path).resolve()
+    kernel_source_path = (
+        Path(__file__).resolve().parents[2]
+        / "cpp"
+        / "add_custom_kernel"
+        / "add_custom.asc"
+    )
     if not kernel_source_path.is_file():
         raise RuntimeError("kernel source not found: {}".format(kernel_source_path))
     return kernel_source_path
 
 
 def _get_kernel_loader_path() -> Path:
-    path = os.environ.get(_KERNEL_LOADER_ENV)
-    if not path:
-        path = str(
-            Path(__file__).resolve().parents[1]
-            / "build"
-            / "libadd_python_custom_kernel_loader.so"
-        )
-    kernel_loader_path = Path(path).resolve()
+    kernel_loader_path = (
+        Path(__file__).resolve().parents[1]
+        / "build"
+        / "libadd_python_custom_kernel_loader.so"
+    )
     if not kernel_loader_path.is_file():
         raise RuntimeError("kernel loader not found: {}".format(kernel_loader_path))
     return kernel_loader_path
 
 
-def _cleanup_kernel():
-    global _KERNEL_LOADER, _FUNC_HANDLE, _DEV_ARGS
-    try:
-        import acl  # pylint: disable=import-outside-toplevel
+def _load_kernel():
+    kernel_source_path = _get_kernel_source_path()
+    kernel_loader_path = _get_kernel_loader_path()
+    kernel_loader = ctypes.CDLL(str(kernel_loader_path))
+    kernel_loader.GetAddCustomFuncHandle.argtypes = [
+        ctypes.c_char_p,
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    kernel_loader.GetAddCustomFuncHandle.restype = ctypes.c_int
+    kernel_loader.UnloadAddCustomKernel.argtypes = []
+    kernel_loader.UnloadAddCustomKernel.restype = None
 
-        for dev_args in _DEV_ARGS:
-            acl.rt.free(dev_args)
-        _DEV_ARGS = []
-        if _KERNEL_LOADER is not None:
-            _KERNEL_LOADER.UnloadAddCustomKernel()
-    except Exception:
-        pass
-    _FUNC_HANDLE = None
-    _KERNEL_LOADER = None
-
-
-def _ensure_func_handle() -> int:
-    global _KERNEL_LOADER, _FUNC_HANDLE
-    if _FUNC_HANDLE is not None:
-        return _FUNC_HANDLE
-
-    with _KERNEL_LOCK:
-        if _FUNC_HANDLE is not None:
-            return _FUNC_HANDLE
-
-        kernel_source_path = _get_kernel_source_path()
-        kernel_loader_path = _get_kernel_loader_path()
-        _KERNEL_LOADER = ctypes.CDLL(str(kernel_loader_path))
-        _KERNEL_LOADER.GetAddCustomFuncHandle.argtypes = [
-            ctypes.c_char_p,
-            ctypes.POINTER(ctypes.c_void_p),
-        ]
-        _KERNEL_LOADER.GetAddCustomFuncHandle.restype = ctypes.c_int
-        _KERNEL_LOADER.UnloadAddCustomKernel.argtypes = []
-        _KERNEL_LOADER.UnloadAddCustomKernel.restype = None
-
-        func_handle = ctypes.c_void_p()
-        ret = _KERNEL_LOADER.GetAddCustomFuncHandle(
-            str(kernel_source_path).encode(), ctypes.byref(func_handle)
+    func_handle = ctypes.c_void_p()
+    ret = kernel_loader.GetAddCustomFuncHandle(
+        str(kernel_source_path).encode(), ctypes.byref(func_handle)
+    )
+    _check_ret(ret, "GetAddCustomFuncHandle")
+    if not func_handle.value:
+        raise RuntimeError("GetAddCustomFuncHandle returned null func handle")
+    print(
+        "[PythonCustomOp] loaded kernel loader={}, source={}, kernel={}".format(
+            kernel_loader_path, kernel_source_path, _KERNEL_NAME
         )
-        _check_ret(ret, "GetAddCustomFuncHandle")
-        if not func_handle.value:
-            raise RuntimeError("GetAddCustomFuncHandle returned null func handle")
-        _FUNC_HANDLE = int(func_handle.value)
-        atexit.register(_cleanup_kernel)
-        print(
-            "[PythonCustomOp] loaded kernel loader={}, source={}, kernel={}".format(
-                kernel_loader_path, kernel_source_path, _KERNEL_NAME
-            )
-        )
-        return _FUNC_HANDLE
+    )
+
+    def unload_kernel():
+        print("[PythonCustomOp] unload kernel loader")
+        kernel_loader.UnloadAddCustomKernel()
+
+    atexit.register(unload_kernel)
+    return int(func_handle.value)
 
 
 def _malloc_device_args(host_args: _AddKernelArgs):
@@ -158,7 +124,6 @@ def _malloc_device_args(host_args: _AddKernelArgs):
 @register_custom_op(op_type="AddPythonCustomOp")
 class AddPythonCustomOp(EagerExecuteOp):
     def execute(self, ctx):
-        global _DEV_ARGS
         input_x = ctx.get_input_tensor(0)
         input_y = ctx.get_input_tensor(1)
         output_z = ctx.malloc_output_tensor(
@@ -172,7 +137,7 @@ class AddPythonCustomOp(EagerExecuteOp):
                 )
             )
         num_blocks = element_count // _KERNEL_BLOCK_SIZE
-        func_handle = _ensure_func_handle()
+        func_handle = _load_kernel()
         host_args = _AddKernelArgs(
             int(input_x.addr), int(input_y.addr), int(output_z.addr)
         )
@@ -201,7 +166,7 @@ class AddPythonCustomOp(EagerExecuteOp):
             )
         )
 
-        import acl  # pylint: disable=import-outside-toplevel
+        import acl
 
         ret = acl.rt.launch_kernel(
             func_handle,
@@ -214,5 +179,4 @@ class AddPythonCustomOp(EagerExecuteOp):
         if ret != 0:
             acl.rt.free(dev_args)
             return False
-        _DEV_ARGS.append(dev_args)
         return True
