@@ -1015,6 +1015,7 @@ cp ./temp_udf_st/build/_test/X86/release/func_pp1_release.tar.gz ./temp_udf_st/b
   }
 
   void SetUp() {
+    mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
     const auto env_ptr = getenv("LD_PRELOAD");
     if (env_ptr != nullptr) {
       env = env_ptr;
@@ -2901,6 +2902,7 @@ TEST_F(STEST_helper_runtime, TestDeployWithFlow) {
 }
 
 TEST_F(STEST_helper_runtime, TestDeployHostCpuDynamicModel) {
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   MmpaStub::GetInstance().SetImpl(std::make_shared<MockMmpaForHeterogeneousRuntime>());
   RuntimeStub::SetInstance(std::make_shared<MockRuntime>());
 
@@ -3050,6 +3052,7 @@ void RestoreFile(const char *path) {
 
   std::remove(new_file_path.c_str());
   std::rename(bk_file_path.c_str(), new_file_path.c_str());
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
 }
 
 TEST_F(STEST_helper_runtime, TestDeployHeterogeneousModelMaintenanceCfg) {

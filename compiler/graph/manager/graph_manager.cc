@@ -1594,7 +1594,7 @@ Status GraphManager::StartForRunGraph(const GraphNodePtr &graph_node, const std:
     std::vector<GeShape> hint_shape;
     GE_ASSERT_SUCCESS(ParseHintInputShape(hint_shape));
     std::vector<GeTensor> ge_tensor_inputs;
-    bool is_enable_autofuse = GetAutofuseFlagValue(kAutoFuseEnableOption) == "true";
+    bool is_enable_autofuse = IsAutofuseOpen();
     // Adapt to offline compile autofuse scenarios
     if (is_enable_autofuse && inputs.empty()) {
       // static scene & dynamic atc scene

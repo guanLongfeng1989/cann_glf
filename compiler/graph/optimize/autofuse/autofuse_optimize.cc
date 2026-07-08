@@ -31,7 +31,6 @@
 namespace ge {
 namespace {
 constexpr char const *kCastInsertBeforeAutoFuse = "_is_insert_before_autofuse";
-constexpr char const *kAutoFuseEnableOption = "--enable_autofuse";
 
 Status InsertCastForDataTypeUnconsistantNode(const ge::ComputeGraphPtr &compute_graph) {
   size_t insert_cast_op_count = 0UL;
@@ -171,14 +170,6 @@ Status DeleteCastForDataTypeUnconsistantNode(const ge::ComputeGraphPtr &compute_
   }
   return GRAPH_SUCCESS;
 }
-bool IsEnableAutofuse() {
-  // 新的自动融合配置选项
-  if (GetAutofuseFlagValue(kAutoFuseEnableOption) == "true") {
-    return true;
-  }
-  GELOGI("Option --enable_autofuse=true is not set in env AUTOFUSE_FLAGS, skip autofuse.");
-  return false;
-}
 }  // namespace
 
 Status AutofuseOptimize::PreProcess(const ge::ComputeGraphPtr &compute_graph) const {
@@ -202,7 +193,7 @@ Status AutofuseOptimize::PostProcess(const ge::ComputeGraphPtr &compute_graph) c
 }
 
 Status AutofuseOptimize::Run(const ge::ComputeGraphPtr &compute_graph, const std::vector<GeTensor> &inputs) const {
-  if (!IsEnableAutofuse()) {
+  if (!IsAutofuseOpen()) {
     GELOGI("Auto fuse env is disable, skip it.");
     return GRAPH_SUCCESS;
   }
