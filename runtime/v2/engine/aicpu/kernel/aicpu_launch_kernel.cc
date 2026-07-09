@@ -268,7 +268,7 @@ ge::graphStatus AicpuLaunchTfKernel(KernelContext *context) {
   auto node_type = context->GetInputValue<char_t *>(static_cast<size_t>(AicpuTfLaunch::kNodeType));
   GE_ASSERT_NOTNULL(node_type);
   const auto &op_name = args_handler->GetNodeName();
-  if (!OpJsonBinHandler::IsSupportBinHandle() || *bin_handle == nullptr) {
+  if (*bin_handle == nullptr) {
     GELOGI("launch tf kernel %s with compatible.", op_name.c_str());
     const auto &arg_ex = args_handler->GetArgsEx();
     GE_ASSERT_RT_OK(rtAicpuKernelLaunchExWithArgs(rtKernelType_t::KERNEL_TYPE_FWK, op_name.c_str(), 1U, &arg_ex,
@@ -339,8 +339,7 @@ ge::graphStatus AicpuLaunchCCKernel(KernelContext *context) {
   uint32_t flag = RT_KERNEL_DEFAULT;
   uint32_t rt_kernel_type = static_cast<uint32_t>(rtKernelType_t::KERNEL_TYPE_AICPU);
   const auto &op_name = args_handler->GetNodeName();
-  if ((kernel_type == ccKernelType::CUST_AI_CPU) || (!OpJsonBinHandler::IsSupportBinHandle()) ||
-      (*bin_handle == nullptr)) {
+  if ((kernel_type == ccKernelType::CUST_AI_CPU) || (*bin_handle == nullptr)) {
     if (kernel_type == ccKernelType::CUST_AI_CPU) {
       flag |= static_cast<uint32_t>(RT_KERNEL_CUSTOM_AICPU);
       rt_kernel_type = static_cast<uint32_t>(rtKernelType_t::KERNEL_TYPE_AICPU_CUSTOM);

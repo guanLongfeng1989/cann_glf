@@ -36,14 +36,9 @@ class OpJsonBinHandler {
     return bin_handle_;
   }
 
-  static bool IsSupportBinHandle();
-
  private:
   mutable std::shared_mutex bin_mutex_{};
   rtBinHandle bin_handle_ = nullptr;
-
-  static bool is_support_;
-  static std::once_flag init_flag_;
 };
 
 class OpDataBinHandler {
