@@ -197,7 +197,7 @@ class SliceSchedulerTest : public testing::Test {
     mmSetEnv("ENABLE_RUNTIME_V2", &(runtime2_env[0U]), static_cast<uint32_t>(MMPA_MAX_PATH));
     unsetenv("ASCEND_OPP_PATH");
     unsetenv("ENABLE_DYNAMIC_SHAPE_MULTI_STREAM");
-    unsetenv("AUTOFUSE_FLAGS");
+    mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
 
     runtime_stub_.GetSlogStub().Clear();
     MockRuntime::Reset();

@@ -28,7 +28,9 @@ using namespace testing;
 using namespace ge;
 class TestSwapSpacePass : public testing::Test {
  protected:
-  void SetUp() {}
+  void SetUp() {
+    mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
+  }
   void TearDown() {
     ge::GetThreadLocalContext().SetGraphOption({});
   }

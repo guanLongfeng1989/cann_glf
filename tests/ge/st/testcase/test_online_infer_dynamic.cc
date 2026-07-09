@@ -1117,7 +1117,7 @@ TEST_F(OnlineInferTest, online_infer_hybrid_mode) {
                                              {"ge.dynamicNodeType", "1"}};
   setenv("AUTOFUSE_FLAGS", "--enable_autofuse=true;--experimental_enable_jit_executor_v2=true", 1);
   EXPECT_EQ(session.AddGraph(10, graph, options), FAILED);
-  unsetenv("AUTOFUSE_FLAGS");
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   auto ret = session.AddGraph(10, graph, options);
   EXPECT_EQ(ret, SUCCESS);
   // build input tensor

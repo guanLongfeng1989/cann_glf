@@ -946,7 +946,7 @@ TEST_F(GeApiV2Test, test_ExecuteGraphWithStreamAsync_with_hint_option) {
     EXPECT_EQ(SUCCESS, session.RunGraphWithStreamAsync(graph_id, stream, gert_inputs, gert_outputs));
     runtime_stub.Clear();
   }
-  unsetenv("AUTOFUSE_FLAGS");
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   mmSetEnv("ASCEND_OPP_PATH", old_opp_path_env, 1);
   mmSetEnv("LD_LIBRARY_PATH", old_ld_path_env, 1);
 }
