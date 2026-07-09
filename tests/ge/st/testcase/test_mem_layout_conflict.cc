@@ -41,12 +41,14 @@ class MemLayoutConflictTest : public testing::Test {
     ge_env.InstallDefault();
 
     mmSetEnv(kEnvValue, "", 1);
+    mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   }
 
   void TearDown() {
     ge::GetThreadLocalContext().SetGlobalOption(global_options_);
     ge::GetThreadLocalContext().SetGraphOption(graph_options_);
     ge::GetThreadLocalContext().SetSessionOption(session_options_);
+    mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   }
   std::map<std::string, std::string> global_options_;
   std::map<std::string, std::string> graph_options_;

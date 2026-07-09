@@ -65,6 +65,7 @@ Graph BuildConstantGraph(const std::string &name) {
 
 class BuildCacheTest : public testing::Test {
   void SetUp() {
+    mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
     system("mkdir ./build_cache_dir");
   }
   void TearDown() {

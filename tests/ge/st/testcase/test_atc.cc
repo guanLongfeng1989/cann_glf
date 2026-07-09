@@ -899,7 +899,6 @@ TEST_F(AtcCommonSTest, pb_model_with_weight_invalid) {
 //   auto ret = main_impl(sizeof(argv)/sizeof(argv[0]), argv);
 //   EXPECT_EQ(ret, 0);
 //   ReInitGe(); // the main_impl will call GEFinalize, so re-init after call it
-//   unsetenv("AUTOFUSE_FLAGS");
 //   unsetenv("ASCEND_OPP_PATH");
 // }
 
@@ -1393,7 +1392,7 @@ TEST_F(AtcCommonSTest, pb_model_generate_om_model_autofuse_shpae_index_invalid) 
   auto ret = main_impl(sizeof(argv) / sizeof(argv[0]), argv);
   EXPECT_EQ(ret, 0);
   ReInitGe();  // the main_impl will call GEFinalize, so re-init after call it
-  unsetenv("AUTOFUSE_FLAGS");
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   unsetenv("ASCEND_OPP_PATH");
 }
 
@@ -1423,7 +1422,7 @@ TEST_F(AtcCommonSTest, pb_model_generate_om_model_autofuse_dyna_shape) {
   auto ret = main_impl(sizeof(argv) / sizeof(argv[0]), argv);
   EXPECT_EQ(ret, 0);
   ReInitGe();  // the main_impl will call GEFinalize, so re-init after call it
-  unsetenv("AUTOFUSE_FLAGS");
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   unsetenv("ASCEND_OPP_PATH");
 }
 
@@ -1454,7 +1453,7 @@ TEST_F(AtcCommonSTest, pb_model_generate_om_model_hint_shape_with_dyna_param_fai
   auto ret = main_impl(sizeof(argv) / sizeof(argv[0]), argv);
   EXPECT_EQ(ret, -1);
   ReInitGe();  // the main_impl will call GEFinalize, so re-init after call it
-  unsetenv("AUTOFUSE_FLAGS");
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   unsetenv("ASCEND_OPP_PATH");
 }
 
@@ -1710,7 +1709,6 @@ TEST_F(AtcCommonSTest, pb_model_input_shape_dynamic) {
 //   auto ret = main_impl(sizeof(argv)/sizeof(argv[0]), argv);
 //   EXPECT_EQ(ret, 0);
 //   ReInitGe(); // the main_impl will call GEFinalize, so re-init after call it
-//   unsetenv("AUTOFUSE_FLAGS");
 //   unsetenv("ASCEND_OPP_PATH");
 // }
 

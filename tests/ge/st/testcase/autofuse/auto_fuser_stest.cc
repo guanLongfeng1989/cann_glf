@@ -41,7 +41,7 @@ class AutofuserUT : public testing::Test {
     setenv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
   }
   void TearDown() override {
-    unsetenv("AUTOFUSE_FLAGS");
+    mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   }
 };
 

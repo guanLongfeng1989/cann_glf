@@ -664,6 +664,7 @@ TEST_F(UtestGeGenerator, BuildSingleOpModel) {
 }
 
 TEST_F(UtestGeGenerator, GenerateModel) {
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   InitGeLib();
   auto &instance = GeGenerator::GetInstance();
   std::map<std::string, std::string> options;
@@ -679,6 +680,7 @@ TEST_F(UtestGeGenerator, GenerateModel) {
   EXPECT_EQ(instance.GenerateModel(graph, file_name_prefix, inputs, model, is_offline), SUCCESS);
   EXPECT_EQ(instance.Finalize(), SUCCESS);
   FinalizeGeLib();
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestGeGenerator, BuildSingleOp) {
@@ -873,6 +875,7 @@ TEST_F(UtestGeGenerator, CheckForSingleOp) {
 }
 
 TEST_F(UtestGeGenerator, GenerateModelAndDumpBuildGraph) {
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   InitGeLib();
   auto &instance = GeGenerator::GetInstance();
   std::map<std::string, std::string> options;
@@ -891,9 +894,11 @@ TEST_F(UtestGeGenerator, GenerateModelAndDumpBuildGraph) {
   GetThreadLocalContext().SetGraphOption(graph_option);
   EXPECT_EQ(instance.Finalize(), SUCCESS);
   FinalizeGeLib();
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestGeGenerator, GenerateModelOfflineUnknownShapeInvalidHostEnvFails) {
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   InitGeLib();
   auto &instance = GeGenerator::GetInstance();
   ASSERT_EQ(instance.Initialize({}), SUCCESS);
@@ -922,9 +927,11 @@ TEST_F(UtestGeGenerator, GenerateModelOfflineUnknownShapeInvalidHostEnvFails) {
   GetThreadLocalContext().SetGraphOption(graph_options);
   (void)instance.Finalize();
   FinalizeGeLib();
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestGeGenerator, GenerateFlowModelSetOmSysInfo_fail) {
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=false", 1);
   const auto back_up = GEThreadLocalContext().GetAllGraphOptions();
   InitGeLib();
   auto &instance = GeGenerator::GetInstance();
@@ -959,6 +966,7 @@ TEST_F(UtestGeGenerator, GenerateFlowModelSetOmSysInfo_fail) {
   EXPECT_EQ(instance.Finalize(), SUCCESS);
   FinalizeGeLib();
   ge::GEThreadLocalContext().SetGraphOption(back_up);
+  unsetenv("AUTOFUSE_FLAGS");
 }
 
 TEST_F(UtestGeGenerator, test_build_single_op_aicpu_dynamic_online) {
