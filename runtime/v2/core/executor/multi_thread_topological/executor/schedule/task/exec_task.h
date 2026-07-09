@@ -23,6 +23,7 @@
 #include "framework/common/debug/ge_log.h"
 
 namespace gert {
+class TaskScheduler;
 class ExecTask : public LinkNode<ExecTask> {
  public:
   ExecTask() = default;
@@ -61,9 +62,7 @@ class ExecTask : public LinkNode<ExecTask> {
   long long GetPriority() const {
     return priority_;
   }
-  void SetType(ExecTaskType type) {
-    this->type_ = type;
-  }
+  void SetType(ExecTaskType type);
   void SetTaskId(size_t id) {
     task_id_ = id;
   }
@@ -90,7 +89,7 @@ class ExecTask : public LinkNode<ExecTask> {
     indegree_.store(indegree, std::memory_order_release);
   }
   void SubIndegree();
-  bool IsReady();
+  bool IsReady() const;
   void ReInit() {
     is_gen_watcher_ = false;
     indegree_.store(indegree_backup_);
@@ -126,12 +125,35 @@ class ExecTask : public LinkNode<ExecTask> {
     return is_gen_watcher_after_execute_;
   }
 
+  void SetScheduler(TaskScheduler *scheduler) {
+    scheduler_ = scheduler;
+  }
+
+  TaskScheduler *GetScheduler() const {
+    return scheduler_;
+  }
+
+  void SetLaunchSubmittedWaterline(size_t waterline) {
+    launch_submitted_waterline_ = waterline;
+  }
+
+  size_t GetLaunchSubmittedWaterline() const {
+    return launch_submitted_waterline_;
+  }
+
  private:
+  void UpdateNeedWaitLaunchSubmittedBeforeExecute(const Node *node);
+  ge::Status WaitLaunchSubmittedBeforeExecute() const;
   size_t task_id_{0U};
   ExecTaskType type_{ExecTaskType::NORMAL};
   ge::graphStatus kernel_ret_{ge::GRAPH_FAILED};
   std::vector<Node *> task_node_list_;
   std::vector<ExecTask *> watcher_tasks_;
+  // 多线程执行中用于同步内存侧任务与 Launch 提交时序的调度器上下文。
+  TaskScheduler *scheduler_{nullptr};
+  size_t launch_submitted_waterline_{0U};
+  // 混合 kernel 运行在 memory worker 上，但可能提交异步任务，执行前需要等待 Launch 水位线。
+  bool need_wait_launch_submitted_before_execute_{false};
   // 实际执行时的入度
   std::atomic<int64_t> indegree_{0U};
   // 判断是否退出

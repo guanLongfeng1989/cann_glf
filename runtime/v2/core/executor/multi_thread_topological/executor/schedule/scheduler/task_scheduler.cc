@@ -19,6 +19,9 @@
 #include "runtime/subscriber/global_profiler.h"
 
 namespace gert {
+thread_local TaskScheduler *TaskScheduler::current_scheduler_ = nullptr;
+thread_local size_t TaskScheduler::current_launch_submitted_waterline_ = 0U;
+
 TaskScheduler::TaskScheduler(TaskProducer &producer) : task_producer_(&producer) {
   worker_group_index_.fill(ExecTaskType::NORMAL);
 
@@ -82,11 +85,41 @@ ge::Status TaskScheduler::SleepWorkers() {
   return ge::SUCCESS;
 }
 
+ge::Status TaskScheduler::WaitLaunchSubmitted(size_t launch_submitted_waterline) const {
+  std::unique_lock<std::mutex> lock(launch_submitted_mutex_);
+  // stream 同步只能等待已经提交到 stream 的任务，因此需要先等待 Launch 完成提交。
+  launch_submitted_cv_.wait(
+      lock, [this, launch_submitted_waterline] { return launch_submitted_count_ >= launch_submitted_waterline; });
+  return ge::SUCCESS;
+}
+
+void TaskScheduler::OnLaunchTaskSubmitted() {
+  {
+    const std::lock_guard<std::mutex> lock(launch_submitted_mutex_);
+    ++launch_submitted_count_;
+  }
+  launch_submitted_cv_.notify_all();
+}
+
+size_t TaskScheduler::CalcLaunchSubmittedWaterline(const TaskPackage &tasks) const {
+  size_t launch_task_num = 0U;
+  for (auto iter = tasks.begin(); iter != tasks.end(); ++iter) {
+    if ((iter->GetType() == ExecTaskType::LAUNCH) && iter->IsReady()) {
+      ++launch_task_num;
+    }
+  }
+  // 水位线只覆盖本批次中已经就绪的 Launch 任务，而不是图中的全部 Launch 任务。
+  return ReserveLaunchSubmittedWaterline(launch_task_num);
+}
+
 bool TaskScheduler::ExecuteTasks(TaskWorkerId *curr_worker_group_ids) {
   TaskPackage unprocessed_tasks = task_producer_->Produce();
   if (unprocessed_tasks.size() > 0) {
+    const auto launch_submitted_waterline = CalcLaunchSubmittedWaterline(unprocessed_tasks);
     while (auto task = unprocessed_tasks.pop_front()) {
       task->SetForceQuit(&force_quit_);
+      task->SetScheduler(this);
+      task->SetLaunchSubmittedWaterline(launch_submitted_waterline);
       auto exec_worker_group_id = static_cast<size_t>(worker_group_index_[static_cast<size_t>(task->GetType())]);
       TaskWorkerGroup &worker_group = worker_groups_[exec_worker_group_id];
 
@@ -177,6 +210,12 @@ void TaskScheduler::SetExecuteStreamForWorkers() {
 
 void TaskScheduler::RecycleTaskWhenExecuteFailed() {
   force_quit_ = true;
+  {
+    const std::lock_guard<std::mutex> lock(launch_submitted_mutex_);
+    // 执行异常退出时，唤醒正在等待 Launch 提交的内存/混合任务。
+    launch_submitted_count_ = static_cast<size_t>(-1);
+  }
+  launch_submitted_cv_.notify_all();
   while (ShouldScheduleMore()) {
     for (size_t i = 0; i < static_cast<size_t>(ExecTaskType::MAX); i++) {
       TaskPackage completed_tasks;
@@ -184,6 +223,9 @@ void TaskScheduler::RecycleTaskWhenExecuteFailed() {
         worker_group.FetchResult(completed_tasks);
       }
       total_completed_count_ += completed_tasks.size();
+      if (completed_tasks.size() > 0) {
+        (void)task_producer_->Recycle(completed_tasks);
+      }
     }
   }
 }
@@ -204,6 +246,8 @@ KernelStatus TaskScheduler::Schedule() {
     auto ret = RecycleTasks();
     if (ret != ge::SUCCESS) {
       RecycleTaskWhenExecuteFailed();
+      (void)EndUp();
+      SleepWorkers();
       return ret;
     }
   }
@@ -250,6 +294,8 @@ KernelStatus TaskScheduler::Schedule(int sub_graph_type, ExecutorSubscriber *es)
     auto ret = RecycleTasks();
     if (ret != ge::SUCCESS) {
       RecycleTaskWhenExecuteFailed();
+      (void)EndUp();
+      SleepWorkers();
       return ret;
     }
   }
@@ -267,12 +313,18 @@ ge::Status TaskScheduler::StartUp() {
   GE_ASSERT_SUCCESS(task_producer_->StartUp());
   total_completed_count_ = 0U;
   total_submitted_count_ = 0U;
+  {
+    const std::lock_guard<std::mutex> lock(launch_submitted_mutex_);
+    launch_submitted_count_ = 0U;
+  }
   force_quit_ = false;
+  current_scheduler_ = this;
   return ge::SUCCESS;
 }
 
 ge::Status TaskScheduler::EndUp() {
   GE_ASSERT_SUCCESS(task_producer_->EndUp());
+  current_scheduler_ = nullptr;
   return ge::SUCCESS;
 }
 
