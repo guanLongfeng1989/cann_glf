@@ -437,6 +437,26 @@ ge::graphStatus LaunchH2DCopy(KernelContext *context) {
   }
   return ge::GRAPH_SUCCESS;
 }
+
+ge::graphStatus ShareH2DCopyResult(KernelContext *context) {
+  auto dst_tensor_data =
+      context->MutableInputPointer<gert::GertTensorData>(static_cast<size_t>(ShareH2DCopyResultInputs::kDstAddress));
+  auto src_tensor_data =
+      context->GetInputValue<gert::GertTensorData *>(static_cast<size_t>(ShareH2DCopyResultInputs::kSrcAddress));
+  auto tensor_size = context->GetInputValue<size_t>(static_cast<size_t>(ShareH2DCopyResultInputs::kTensorSize));
+  GE_ASSERT_NOTNULL(dst_tensor_data);
+  GE_ASSERT_NOTNULL(src_tensor_data);
+
+  auto out_tensor_data = context->GetOutputPointer<gert::GertTensorData>(0U);
+  GE_ASSERT_NOTNULL(out_tensor_data);
+  if ((tensor_size == 0U) && TensorPlacementUtils::IsOnDevice(src_tensor_data->GetPlacement()) &&
+      !IsNeedMallocWhenMakeSureAtDevice(src_tensor_data->GetPlacement(), dst_tensor_data->GetPlacement())) {
+    out_tensor_data->ShareFrom(*src_tensor_data);
+  } else {
+    out_tensor_data->ShareFrom(*dst_tensor_data);
+  }
+  return ge::GRAPH_SUCCESS;
+}
 // Legacy mixed CopyH2D is replaced by CalcDeviceCopySizes + AllocMemHbm + LaunchH2DCopy + FreeMemory.
 REGISTER_KERNEL(CopyH2D)
     .RunFunc(CopyH2D)
@@ -448,6 +468,10 @@ REGISTER_KERNEL(LaunchH2DCopy)
     .RunFunc(LaunchH2DCopy)
     .OutputsCreator(CreateTensorDataAtDeviceHbm)
     .ConcurrentCriticalSectionKey(kKernelLaunch);
+REGISTER_KERNEL(ShareH2DCopyResult)
+    .RunFunc(ShareH2DCopyResult)
+    .OutputsCreator(CreateTensorDataAtDeviceHbm)
+    .ConcurrentCriticalSectionKey(kKernelUseMemory);
 REGISTER_KERNEL(MakeSureTensorAtHost)
     .RunFunc(MakeSureTensorAtHost)
     .OutputsCreator(CreateTensorDataAtHost)
