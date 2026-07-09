@@ -39,7 +39,7 @@
 #include "omg/parser/op_parser.h"
 #include "omg/parser/parser_factory.h"
 #include "parser/common/acl_graph_parser_util.h"
-#include "parser/common/model_saver.h"
+#include "common/helper/model_saver.h"
 #include "parser/common/op_map.h"
 #include "parser/common/op_parser_factory.h"
 #include "parser/common/parser_fp16_t.h"
@@ -93,7 +93,7 @@ using ge::TensorFlowFusionCustomParserAdapter;
 using ge::TensorFlowFusionOpParser;
 using ge::TensorFlowOpParser;
 using ge::parser::fp16_t;
-using ge::parser::ModelSaver;
+using ge::ModelSaver;
 using ge::parser::ThreadPool;
 
 namespace ge {
