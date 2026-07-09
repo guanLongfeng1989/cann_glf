@@ -9,11 +9,16 @@
  */
 
 #include <gtest/gtest.h>
+
+#include <cstdlib>
+#include <string>
+
 #include "graph/build/stream/stream_utils.h"
 
 #include <graph_utils_ex.h>
 #include <debug/ge_attr_define.h>
 
+#include "graph/ge_local_context.h"
 #include "common/multi_stream_share_graph.h"
 
 namespace ge {
@@ -56,5 +61,33 @@ TEST_F(UtestStreamUtils, Convert_Both_UserStreamLabel_InnerStreamLabel) {
   std::string trans1_final_stream_label;
   EXPECT_TRUE(AttrUtils::GetStr(trans1->GetOpDesc(), ATTR_NAME_STREAM_LABEL, trans1_final_stream_label));
   EXPECT_STREQ(trans1_final_stream_label.c_str(), trans1_user_stream_label.c_str());
+}
+
+TEST_F(UtestStreamUtils, EnableDynamicShapeMultiStream_WithCvMode_ReturnsTrue) {
+  const char *const env_name = "ENABLE_DYNAMIC_SHAPE_MULTI_STREAM";
+  const char *const env_value = std::getenv(env_name);
+  const bool had_env = (env_value != nullptr);
+  const std::string env_backup = had_env ? env_value : "";
+  (void)unsetenv(env_name);
+
+  const auto back_session_options = GetThreadLocalContext().GetAllSessionOptions();
+  const auto back_graph_options = GetThreadLocalContext().GetAllGraphOptions();
+  auto session_options = back_session_options;
+  auto graph_options = back_graph_options;
+  session_options["ge.autoMultistreamParallelMode"] = "cv";
+  graph_options["ge.autoMultistreamParallelMode"] = "cv";
+  GetThreadLocalContext().SetSessionOption(session_options);
+  GetThreadLocalContext().SetGraphOption(graph_options);
+
+  const bool enabled = StreamUtils::EnableDynamicShapeMultiStream();
+
+  GetThreadLocalContext().SetSessionOption(back_session_options);
+  GetThreadLocalContext().SetGraphOption(back_graph_options);
+  if (had_env) {
+    (void)setenv(env_name, env_backup.c_str(), 1);
+  } else {
+    (void)unsetenv(env_name);
+  }
+  EXPECT_TRUE(enabled);
 }
 }  // namespace ge
