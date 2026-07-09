@@ -19,16 +19,6 @@ from ge.custom_op import EagerExecuteOp, register_custom_op
 
 _KERNEL_NAME = "add_custom"
 _KERNEL_BLOCK_SIZE = 1024
-_ACL_MEM_MALLOC_NORMAL_ONLY = 2
-_ACL_MEMCPY_HOST_TO_DEVICE = 1
-
-
-class _AddKernelArgs(ctypes.Structure):
-    _fields_ = [
-        ("x", ctypes.c_uint64),
-        ("y", ctypes.c_uint64),
-        ("z", ctypes.c_uint64),
-    ]
 
 
 def _format_addr(addr: int) -> str:
@@ -51,42 +41,27 @@ def _get_kernel_binary_path() -> Path:
     return kernel_binary_path
 
 
-def _destroy_binary(binary, bin_handle) -> None:
+def _unload_binary(bin_handle) -> None:
     import acl  # pylint: disable=import-outside-toplevel
 
     print("[PythonCustomOp] unload kernel binary")
     acl.rt.binary_unload(bin_handle)
-    acl.rt.destroy_binary(binary)
 
 
 def _load_kernel():
     import acl  # pylint: disable=import-outside-toplevel
 
     kernel_binary_path = _get_kernel_binary_path()
-    kernel_binary = kernel_binary_path.read_bytes()
-    kernel_buffer = ctypes.create_string_buffer(kernel_binary)
-    binary = acl.rt.create_binary(ctypes.addressof(kernel_buffer), len(kernel_binary))
-    if not binary:
-        raise RuntimeError("acl.rt.create_binary returned null binary")
-
-    bin_handle = None
+    bin_handle, ret = acl.rt.binary_load_from_file(str(kernel_binary_path), [])
+    _check_ret(ret, "acl.rt.binary_load_from_file")
     try:
-        bin_handle, ret = acl.rt.binary_load(binary)
-        _check_ret(ret, "acl.rt.binary_load")
         func_handle, ret = acl.rt.binary_get_function(bin_handle, _KERNEL_NAME)
         _check_ret(ret, "acl.rt.binary_get_function")
     except Exception:
-        if bin_handle is not None:
-            acl.rt.binary_unload(bin_handle)
-        acl.rt.destroy_binary(binary)
+        acl.rt.binary_unload(bin_handle)
         raise
 
-    def unload_kernel():
-        _destroy_binary(binary, bin_handle)
-        # Keep the host-side kernel data alive until binary is destroyed.
-        _ = kernel_buffer
-
-    atexit.register(unload_kernel)
+    atexit.register(_unload_binary, bin_handle)
     print(
         "[PythonCustomOp] loaded kernel binary={}, kernel={}".format(
             kernel_binary_path, _KERNEL_NAME
@@ -95,25 +70,29 @@ def _load_kernel():
     return int(func_handle)
 
 
-def _malloc_device_args(host_args: _AddKernelArgs):
+def _append_kernel_arg(acl, args_handle, value: int, name: str):
+    host_value = ctypes.c_uint64(int(value))
+    param_handle, ret = acl.rt.kernel_args_append(
+        args_handle, ctypes.addressof(host_value), ctypes.sizeof(host_value)
+    )
+    _check_ret(ret, "acl.rt.kernel_args_append({})".format(name))
+    return host_value, param_handle
+
+
+def _build_kernel_args(func_handle: int, x_addr: int, y_addr: int, z_addr: int):
     import acl  # pylint: disable=import-outside-toplevel
 
-    args_size = ctypes.sizeof(host_args)
-    dev_args, ret = acl.rt.malloc(args_size, _ACL_MEM_MALLOC_NORMAL_ONLY)
-    _check_ret(ret, "acl.rt.malloc(dev_args)")
-    try:
-        ret = acl.rt.memcpy(
-            dev_args,
-            args_size,
-            ctypes.addressof(host_args),
-            args_size,
-            _ACL_MEMCPY_HOST_TO_DEVICE,
-        )
-        _check_ret(ret, "acl.rt.memcpy(dev_args)")
-    except Exception:
-        acl.rt.free(dev_args)
-        raise
-    return dev_args, args_size
+    args_handle, ret = acl.rt.kernel_args_init(func_handle)
+    _check_ret(ret, "acl.rt.kernel_args_init")
+    host_values = []
+    param_handles = []
+    for name, value in (("x", x_addr), ("y", y_addr), ("z", z_addr)):
+        host_value, param_handle = _append_kernel_arg(acl, args_handle, value, name)
+        host_values.append(host_value)
+        param_handles.append(param_handle)
+    ret = acl.rt.kernel_args_finalize(args_handle)
+    _check_ret(ret, "acl.rt.kernel_args_finalize")
+    return args_handle, host_values, param_handles
 
 
 @register_custom_op(op_type="AddPythonCustomOp")
@@ -133,10 +112,9 @@ class AddPythonCustomOp(EagerExecuteOp):
             )
         num_blocks = element_count // _KERNEL_BLOCK_SIZE
         func_handle = _load_kernel()
-        host_args = _AddKernelArgs(
-            int(input_x.addr), int(input_y.addr), int(output_z.addr)
+        args_handle, host_values, param_handles = _build_kernel_args(
+            func_handle, int(input_x.addr), int(input_y.addr), int(output_z.addr)
         )
-        dev_args, args_size = _malloc_device_args(host_args)
 
         print("[PythonCustomOp] AddPythonCustomOp.execute called")
         print(
@@ -156,22 +134,24 @@ class AddPythonCustomOp(EagerExecuteOp):
         )
         print("[PythonCustomOp] stream={}".format(_format_addr(ctx.get_stream())))
         print(
-            "[PythonCustomOp] kernel args addr={}, size={}, num_blocks={}".format(
-                _format_addr(dev_args), args_size, num_blocks
+            "[PythonCustomOp] kernel args handle={}, params={}, num_blocks={}".format(
+                _format_addr(args_handle), len(param_handles), num_blocks
             )
         )
 
-        import acl
+        import acl  # pylint: disable=import-outside-toplevel
 
-        ret = acl.rt.launch_kernel(
+        ret = acl.rt.launch_kernel_with_config(
             func_handle,
             num_blocks,
-            dev_args,
-            args_size,
             ctx.get_stream(),
+            [],
+            args_handle,
+            0,
         )
-        print("[PythonCustomOp] acl.rt.launch_kernel ret={}".format(ret))
+        print("[PythonCustomOp] acl.rt.launch_kernel_with_config ret={}".format(ret))
+        # Keep host-side scalar values alive until the async launch has been enqueued.
+        _ = host_values
         if ret != 0:
-            acl.rt.free(dev_args)
             return False
         return True
