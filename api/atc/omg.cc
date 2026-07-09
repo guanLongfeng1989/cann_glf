@@ -35,6 +35,8 @@
 #include "graph/utils/op_type_utils.h"
 #include "graph_metadef/common/ge_common/util.h"
 #include "framework/common/helper/om2_package_helper.h"
+#include "common/helper/visual_json_converter.h"
+#include "proto/ge_ir.pb.h"
 #include <google/protobuf/text_format.h>
 
 using std::ostringstream;
@@ -997,19 +999,90 @@ FMK_FUNC_HOST_VISIBILITY void PrintModelInfo(ge::proto::ModelDef *model_def, uin
 }
 
 namespace {
+void RemoveBlackFields(Json &json, const std::set<std::string> &black_fields) {
+  if (json.is_object()) {
+    for (const auto &field : black_fields) {
+      (void)json.erase(field);
+    }
+    for (auto &item : json.items()) {
+      RemoveBlackFields(item.value(), black_fields);
+    }
+    return;
+  }
+  if (json.is_array()) {
+    for (auto &item : json) {
+      RemoveBlackFields(item, black_fields);
+    }
+  }
+}
+
+void ConvertEnumNumbersToNames(Json &json, const google::protobuf::Descriptor *desc) {
+  if ((desc == nullptr) || !json.is_object()) {
+    return;
+  }
+  for (auto &item : json.items()) {
+    const auto *field = desc->FindFieldByName(item.key());
+    if (field == nullptr) {
+      continue;
+    }
+    auto &value = item.value();
+    if (field->is_repeated()) {
+      if (!value.is_array()) {
+        continue;
+      }
+      if (field->type() == google::protobuf::FieldDescriptor::TYPE_MESSAGE) {
+        for (auto &elem : value) {
+          ConvertEnumNumbersToNames(elem, field->message_type());
+        }
+      } else if (field->type() == google::protobuf::FieldDescriptor::TYPE_ENUM) {
+        for (auto &elem : value) {
+          if (!elem.is_number_integer()) {
+            continue;
+          }
+          const auto *enum_value = field->enum_type()->FindValueByNumber(elem.get<int32_t>());
+          if (enum_value != nullptr) {
+            elem = enum_value->name();
+          }
+        }
+      }
+      continue;
+    }
+    if (field->type() == google::protobuf::FieldDescriptor::TYPE_MESSAGE) {
+      ConvertEnumNumbersToNames(value, field->message_type());
+      continue;
+    }
+    if ((field->type() == google::protobuf::FieldDescriptor::TYPE_ENUM) && value.is_number_integer()) {
+      const auto *enum_value = field->enum_type()->FindValueByNumber(value.get<int32_t>());
+      if (enum_value != nullptr) {
+        value = enum_value->name();
+      }
+    }
+  }
+}
+
+// Convert OM2 (ZIP archive with visual.json) to the same JSON format that OM produces.
+//
+// Pipeline:
+//   OM2 archive  →  ExtractVisualJson  →  visual JSON string
+//   visual JSON  →  LoadFromVisualJson  →  pb_json (protobuf JSON, field names match proto)
+//   pb_json      →  RemoveBlackFields   →  strip internal debug fields (to align with OM output)
+//   pb_json      →  ConvertEnumNumbersToNames  →  enum int → enum name (to align with OM output)
+//   pb_json      →  SaveJsonToFile      →  final JSON file
 domi::Status ConvertOm2ToJson(const ModelData &model, const char *json_file) {
-  std::string proto_txt;
-  GE_ASSERT_SUCCESS(Om2PackageHelper::ExtractGraphProtoTxt(model.model_data, model.model_len, proto_txt),
-                    "[OM2] Failed to extract ge_proto txt from OM2 archive");
+  std::string visual_json_str;
+  GE_ASSERT_SUCCESS(Om2PackageHelper::ExtractVisualJson(model.model_data, model.model_len, visual_json_str),
+                    "[OM2] Failed to extract visual JSON from OM2 archive");
 
-  ge::proto::ModelDef model_def;
-  GE_ASSERT_TRUE(google::protobuf::TextFormat::ParseFromString(proto_txt, &model_def),
-                 "[OM2] Failed to parse ge_proto txt as ModelDef");
+  Json pb_json;
+  GE_ASSERT_SUCCESS(VisualJsonConverter::LoadFromVisualJson(visual_json_str, pb_json),
+                    "[OM2] Failed to load visual JSON");
 
-  GetGroupName(model_def);
-  nlohmann::json j;
-  Pb2Json::Message2Json(model_def, kOmBlackFields, j, true);
-  GE_ASSERT_SUCCESS(ModelSaver::SaveJsonToFile(json_file, j),
+  // Align with OM path: OM goes through Pb2Json::Message2Json which applies black-fields
+  // and (when called with enum_as_string=true) enum renaming. We replicate both here.
+  RemoveBlackFields(pb_json, kOmBlackFields);
+  ConvertEnumNumbersToNames(pb_json, ge::proto::ModelDef::descriptor());
+
+  GE_ASSERT_SUCCESS(ModelSaver::SaveJsonToFile(json_file, pb_json),
                     "[OM2] Failed to save JSON to %s", json_file);
 
   GELOGI("[OM2] Successfully converted OM2 to JSON: %s", json_file);
