@@ -12,11 +12,22 @@
 
 #include <algorithm>
 #include <mutex>
+#include <dlfcn.h>
 
 #include "framework/common/debug/ge_log.h"
 #include "common/util/mem_utils.h"
 #include "graph_metadef/common/ge_common/util.h"
 #include "graph/debug/ge_util.h"
+
+namespace {
+std::string GetSoPathFromAddress(const void *addr) {
+  Dl_info dl_info;
+  if (dladdr(addr, &dl_info) != 0 && dl_info.dli_fname != nullptr) {
+    return dl_info.dli_fname;
+  }
+  return "unknown";
+}
+}
 
 extern "C" {
 void ReleaseOpsRegInfo();
@@ -210,7 +221,8 @@ graphStatus OperatorFactoryImpl::RegisterOperatorCreator(const std::string &oper
     return GRAPH_FAILED;
   }
   (void)operator_creators_->emplace(operator_type, op_creator);
-  GELOGD("Register operator creator for %s.", operator_type.c_str());
+  GELOGD("Register operator creator for %s, from so: %s.",
+         operator_type.c_str(), GetSoPathFromAddress(&op_creator).c_str());
   return GRAPH_SUCCESS;
 }
 
@@ -223,14 +235,16 @@ graphStatus OperatorFactoryImpl::RegisterOperatorCreator(const std::string &oper
   auto it = operator_creators_v2_->find(operator_type);
   if (it != operator_creators_v2_->cend()) {
     if (is_register_overridable.load()) {
-      GELOGD("Override creator v2 for %s.", operator_type.c_str());
+      GELOGD("Override creator v2 for %s, from so: %s.",
+             operator_type.c_str(), GetSoPathFromAddress(&op_creator).c_str());
       it->second = op_creator;
       return GRAPH_SUCCESS;
     }
     return GRAPH_FAILED;
   }
   (void)operator_creators_v2_->emplace(operator_type, op_creator);
-  GELOGD("Register creator v2 for %s.", operator_type.c_str());
+  GELOGD("Register creator v2 for %s, from so: %s.",
+         operator_type.c_str(), GetSoPathFromAddress(&op_creator).c_str());
   return GRAPH_SUCCESS;
 }
 
