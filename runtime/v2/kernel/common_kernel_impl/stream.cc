@@ -12,6 +12,7 @@
 #include "register/kernel_registry.h"
 #include "utils/utils.h"
 #include "core/debug/kernel_tracing.h"
+#include "core/executor/multi_thread_topological/executor/schedule/producer/producers/kernel_tags/critical_section_config.h"
 #include "common/checker.h"
 #include "rt_external_stream.h"
 

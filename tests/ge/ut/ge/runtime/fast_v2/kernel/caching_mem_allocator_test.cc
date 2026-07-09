@@ -9,9 +9,15 @@
  */
 
 #include <gtest/gtest.h>
+#include <gmock/gmock.h>
+#include <atomic>
+#include <chrono>
+#include <future>
 #include "kernel/memory/caching_mem_allocator.h"
 #include "kernel/memory/single_stream_l2_allocator.h"
 #include "kernel/memory/multi_stream_l2_allocator.h"
+#include "core/executor/multi_thread_topological/executor/schedule/producer/task_producer.h"
+#include "core/executor/multi_thread_topological/executor/schedule/scheduler/task_scheduler.h"
 #include "rt_external_mem.h"
 #include <cmath>
 #include "stub/gert_runtime_stub.h"
@@ -21,6 +27,49 @@
 
 namespace gert {
 namespace memory {
+namespace {
+class NoOpTaskProducer : public TaskProducer {
+ public:
+  ge::Status Prepare(const void *execution_data) override {
+    (void)execution_data;
+    return ge::SUCCESS;
+  }
+  ge::Status StartUp() override {
+    return ge::SUCCESS;
+  }
+  TaskPackage Produce() override {
+    return TaskPackage();
+  }
+  ge::Status Recycle(TaskPackage &package) override {
+    (void)package;
+    return ge::SUCCESS;
+  }
+  void Dump() const override {}
+  ge::Status EndUp() override {
+    return ge::SUCCESS;
+  }
+};
+
+std::unique_ptr<TaskScheduler> MakeTaskScheduler() {
+  auto producer = std::make_unique<NoOpTaskProducer>();
+  auto scheduler = std::make_unique<TaskScheduler>(*producer);
+  (void)producer.release();
+  return scheduler;
+}
+
+class CurrentTaskSchedulerGuard {
+ public:
+  CurrentTaskSchedulerGuard(TaskScheduler *scheduler, size_t waterline) {
+    TaskScheduler::SetCurrentScheduler(scheduler);
+    TaskScheduler::SetCurrentLaunchSubmittedWaterline(waterline);
+  }
+  ~CurrentTaskSchedulerGuard() {
+    TaskScheduler::SetCurrentScheduler(nullptr);
+    TaskScheduler::SetCurrentLaunchSubmittedWaterline(0U);
+  }
+};
+}  // namespace
+
 class MultiStreamL2AllocatorsFaker : public MultiStreamAllocatorFaker {
  public:
   MultiStreamL2AllocatorsFaker() : MultiStreamAllocatorFaker() {
@@ -251,6 +300,39 @@ TEST_F(CacheMemoryAllocatorTest, test_allocate_mem_block_try_recycle_other_then_
   ASSERT_EQ(ge::GRAPH_SUCCESS, allocator.Finalize());
   mem_block1->Free();
   ASSERT_EQ(ge::GRAPH_SUCCESS, allocator1.Finalize());
+  ge::AclRuntimeStub::Reset();
+}
+TEST_F(CacheMemoryAllocatorTest, Synchronize_WaitsCurrentSchedulerBeforeStreamSync) {
+  std::atomic<bool> stream_synced{false};
+  class MockStreamSyncForCma : public ge::AclRuntimeStub {
+   public:
+    MOCK_METHOD2(aclrtSynchronizeStreamWithTimeout, int32_t(aclrtStream stm, int32_t timeout));
+  };
+  auto runtime_stub = std::make_shared<MockStreamSyncForCma>();
+  ge::AclRuntimeStub::SetInstance(runtime_stub);
+  EXPECT_CALL(*runtime_stub, aclrtSynchronizeStreamWithTimeout)
+      .WillOnce(testing::Invoke([&stream_synced](aclrtStream, int32_t) -> int {
+        stream_synced.store(true, std::memory_order_release);
+        return 0;
+      }));
+
+  CachingMemAllocator allocator(0, RT_MEMORY_HBM);
+  allocator.SetStream(reinterpret_cast<aclrtStream>(0x20240707));
+  auto scheduler = MakeTaskScheduler();
+  std::promise<void> started;
+  auto started_future = started.get_future();
+  auto wait_result = std::async(std::launch::async, [&allocator, &scheduler, &started] {
+    CurrentTaskSchedulerGuard guard(scheduler.get(), 1U);
+    started.set_value();
+    return allocator.Synchronize();
+  });
+
+  EXPECT_EQ(started_future.wait_for(std::chrono::seconds(1)), std::future_status::ready);
+  EXPECT_EQ(wait_result.wait_for(std::chrono::milliseconds(10)), std::future_status::timeout);
+  EXPECT_FALSE(stream_synced.load(std::memory_order_acquire));
+  scheduler->OnLaunchTaskSubmitted();
+  EXPECT_EQ(wait_result.get(), ge::SUCCESS);
+  EXPECT_TRUE(stream_synced.load(std::memory_order_acquire));
   ge::AclRuntimeStub::Reset();
 }
 }  // namespace memory
