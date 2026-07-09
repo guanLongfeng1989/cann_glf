@@ -11,11 +11,6 @@
 #ifndef ACL_UTILS_ATTR_UTILS_H_
 #define ACL_UTILS_ATTR_UTILS_H_
 
-#include <string>
-#include <sstream>
-#include <map>
-
-#include "graph/op_desc.h"
 #include "utils/acl_string_utils.h"
 #include "types/op_attr.h"
 #include "types/acl_op_inner.h"
