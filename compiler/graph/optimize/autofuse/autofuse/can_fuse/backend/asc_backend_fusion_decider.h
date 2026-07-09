@@ -27,6 +27,7 @@ class AscBackendFusionDecider : public FusionDecider {
   AscBackendFusionDecider(const AscBackendFusionDecider &) = delete;
   AscBackendFusionDecider &operator=(const AscBackendFusionDecider &) = delete;
 
+
   // 检查两个节点是否可以垂直融合
   bool CanFuseVertical(const NodePtr &node1, const NodePtr &node2) override {
     return CanFuse(node1, node2);
