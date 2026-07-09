@@ -9,6 +9,7 @@
 # -----------------------------------------------------------------------------------------------------------
 if(NOT PROJECT_SOURCE_DIR)
     if(CANN_3RD_LIB_PATH AND IS_DIRECTORY "${CANN_3RD_LIB_PATH}/cann-cmake")
+    message("111111111111111111111 use cache")
         include("${CANN_3RD_LIB_PATH}/cann-cmake/function/prepare.cmake")
     else()
         include(FetchContent)
@@ -16,6 +17,7 @@ if(NOT PROJECT_SOURCE_DIR)
         set(CANN_CMAKE_TAG "master-036") # CANN_CMAKE_TAG变量会在scripts/download_third_party_source.sh中用到，确保这个变量存在
         set(CANN_CMAKE_SHA256 "f8453b8acb2640ab8a0e6fc7dad496091678cbe9e0f7b56b19f8904b4355f25d")
         if(CANN_3RD_LIB_PATH AND EXISTS "${CANN_3RD_LIB_PATH}/cmake-${CANN_CMAKE_TAG}.tar.gz")
+        message("111111111111111111111 use tar.gz")
             FetchContent_Declare(
                 cann-cmake
                 URL "${CANN_3RD_LIB_PATH}/cmake-${CANN_CMAKE_TAG}.tar.gz"
@@ -27,6 +29,7 @@ if(NOT PROJECT_SOURCE_DIR)
                 URL "${CANN_3RD_LIB_PATH}/cmake-master.tar.gz"
             )
         else()
+        message("111111111111111111111 use download")
             FetchContent_Declare(
                 cann-cmake
                 GIT_REPOSITORY https://gitcode.com/cann/cmake.git
