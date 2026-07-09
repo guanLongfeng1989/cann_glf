@@ -155,9 +155,9 @@ class ModelArgsManager {
   };
 
   struct ReservedSegmentInfo {
-    size_t start_offset;    // reserved segment start offset (relative to model_args base address)
-    size_t total_size;      // reserved segment total size (capacity)
-    size_t current_offset;  // reserved segment current allocation offset (next allocation start position)
+    size_t start_offset = 0UL;    // reserved segment start offset (relative to model_args base address)
+    size_t total_size = 0UL;      // reserved segment total size (capacity)
+    size_t current_offset = 0UL;  // reserved segment current allocation offset (next allocation start position)
   };
 
   enum AllocForType : int32_t {
@@ -339,6 +339,7 @@ class ModelArgsManager {
   void DebugLogTaskUpdatePolicies(const TaskNodeMap &task_node_map, const TriggerPolicies &upis,
                                   size_t task_index) const;
   Status ValidateTaskRunParam(const std::vector<TaskArgsDesc> &args_descs) const;
+  Status AccumulateReservedArgsTableSize(const std::vector<TaskArgsDesc> &args_descs);
   Status TaskArgsVa2PaAssociatedWithModelIO(aclrtStream const stm) const;
   void GetStageTimeInfo(ModelArgsManagerStage stage);
   void UpdateHostArgs(uint64_t *active_mem_base_addr);
@@ -367,6 +368,7 @@ class ModelArgsManager {
       const std::unordered_map<size_t, std::vector<ArgsAllocationResult>> &task_reserved_results);
   Status IntegrateExtraUpdateDatas(
       const std::unordered_map<size_t, std::vector<ArgsAllocationResult>> &task_extra_results);
+  Status RegisterCustomOpRefreshInfos(size_t task_index, const std::vector<ArgsAllocationResult> &results);
 
   Status UpdateCustomOpHostArgs(uint64_t *active_mem_base_addr);
   Status RefreshExtraH2DCopyDatas(aclrtStream stm);

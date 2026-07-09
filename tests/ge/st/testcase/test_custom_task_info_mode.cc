@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 #include <memory>
+#include <utility>
 #include "common/share_graph.h"
 #include "faker/global_data_faker.h"
 #include "ge/ge_api.h"
@@ -60,6 +61,38 @@ class TestArgsUpdaterCustomOp : public ArgsUpdater, public EagerExecuteOp {
       args[1] = reinterpret_cast<uint64_t>(output_tensor->GetData<void>());
     }
 
+    return GRAPH_SUCCESS;
+  }
+};
+
+class TestAnnotatedArgsOp : public ArgUpdateableOp {
+ public:
+  graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
+    const auto *input = ctx.GetInputTensor(0U);
+    if (input == nullptr) {
+      return GRAPH_FAILED;
+    }
+
+    gert::AnnotatedKernelArgs args(gert::InputAddr{0U, input->GetData<void>()});
+    auto task = gert::OfflineLaunchTask::CreateBuilder().SetArgs(std::move(args)).Build();
+    return ctx.AddLaunch(std::move(task));
+  }
+};
+
+class TestBothRefreshInterfacesCustomOp : public ArgUpdateableOp, public ArgsUpdater, public EagerExecuteOp {
+ public:
+  graphStatus Execute(gert::EagerOpExecutionContext *ctx) override {
+    (void)ctx;
+    return GRAPH_SUCCESS;
+  }
+
+  graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) override {
+    (void)ctx;
+    return GRAPH_FAILED;
+  }
+
+  graphStatus UpdateHostArgs(gert::UpdateArgsContext *ctx) override {
+    (void)ctx;
     return GRAPH_SUCCESS;
   }
 };
@@ -131,6 +164,31 @@ TEST_F(CustomTaskInfoModeTest, IsAddressRefreshable_ArgsUpdaterOp_ReturnsTrue) {
   EXPECT_TRUE(CustomOpFactory::IsAddressRefreshable(AscendString("IsRefreshableTestOp")));
 }
 
+TEST_F(CustomTaskInfoModeTest, ArgUpdateableOp_UsesAnnotatedArgsStrategy) {
+  CustomOpFactory::RegisterCustomOpCreator(
+      "AnnotatedArgsOp", []() -> std::unique_ptr<BaseCustomOp> { return std::make_unique<TestAnnotatedArgsOp>(); });
+
+  auto *custom_op_ptr = CustomOpFactory::CreateOrGetCustomOp(AscendString("AnnotatedArgsOp"));
+  ASSERT_NE(custom_op_ptr, nullptr);
+  EXPECT_NE(dynamic_cast<ArgUpdateableOp *>(custom_op_ptr), nullptr);
+  EXPECT_EQ(CustomOpFactory::GetArgsRefreshStrategy(AscendString("AnnotatedArgsOp")),
+            ArgsRefreshStrategy::kAnnotatedArgs);
+  EXPECT_TRUE(CustomOpFactory::IsAddressRefreshable(AscendString("AnnotatedArgsOp")));
+}
+
+TEST_F(CustomTaskInfoModeTest, ArgsUpdaterTakesPrecedenceWhenBothInterfacesExist) {
+  CustomOpFactory::RegisterCustomOpCreator("BothRefreshInterfacesCustomOp", []() -> std::unique_ptr<BaseCustomOp> {
+    return std::make_unique<TestBothRefreshInterfacesCustomOp>();
+  });
+
+  auto *custom_op_ptr = CustomOpFactory::CreateOrGetCustomOp(AscendString("BothRefreshInterfacesCustomOp"));
+  ASSERT_NE(custom_op_ptr, nullptr);
+  EXPECT_NE(dynamic_cast<ArgUpdateableOp *>(custom_op_ptr), nullptr);
+  EXPECT_NE(dynamic_cast<ArgsUpdater *>(custom_op_ptr), nullptr);
+  EXPECT_EQ(CustomOpFactory::GetArgsRefreshStrategy(AscendString("BothRefreshInterfacesCustomOp")),
+            ArgsRefreshStrategy::kUpdateCallback);
+}
+
 TEST_F(CustomTaskInfoModeTest, IsAddressRefreshable_NonArgsUpdaterOp_ReturnsFalse) {
   class TestNonArgsUpdaterOp : public EagerExecuteOp {
    public:
@@ -163,11 +221,18 @@ TEST_F(CustomTaskInfoModeTest, NeedReserveArgsTable_MatchesIsAddressRefreshable)
   op_desc->SetId(0);
   model.op_list_[0] = op_desc;
 
+  if (model.GetCustomOpRegistry() == nullptr) {
+    model.SetCustomOpRegistry(CustomOpFactory::GetGlobalRegistryPtr());
+  }
+  domi::TaskDef task_def;
+  task_def.set_type(static_cast<uint32_t>(ModelTaskType::MODEL_TASK_CUSTOM_KERNEL));
+  task_def.set_stream_id(0);
+  task_def.mutable_kernel()->mutable_context()->set_op_index(op_desc->GetId());
+
   CustomTaskInfo task_info;
-  task_info.op_desc_ = op_desc;
-  AscendString op_type(op_desc->GetType().c_str());
-  task_info.is_args_refreshable_ = CustomOpFactory::IsAddressRefreshable(op_type);
-  EXPECT_EQ(task_info.NeedReserveArgsTable(), task_info.is_args_refreshable_);
+  TaskRunParam task_run_param;
+  EXPECT_EQ(task_info.ParseTaskRunParam(task_def, &model, task_run_param), SUCCESS);
+  EXPECT_TRUE(task_info.NeedReserveArgsTable());
 }
 
 /**

@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "graph/ascend_string.h"
+#include "graph/custom_op_args_refresh.h"
 #include "graph/ge_error_codes.h"
 
 namespace ge {
@@ -37,6 +38,7 @@ class CustomOpRegistry {
   void AddSoHandles(const std::vector<CustomOpSoHandlePtr> &so_handles);
 
   BaseCustomOp *CreateOrGetCustomOp(const AscendString &op_type);
+  ArgsRefreshStrategy GetArgsRefreshStrategy(const AscendString &op_type);
   bool IsAddressRefreshable(const AscendString &op_type);
   BaseCustomOp *FindCustomOp(const AscendString &op_type) const;
   bool HasCreator(const AscendString &op_type) const;
