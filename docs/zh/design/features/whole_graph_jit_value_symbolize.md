@@ -43,7 +43,7 @@ ge_api.cc                          对外 API 接口（Session 类）
   │
   ├─ SymbolicShapeSymbolizer       符号化推导
   │     ├─ SymbolizeRootGraph       为 Data 节点创建 Shape/Value 符号
-  │     └─ InputValueElementSource  逐元素值符号来源
+  │     └─ InputValueSource  逐元素值符号来源
   │
   ├─ DoBuildModel                  编译流程
   │     ├─ Symbolize + Infer        符号化推导
@@ -58,7 +58,7 @@ Whole-Graph JIT 与 SliceSchedule 共用上述全部组件，唯一区别是**�
 ## 软件功能
 
 1. **编译期弱处理**：`CompileGraph` → `CompileCompleteGraph`（传统编译），`BuildGraph` → no-op
-2. **执行期整图 EP**：执行期 `AddNewSlice` 创建不切图的整图 ExecutionPoint
+2. **执行期整图 EP**：`AddNewSlice` 直接调用 `EnableWholeGraphJit()` 跳过切图
 3. **值依赖 Data 符号化**：实现 `SYMBOLIZE_VALUE_TYPE_ONLY`，为值依赖 Data 创建逐元素符号值
 4. **值依赖 Guard 匹配**：`GuardCheckFunc` 包含值逐元素比较，命中后复用已编译模型
 
@@ -191,7 +191,7 @@ Status UserGraphControl::CompileGraph(uint64_t session_id) {
   bool is_unknown_input_shape{false};
   const auto &inputs = order_.GetInputTensors(is_unknown_input_shape);
   // Whole-Graph JIT: 与 is_unknown_input_shape 并列，直接 CompileCompleteGraph
-  if (is_unknown_input_shape || IsWholeGraphJitMode()) {
+  if (is_unknown_input_shape || EnableWholeGraphJit()) {
     GE_ASSERT_SUCCESS(CompileCompleteGraph(session_id));
     return SUCCESS;
   }
@@ -280,7 +280,7 @@ Status UserGraphsManager::ExecuteGraphWithStreamAsync(uint32_t user_graph_id, vo
 }
 ```
 
-**修改后（仅改一行 + 新增 whole_graph_jit 标记）：**
+**修改后（仅改一行）：**
 ```cpp
 Status UserGraphsManager::ExecuteGraphWithStreamAsync(uint32_t user_graph_id, void *stream,
                                                        const std::vector<gert::Tensor> &inputs,
@@ -296,8 +296,6 @@ Status UserGraphsManager::ExecuteGraphWithStreamAsync(uint32_t user_graph_id, vo
   exe_task->session_id = session_id;
   exe_task->rt_outputs = &outputs;
   exe_task->load_options = user_graph_control->GetLoadOptions();
-  // Whole-Graph JIT: 标记为整图模式, JitExecutor 据此跳过切图
-  exe_task->whole_graph_jit = !EnableSliceSchedule();
   GE_ASSERT_SUCCESS(user_graph_control->ExecuteGraphWithStreamAsync(std::move(exe_task)));
   return SUCCESS;
 }
@@ -422,7 +420,6 @@ Status UserGraphsManager::RunGraph(uint32_t user_graph_id,
   GE_ASSERT_SUCCESS(TensorTransUtils::Tensors2GertTensors(inputs, gert_inputs));
   auto exe_task = MakeUnique<UserGraphExecution>(user_graph_id, std::move(gert_inputs), nullptr, session_id);
   exe_task->rt_outputs = &gert_outputs;
-  exe_task->whole_graph_jit = true;
   // ExecuteGraphWithStreamAsync 内部 Execute() 是同步的，返回时 outputs 已就绪
   GE_ASSERT_SUCCESS(GetUserGraphControl(user_graph_id)->ExecuteGraphWithStreamAsync(std::move(exe_task)));
   GE_ASSERT_SUCCESS(TensorTransUtils::GertTensors2Tensors(gert_outputs, outputs));
@@ -489,7 +486,7 @@ Status ExecutionOrder::AddNewSlice(const ComputeGraphPtr &graph,
                                    const std::vector<GeTensor> &inputs,
                                    ExecutionPoint *&new_ep) {
   PartionResult partition_result;
-  if (IsWholeGraphJitMode()) {
+  if (EnableWholeGraphJit()) {
     // Whole-Graph JIT: 不切图, 不执行符号化推导（留到 CompileAndLoad 中）
     partition_result.sliced_graph = graph;
     partition_result.remaining_graph = nullptr;
@@ -507,10 +504,9 @@ Status ExecutionOrder::AddNewSlice(const ComputeGraphPtr &graph,
 }
 ```
 
-**`execution_order.h` — 新增：**
+**`execution_order.h` — 无需新增，直接调用 `EnableWholeGraphJit()`：**
 ```cpp
-  bool IsWholeGraphJitMode() const { return whole_graph_jit_mode_; }
-  bool whole_graph_jit_mode_ = false;
+  // AddNewSlice 中直接调用 EnableWholeGraphJit()，无需成员变量
 ```
 
 ---
@@ -726,8 +722,8 @@ std::unique_ptr<std::vector<Expression>> CreateSymbolValueOnly(
   const size_t elem_num = tensor.GetData().size() / sizeof(T);
   result->reserve(elem_num);
   for (size_t i = 0; i < elem_num; ++i) {
-    // 每个元素创建独立的 InputValueElementSource, 供 GuardCodegen 逐元素比较
-    auto value_source = MakeShared<InputValueElementSource>(data_index, i, tensor.GetDesc().GetDataType());
+    // 每个元素创建独立的 InputValueSource, 供 GuardCodegen 逐元素比较
+    auto value_source = MakeShared<InputValueSource>(data_index, i, tensor.GetDesc().GetDataType());
     GE_ASSERT_NOTNULL(value_source);
     auto symbol = shape_env_attr->CreateSymbol(static_cast<int64_t>(data[i]), value_source);
     result->emplace_back(symbol);
@@ -750,13 +746,13 @@ Status SymbolizeInputValueOnly(const GeTensor &tensor, SymbolicDescAttr *attr,
 }
 ```
 
-#### InputValueElementSource — 供 GuardCodegen 生成运行时值匹配代码
+#### InputValueSource — 供 GuardCodegen 生成运行时值匹配代码
 
 ```cpp
 // 逐元素符号值来源, 告诉 GuardCodegen 如何从运行时 Tensor 取对应元素的值
-class InputValueElementSource : public SymbolSource {
+class InputValueSource : public SymbolSource {
  public:
-  InputValueElementSource(int32_t data_idx, size_t elem_idx, DataType dtype)
+  InputValueSource(int32_t data_idx, size_t elem_idx, DataType dtype)
       : input_data_idx_(data_idx), elem_idx_(elem_idx), dtype_(dtype) {}
 
   std::string GetSourceStr() const override {
@@ -783,8 +779,8 @@ class InputValueElementSource : public SymbolSource {
 Data(shape_tensor, index=1, data=[2, 3, 4, 5])
   → SymbolizeInputValueOnly()
     → symbolic_value = [s0, s1, s2, s3]
-      s0: InputValueElementSource(data=1, elem=0) → runtime_val=2
-      s1: InputValueElementSource(data=1, elem=1) → runtime_val=3
+      s0: InputValueSource(data=1, elem=0) → runtime_val=2
+      s1: InputValueSource(data=1, elem=1) → runtime_val=3
       ...
 
 Reshape.InferShape4Reshape()
@@ -807,7 +803,7 @@ GuardCodegen
 
 ### 公共组件：Guard 值匹配
 
-`GuardCodegen::GuardFuncCodegenAndCompile` 生成 `guard_check.so` 时遍历 `shape_env_attr->GetAllSym2Src()`。`InputValueElementSource::GetSourceStr()` 返回的 lambda 自动内联到 `GuardCheckFunc` 中，实现运行时从 Tensor 取对应元素值并与编译期记录值比较。
+`GuardCodegen::GuardFuncCodegenAndCompile` 生成 `guard_check.so` 时遍历 `shape_env_attr->GetAllSym2Src()`。`InputValueSource::GetSourceStr()` 返回的 lambda 自动内联到 `GuardCheckFunc` 中，实现运行时从 Tensor 取对应元素值并与编译期记录值比较。
 
 运行时 `GuardCheckFuncCaller::Match(inputs)` 调用 Guard 函数：
 - Shape 逐维比较
@@ -841,20 +837,19 @@ GuardCodegen
 |------|------|------|
 | `UserGraphsManager::ShouldUseJitExecutor()` | 新增 | 统一 JIT 决策函数 |
 | `UserGraphsManager::RunGraph()` | 新增 | 路径 B 同步 RunGraph 入口 |
-| `ExecutionOrder::IsWholeGraphJitMode()` | 新增 | Whole-Graph 模式判断 |
+| `EnableWholeGraphJit()` | 新增 | Whole-Graph JIT 模式判断（`option_utils.h`） |
 | `GetAllValueDependInputData()` | 新增 | 值依赖 Data 索引收集 |
 | `MarkSymbolizeValueDependInputs()` | 新增 | 标记值依赖 Data 节点 |
 | `SymbolizeInputValueOnly()` | 新增 | 逐元素符号值创建 |
-| `InputValueElementSource` | 新增类 | 逐元素值符号来源 |
+| `InputValueSource` | 新增类 | 逐元素值符号来源 |
 | `SupportSymbolizeValueOnly()` | 新增 | 编译期安全守卫 |
-| `UserGraphExecution::whole_graph_jit` | 新增字段 | Whole-Graph 模式标记 |
 | `UserGraphsManager::AddGraph()` | 修改 | 增加 Whole-Graph JIT 分支 |
 | `UserGraphsManager::CompileGraph()` | 修改 | `ShouldUseSliceSchedule` → `ShouldUseJitExecutor` |
 | `UserGraphsManager::BuildGraph()` | 修改 | 同上 |
 | `UserGraphsManager::RunGraphAsync()` | 修改 | 同上 |
 | `UserGraphsManager::LoadGraph()` | 修改 | 同上 |
-| `UserGraphsManager::ExecuteGraphWithStreamAsync()` | 修改 | 同上，新增 `whole_graph_jit` 标记 |
-| `UserGraphControl::CompileGraph()` | 修改 | Whole-Graph 走 CompileCompleteGraph |
+| `UserGraphsManager::ExecuteGraphWithStreamAsync()` | 修改 | 同上 |
+| `UserGraphControl::CompileGraph()` | 修改 | Whole-Graph 走 `EnableWholeGraphJit()` → `CompileCompleteGraph` |
 | `InnerSession::RunGraph()` | 修改 | 改为经过 `user_graphs_manager_->RunGraph()` |
 | `Symbolize()` | 修改 | 新增 `MarkSymbolizeValueDependInputs` 调用 |
 | `SymbolizeRootGraph()` | 修改 | 新增 `TYPE_ONLY` 分支 |
@@ -867,12 +862,12 @@ GuardCodegen
 
 ### 关键数据结构
 
-#### InputValueElementSource
+#### InputValueSource
 
 ```cpp
-class InputValueElementSource : public SymbolSource {
+class InputValueSource : public SymbolSource {
  public:
-  InputValueElementSource(int32_t data_idx, size_t elem_idx, DataType dtype);
+  InputValueSource(int32_t data_idx, size_t elem_idx, DataType dtype);
   std::string GetSourceStr() const override;  // 生成 Guard 源码
  private:
   int32_t input_data_idx_;
@@ -881,16 +876,7 @@ class InputValueElementSource : public SymbolSource {
 };
 ```
 
-#### UserGraphExecution 新增字段
 
-```cpp
-struct UserGraphExecution {
-  // ... 现有字段 ...
-  bool whole_graph_jit = false;  // Whole-Graph JIT 模式标记
-};
-```
-
----
 
 ### 对子模块的修改
 
@@ -899,13 +885,14 @@ struct UserGraphExecution {
 | `user_graphs_manager.cc` | 新增 `ShouldUseJitExecutor`、`RunGraph`；所有分发方法替换为 `ShouldUseJitExecutor`；`AddGraph` 增加 Whole-Graph 分支 |
 | `user_graphs_manager.h` | 新增 `ShouldUseJitExecutor`、`RunGraph` 声明 |
 | `inner_session.cc:393` | `RunGraph` 改为经过 `user_graphs_manager_->RunGraph()` |
-| `user_graph_ctrl.cc:171` | `CompileGraph` 增加 `IsWholeGraphJitMode()` → `CompileCompleteGraph` |
-| `execution_order.cc:106` | `AddNewSlice` Whole-Graph 下跳过符号化+切图 |
-| `execution_order.h` | 新增 `whole_graph_jit_mode_`、`IsWholeGraphJitMode()` |
+| `user_graph_ctrl.cc:171` | `CompileGraph` 增加 `EnableWholeGraphJit()` → `CompileCompleteGraph` |
+| `execution_order.cc:106` | `AddNewSlice` 直接调用 `EnableWholeGraphJit()` 跳过切图 |
+| `execution_order.h` | 无需新增 |
+| `option_utils.h/cc` | 新增 `EnableAutofuse()`、`EnableWholeGraphJit()` |
 | `jit_executor.cc:116` | `BuildCompileInputs` 新增 `GetAllValueDependInputData` 调用 |
 | `jit_executor.cc` | 新增 `GetAllValueDependInputData` |
-| `symbolic_shape_symbolizer.cc` | 新增 `MarkSymbolizeValueDependInputs`、`SymbolizeInputValueOnly`、`InputValueElementSource`、`SupportSymbolizeValueOnly`；修改 `Symbolize()`、`SymbolizeRootGraph()` |
-| `symbolic_shape_symbolizer.h` | 新增 `InputValueElementSource` 类声明和函数声明 |
+| `symbolic_shape_symbolizer.cc` | 新增 `MarkSymbolizeValueDependInputs`、`SymbolizeInputValueOnly`、`InputValueSource`、`SupportSymbolizeValueOnly`；修改 `Symbolize()`、`SymbolizeRootGraph()` |
+| `symbolic_shape_symbolizer.h` | 新增 `InputValueSource` 类声明和函数声明 |
 
 ---
 
