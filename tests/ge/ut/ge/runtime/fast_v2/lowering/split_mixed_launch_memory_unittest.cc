@@ -25,9 +25,10 @@
 #include "lowering/pass/copy_flow_launch_fuse.h"
 #include "lowering/pass/remove_launch_free_edge.h"
 #include "mmpa/mmpa_api.h"
-#include "utils/utils.h"
 
 namespace gert {
+bool IsEnableRt2MultiThread();
+
 namespace bg {
 namespace {
 class SplitMixedLaunchMemoryUT : public BgTestAutoCreateFrame {
