@@ -15,6 +15,7 @@
 #include "common/plugin/ge_make_unique_util.h"
 #include "proto/ge_ir.pb.h"
 #include "framework/omg/omg.h"
+#include "common/helper/visual_json_converter.h"
 #include "common/helper/om2/zip_archive_writer.h"
 #include "common/helper/om2/om2_package_contants.h"
 #include <google/protobuf/text_format.h>
@@ -819,19 +820,21 @@ TEST_F(UtestOmg, CheckInputShapeNodeINVALID) {
 // ConvertOm OM2 branch tests
 // ============================================================================
 namespace {
-std::string CreateMinimalOm2File(const std::string &path, const std::string &proto_content) {
+std::string CreateMinimalOm2File(const std::string &path, const std::string &visual_json) {
   ZipArchiveWriter writer(path);
-  if (!writer.IsMemFileOpened()) { return ""; }
+  if (!writer.IsMemFileOpened()) {
+    return "";
+  }
   const std::string manifest = R"({"om2_version":"0","model_num":1})";
   writer.WriteBytes("manifest.json", manifest.data(), manifest.size(), false);
-  writer.WriteBytes("data/model_0/debug/ge_proto_00000000_graph_1_test.txt",
-                   proto_content.data(), proto_content.size(), true);
+  writer.WriteBytes("data/model_0/debug/ge_visual_00000000_graph_0.json",
+                    visual_json.data(), visual_json.size(), true);
   ModelBufferData buf;
   writer.SaveModelData(buf, true);
   return path;
 }
 
-std::string BuildValidProtoTxt() {
+std::string BuildValidVisualJson() {
   ge::proto::ModelDef model_def;
   model_def.set_name("test_model");
   auto *graph = model_def.add_graph();
@@ -839,15 +842,20 @@ std::string BuildValidProtoTxt() {
   auto *op = graph->add_op();
   op->set_name("data0");
   op->set_type("Data");
-  return model_def.DebugString();
+  std::string visual_json;
+  if (VisualJsonConverter::SerializeFromModelDef(model_def, visual_json) != SUCCESS) {
+    return "";
+  }
+  return visual_json;
 }
 }  // namespace
 
 TEST_F(UtestOmg, ConvertOm_Ok_Om2ToJson) {
   const std::string om2_path = "./ut_om2_valid.om2";
   const std::string json_path = "./ut_om2_valid.json";
-  const std::string proto_txt = BuildValidProtoTxt();
-  ASSERT_FALSE(CreateMinimalOm2File(om2_path, proto_txt).empty());
+  const std::string visual_json = BuildValidVisualJson();
+  ASSERT_FALSE(visual_json.empty());
+  ASSERT_FALSE(CreateMinimalOm2File(om2_path, visual_json).empty());
 
   EXPECT_EQ(ConvertOm(om2_path.c_str(), json_path.c_str(), true), SUCCESS);
 
@@ -858,16 +866,17 @@ TEST_F(UtestOmg, ConvertOm_Ok_Om2ToJson) {
 
 TEST_F(UtestOmg, ConvertOm_Fail_Om2NotConvertToJson) {
   const std::string om2_path = "./ut_om2_no_convert.om2";
-  const std::string proto_txt = BuildValidProtoTxt();
-  ASSERT_FALSE(CreateMinimalOm2File(om2_path, proto_txt).empty());
+  const std::string visual_json = BuildValidVisualJson();
+  ASSERT_FALSE(visual_json.empty());
+  ASSERT_FALSE(CreateMinimalOm2File(om2_path, visual_json).empty());
 
   EXPECT_NE(ConvertOm(om2_path.c_str(), nullptr, false), SUCCESS);
   system("rm -rf ./ut_om2_no_convert.om2");
 }
 
-TEST_F(UtestOmg, ConvertOm_Fail_Om2NoProtoTxt) {
-  const std::string om2_path = "./ut_om2_no_proto.om2";
-  const std::string json_path = "./ut_om2_no_proto.json";
+TEST_F(UtestOmg, ConvertOm_Fail_Om2NoVisualJson) {
+  const std::string om2_path = "./ut_om2_no_visual_json.om2";
+  const std::string json_path = "./ut_om2_no_visual_json.json";
   {
     ZipArchiveWriter writer(om2_path);
     ASSERT_TRUE(writer.IsMemFileOpened());
@@ -878,16 +887,16 @@ TEST_F(UtestOmg, ConvertOm_Fail_Om2NoProtoTxt) {
   }
 
   EXPECT_NE(ConvertOm(om2_path.c_str(), json_path.c_str(), true), SUCCESS);
-  system("rm -rf ./ut_om2_no_proto.om2 ./ut_om2_no_proto.json");
+  system("rm -rf ./ut_om2_no_visual_json.om2 ./ut_om2_no_visual_json.json");
 }
 
-TEST_F(UtestOmg, ConvertOm_Fail_Om2InvalidProtoTxt) {
-  const std::string om2_path = "./ut_om2_bad_proto.om2";
-  const std::string json_path = "./ut_om2_bad_proto.json";
-  const std::string bad_content = "this is not a valid protobuf {{{}}}";
+TEST_F(UtestOmg, ConvertOm_Fail_Om2InvalidVisualJson) {
+  const std::string om2_path = "./ut_om2_bad_visual_json.om2";
+  const std::string json_path = "./ut_om2_bad_visual_json.json";
+  const std::string bad_content = "this is not valid visual json {{{}}}";
   ASSERT_FALSE(CreateMinimalOm2File(om2_path, bad_content).empty());
 
   EXPECT_NE(ConvertOm(om2_path.c_str(), json_path.c_str(), true), SUCCESS);
-  system("rm -rf ./ut_om2_bad_proto.om2 ./ut_om2_bad_proto.json");
+  system("rm -rf ./ut_om2_bad_visual_json.om2 ./ut_om2_bad_visual_json.json");
 }
 }  // namespace ge
