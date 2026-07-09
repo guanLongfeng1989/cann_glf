@@ -13,6 +13,7 @@
 
 #include "adaption_optimize_transpose_count.h"
 #include "adaption_complete_node_attrs.h"
+#include "adaption_axis_padding.h"
 #include "adaption_fallback_load.h"
 #include "torch_adaption_fallback_load.h"
 #include "adaption_improve_precision.h"
@@ -30,6 +31,9 @@ Status AscBackendSchedulerAdapter::DoBeforePass(const ComputeGraphPtr &graph) co
 
   // 由于后端schedule的限制，需要把ascgraph的node的输入输出tensor上loop轴补齐成和graph loop轴一样
   GE_ASSERT_SUCCESS(asc_adapt::CompleteNodeAttrsOnAscGraphForSched(graph));
+
+  // 针对非transpose FuseType但有隐式transpose的AscBackend，在缺轴位置补repeat=1 stride=0的虚拟轴
+  GE_ASSERT_SUCCESS(asc_adapt::AxisPadding(graph));
 
   // 为codegen做transpose后移，把transpose数量变为1，codegen暂时只支持一个ascgraph只有一个transpose,反推暂时不插transpose
   // 需要在broadcast反推前做，load直连store，store有transpose场景，graph轴和load一致时先插broadcast在插transpose轴序有问题
