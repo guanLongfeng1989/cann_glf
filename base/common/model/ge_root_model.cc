@@ -38,7 +38,7 @@ constexpr std::streamoff kElfMachineOffset = 18;
 
 std::string ToLowerCopy(std::string value) {
   (void)std::transform(value.begin(), value.end(), value.begin(),
-                       [](const unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+                       [](const uint8_t ch) { return static_cast<char>(std::tolower(ch)); });
   return value;
 }
 
@@ -85,7 +85,7 @@ bool ReadElfMachine(const std::string &so_path, uint16_t &machine, bool &is_elf)
   if (file.gcount() != static_cast<std::streamsize>(ident.size())) {
     return false;
   }
-  const auto to_u8 = [](const char ch) { return static_cast<uint8_t>(static_cast<unsigned char>(ch)); };
+  const auto to_u8 = [](const char ch) { return static_cast<uint8_t>(ch); };
   if ((to_u8(ident[EI_MAG0]) != ELFMAG0) || (to_u8(ident[EI_MAG1]) != ELFMAG1) || (to_u8(ident[EI_MAG2]) != ELFMAG2) ||
       (to_u8(ident[EI_MAG3]) != ELFMAG3)) {
     is_elf = false;
