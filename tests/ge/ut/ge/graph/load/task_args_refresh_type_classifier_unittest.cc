@@ -117,6 +117,25 @@ TEST_F(TaskArgsRefreshTypeClassifierUT, ClassifyMultiTasks_Refresh_FmAndSupportR
   EXPECT_EQ(rts[0].output_refresh_types, std::vector<uint64_t>{kFm});
   EXPECT_EQ(rts[0].workspace_refresh_types, std::vector<uint64_t>{});
 }
+TEST_F(TaskArgsRefreshTypeClassifierUT, ClassifyMultiTasks_SkipAddrNotParticipatingInArgsRefresh) {
+  FakedAddrs fa;
+  std::vector<TaskRunParam> params;
+  params.emplace_back(TaskRunParamFaker().Output(fa.Fm(0), RT_MEMORY_HBM, false).Build());
+  params[0].parsed_output_addrs[0].participate_in_args_refresh = false;
+  auto tn_map = TaskNodeMapFaker(params).RangeOneOneMap(0, 1).Build();
+
+  std::vector<TaskArgsRefreshTypeClassifier::TaskRefreshType> rts;
+  TaskArgsRefreshTypeClassifier::FixedAddrs fixed_addrs;
+  ASSERT_EQ(TaskArgsRefreshTypeClassifier(tn_map, fa.Get(), true).ClassifyMultiTasks(params, rts, fixed_addrs),
+            SUCCESS);
+
+  ASSERT_EQ(rts.size(), 1U);
+  EXPECT_TRUE(fixed_addrs.empty());
+  EXPECT_EQ(rts[0].task_refresh_type, kNothing);
+  EXPECT_EQ(rts[0].input_refresh_types, std::vector<uint64_t>{});
+  EXPECT_EQ(rts[0].output_refresh_types, std::vector<uint64_t>{kNothing});
+  EXPECT_EQ(rts[0].workspace_refresh_types, std::vector<uint64_t>{});
+}
 TEST_F(TaskArgsRefreshTypeClassifierUT, ClassifyMultiTasks_NoRefresh_NoNeedAndNoSupportRefresh) {
   FakedAddrs fa;
   std::vector<TaskRunParam> params;
