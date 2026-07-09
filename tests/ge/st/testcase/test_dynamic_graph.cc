@@ -496,6 +496,7 @@ struct V4CompileInfo : public optiling::CompileInfoBase {
   int64_t c;
 };
 bool V4TilingSuccess(const ge::Operator &, const optiling::CompileInfoPtr, optiling::OpRunInfoV2 &) {
+  run_info.SetBlockDim(1);
   return true;
 }
 optiling::CompileInfoPtr V4TilingParse(const ge::Operator &, const ge::AscendString &) {
