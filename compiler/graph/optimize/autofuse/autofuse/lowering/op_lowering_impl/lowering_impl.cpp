@@ -84,7 +84,7 @@ static bool ShouldSkipLoweringForSmallLastAxis(const NodePtr &node, const std::v
     (void)last_axis_expr.GetConstValue(last_axis_size);
 
     // 判断尾轴大小乘以dtypesize < 64时，返回true（跳过lowering）
-    if (last_axis_size > 0 && (static_cast<size_t>(last_axis_size) * dtype_size < 64ULL)) {
+    if (last_axis_size > 0 && (static_cast<size_t>(last_axis_size) * dtype_size < 4ULL)) {
       GELOGI("Skip lowering node %s, as: Last axis size[%ld] * dtype_size[%zu] < 64.", node->GetNamePtr(),
              last_axis_size, dtype_size);
       return true;
