@@ -63,6 +63,7 @@ file(GLOB_RECURSE OM2_SRCS CONFIGURE_DEPENDS
         "common/om2/*.cc"
         "common/helper/om2/*.cc"
         "common/helper/om2_package_helper.cc"
+        "common/helper/visual_json_converter.cc"
 )
 
 set(SRC_BASE_LIST
@@ -213,6 +214,7 @@ target_include_directories(ge_common PRIVATE
     ${AIR_CODE_DIR}/inc/external
     ${AIR_CODE_DIR}/inc/external/ge/fusion/pass
     ${AIR_CODE_DIR}/inc/framework
+    ${AIR_CODE_DIR}/parser/parser
     ${CMAKE_BINARY_DIR}
     ${CMAKE_BINARY_DIR}/proto/graphengine_protos
     ${CMAKE_BINARY_DIR}/proto/metadef_protos
@@ -242,6 +244,7 @@ target_link_libraries(ge_common
         error_manager
         unified_dlog
         platform
+        parser_common
         -Wl,--as-needed
         json
         minizip_static
@@ -418,6 +421,7 @@ target_include_directories(ge_common PRIVATE
     ${AIR_CODE_DIR}/inc
     ${AIR_CODE_DIR}/inc/external
     ${AIR_CODE_DIR}/inc/framework
+    ${AIR_CODE_DIR}/parser/parser
     ${CMAKE_BINARY_DIR}
     ${CMAKE_BINARY_DIR}/proto/graphengine_protos
     ${CMAKE_BINARY_DIR}/proto/metadef_protos
