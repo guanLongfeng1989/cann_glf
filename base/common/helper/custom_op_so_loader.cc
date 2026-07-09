@@ -263,7 +263,7 @@ Status CustomOpSoLoader::LoadCustomOpSoBins(const std::vector<OpSoBinPtr> &custo
   for (const auto &so_bin : custom_so_bins) {
     GE_ASSERT_SUCCESS(LoadSingleCustomOpSoBin(so_bin, current_loaded_handles));
   }
-  loaded_handles.insert(loaded_handles.end(), current_loaded_handles.begin(), current_loaded_handles.end());
+  (void)loaded_handles.insert(loaded_handles.end(), current_loaded_handles.begin(), current_loaded_handles.end());
   return SUCCESS;
 }
 
@@ -290,7 +290,7 @@ Status CustomOpSoLoader::LoadSingleCustomOpSoBin(const OpSoBinPtr &so_bin,
     if (loaded_handle != nullptr) {
       GELOGI("[CustomOpSoLoader] custom op so[%s] fingerprint[%s] was published after local load failure, reuse lease.",
              so_bin->GetSoName().c_str(), fingerprint_key.c_str());
-      loaded_handles.emplace_back(loaded_handle);
+      (void)loaded_handles.emplace_back(loaded_handle);
       return SUCCESS;
     }
     return load_status;
