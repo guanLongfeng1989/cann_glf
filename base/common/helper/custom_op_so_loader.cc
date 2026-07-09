@@ -98,7 +98,7 @@ class PendingSoResource {
 std::string CalculateBinHash(const uint8_t *data, const size_t data_len) {
   const size_t hash_val = std::hash<std::string>{}(std::string(reinterpret_cast<const char *>(data), data_len));
   std::ostringstream oss;
-  oss << std::hex << std::setfill('0') << std::setw(sizeof(size_t) * 2) << hash_val;
+  oss << std::hex << std::setfill('0') << std::setw(sizeof(size_t) * 2U) << hash_val;
   return oss.str();
 }
 

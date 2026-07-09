@@ -34,7 +34,7 @@
 
 namespace ge {
 namespace {
-constexpr uint8_t kElfMachineOffset = 18U;
+constexpr std::streamoff kElfMachineOffset = 18;
 
 std::string ToLowerCopy(std::string value) {
   (void)std::transform(value.begin(), value.end(), value.begin(),
