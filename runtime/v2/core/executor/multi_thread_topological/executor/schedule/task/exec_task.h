@@ -149,8 +149,10 @@ class ExecTask : public LinkNode<ExecTask> {
   ge::graphStatus kernel_ret_{ge::GRAPH_FAILED};
   std::vector<Node *> task_node_list_;
   std::vector<ExecTask *> watcher_tasks_;
+  // 多线程执行中用于同步内存侧任务与 Launch 提交时序的调度器上下文。
   TaskScheduler *scheduler_{nullptr};
   size_t launch_submitted_waterline_{0U};
+  // 混合 kernel 运行在 memory worker 上，但可能提交异步任务，执行前需要等待 Launch 水位线。
   bool need_wait_launch_submitted_before_execute_{false};
   // 实际执行时的入度
   std::atomic<int64_t> indegree_{0U};

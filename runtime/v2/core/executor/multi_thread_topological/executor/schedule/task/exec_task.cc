@@ -20,6 +20,7 @@ namespace {
 bool IsMixedLaunchMemoryKernel(const Node *kernel) {
   const auto extend_context = reinterpret_cast<const ExtendedKernelContext *>(&kernel->context);
   const auto node_type = extend_context->GetKernelType();
+  // 这些 kernel 仍运行在 memory worker 上，但会同时访问内存并提交异步 stream 任务。
   return (node_type != nullptr) && IsMixedLaunchMemoryNode(node_type);
 }
 }  // namespace
@@ -96,10 +97,12 @@ ge::Status ExecTask::WaitLaunchSubmittedBeforeExecute() const {
   if ((scheduler_ == nullptr) || (launch_submitted_waterline_ == 0U)) {
     return ge::SUCCESS;
   }
+  // 避免内存-Launch 混合 kernel 与同批次尚未进入 stream 的 Launch 任务发生时序竞争。
   return scheduler_->WaitLaunchSubmitted(launch_submitted_waterline_);
 }
 
 ge::Status ExecTask::Execute() {
+  // 将当前调度器和水位线暴露给 kernel 执行过程中访问到的内存分配器。
   TaskScheduler::SetCurrentScheduler(scheduler_);
   TaskScheduler::SetCurrentLaunchSubmittedWaterline(launch_submitted_waterline_);
   if (WaitLaunchSubmittedBeforeExecute() != ge::SUCCESS) {
@@ -124,6 +127,7 @@ ge::Status ExecTask::Execute() {
     }
     kernel_ret_ = node->func(&node->context);
     if ((type_ == ExecTaskType::LAUNCH) && !launch_submitted && (scheduler_ != nullptr)) {
+      // Launch kernel 返回时异步任务已提交到 stream，后续内存回收可以将其纳入同步范围。
       scheduler_->OnLaunchTaskSubmitted();
       launch_submitted = true;
     }
@@ -146,6 +150,7 @@ ge::Status ExecTask::Execute() {
 }
 
 ge::Status ExecTask::Execute(int sub_graph_type, ExecutorSubscriber *es) {
+  // 将当前调度器和水位线暴露给 kernel 执行过程中访问到的内存分配器。
   TaskScheduler::SetCurrentScheduler(scheduler_);
   TaskScheduler::SetCurrentLaunchSubmittedWaterline(launch_submitted_waterline_);
   if (WaitLaunchSubmittedBeforeExecute() != ge::SUCCESS) {
@@ -171,6 +176,7 @@ ge::Status ExecTask::Execute(int sub_graph_type, ExecutorSubscriber *es) {
     es->callback(sub_graph_type, es->arg, kExecuteStart, node, kStatusSuccess);
     kernel_ret_ = node->func(&node->context);
     if ((type_ == ExecTaskType::LAUNCH) && !launch_submitted && (scheduler_ != nullptr)) {
+      // Launch kernel 返回时异步任务已提交到 stream，后续内存回收可以将其纳入同步范围。
       scheduler_->OnLaunchTaskSubmitted();
       launch_submitted = true;
     }
