@@ -37,7 +37,6 @@
 #include "offline_build_config_parse.h"
 #include "hcom_op_utils.h"
 #include "adapter_dlhcclfunc.h"
-#include "acl/acl_rt.h"
 
 using namespace std;
 
@@ -3438,13 +3437,8 @@ HcclResult HcomOpsKernelInfoStore::GetHcclUnfoldStream(const std::string &group,
   HCCL_INFO("Get Unfold Stream from group:%s", group.c_str());
   HcclComm comm = nullptr;
   CHK_RET(HcomGetCommHandleByGroup(group.c_str(), &comm));
-  const char *socName = aclrtGetSocName();
-  if (socName == nullptr) {
-    HCCL_ERROR("[HcomOpsKernelInfoStore] GetHcclUnfoldStream get soc version failed");
-    return HCCL_E_NOT_FOUND;
-  }
-  std::string socVersion = socName;
-  if (socVersion.find("Ascend950") == std::string::npos) {
+  DevType devType = HcomGetDeviceType();
+  if (devType != DevType::DEV_TYPE_950) {
     rtStream_t aicpuStream = nullptr;
     CHK_RET(HcomMc2AiCpuStreamAllocAndGet(group.c_str(), streamMode, &aicpuStream));
     unfoldStream = aicpuStream;
