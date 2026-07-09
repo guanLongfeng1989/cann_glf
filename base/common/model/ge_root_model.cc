@@ -37,8 +37,8 @@ namespace {
 constexpr uint8_t kElfMachineOffset = 18U;
 
 std::string ToLowerCopy(std::string value) {
-  std::transform(value.begin(), value.end(), value.begin(),
-                 [](const unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+  (void)std::transform(value.begin(), value.end(), value.begin(),
+                       [](const unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
   return value;
 }
 
@@ -81,7 +81,7 @@ bool ReadElfMachine(const std::string &so_path, uint16_t &machine, bool &is_elf)
   }
 
   std::array<char, EI_NIDENT> ident{};
-  file.read(ident.data(), static_cast<std::streamsize>(ident.size()));
+  (void)file.read(ident.data(), static_cast<std::streamsize>(ident.size()));
   if (file.gcount() != static_cast<std::streamsize>(ident.size())) {
     return false;
   }
@@ -97,11 +97,11 @@ bool ReadElfMachine(const std::string &so_path, uint16_t &machine, bool &is_elf)
   }
 
   std::array<char, sizeof(uint16_t)> machine_bytes{};
-  file.seekg(kElfMachineOffset, std::ios::beg);
+  (void)file.seekg(kElfMachineOffset, std::ios::beg);
   if (!file.good()) {
     return false;
   }
-  file.read(machine_bytes.data(), static_cast<std::streamsize>(machine_bytes.size()));
+  (void)file.read(machine_bytes.data(), static_cast<std::streamsize>(machine_bytes.size()));
   if (file.gcount() != static_cast<std::streamsize>(machine_bytes.size())) {
     return false;
   }
