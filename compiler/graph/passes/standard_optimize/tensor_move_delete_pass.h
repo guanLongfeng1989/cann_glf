@@ -10,10 +10,7 @@
 #ifndef GE_GRAPH_PASSES_TENSOR_MOVE_DELETE_PASS_H_
 #define GE_GRAPH_PASSES_TENSOR_MOVE_DELETE_PASS_H_
 
-#include "graph/node.h"
-#include "graph/passes/base_pass.h"
 #include "graph/debug/ge_attr_define.h"
-#include "graph/utils/graph_utils.h"
 
 namespace ge {
 /**
