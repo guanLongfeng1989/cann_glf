@@ -31,6 +31,7 @@ class SplitMixedLaunchMemoryUT : public BgTestAutoCreateFrame {
   void TearDown() override {
     int32_t mm_ret = 0;
     MM_SYS_UNSET_ENV(MM_ENV_MAX_RUNTIME_CORE_NUMBER, mm_ret);
+    MM_SYS_UNSET_ENV(MM_ENV_ENABLE_DYNAMIC_SHAPE_MULTI_STREAM, mm_ret);
     (void)mm_ret;
     BgTestAutoCreateFrame::TearDown();
   }
@@ -105,6 +106,13 @@ void SetRt2MultiThreadEnabled() {
   MM_SYS_SET_ENV(MM_ENV_MAX_RUNTIME_CORE_NUMBER, "3", kEnvNoOverwrite, mm_ret);
   (void)mm_ret;
 }
+
+void SetDynamicShapeMultiStreamEnabled() {
+  constexpr int32_t kEnvNoOverwrite = 0;
+  int32_t mm_ret = 0;
+  MM_SYS_SET_ENV(MM_ENV_ENABLE_DYNAMIC_SHAPE_MULTI_STREAM, "1", kEnvNoOverwrite, mm_ret);
+  (void)mm_ret;
+}
 }  // namespace
 
 TEST_F(SplitMixedLaunchMemoryUT, IsEnableRt2MultiThreadFollowsMaxRuntimeCoreNumber) {
@@ -112,6 +120,12 @@ TEST_F(SplitMixedLaunchMemoryUT, IsEnableRt2MultiThreadFollowsMaxRuntimeCoreNumb
 
   SetRt2MultiThreadEnabled();
   EXPECT_TRUE(IsEnableRt2MultiThread());
+}
+
+TEST_F(SplitMixedLaunchMemoryUT, IsEnableRt2MultiThreadDisabledByDynamicShapeMultiStream) {
+  SetRt2MultiThreadEnabled();
+  SetDynamicShapeMultiStreamEnabled();
+  EXPECT_FALSE(IsEnableRt2MultiThread());
 }
 
 TEST_F(SplitMixedLaunchMemoryUT, SplitLegacyCopyFlowLaunchWhenPassRuns) {

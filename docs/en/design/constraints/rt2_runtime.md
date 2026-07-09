@@ -48,6 +48,7 @@
 
 - When adding new kernel implementations, need to support multi-threaded calling. If involving handling critical resources (e.g., memory-related kernels), need to mark that kernel (through ConcurrentCriticalSectionKey interface during kernel registration) to avoid resource competition and exceptions in multi-threaded execution scenarios.
 - In RT2 multi-threading, memory allocation/free and asynchronous RTS/ACL submission should preferably be split into independent Kernels. When a mixed Kernel must be retained, it should be registered as a memory critical section and included in `IsMixedLaunchMemoryNode`; `ExecTask` waits for the Launch submission waterline before execution. Such Kernels must not be placed into the launch worker, to avoid launch-thread self-waiting.
+- The dynamic-shape multi-stream switch `ENABLE_DYNAMIC_SHAPE_MULTI_STREAM=1` is mutually exclusive with RT2 multi-thread optimization, so `IsEnableRt2MultiThread()` must return `false`. `RemoveLaunchFreeEdge` only applies when `kKernelLaunch` Kernels are submitted serially on the same stream; Launch-to-Free control edges must not be removed under multi-stream execution.
 
 ---
 

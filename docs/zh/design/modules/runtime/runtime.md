@@ -467,6 +467,8 @@ RT2 多线程拓扑执行器会将内存类 Kernel 与 Launch 类 Kernel 分发�
 
 单线程路径优先保持原有混合 Kernel 构图，避免为一次 H2D 拷贝额外引入多个执行节点。`CopyFlowLaunchFuse` 在单线程和多线程下都会先生成 `CopyFlowLaunch`；RT2 多线程开启后，`SplitMixedLaunchMemory` 在 OfflineOptimizer 中将 `CopyH2D`/`MakeSureTensorAtDevice` 拆为 `CalcDeviceCopySizes`、`AllocMemHbm`、`LaunchH2DCopy`、`FreeMemory`，将 `CopyFlowLaunch` 拆为 `CalcCopyFlowAllocSizes`、`AllocBatchHbm`、`UpdateLaunchArgsAndCopy`；其中 `AllocMemHbm`/`AllocBatchHbm`/`FreeMemory` 表示内存临界区，`LaunchH2DCopy`/`UpdateLaunchArgsAndCopy` 表示异步提交边界，便于多线程调度器按 Kernel 类型建立正确的同步关系。
 
+当 `ENABLE_DYNAMIC_SHAPE_MULTI_STREAM=1` 开启动态 shape 多流执行时，`IsEnableRt2MultiThread()` 返回 `false`，不启用 `SplitMixedLaunchMemory` 和 `RemoveLaunchFreeEdge`。原因是 `RemoveLaunchFreeEdge` 的优化前提是 `kKernelLaunch` 类型 kernel 位于同一条 stream 且保持串行提交；动态 shape 多流会打破该假设，不能移除 Launch 到 Free 的控制边。
+
 Kernel 注册时凡是提交 stream 队列的 RTS/ACL 动作，应使用 `kKernelLaunch` 标记，使调度器能在内存回收前等待这些异步提交完成。典型场景包括 AICore/AICPU/DVPP/CMO task launch、event record/wait、异步 copy（如 `LaunchH2DCopy`）、NPU float status get/clear。`SyncStream` 本身是 stream fence，不参与 launch 分类。
 
 ---
