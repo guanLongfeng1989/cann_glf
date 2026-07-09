@@ -74,6 +74,9 @@ class OneTaskRefreshTypeClassifier {
     refresh_types.resize(addrs.size(), 0UL);
     for (size_t i = 0UL; i < addrs.size(); ++i) {
       auto &addr_desc = addrs[i];
+      if (!addr_desc.participate_in_args_refresh) {
+        continue;
+      }
 
       /*
        * |                     | addr not need refresh(0) | addr need refresh(1/2) |

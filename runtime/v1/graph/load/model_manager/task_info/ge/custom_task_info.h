@@ -25,6 +25,7 @@
 #include "graph/load/model_manager/sink_only_allocator.h"
 #include "register/op_tiling_registry.h"
 #include "graph/custom_op.h"
+#include "graph/custom_op_args_refresh.h"
 #include "exe_graph/runtime/eager_op_execution_context.h"
 #include <deque>
 #include <vector>
@@ -68,12 +69,22 @@ class CustomTaskInfo : public TaskInfo {
     return args_allocation_results_;
   }
 
-  // 后续扩展刷新模式后，该函数需要同步适配
   bool NeedReserveArgsTable() const override {
-    return is_args_refreshable_;
+    return args_refresh_strategy_ != ArgsRefreshStrategy::kNone;
   }
 
   Status UpdateHostArgs(void *base_addr, size_t mem_size) override;
+
+  ArgsRefreshStrategy GetArgsRefreshStrategy() const {
+    return args_refresh_strategy_;
+  }
+
+  struct AnnotatedArgsRefreshInfo {
+    size_t args_record_index = 0UL;
+    TaskArgsRefreshInfo refresh_info;
+  };
+
+  Status GetAnnotatedArgsRefreshInfos(std::vector<AnnotatedArgsRefreshInfo> &infos) const;
 
  private:
   Status InsertDumpOp(const std::string &dump_mode);
@@ -85,13 +96,37 @@ class CustomTaskInfo : public TaskInfo {
 
   void UpdateIoAndWorkspaceAddrs(const IowAddrs &iow_addrs);
 
+  Status ParseAnnotatedArgsTaskRunParam(const domi::KernelDef &kernel_def, const domi::KernelContext &context,
+                                        TaskRunParam &task_run_param);
+
   Status ConstructCustomKernelContextInputsOutputs(const ge::OpDescPtr &op_desc,
                                                    std::vector<std::unique_ptr<uint8_t[]>> &inputs,
                                                    std::vector<std::unique_ptr<uint8_t[]>> &outputs) const;
+  Status DistributeAnnotatedArgsFromTaskDef();
 
   Status InitArgsIoAddrsUpdater();
 
   const gert::KernelArgs *MallocReadOnlyDevArgsImpl(void *host_args, size_t args_size);
+  const gert::KernelArgs *MallocReadOnlyDevArgsImpl(void *host_args, size_t args_size, const ge::ArgDesc *arg_descs,
+                                                    size_t arg_desc_count);
+
+  struct AnnotatedArgSlotRefreshInfo {
+    size_t byte_offset = 0UL;
+    MemAllocationAndOffset mem_allocation;
+    ge::AddrType addr_type = ge::AddrType::CUSTOM_VALUE;
+    int32_t ir_idx = -1;
+  };
+
+  struct AnnotatedArgsRefreshRecord {
+    void *host_args_addr = nullptr;
+    size_t host_args_size = 0UL;
+    std::vector<AnnotatedArgSlotRefreshInfo> slots;
+  };
+
+  Status BuildAnnotatedArgsRefreshRecord(void *host_args_addr, size_t host_args_size, const ge::ArgDesc *arg_descs,
+                                         size_t arg_desc_count, AnnotatedArgsRefreshRecord &record);
+  Status ResolveAnnotatedArgDesc(const ge::ArgDesc &arg_desc, uint64_t &logical_addr, ge::AddrType &addr_type) const;
+  Status ResolveAnnotatedLogicalAddr(uint64_t logical_addr, MemAllocationAndOffset &mem_allocation);
 
   DavinciModel *davinci_model_{};
   uint32_t task_id_{0U};
@@ -112,6 +147,7 @@ class CustomTaskInfo : public TaskInfo {
 
   ArgsIoAddrsUpdater args_io_addrs_updater_;
   ArgsUpdater *args_update_op_ = nullptr;
+  ArgsRefreshStrategy args_refresh_strategy_ = ArgsRefreshStrategy::kNone;
   bool is_args_refreshable_ = false;
   size_t input_count_ = 0;
   size_t output_count_ = 0;
@@ -119,9 +155,17 @@ class CustomTaskInfo : public TaskInfo {
   std::deque<gert::KernelArgs> kernel_args_host_deque_;
   std::deque<gert::KernelArgs> kernel_args_device_deque_;
   std::vector<ArgsAllocationResult> args_allocation_results_;
+  std::vector<AnnotatedArgsRefreshRecord> annotated_args_refresh_records_;
+  std::vector<gert::GertMemBlock *> offline_workspace_blocks_;
   std::vector<void *> ws_vec_;
   std::vector<std::unique_ptr<uint8_t[]>> inputs_holder_;
   std::vector<std::unique_ptr<uint8_t[]>> outputs_holder_;
+  std::vector<uint8_t> args_data_from_taskdef_;
+  std::vector<ge::ArgDesc> arg_descs_from_taskdef_;
+  size_t args_size_from_taskdef_ = 0UL;
+  std::string kernel_name_;
+  uint32_t block_dim_ = 1U;
+  bool has_annotated_args_ = false;
 };
 }  // namespace ge
 #endif  // CANN_GRAPH_ENGINE_EAGER_TASK_INFO_H
