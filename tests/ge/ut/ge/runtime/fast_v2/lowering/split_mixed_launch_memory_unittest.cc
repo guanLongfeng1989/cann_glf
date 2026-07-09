@@ -10,6 +10,8 @@
 
 #include "lowering/pass/split_mixed_launch_memory.h"
 
+#include "lowering/pass/aclnn_prepare_copy_decouple.h"
+
 #include <gtest/gtest.h>
 #include "common/bg_test.h"
 #include "common/summary_checker.h"
@@ -18,10 +20,12 @@
 #include "exe_graph/lowering/value_holder.h"
 #include "graph/utils/execute_graph_utils.h"
 #include "kernel/common_kernel_impl/memory_copy.h"
+#include "kernel/tensor_attr.h"
 #include "kernel/common_kernel_impl/tiling.h"
 #include "lowering/pass/copy_flow_launch_fuse.h"
+#include "lowering/pass/remove_launch_free_edge.h"
 #include "mmpa/mmpa_api.h"
-#include "utils/utils.h"
+#include "runtime/v2/utils/utils.h"
 
 namespace gert {
 namespace bg {
@@ -98,6 +102,57 @@ ge::ExecuteGraphPtr BuildCopyToConsumerGraph() {
   auto frame = ValueHolder::PopGraphFrame({consumer}, {});
   EXPECT_NE(frame, nullptr);
   return frame->GetExecuteGraph();
+}
+
+ge::ExecuteGraphPtr BuildAclnnPrepareCopyGraph() {
+  auto stream = ValueHolder::CreateFeed(0);
+  auto allocator = ValueHolder::CreateFeed(1);
+  auto src_addr = ValueHolder::CreateFeed(2);
+  auto tensor_size = ValueHolder::CreateFeed(3);
+  auto storage_shape = ValueHolder::CreateFeed(4);
+  auto data_type = ValueHolder::CreateFeed(5);
+  auto copy = ValueHolder::CreateSingleDataOutput("MakeSureTensorAtDevice",
+                                                  {stream, allocator, src_addr, tensor_size, storage_shape, data_type});
+  ValueHolder::CreateVoidGuarder("FreeMemory", copy, {});
+
+  kernel::BuildTensorAttr tensor_attr{};
+  tensor_attr.placement = kOnDeviceHbm;
+  tensor_attr.data_type = ge::DT_FLOAT;
+  auto tensor_attr_holder = ValueHolder::CreateConst(&tensor_attr, sizeof(tensor_attr));
+  auto build_ref_tensor =
+      ValueHolder::CreateSingleDataOutput("BuildRefTensor", {storage_shape, copy, tensor_attr_holder});
+
+  auto execute_option = ValueHolder::CreateFeed(6);
+  auto fwk_data = ValueHolder::CreateFeed(7);
+  auto execute_op_prepare =
+      ValueHolder::CreateDataOutput("ExecuteOpPrepare", {build_ref_tensor, execute_option, fwk_data, stream}, 2U);
+  auto workspace = ValueHolder::CreateSingleDataOutput("AllocBatchHbm", {allocator, execute_op_prepare[1U]});
+  auto execute_op_launch = ValueHolder::CreateVoid<bg::ValueHolder>(
+      "ExecuteOpLaunch",
+      {build_ref_tensor, execute_op_prepare[0U], workspace, execute_op_prepare[1U], stream, fwk_data});
+
+  auto frame = ValueHolder::PopGraphFrame({execute_op_prepare[0U]}, {});
+  EXPECT_NE(frame, nullptr);
+  return frame == nullptr ? nullptr : frame->GetExecuteGraph();
+}
+
+ge::ExecuteGraphPtr BuildRootGraphWithAclnnPrepareCopySubgraph() {
+  auto sub_graph = BuildAclnnPrepareCopyGraph();
+  GE_ASSERT_NOTNULL(sub_graph);
+
+  ValueHolder::PushGraphFrame();
+  auto call_node = ValueHolder::CreateVoid<bg::ValueHolder>("PartitionedCall", {});
+  auto root_frame = ValueHolder::PopGraphFrame({}, {call_node});
+  GE_ASSERT_NOTNULL(root_frame);
+  auto root_graph = root_frame->GetExecuteGraph();
+  GE_ASSERT_NOTNULL(root_graph);
+
+  root_graph->AddSubGraph(sub_graph);
+  sub_graph->SetParentGraph(root_graph.get());
+  sub_graph->SetParentNode(call_node->GetFastNode());
+  call_node->GetFastNode()->GetOpDescPtr()->AddSubgraphName("body");
+  call_node->GetFastNode()->GetOpDescPtr()->SetSubgraphInstanceName(0U, sub_graph->GetName());
+  return root_graph;
 }
 
 void SetRt2MultiThreadEnabled() {
@@ -208,6 +263,56 @@ TEST_F(SplitMixedLaunchMemoryUT, SplitCopyH2DToLaunchKernelWithoutLegacyCopyFlow
   auto update_nodes = ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "UpdateLaunchArgsAndCopy");
   ASSERT_EQ(update_nodes.size(), 1UL);
   EXPECT_EQ(FastNodeTopoChecker(update_nodes[0]).OutChecker().DataToByType("LaunchKernelWithFlag").Result(), "success");
+}
+
+TEST_F(SplitMixedLaunchMemoryUT, DecoupleAclnnPrepareCopyAddressFromLaunchCopy) {
+  SetRt2MultiThreadEnabled();
+  auto graph = BuildAclnnPrepareCopyGraph();
+  ASSERT_NE(graph, nullptr);
+
+  bool changed = false;
+  ASSERT_EQ(SplitMixedLaunchMemory().Run(graph.get(), changed), ge::GRAPH_SUCCESS);
+  EXPECT_TRUE(changed);
+
+  changed = false;
+  ASSERT_EQ(AclnnPrepareCopyDecouple().Run(graph.get(), changed), ge::GRAPH_SUCCESS);
+  EXPECT_TRUE(changed);
+
+  auto launch_copy_nodes = ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "LaunchH2DCopy");
+  ASSERT_EQ(launch_copy_nodes.size(), 1UL);
+  EXPECT_EQ(FastNodeTopoChecker(launch_copy_nodes[0]).OutChecker().CtrlToByType("ExecuteOpLaunch").Result(), "success");
+  EXPECT_NE(FastNodeTopoChecker(launch_copy_nodes[0]).OutChecker().DataToByType("BuildRefTensor").Result(), "success");
+
+  auto share_nodes = ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "ShareH2DCopyResult");
+  ASSERT_EQ(share_nodes.size(), 1UL);
+  EXPECT_EQ(FastNodeTopoChecker(share_nodes[0]).OutChecker().DataToByType("BuildRefTensor").Result(), "success");
+
+  auto free_nodes = ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "FreeMemory");
+  ASSERT_EQ(free_nodes.size(), 1UL);
+  EXPECT_EQ(FastNodeTopoChecker(free_nodes[0]).InChecker().CtrlFromByType("ExecuteOpLaunch").Result(), "success");
+
+  changed = false;
+  ASSERT_EQ(RemoveLaunchFreeEdge().Run(graph.get(), changed), ge::GRAPH_SUCCESS);
+  EXPECT_TRUE(changed);
+
+  auto free_hold_addr_nodes = ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "FreeMemoryHoldAddr");
+  ASSERT_EQ(free_hold_addr_nodes.size(), 1UL);
+  EXPECT_NE(FastNodeTopoChecker(free_hold_addr_nodes[0]).InChecker().CtrlFromByType("ExecuteOpLaunch").Result(),
+            "success");
+}
+
+TEST_F(SplitMixedLaunchMemoryUT, DecoupleAclnnPrepareCopyAddressInSubgraph) {
+  SetRt2MultiThreadEnabled();
+  auto graph = BuildRootGraphWithAclnnPrepareCopySubgraph();
+  ASSERT_NE(graph, nullptr);
+
+  bool changed = false;
+  ASSERT_EQ(SplitMixedLaunchMemory().Run(graph.get(), changed), ge::GRAPH_SUCCESS);
+  EXPECT_TRUE(changed);
+
+  changed = false;
+  ASSERT_EQ(AclnnPrepareCopyDecouple().Run(graph.get(), changed), ge::GRAPH_SUCCESS);
+  EXPECT_TRUE(changed);
 }
 }  // namespace bg
 }  // namespace gert
