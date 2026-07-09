@@ -467,6 +467,8 @@ For mixed Kernels that still contain both memory access and asynchronous RTS/ACL
 
 Lowering should avoid generating mixed Kernels that both allocate/free memory and submit asynchronous stream work. The Identity `CopyTensor2D` H2D path generates `CalcCopyAllocSize`, `AllocMemHbm`, `LaunchH2DCopy`, and `FreeMemory`, where `AllocMemHbm`/`FreeMemory` represent memory critical sections and `LaunchH2DCopy` represents the asynchronous copy submission boundary. This lets the multi-thread scheduler build correct synchronization by Kernel type.
 
+When `ENABLE_DYNAMIC_SHAPE_MULTI_STREAM=1` enables dynamic-shape multi-stream execution, `IsEnableRt2MultiThread()` returns `false` and `SplitMixedLaunchMemory` / `RemoveLaunchFreeEdge` are not enabled. `RemoveLaunchFreeEdge` assumes `kKernelLaunch` Kernels are on the same stream and keep serial submission order; dynamic-shape multi-stream execution breaks this assumption, so Launch-to-Free control edges must not be removed.
+
 When Kernel registration submits RTS/ACL actions to the stream queue, it should use the `kKernelLaunch` mark so the scheduler can wait for these asynchronous submissions before memory recycling. Typical scenarios include AICore/AICPU/DVPP/CMO task launch, event record/wait, asynchronous copy such as `LaunchH2DCopy`, and NPU float status get/clear. `SyncStream` itself is a stream fence and is not included in Launch classification.
 
 ---
