@@ -124,19 +124,6 @@ ge::graphStatus RtcKernelLoader::LoadBinary(const char *kernel_name, const std::
 }
 
 ge::graphStatus RtcKernelLoader::Load(const char *kernel_name, const char *source_file) {
-  const auto source_path = GetCurrentLibraryDir() + "/" + source_file;
-  return LoadFromResolvedPath(kernel_name, source_path);
-}
-
-ge::graphStatus RtcKernelLoader::LoadFromPath(const char *kernel_name, const char *source_path) {
-  if (source_path == nullptr) {
-    LOG_ERROR("Invalid kernel source path");
-    return ge::GRAPH_FAILED;
-  }
-  return LoadFromResolvedPath(kernel_name, source_path);
-}
-
-ge::graphStatus RtcKernelLoader::LoadFromResolvedPath(const char *kernel_name, const std::string &source_path) {
   if (func_handle_ != nullptr) {
     return ge::GRAPH_SUCCESS;
   }
@@ -146,6 +133,7 @@ ge::graphStatus RtcKernelLoader::LoadFromResolvedPath(const char *kernel_name, c
     return ge::GRAPH_SUCCESS;
   }
 
+  const auto source_path = GetCurrentLibraryDir() + "/" + source_file;
   const auto source = LoadTextFromFile(source_path);
   if (source.empty()) {
     LOG_ERROR("Failed to load kernel source from: ", source_path);

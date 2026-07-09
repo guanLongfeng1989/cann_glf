@@ -37,10 +37,11 @@ if [[ -z "${ASCEND_HOME_PATH:-}" ]]; then
 fi
 
 SESSION_RUN_BIN="${BUILD_DIR}/args_refresh_add_python_custom_session_run"
-KERNEL_LOADER_PATH="${BUILD_DIR}/libadd_python_custom_kernel_loader.so"
 KERNEL_SOURCE_PATH="${SCRIPT_DIR}/../cpp/add_custom_kernel/add_custom.asc"
+KERNEL_BINARY_PATH="${BUILD_DIR}/add_custom.o"
+ADD_CUSTOM_NPU_ARCH="${ADD_CUSTOM_NPU_ARCH:-2201}"
 
-info "Step 1/2: configure and build C++ session runner and RTC kernel loader"
+info "Step 1/3: configure and build C++ session runner"
 cmake -S "${SCRIPT_DIR}" -B "${BUILD_DIR}" -DCMAKE_BUILD_TYPE=Release
 cmake --build "${BUILD_DIR}" -j"$(detect_jobs)"
 
@@ -48,19 +49,28 @@ if [[ ! -x "${SESSION_RUN_BIN}" ]]; then
   error "Session runner was not generated: ${SESSION_RUN_BIN}"
   exit 1
 fi
-if [[ ! -f "${KERNEL_LOADER_PATH}" ]]; then
-  error "Kernel loader was not generated: ${KERNEL_LOADER_PATH}"
-  exit 1
-fi
 if [[ ! -f "${KERNEL_SOURCE_PATH}" ]]; then
   error "Kernel source was not found: ${KERNEL_SOURCE_PATH}"
+  exit 1
+fi
+if ! command -v bisheng >/dev/null 2>&1; then
+  error "bisheng was not found. Please source CANN set_env.sh first."
+  exit 1
+fi
+
+info "Step 2/3: compile Ascend C kernel, npu_arch=dav-${ADD_CUSTOM_NPU_ARCH}"
+bisheng -c "${KERNEL_SOURCE_PATH}" -o "${KERNEL_BINARY_PATH}" --npu-arch="dav-${ADD_CUSTOM_NPU_ARCH}"
+if [[ ! -f "${KERNEL_BINARY_PATH}" ]]; then
+  error "Kernel binary was not generated: ${KERNEL_BINARY_PATH}"
   exit 1
 fi
 
 export ASCEND_CUSTOM_OPP_PATH="${PY_CUSTOM_OP_DIR}${ASCEND_CUSTOM_OPP_PATH:+:${ASCEND_CUSTOM_OPP_PATH}}"
 info "ASCEND_CUSTOM_OPP_PATH=${ASCEND_CUSTOM_OPP_PATH}"
+info "ADD_CUSTOM_NPU_ARCH=${ADD_CUSTOM_NPU_ARCH}"
+info "KERNEL_BINARY_PATH=${KERNEL_BINARY_PATH}"
 
-info "Step 2/2: run C++ Session::RunGraph sample"
+info "Step 3/3: run C++ Session::RunGraph sample"
 "${SESSION_RUN_BIN}"
 
 info "C++ session sample finished."
