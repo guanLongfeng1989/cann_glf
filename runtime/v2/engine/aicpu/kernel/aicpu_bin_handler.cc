@@ -10,7 +10,6 @@
 
 #include "aicpu_bin_handler.h"
 
-#include "mmpa/mmpa_api.h"
 #include "common/checker.h"
 #include "graph/ge_error_codes.h"
 #include "graph_metadef/graph/utils/file_utils.h"
@@ -23,30 +22,10 @@ using namespace ge;
 
 namespace gert {
 namespace {
-constexpr size_t kSocVersionLen = 128U;
 constexpr int32_t kCpuKernelModeJson = 0;
 constexpr int32_t kCpuKernelModeData = 2;
 const std::string kAicpuBuiltInCustKernelFile = "/built-in/op_impl/aicpu/kernel/";
 }  // namespace
-
-bool OpJsonBinHandler::is_support_ = true;
-std::once_flag OpJsonBinHandler::init_flag_;
-
-bool OpJsonBinHandler::IsSupportBinHandle() {
-  std::call_once(init_flag_, []() {
-    char soc_version[kSocVersionLen] = {0};
-    if (rtGetSocVersion(soc_version, kSocVersionLen) != ge::GRAPH_SUCCESS) {
-      GELOGE(ge::FAILED, "Get soc version failed.");
-      return;
-    }
-
-    if (strncmp(soc_version, "Ascend910_96", (sizeof("Ascend910_96") - 1UL)) == 0) {
-      is_support_ = false;
-    }
-    GELOGI("Init bin handle support status, val=%u, socVersion=%s", static_cast<uint32_t>(is_support_), soc_version);
-  });
-  return is_support_;
-}
 
 ge::graphStatus OpJsonBinHandler::LoadBinary(const std::string &json_path) {
   std::unique_lock lock(bin_mutex_);
