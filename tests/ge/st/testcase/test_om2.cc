@@ -1068,23 +1068,27 @@ void ConstructOm2IoTensors(std::vector<gert::Tensor> &input_tensors, std::vector
 
 void ExpectOm2ArchiveFiles(const RAIIZipArchive &archive, const std::set<std::string> &expect_files) {
   const auto file_names = archive.ListFiles();
-  // expect_files contains exact paths; debug files (ge_onnx_*.pbtxt, ge_proto_*.txt) are checked by pattern
+  // expect_files contains exact paths; generated debug files are checked by pattern.
   std::set<std::string> expect_exact = expect_files;
-  int debug_pattern_count = 0;
+  int visual_json_count = 0;
   for (const auto &f : file_names) {
     if (f.find("debug/ge_onnx_") != std::string::npos && f.find(".pbtxt") != std::string::npos) {
-      ++debug_pattern_count;
+      ADD_FAILURE() << "Unexpected legacy ONNX debug file: " << f;
       continue;
     }
     if (f.find("debug/ge_proto_") != std::string::npos && f.find(".txt") != std::string::npos) {
-      ++debug_pattern_count;
+      ADD_FAILURE() << "Unexpected legacy GE proto debug file: " << f;
+      continue;
+    }
+    if (f.find("debug/ge_visual_") != std::string::npos && f.find(".json") != std::string::npos) {
+      ++visual_json_count;
       continue;
     }
     EXPECT_EQ(expect_exact.count(f), 1) << "Unexpected file: " << f;
   }
-  EXPECT_EQ(debug_pattern_count, 2) << "Expected 2 debug files (ge_onnx_*.pbtxt + ge_proto_*.txt)";
-  // expect_files size = exact matches (no debug pattern entries expected in set)
-  const size_t exact_count = file_names.size() - static_cast<size_t>(debug_pattern_count);
+  EXPECT_EQ(visual_json_count, 1) << "Expected debug/ge_visual_*.json";
+  // expect_files size = exact matches (no generated debug pattern entries expected in set)
+  const size_t exact_count = file_names.size() - static_cast<size_t>(visual_json_count);
   EXPECT_EQ(exact_count, expect_exact.size());
 }
 
@@ -1120,6 +1124,61 @@ JsonFile ExtractConstantsConfig(const RAIIZipArchive &archive, const std::string
     return JsonFile(nullptr, 0U);
   }
   return JsonFile(reinterpret_cast<const uint8_t *>(constants_config_buf.get()), constants_config_size);
+}
+
+JsonFile ExtractVisualJson(const RAIIZipArchive &archive, const std::string &zip_base_name,
+                           const uint32_t model_index = 0U) {
+  size_t visual_json_size = 0U;
+  const auto visual_json_buf = archive.ExtractToMem(
+      zip_base_name + "/data/model_" + std::to_string(model_index) + "/debug/ge_visual_00000000_graph_0.json",
+      visual_json_size);
+  EXPECT_NE(visual_json_buf, nullptr);
+  if (visual_json_buf == nullptr) {
+    return JsonFile(nullptr, 0U);
+  }
+  return JsonFile(reinterpret_cast<const uint8_t *>(visual_json_buf.get()), visual_json_size);
+}
+
+void ExpectVisualJsonBasic(const JsonFile &visual_json) {
+  ASSERT_TRUE(visual_json.IsValid());
+  const auto &raw = visual_json.Raw();
+  ASSERT_TRUE(raw.is_object());
+  ASSERT_TRUE(raw.contains("format"));
+  EXPECT_EQ(raw.at("format"), JsonFile::json("ge_visual_json"));
+  ASSERT_TRUE(raw.contains("format_version"));
+  EXPECT_EQ(raw.at("format_version"), JsonFile::json(1));
+  ASSERT_TRUE(raw.contains("model"));
+  ASSERT_TRUE(raw.at("model").contains("graph"));
+  ASSERT_TRUE(raw.at("model").at("graph").is_array());
+  ASSERT_FALSE(raw.at("model").at("graph").empty());
+  ASSERT_TRUE(raw.at("model").at("graph").at(0).contains("op"));
+  ASSERT_TRUE(raw.at("model").at("graph").at(0).at("op").is_array());
+}
+
+void ExpectVisualJsonMatchesGraph(const JsonFile &visual_json, const ComputeGraphPtr &graph) {
+  ASSERT_NE(graph, nullptr);
+  ExpectVisualJsonBasic(visual_json);
+  const auto &visual_graph = visual_json.Raw().at("model").at("graph").at(0);
+  ASSERT_TRUE(visual_graph.contains("name"));
+  EXPECT_EQ(visual_graph.at("name"), JsonFile::json(graph->GetName()));
+
+  const auto &visual_ops = visual_graph.at("op");
+  ASSERT_EQ(visual_ops.size(), graph->GetDirectNodesSize());
+
+  size_t index = 0U;
+  for (const auto &node : graph->GetDirectNode()) {
+    ASSERT_NE(node, nullptr);
+    const auto &op_json = visual_ops.at(index);
+    const auto &op_desc = node->GetOpDesc();
+    ASSERT_NE(op_desc, nullptr);
+    EXPECT_EQ(op_json.at("name"), JsonFile::json(op_desc->GetName()));
+    EXPECT_EQ(op_json.at("type"), JsonFile::json(op_desc->GetType()));
+    const size_t input_desc_size = op_json.contains("input_desc") ? op_json.at("input_desc").size() : 0U;
+    const size_t output_desc_size = op_json.contains("output_desc") ? op_json.at("output_desc").size() : 0U;
+    EXPECT_EQ(input_desc_size, op_desc->GetInputsSize()) << op_desc->GetName();
+    EXPECT_EQ(output_desc_size, op_desc->GetOutputsSize()) << op_desc->GetName();
+    ++index;
+  }
 }
 
 // -----------------------------------------------------------------------
@@ -1362,6 +1421,8 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAicoreNode) {
   };
   ExpectOm2ArchiveFiles(archive, expect_files);
   ExpectGeneratedMakefileSupportsEnvCompiler(archive, kZipFileBaseName);
+  const JsonFile visual_json = ExtractVisualJson(archive, kZipFileBaseName);
+  ExpectVisualJsonMatchesGraph(visual_json, ge_root_model->GetRootGraph());
 }
 
 TEST_F(Om2St, ConvertOm2Model_Ok_ConvertGeneratedOm2ToJson) {
@@ -1749,12 +1810,16 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithCustAicpuOp) {
       "fake_test/data/model_0/debug/op_attr.json",
       "fake_test/manifest.json",
   };
-  int debug_count = 0;
+  int visual_json_count = 0;
   bool found_cust_kernel = false;
   for (const auto &file_name : file_names) {
     if (file_name.find("debug/ge_onnx_") != std::string::npos ||
         file_name.find("debug/ge_proto_") != std::string::npos) {
-      ++debug_count;
+      ADD_FAILURE() << "Unexpected legacy debug file: " << file_name;
+      continue;
+    }
+    if (file_name.find("debug/ge_visual_") != std::string::npos && file_name.find(".json") != std::string::npos) {
+      ++visual_json_count;
       continue;
     }
     if ((file_name.find("fake_test/data/kernels_npu_arch/") != std::string::npos) &&
@@ -1764,7 +1829,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithCustAicpuOp) {
     }
     EXPECT_EQ(expect_files_without_cust_kernel.count(file_name), 1);
   }
-  EXPECT_EQ(debug_count, 2);
+  EXPECT_EQ(visual_json_count, 1);
   EXPECT_TRUE(found_cust_kernel);
 }
 
