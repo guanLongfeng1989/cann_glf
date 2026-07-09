@@ -12,6 +12,7 @@
 
 #include "base/err_msg.h"
 #include "common/helper/om2/om2_utils.h"
+#include "common/autofuse_backend_spec_api.h"
 
 #include <iostream>
 #include <string>
@@ -1080,6 +1081,46 @@ std::string GetAutofuseFlagValue(const std::string &option) {
   return "";
 }
 
+namespace {
+bool IsDisableAutofuse() {
+  // 新的自动融合配置选项
+  if (GetAutofuseFlagValue(kAutoFuseEnableOption) == "false") {
+    return true;
+  }
+  return false;
+}
+
+bool IsEnableAutofuse() {
+  // 新的自动融合配置选项
+  if (GetAutofuseFlagValue(kAutoFuseEnableOption) == "true") {
+    return true;
+  }
+  return false;
+}
+}  // namespace
+
+bool IsAutofuseOpen() {
+  const auto backend_spec = ge::GetAutofuseBackendSpec();
+  if (backend_spec == nullptr) {
+    GELOGI("Autofuse is closed, because current platform is not supported.");
+    return false;
+  }
+  const auto is_disable = IsDisableAutofuse();
+  const auto is_enable = IsEnableAutofuse();
+  if (is_disable) {
+    GELOGI("Autofuse is closed, because autofuse is disabled.");
+    return false;
+  } else if (is_enable) {
+    GELOGI("Autofuse is open, because autofuse is enabled.");
+    return true;
+  } else if (backend_spec->is_default_enabled) {
+    GELOGI("Autofuse is open, because current platform is open defaultly.");
+    return true;
+  }
+  GELOGI("Autofuse is closed, because autofuse is not enabled.");
+  return false;
+}
+
 Status CheckInsertOpConfParamValid(const std::string &insert_op_conf) {
   if ((!insert_op_conf.empty()) && (!CheckInputPathValid(insert_op_conf, "--insert_op_conf"))) {
     GELOGE(ge::PARAM_INVALID, "[Check][InputPath]file not found: %s", insert_op_conf.c_str());
@@ -1856,8 +1897,8 @@ Status CheckOptimizationOptionValid(const std::map<std::string, std::string> &op
   return SUCCESS;
 }
 bool EnableSliceSchedule() {
-  static const bool kSliceSheduleEnable = ((ge::GetAutofuseFlagValue(kAutoFuseEnableOption) == "true") &&
-                                           (ge::GetAutofuseFlagValue(kSliceScheduleOption) == "true"));
+  static const bool kSliceSheduleEnable =
+      (IsAutofuseOpen() && (ge::GetAutofuseFlagValue(kSliceScheduleOption) == "true"));
   return kSliceSheduleEnable;
 }
 
