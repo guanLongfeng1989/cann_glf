@@ -87,6 +87,7 @@ ge::Status TaskScheduler::SleepWorkers() {
 
 ge::Status TaskScheduler::WaitLaunchSubmitted(size_t launch_submitted_waterline) const {
   std::unique_lock<std::mutex> lock(launch_submitted_mutex_);
+  // stream 同步只能等待已经提交到 stream 的任务，因此需要先等待 Launch 完成提交。
   launch_submitted_cv_.wait(
       lock, [this, launch_submitted_waterline] { return launch_submitted_count_ >= launch_submitted_waterline; });
   return ge::SUCCESS;
@@ -107,6 +108,7 @@ size_t TaskScheduler::CalcLaunchSubmittedWaterline(const TaskPackage &tasks) con
       ++launch_task_num;
     }
   }
+  // 水位线只覆盖本批次中已经就绪的 Launch 任务，而不是图中的全部 Launch 任务。
   return ReserveLaunchSubmittedWaterline(launch_task_num);
 }
 
@@ -210,6 +212,7 @@ void TaskScheduler::RecycleTaskWhenExecuteFailed() {
   force_quit_ = true;
   {
     const std::lock_guard<std::mutex> lock(launch_submitted_mutex_);
+    // 执行异常退出时，唤醒正在等待 Launch 提交的内存/混合任务。
     launch_submitted_count_ = static_cast<size_t>(-1);
   }
   launch_submitted_cv_.notify_all();

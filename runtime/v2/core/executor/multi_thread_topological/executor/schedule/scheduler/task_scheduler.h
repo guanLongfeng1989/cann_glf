@@ -68,8 +68,10 @@ class TaskScheduler {
     return launch_submitted_count_ + launch_task_num;
   }
 
+  // 内存回收/同步前，等待同一调度批次内的 Launch 任务完成 stream 提交。
   ge::Status WaitLaunchSubmitted(size_t launch_submitted_waterline) const;
 
+  // Launch kernel 将异步 RTS/ACL 任务提交到 stream 后调用。
   void OnLaunchTaskSubmitted();
 
   static TaskScheduler *GetCurrentScheduler() {
@@ -108,6 +110,7 @@ class TaskScheduler {
  private:
   size_t total_submitted_count_{0U};
   size_t total_completed_count_{0U};
+  // 统计当前 Schedule() 轮次中已经完成 Host 侧 stream 提交的 Launch 任务数量。
   mutable std::mutex launch_submitted_mutex_;
   mutable std::condition_variable launch_submitted_cv_;
   size_t launch_submitted_count_{0U};
@@ -123,6 +126,7 @@ class TaskScheduler {
   std::vector<TaskWorkerGroup> worker_groups_;
   std::array<ExecTaskType, static_cast<size_t>(ExecTaskType::MAX)> worker_group_index_;
   std::vector<uint32_t> all_thread_id_;
+  // 线程局部执行上下文，用于内存分配器等待当前任务对应的 Launch 提交水位线。
   thread_local static TaskScheduler *current_scheduler_;
   thread_local static size_t current_launch_submitted_waterline_;
 };
