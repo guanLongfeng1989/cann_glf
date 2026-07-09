@@ -426,9 +426,10 @@ Status CheckNodeDtype(const NodePtr &node) {
   const auto output_dtype = output_tensor_desc->GetDataType();
   expect_output_dtypes.push_back(output_dtype);
   if (AutofuseUtils::CallAscirCommonInferDtype(node->GetType(), input_dtypes, expect_output_dtypes) != SUCCESS) {
-    GELOGE(FAILED,
-           "Node %s(%s) with dtype(%s) is not supported. Do not configure it in autofuse_enhance_precision_blacklist",
-           node->GetName().c_str(), node->GetType().c_str(), TypeUtils::DataTypeToSerialString(output_dtype).c_str());
+    GELOGE(
+        FAILED,
+        "XZX Node %s(%s) with dtype(%s) is not supported. Do not configure it in autofuse_enhance_precision_blacklist",
+        node->GetName().c_str(), node->GetType().c_str(), TypeUtils::DataTypeToSerialString(output_dtype).c_str());
     return FAILED;
   }
   return SUCCESS;
