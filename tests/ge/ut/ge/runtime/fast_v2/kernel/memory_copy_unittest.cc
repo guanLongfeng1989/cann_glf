@@ -828,6 +828,88 @@ TEST_F(MemCopyKernelTest, CalcStringTensorSize_SizeExceedError) {
   EXPECT_NE(funcs->run_func(run_context), ge::GRAPH_SUCCESS);
 }
 
+TEST_F(MemCopyKernelTest, CalcDeviceCopySizes_DeviceToSamePlacementNoCopy) {
+  auto tensor_holder = TensorFaker().Placement(kOnDeviceHbm).Shape({10, 20}).Build();
+  GertTensorData input_tensor_data;
+  TensorUtils::RefTdToGtd(tensor_holder.GetTensor()->GetTensorData(), -1, input_tensor_data);
+  auto shape = tensor_holder.GetTensor()->GetShape();
+  auto data_type = tensor_holder.GetTensor()->GetDataType();
+  rtStream_t stream = reinterpret_cast<rtStream_t>(0x11);
+
+  auto run_context = BuildKernelRunContext(5, 2);
+  run_context.value_holder[0].Set(&input_tensor_data, nullptr);
+  run_context.value_holder[1].Set(&single_stream_l2_allocator_, nullptr);
+  run_context.value_holder[2].Set(reinterpret_cast<void *>(data_type), nullptr);
+  run_context.value_holder[3].Set(&shape, nullptr);
+  run_context.value_holder[4].Set(stream, nullptr);
+
+  auto funcs = KernelRegistry::GetInstance().FindKernelFuncs("CalcDeviceCopySizes");
+  ASSERT_NE(funcs, nullptr);
+  ASSERT_NE(funcs->run_func, nullptr);
+
+  ASSERT_EQ(funcs->run_func(run_context), ge::GRAPH_SUCCESS);
+  EXPECT_EQ(run_context.value_holder[5].GetValue<size_t>(), 0U);
+  EXPECT_EQ(run_context.value_holder[6].GetValue<size_t>(), 0U);
+}
+
+TEST_F(MemCopyKernelTest, LaunchH2DCopy_ZeroCopySizeShareSrc) {
+  auto src_tensor_holder = TensorFaker().Placement(kOnDeviceHbm).Shape({10, 20}).Build();
+  GertTensorData src_tensor_data;
+  TensorUtils::RefTdToGtd(src_tensor_holder.GetTensor()->GetTensorData(), -1, src_tensor_data);
+  GertTensorData dst_tensor_data = {0U, kOnDeviceHbm, single_stream_l2_allocator_.GetStreamId(), nullptr};
+  rtStream_t stream = reinterpret_cast<rtStream_t>(0x11);
+  auto copy_size = 0U;
+
+  auto run_context = BuildKernelRunContext(static_cast<size_t>(kernel::LaunchH2DCopyInputs::kNum), 1);
+  run_context.value_holder[static_cast<size_t>(kernel::LaunchH2DCopyInputs::kDstAddress)].Set(&dst_tensor_data,
+                                                                                              nullptr);
+  run_context.value_holder[static_cast<size_t>(kernel::LaunchH2DCopyInputs::kStream)].Set(stream, nullptr);
+  run_context.value_holder[static_cast<size_t>(kernel::LaunchH2DCopyInputs::kSrcAddress)].Set(&src_tensor_data,
+                                                                                              nullptr);
+  run_context.value_holder[static_cast<size_t>(kernel::LaunchH2DCopyInputs::kTensorSize)].Set(
+      reinterpret_cast<void *>(copy_size), nullptr);
+
+  auto funcs = KernelRegistry::GetInstance().FindKernelFuncs("LaunchH2DCopy");
+  ASSERT_NE(funcs, nullptr);
+  ASSERT_NE(funcs->outputs_creator, nullptr);
+  ASSERT_NE(funcs->run_func, nullptr);
+  ASSERT_EQ(funcs->outputs_creator(nullptr, run_context), ge::GRAPH_SUCCESS);
+
+  ASSERT_EQ(funcs->run_func(run_context), ge::GRAPH_SUCCESS);
+  auto output_tensor_data = run_context.GetContext<KernelContext>()->GetOutputPointer<GertTensorData>(0U);
+  ASSERT_NE(output_tensor_data, nullptr);
+  EXPECT_EQ(output_tensor_data->GetAddr(), src_tensor_data.GetAddr());
+  EXPECT_EQ(output_tensor_data->GetSize(), src_tensor_data.GetSize());
+  EXPECT_EQ(output_tensor_data->GetPlacement(), src_tensor_data.GetPlacement());
+}
+
+TEST_F(MemCopyKernelTest, LaunchH2DCopy_ZeroHostCopySizeShareDst) {
+  GertTensorData src_tensor_data = {nullptr, 0U, kOnHost, -1};
+  GertTensorData dst_tensor_data = {0U, kOnDeviceHbm, single_stream_l2_allocator_.GetStreamId(), nullptr};
+  rtStream_t stream = reinterpret_cast<rtStream_t>(0x11);
+  auto copy_size = 0U;
+
+  auto run_context = BuildKernelRunContext(static_cast<size_t>(kernel::LaunchH2DCopyInputs::kNum), 1);
+  run_context.value_holder[static_cast<size_t>(kernel::LaunchH2DCopyInputs::kDstAddress)].Set(&dst_tensor_data,
+                                                                                              nullptr);
+  run_context.value_holder[static_cast<size_t>(kernel::LaunchH2DCopyInputs::kStream)].Set(stream, nullptr);
+  run_context.value_holder[static_cast<size_t>(kernel::LaunchH2DCopyInputs::kSrcAddress)].Set(&src_tensor_data,
+                                                                                              nullptr);
+  run_context.value_holder[static_cast<size_t>(kernel::LaunchH2DCopyInputs::kTensorSize)].Set(
+      reinterpret_cast<void *>(copy_size), nullptr);
+
+  auto funcs = KernelRegistry::GetInstance().FindKernelFuncs("LaunchH2DCopy");
+  ASSERT_NE(funcs, nullptr);
+  ASSERT_EQ(funcs->outputs_creator(nullptr, run_context), ge::GRAPH_SUCCESS);
+
+  ASSERT_EQ(funcs->run_func(run_context), ge::GRAPH_SUCCESS);
+  auto output_tensor_data = run_context.GetContext<KernelContext>()->GetOutputPointer<GertTensorData>(0U);
+  ASSERT_NE(output_tensor_data, nullptr);
+  EXPECT_EQ(output_tensor_data->GetAddr(), dst_tensor_data.GetAddr());
+  EXPECT_EQ(output_tensor_data->GetSize(), dst_tensor_data.GetSize());
+  EXPECT_EQ(output_tensor_data->GetPlacement(), dst_tensor_data.GetPlacement());
+}
+
 TEST_F(MemCopyKernelTest, SinkWeightDataTestFail) {
   ASSERT_NE(registry.FindKernelFuncs("SinkWeightData"), nullptr);
   int64_t weight_size = 110;
@@ -918,5 +1000,52 @@ TEST_F(MemCopyKernelTest, SinkWeightDataZeroStillSuccess) {
   ASSERT_EQ(registry.FindKernelFuncs("SinkWeightData")->outputs_creator(nullptr, valid_context), ge::GRAPH_SUCCESS);
   ASSERT_EQ(registry.FindKernelFuncs("SinkWeightData")->run_func(valid_context), ge::GRAPH_SUCCESS);
   free(device_mem2);
+}
+
+TEST_F(MemCopyKernelTest, CalcCopyAllocSize_Success) {
+  size_t tensor_size = 1024;
+  auto outputs = OutputsHolder::Fake(1);
+  auto context_holder = KernelRunContextFaker()
+                            .KernelIONum(1, 1)
+                            .Inputs({reinterpret_cast<void *>(tensor_size)})
+                            .Outputs({outputs.pointer[0]})
+                            .Build();
+  auto run_context = context_holder.GetContext<KernelContext>();
+  auto funcs = KernelRegistry::GetInstance().FindKernelFuncs("CalcCopyAllocSize");
+  ASSERT_NE(funcs, nullptr);
+  ASSERT_NE(funcs->run_func, nullptr);
+  EXPECT_EQ(funcs->run_func(run_context), ge::GRAPH_SUCCESS);
+  auto result = run_context->GetOutputPointer<size_t>(0U);
+  ASSERT_NE(result, nullptr);
+  EXPECT_GT(*result, tensor_size);
+}
+
+TEST_F(MemCopyKernelTest, CalcDeviceCopySizes_DeviceToDevice) {
+  auto tensor_holder = TensorFaker().Placement(kOnDeviceHbm).Shape({10, 20}).Build();
+  auto shape = tensor_holder.GetTensor()->GetShape();
+  auto data_type = tensor_holder.GetTensor()->GetDataType();
+  GertTensorData src_tensor_data;
+  TensorUtils::RefTdToGtd(tensor_holder.GetTensor()->GetTensorData(), -1, src_tensor_data);
+
+  auto outputs = OutputsHolder::Fake(2);
+  auto context_holder = KernelRunContextFaker()
+                            .KernelIONum(static_cast<size_t>(kernel::CalcDeviceCopySizesInputs::kNum), 2)
+                            .Inputs({&src_tensor_data, &single_stream_l2_allocator_,
+                                     reinterpret_cast<void *>(data_type), &shape, reinterpret_cast<void *>(0x11)})
+                            .Outputs({outputs.pointer[0], outputs.pointer[1]})
+                            .Build();
+  auto run_context = context_holder.GetContext<KernelContext>();
+  auto funcs = KernelRegistry::GetInstance().FindKernelFuncs("CalcDeviceCopySizes");
+  ASSERT_NE(funcs, nullptr);
+  ASSERT_NE(funcs->run_func, nullptr);
+  EXPECT_EQ(funcs->run_func(run_context), ge::GRAPH_SUCCESS);
+  auto alloc_size =
+      run_context->GetOutputPointer<size_t>(static_cast<size_t>(kernel::CalcDeviceCopySizesOutputs::kAllocSize));
+  auto copy_size =
+      run_context->GetOutputPointer<size_t>(static_cast<size_t>(kernel::CalcDeviceCopySizesOutputs::kCopySize));
+  ASSERT_NE(alloc_size, nullptr);
+  ASSERT_NE(copy_size, nullptr);
+  EXPECT_EQ(*alloc_size, 0U);
+  EXPECT_EQ(*copy_size, 0U);
 }
 }  // namespace gert

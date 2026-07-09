@@ -15,7 +15,9 @@
 #include "exe_graph/runtime/extended_kernel_context.h"
 #include "graph/utils/graph_utils.h"
 #include "common/checker.h"
+#include "core/executor/multi_thread_topological/executor/schedule/producer/producers/kernel_tags/critical_section_config.h"
 #include "lowering/pass/utils/resource_guarder.h"
+#include "register/kernel_registry.h"
 
 namespace gert {
 namespace {
@@ -31,6 +33,13 @@ bool IsFreeOutputMemory(const char *node_type) {
 }
 bool IsFreeWorkspaceMemory(const char *node_type) {
   return strcmp(node_type, "FreeBatchHbm") == 0;
+}
+bool IsLaunchCriticalSectionKernel(const char *node_type) {
+  if (node_type == nullptr) {
+    return false;
+  }
+  const auto kernel_info = KernelRegistry::GetInstance().FindKernelInfo(node_type);
+  return (kernel_info != nullptr) && (kernel_info->critical_section == kKernelLaunch);
 }
 }  // namespace
 void MemoryAllocationChecker::OnExecuteEvent(int type, void *void_arg, ExecutorEvent event, const void *node,
@@ -75,7 +84,7 @@ ge::graphStatus MemoryAllocationChecker::OnEvent(ExecutorEvent event, const ::No
     }
   }
 
-  if (IsLaunchNode(kernel_type)) {
+  if (IsLaunchCriticalSectionKernel(kernel_type)) {
     AddOperation(MemoryOperationType::kLaunch, nullptr, extended_context->GetKernelName());
     return ge::GRAPH_SUCCESS;
   }
@@ -96,7 +105,7 @@ MemoryAllocationChecker::MemoryAllocationChecker(ge::ExecuteGraphPtr exe_graph) 
           normal_nodes.insert(out_node->GetName());
         }
 
-        if (IsLaunchNode(out_node->GetTypePtr())) {
+        if (IsLaunchCriticalSectionKernel(out_node->GetTypePtr())) {
           launch_nodes_to_relevant_alloc_nodes_[out_node->GetName()].insert(alloc_node->GetName());
         }
       }
@@ -104,6 +113,9 @@ MemoryAllocationChecker::MemoryAllocationChecker(ge::ExecuteGraphPtr exe_graph) 
   }
 }
 void MemoryAllocationChecker::AddOperation(MemoryOperationType op_type, const void *addr, const char *kernel_name) {
+  if ((addr == nullptr) && ((op_type == MemoryOperationType::kAlloc) || (op_type == MemoryOperationType::kFree))) {
+    return;
+  }
   memory_operations_.push_back({op_type, addr, kernel_name});
   if (addr != nullptr) {
     addresses_to_operations_[addr].push_back({op_type, addr, kernel_name});

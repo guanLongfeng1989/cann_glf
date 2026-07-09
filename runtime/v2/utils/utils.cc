@@ -76,7 +76,7 @@ bool IsInputPlacementOnDeviceHbm() {
   return input_placement == "DeviceHbm";
 }
 
-bool IsEnableRmLaunchFreeEdge() {
+bool IsEnableRt2MultiThread() {
   const char_t *max_runtime_core_num = nullptr;
   MM_SYS_GET_ENV(MM_ENV_MAX_RUNTIME_CORE_NUMBER, max_runtime_core_num);
   int32_t max_core_num;
