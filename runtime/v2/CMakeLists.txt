@@ -8,7 +8,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-file(GLOB_RECURSE RUNTIME2_SRCS CONFIGURE_DEPENDS "${AIR_CODE_DIR}/runtime/v2/*.cc"  "${AIR_CODE_DIR}/runtime/v2/*.c")
+file(GLOB_RECURSE RUNTIME2_SRCS CONFIGURE_DEPENDS
+        "${AIR_CODE_DIR}/runtime/v2/*.cc"
+        "${AIR_CODE_DIR}/runtime/v2/*.c")
 
 set(GERT_INCLUDING_PATH
         ${AIR_CODE_DIR}/base

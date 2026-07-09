@@ -1,0 +1,137 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#include "binding_utils.h"
+#include "bindings.h"
+#include "exe_graph/runtime/eager_op_execution_context.h"
+
+#include <stdexcept>
+
+namespace ge {
+namespace python_custom_op_native {
+namespace {
+class BorrowedEagerOpExecutionContext : public BorrowedPtr<gert::EagerOpExecutionContext> {
+ public:
+  using BorrowedPtr::BorrowedPtr;
+
+  py::object GetInputTensor(size_t index) const {
+    const auto *tensor = Get()->GetInputTensor(index);
+    return CastRequiredTensor(tensor, "Failed to get input tensor");
+  }
+
+  py::object GetRequiredInputTensor(size_t ir_index) const {
+    const auto *tensor = Get()->GetRequiredInputTensor(ir_index);
+    return CastRequiredTensor(tensor, "Failed to get required input tensor");
+  }
+
+  py::object GetOptionalInputTensor(size_t ir_index) const {
+    const auto *tensor = Get()->GetOptionalInputTensor(ir_index);
+    if (tensor == nullptr) {
+      return py::none();
+    }
+    return CastTensor(tensor);
+  }
+
+  py::object GetDynamicInputTensor(size_t ir_index, size_t relative_index) const {
+    const auto *tensor = Get()->GetDynamicInputTensor(ir_index, relative_index);
+    return CastRequiredTensor(tensor, "Failed to get dynamic input tensor");
+  }
+
+  py::object GetOutputTensor(size_t index) const {
+    const auto *tensor = Get()->GetOutputTensor(index);
+    return CastRequiredTensor(tensor, "Failed to get output tensor");
+  }
+
+  py::object MakeOutputRefInput(size_t output_index, size_t input_index) const {
+    auto *tensor = Get()->MakeOutputRefInput(output_index, input_index);
+    if (tensor == nullptr) {
+      throw std::runtime_error("Failed to make output reference input");
+    }
+    return py::cast(BorrowedTensor(tensor, GetValidity()));
+  }
+
+  py::object MallocOutputTensor(size_t index, const py::object &shape_obj, const py::object &format_obj,
+                                int32_t dtype) const {
+    const auto &shape = shape_obj.cast<const BorrowedStorageShape &>();
+    const auto &format = format_obj.cast<const BorrowedStorageFormat &>();
+    auto *tensor = Get()->MallocOutputTensor(index, *shape.Get(), *format.Get(), static_cast<ge::DataType>(dtype));
+    if (tensor == nullptr) {
+      throw std::runtime_error("Failed to malloc output tensor");
+    }
+    return py::cast(BorrowedTensor(tensor, GetValidity()));
+  }
+
+  uintptr_t MallocWorkSpace(size_t size) const {
+    auto *workspace = Get()->MallocWorkSpace(size);
+    if (workspace == nullptr) {
+      throw std::runtime_error("Failed to malloc workspace");
+    }
+    return reinterpret_cast<uintptr_t>(workspace);
+  }
+
+  py::object MallocReadOnlyDevArgs(py::buffer host_args) const {
+    py::buffer_info buffer_info = host_args.request();
+    const size_t args_size = static_cast<size_t>(buffer_info.size) * static_cast<size_t>(buffer_info.itemsize);
+    const auto *kernel_args = Get()->MallocReadOnlyDevArgs(buffer_info.ptr, args_size);
+    if (kernel_args == nullptr) {
+      throw std::runtime_error("Failed to malloc read-only device args");
+    }
+    return py::cast(BorrowedKernelArgs(kernel_args, GetValidity()));
+  }
+
+  uintptr_t GetStream() const {
+    return reinterpret_cast<uintptr_t>(Get()->GetStream());
+  }
+
+ private:
+  py::object CastTensor(const gert::Tensor *tensor) const {
+    return py::cast(BorrowedTensor(const_cast<gert::Tensor *>(tensor), GetValidity()));
+  }
+
+  py::object CastRequiredTensor(const gert::Tensor *tensor, const char *message) const {
+    if (tensor == nullptr) {
+      throw std::runtime_error(message);
+    }
+    return CastTensor(tensor);
+  }
+};
+
+BorrowedEagerOpExecutionContext BorrowEagerOpExecutionContext(uintptr_t ctx_handle) {
+  if (ctx_handle == 0U) {
+    throw std::invalid_argument("ctx_handle is null");
+  }
+  return BorrowedEagerOpExecutionContext(reinterpret_cast<gert::EagerOpExecutionContext *>(ctx_handle));
+}
+
+}  // namespace
+
+void BindEagerOpExecutionContext(py::module_ &m) {
+  py::class_<BorrowedEagerOpExecutionContext>(m, "EagerOpExecutionContext",
+                                              "Borrowed view of gert::EagerOpExecutionContext")
+      .def("get_input_tensor", &BorrowedEagerOpExecutionContext::GetInputTensor, py::arg("index"))
+      .def("get_required_input_tensor", &BorrowedEagerOpExecutionContext::GetRequiredInputTensor, py::arg("ir_index"))
+      .def("get_optional_input_tensor", &BorrowedEagerOpExecutionContext::GetOptionalInputTensor, py::arg("ir_index"))
+      .def("get_dynamic_input_tensor", &BorrowedEagerOpExecutionContext::GetDynamicInputTensor, py::arg("ir_index"),
+           py::arg("relative_index"))
+      .def("malloc_output_tensor", &BorrowedEagerOpExecutionContext::MallocOutputTensor, py::arg("index"),
+           py::arg("shape"), py::arg("format"), py::arg("dtype"))
+      .def("make_output_ref_input", &BorrowedEagerOpExecutionContext::MakeOutputRefInput, py::arg("output_index"),
+           py::arg("input_index"))
+      .def("malloc_workspace", &BorrowedEagerOpExecutionContext::MallocWorkSpace, py::arg("size"))
+      .def("get_output_tensor", &BorrowedEagerOpExecutionContext::GetOutputTensor, py::arg("index"))
+      .def("malloc_read_only_dev_args", &BorrowedEagerOpExecutionContext::MallocReadOnlyDevArgs, py::arg("host_args"))
+      .def("get_stream", &BorrowedEagerOpExecutionContext::GetStream)
+      .def_property_readonly("stream", &BorrowedEagerOpExecutionContext::GetStream)
+      .def("_invalidate", &BorrowedEagerOpExecutionContext::Invalidate);
+  m.def("_borrow_eager_op_execution_context", &BorrowEagerOpExecutionContext, py::arg("ctx_handle"));
+}
+
+}  // namespace python_custom_op_native
+}  // namespace ge
