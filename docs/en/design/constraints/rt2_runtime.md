@@ -11,6 +11,7 @@
 - When calling RT2 load and execute interfaces, must ensure loading and execution use the same stream and allocator. If using different stream and allocator, need to call stream synchronization interface after loading completes to ensure loading is complete.
 - During RT2 executor construction, should not modify computational graph. Otherwise, may cause multiple executor construction failures.
 - RT2 Lowering generated execution node order does not represent executor's execution node order. When writing Lowering functions, must pay attention to node dependencies to ensure execution timing correctness.
+- Tensor movement in Lowering needs to distinguish "size calculation" from "whether to allocate/copy". When the source `TensorPlacement` cannot be guaranteed during lowering, `CalcDeviceCopySizes` should decide at execution time whether allocation and copy are needed based on the real source/target placement. When copy is unnecessary, it outputs size 0 to avoid `AllocMemHbm` allocation and `LaunchH2DCopy` D2D copy. `DT_STRING` uses string size calculation only after copy is confirmed to be needed.
 
 **During Execution:**
 - When involving resource handling, need to consider resource specifications and limits, as well as resource lifecycle.
@@ -46,6 +47,7 @@
 **Specific Principles:**
 
 - When adding new kernel implementations, need to support multi-threaded calling. If involving handling critical resources (e.g., memory-related kernels), need to mark that kernel (through ConcurrentCriticalSectionKey interface during kernel registration) to avoid resource competition and exceptions in multi-threaded execution scenarios.
+- In RT2 multi-threading, memory allocation/free and asynchronous RTS/ACL submission should preferably be split into independent Kernels. When a mixed Kernel must be retained, it should be registered as a memory critical section and included in `IsMixedLaunchMemoryNode`; `ExecTask` waits for the Launch submission waterline before execution. Such Kernels must not be placed into the launch worker, to avoid launch-thread self-waiting.
 
 ---
 
