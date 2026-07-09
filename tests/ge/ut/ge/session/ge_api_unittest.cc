@@ -50,6 +50,8 @@
 #include "graph/ge_local_context.h"
 #include "graph/ge_global_options.h"
 #include "common/memory/tensor_trans_utils.h"
+#include "api/aclgrph/option_utils.h"
+#include "common/option_supportion_checker/option_supportion_checker.h"
 using namespace std;
 
 extern ge::SessionManager *GetSessionManager();
@@ -1427,6 +1429,18 @@ TEST_F(UtestGeApi, CheckOptionsValid_featureBaseRefreshable) {
   options.emplace(ge::OPTION_GRAPH_RUN_MODE, "1");
   EXPECT_NE(GEInitialize(options), SUCCESS);
 }
+
+TEST_F(UtestGeApi, CheckOptionsValid_InputH2DOverlap) {
+  const std::vector<std::string> valid_values = {"", "0", "1", "/tmp/input_h2d_overlap.json"};
+  for (const auto &valid_value : valid_values) {
+    std::map<std::string, std::string> options;
+    options.emplace(kInputH2DOverlapOptionName, valid_value);
+    EXPECT_EQ(GEAPICheckSupportedGlobalOptions(options), SUCCESS);
+    EXPECT_EQ(GEAPICheckSupportedSessionOptions(options), SUCCESS);
+    EXPECT_EQ(GEAPICheckSupportedGraphOptions(options), SUCCESS);
+  }
+}
+
 TEST_F(UtestGeApi, NumSessions) {
   EXPECT_EQ(GEFinalize(), SUCCESS);
   EXPECT_EQ(SessionUtils::NumSessions(), 0U);

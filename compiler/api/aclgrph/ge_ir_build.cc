@@ -306,7 +306,6 @@ static graphStatus CheckGlobalOptions(std::map<std::string, std::string> &global
           : global_options[ge::ir_option::TILING_SCHEDULE_OPTIMIZE];
   GE_CHK_BOOL_EXEC(ge::CheckTilingScheduleOptimizeParamValid(tiling_schedule_optimize) == ge::SUCCESS,
                    return ge::GRAPH_PARAM_INVALID, "[Check][TilingScheduleOptimize] failed!");
-
   // check quant_dumpable
   std::string quant_dumpable = global_options.find(ge::ir_option::QUANT_DUMPABLE) == global_options.end()
                                    ? ""

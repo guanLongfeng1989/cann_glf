@@ -18,6 +18,7 @@
 #include <vector>
 #include <set>
 
+#include "external/ge_common/ge_common_api_types.h"
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/ge_inner_error_codes.h"
 #include "framework/omg/omg_inner_types.h"
@@ -41,6 +42,7 @@ static const std::unordered_set<std::string> kConstLifecycleOptions = {"graph", 
 static const std::unordered_set<std::string> kFeatureMapRefreshOptions = {"0", "1"};
 static const std::unordered_set<std::string> kBoolOptions = {"", "true", "false"};
 static const std::unordered_set<std::string> kStateOptions = {"", "0", "1"};
+constexpr char const *kInputH2DOverlapOptionName = "ge.compile.inputH2DOverlap";
 constexpr char const *kAutoFuseEnableOption = "--enable_autofuse";
 constexpr char const *kSliceScheduleOption = "--experimental_enable_jit_executor_v2";
 

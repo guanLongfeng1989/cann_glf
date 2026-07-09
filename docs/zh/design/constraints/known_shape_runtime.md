@@ -15,9 +15,11 @@
    - 如果必须申请内存，应该使用预分配的内存池或栈上内存
 
 3. **同步异步执行一致性**
-   - 执行流程新增下发拷贝类的类型需和模型的同异步执行方式保持一致
+   - 默认情况下，执行流程新增下发拷贝类的类型需和模型的同异步执行方式保持一致
    - 根据is_async_mode_的值做同步异步的判断
-   - 异步H2D拷贝必须配合HOST_TO_DEVICE_EX选项，否则可能导致host内存提前销毁，引发问题
+   - 为实现内部流水而在同步入口中使用异步H2D时，必须保证copy stream依赖被纳入模型完成语义，不向用户暴露内部copy stream同步责任
+   - 异步H2D若需要在API返回后继续执行，必须明确host输入生命周期契约。使用direct HOST_TO_DEVICE异步拷贝时，RunGraphAsync、支持host placement输入的RunGraphWithStreamAsync等异步接口的相关host输入必须保持到异步执行完成边界；不支持host placement输入的接口不能作为host H2D overlap入口
+   - HOST_TO_DEVICE_EX/HOST_TO_BUF_TO_DEVICE在接口成功返回后不再依赖用户host指针，可放宽内部copy stream对用户host指针的依赖，但该staging路径会引入额外host快照成本，不应默认作为性能优化路径
 
 **二、模块职责解耦规则**
 

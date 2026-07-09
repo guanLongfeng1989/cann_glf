@@ -119,7 +119,12 @@ DEFINE_string(static_model_ops_lower_limit, "",
               "Optional; set the lower limit of static subgraph op count in dynamic shape partition. "
               "The value must be an integer greater than or equal to -1.");
 
-DEFINE_string(raw_ge_options, "", "Optional; raw GE options json file path. Only \"compile options\" will be parsed.");
+DEFINE_string(input_h2d_overlap, "",
+              "Optional; enable input H2D overlap for static shape models. "
+              "0(default): disable; 1/auto: enable with auto policy; force: enable expert policy.");
+
+DEFINE_string(raw_ge_options, "",
+              "Optional; raw GE options json file path. Only \"compile options\" will be parsed.");
 
 DEFINE_bool(
     raw_ge_options_ignore_unsupported, false,
