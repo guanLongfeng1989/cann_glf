@@ -177,5 +177,23 @@ TEST_F(SplitMixedLaunchMemoryUT, SplitCopyH2DToSeparateMemoryAndLaunchKernels) {
   ASSERT_EQ(free_nodes.size(), 1UL);
   EXPECT_EQ(FastNodeTopoChecker(free_nodes[0]).StrictConnectFrom({{"LaunchH2DCopy", 0}, {"Consumer", -1}}), "success");
 }
+
+TEST_F(SplitMixedLaunchMemoryUT, SplitCopyH2DToLaunchKernelWithoutLegacyCopyFlow) {
+  SetRt2MultiThreadEnabled();
+  auto graph = BuildCopyToLaunchGraph();
+  ASSERT_NE(graph, nullptr);
+
+  bool changed = false;
+  ASSERT_EQ(SplitMixedLaunchMemory().Run(graph.get(), changed), ge::GRAPH_SUCCESS);
+  EXPECT_TRUE(changed);
+
+  EXPECT_EQ(ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CopyH2D").size(), 0UL);
+  EXPECT_EQ(ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CopyFlowLaunch").size(), 0UL);
+  EXPECT_EQ(ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "CalcCopyFlowAllocSizes").size(), 1UL);
+  EXPECT_EQ(ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "AllocBatchHbm").size(), 2UL);
+  auto update_nodes = ge::ExecuteGraphUtils::FindNodesByTypeFromAllNodes(graph.get(), "UpdateLaunchArgsAndCopy");
+  ASSERT_EQ(update_nodes.size(), 1UL);
+  EXPECT_EQ(FastNodeTopoChecker(update_nodes[0]).OutChecker().DataToByType("LaunchKernelWithFlag").Result(), "success");
+}
 }  // namespace bg
 }  // namespace gert
