@@ -21,8 +21,7 @@
 - 一对多消费：同一个 Data/RefData 输出被多个下游节点读取。若这些下游节点最终落在多个 compute stream 上，每条 stream 都需要在本 stream 的最早读取 task 前插入 wait point。
 - feature OM：携带 `_ge_input_h2d_overlap_plan` model attr 和模型内 wait task 的 OM。没有任何输入进入优化计划时不生成 feature OM。
 - plan attr：写入 `ge::Model` 通用 attr 的 `NamedAttrs` 计划，attr 名称为 `_ge_input_h2d_overlap_plan`，通过 `AttrUtils::SetNamedAttrs/GetNamedAttrs` 传递。
-- 目标内存 slice：一个输入在模型 device 内存中的目标区域，用 `allocation_id + allocation_offset + size` 描述；这里的 offset 是 device 侧目标内存偏移，不是用户 host buffer 偏移。
-- 目标内存连续性：只用于后续性能优化判断，不是首期正确性条件。若同一批次内多个输入的目标 device slice 属于同一 `allocation_id`，且 `allocation_offset + size` 首尾相接，则认为目标 device slice 连续；但只要 host 侧输入 buffer 不连续，仍不能合成一次普通 H2D memcpy。首期不依赖连续性做合并拷贝。
+- 目标内存 slice：一个输入在模型 device 内存中的目标区域。编译期 plan 不固化目标 slice，只记录 `input_index + size`；加载期再从 `DavinciModel` 的输入 allocation 映射或 copy-only 映射解析真实 `allocation_id + allocation_offset`。
 
 ## 总体概述
 
@@ -67,7 +66,7 @@ GE 静态 Shape 执行器采用 Task Sink 模式，加载阶段预下发模型 t
 
 ### 当前实现切片
 
-当前代码已落地首期运行时、序列化基础、编译期 option gate、候选 plan 分析、copy-only 准入、默认单 feature map copy-info 桥接、分段 feature map runtime-resolved 目标解析、按最早 consumer topo index 排序的单输入 base group、默认策略下的单流 DP 与 cost model、DP 输出区间到最终 copy group 的合并、按 copy group 的执行期 batch H2D 下发、plan summary 日志、pending plan、wait request 登记、copy stream 追加、最终 plan 回填、正常 known-shape 构建路径接线，以及 copy stream record event 硬件 task 上限拦截。不代表完整收益准入和系统级端到端验证已经完成：
+当前代码已落地首期运行时、序列化基础、编译期 option gate、候选 plan 分析、加载期目标 slice 解析、按最早 consumer topo index 排序的单输入 base group、默认策略下的单流 DP 与 cost model、DP 输出区间到最终 copy group 的合并、按 copy group 的执行期 batch H2D 下发、plan summary 日志、pending plan、wait request 登记、copy stream 追加、最终 plan 回填、正常 known-shape 构建路径接线，以及 copy stream record event 硬件 task 上限拦截。不代表完整收益准入和系统级端到端验证已经完成：
 
 - `ModelTaskDef` 不新增 typed 字段；plan 使用 `_ge_input_h2d_overlap_plan` `NamedAttrs` attr 承载，内部 `copy_group` 表示运行时调度批次。
 - 为控制主流程文件复杂度，编译期公共常量已集中到 `compiler/graph/build/input_h2d_overlap_constants.h`；编译期 plan 分析、准入、wait 登记和最终 attr 写入逻辑已收敛到 `compiler/graph/build/input_h2d_overlap_plan.cc` 与 `compiler/graph/build/input_h2d_overlap_planner.cc`；`DavinciModel` 侧 plan 初始化、planned input buffer 获取和 planned H2D 下发逻辑已收敛到 `runtime/v1/graph/load/model_manager/davinci_model_input_h2d_overlap_plan.cc`。
@@ -77,7 +76,7 @@ GE 静态 Shape 执行器采用 Task Sink 模式，加载阶段预下发模型 t
 - `ModelBuilder::BuildModelForGetTask` 已在 `CompileSingleOp` 之后、`InsertSyncNodesByLogicStream` 之前接入 feature gate。option 开启时会构建 pending plan，并把 wait request 登记到 `StreamAllocator`。
 - 动态 shape 和 unknown shape 不支持本特性。`GraphBuilder::Build` 在动态根图入口显式返回 `UNSUPPORTED`；动态根图拆出的 known 子图若进入 known-shape build，`InputH2DOverlapPlanner` 会沿父图链路识别动态标记并返回 `UNSUPPORTED`，避免生成运行时才失败的 feature OM。
 - compiler plan builder 基于 Data index、Data output offset/size、下游 consumer 逻辑 stream 和拓扑顺序，筛选每条 consumer stream 的最早 wait point；显式 `_no_task=true` 和 `kEngineNameGeLocal` 节点会作为透明节点继续向后查找真实消费点，避免 wait 落在不生成 task 的节点上。
-- copy-only 目标映射已覆盖默认单 feature map 场景；带 `sub_mem_offsets_` 的分段 feature map 场景不在编译期写死 allocation id/offset，因为加载期 `logical_mem_allocations_` 顺序可能与编译期分段信息不一致，planned 输入会作为 runtime-resolved 输入写入 plan，由加载期从 `input_index_to_allocation_ids_` 或 `input_indexes_to_copy_info_` 解析真实目标 allocation/slice。编译期先按单输入生成 base group，再按最早 `consumer_topo_index` 升序排列；`1` 模式默认用单流 DP 估算 legacy 同步 H2D、planned worker H2D、可覆盖 compute 窗口和 event 成本，由 DP 决定哪些 base group 保持 legacy、哪些连续 base group 合并为最终 planned copy group。该合并是 DP 输出结果，不是 DP 前的固定预处理；它减少 event/wait 数，并让运行期以合并后的 group 作为 batch H2D 单元，但不会把多个 host buffer 或 device slice 合成一段连续 memcpy。若 wait point 涉及多条 logical stream，默认 DP 不生成 plan。copy stream record count 复用 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 返回的 normal stream 单流 task 上限做硬件拦截。配置文件路径只支持顶层 `planned_ranges` manual plan，用于显式指定 planned base group 区间；未配置文件时走默认 DP。配置不能绕过正确性准入和可查询硬件限制。真实 `wait_task_id` 位置校准仍未实现。
+- 编译期 plan 统一只写入 `input_index + size`，不写死 allocation id/offset；加载期从 `input_index_to_allocation_ids_` 或 `input_indexes_to_copy_info_` 解析真实目标 allocation/slice。编译期先按单输入生成 base group，再按最早 `consumer_topo_index` 升序排列；`1` 模式默认用单流 DP 估算 legacy 同步 H2D、planned worker H2D、可覆盖 compute 窗口和 event 成本，由 DP 决定哪些 base group 保持 legacy、哪些连续 base group 合并为最终 planned copy group。该合并是 DP 输出结果，不是 DP 前的固定预处理；它减少 event/wait 数，并让运行期以合并后的 group 作为 batch H2D 单元，但不会把多个 host buffer 或 device slice 合成一段连续 memcpy。若 wait point 涉及多条 logical stream，默认 DP 不生成 plan。copy stream record count 复用 `rtGetMaxStreamAndTask(RT_NORMAL_STREAM)` 返回的 normal stream 单流 task 上限做硬件拦截。配置文件路径只支持顶层 `planned_ranges` manual plan，用于显式指定 planned base group 区间；未配置文件时走默认 DP。配置不能绕过正确性准入和可查询硬件限制。真实 `wait_task_id` 位置校准仍未实现。
 - `StreamAllocator` 已提供通用 external wait request：外部调用可登记 consumer node，由 `InsertSyncNodesByLogicStream` 分配连续 event id，并在生成同步节点阶段只插入 standalone `Recv` wait 节点，不生成配对 `Send`。
 - `ModelBuilder::RefreshRealStream` 已在 stream split 刷新后追加一条无模型 task 的 copy stream，并把 `copy_stream_id` 保存到 builder 内 pending plan。
 - `GraphBuilder::BuildForKnownShapeGraph` 已在 `ReGetTaskInfo` 之后、`SaveDataToModel` 之前调用 `ModelBuilder::SaveInputH2DOverlapPlan`，基于最终 `ModelTaskDef` 回填 plan attr。
@@ -162,7 +161,7 @@ H2D overlap 的性能目标是把输入 H2D 推迟到模型执行期，并用前
 2. 输入必须能在加载期解析出稳定的目标 device slice：copy-only 输入使用 `input_indexes_to_copy_info_` 中的 `allocation_id + offset + size`；refreshable 输入使用 `input_index_to_allocation_ids_` 指向的输入 allocation，offset 固定为 0。若两者都无法解析，则 feature OM 加载失败。
 3. Analyzer 能证明该输入的 first consumer，即首个真正读取该输入 device 数据的模型 task；仅修改元数据、无 device task 或不读输入数据的节点不能作为 first consumer。
 4. 能在 first consumer 前插入参与 GenTask、流分配和资源统计的模型内 `EventWait`；如果 wait 插入点无法证明早于真实读取，则该输入不进入 plan。
-5. 输入在一个 plan 中只能出现一次，且能映射到稳定的目标 device slice，即 `allocation_id + allocation_offset + size`。
+5. 输入在一个 plan 中只能出现一次。plan 中只保存 `input_index + size`，目标 device slice 必须在加载期解析并校验。
 
 整图收益和资源准入：
 
@@ -623,7 +622,7 @@ ATC 命令行对应参数：
 内部新增：
 
 - input H2D overlap plan builder helpers：编译期内部 helper，只用于依赖分析和 wait point 生成。
-- `InputH2DOverlapPlan`：模型序列化元数据，保存 input index、目标 slice、拷贝批次、copy stream id 和最终 wait event id，通过 `_ge_input_h2d_overlap_plan` attr 承载。
+- `InputH2DOverlapPlan`：模型序列化元数据，保存 input index、size、拷贝批次、copy stream id 和最终 wait event id，通过 `_ge_input_h2d_overlap_plan` attr 承载。
 - `InputH2DOverlapRuntimePlan`：`DavinciModel` 加载期持有的执行期计划对象，负责从 plan attr 解析、校验目标 slice，并在每次执行时调度 planned H2D。
 
 ### 接口检查项
@@ -642,8 +641,6 @@ ATC 命令行对应参数：
 ```cpp
 struct InputCopyItem {
   uint32_t input_index;
-  uint32_t allocation_id;
-  uint64_t allocation_offset;
   uint64_t size;
 };
 
@@ -665,9 +662,7 @@ struct InputH2DOverlapPlan {
 };
 ```
 
-`allocation_id + allocation_offset + size` 表示目标 device 内存 slice：`allocation_id` 标识当前模型内存管理中的一段 logical allocation，`allocation_offset` 是该 allocation 内的字节偏移，运行期目标地址由 `DavinciModel` 根据当前 active base 计算。它不是用户 host 输入 buffer 的偏移，也不是编译进程中的真实 device 指针。copy-only 输入可在编译期写入具体 allocation id 和 offset；refreshable 输入的目标 allocation 需要加载期根据 input index 解析。
-
-`allocation_id == 0xFFFFFFFF` 在本 plan 中表示 runtime-resolved 目标，`allocation_offset` 必须为 0。加载期 `DavinciModel` 优先从 `input_index_to_allocation_ids_` 解析 refreshable 输入 allocation；如果该输入运行期被识别为 copy-only，也可退回 `input_indexes_to_copy_info_` 中的 slice。两者都不存在、解析出的 allocation 越界或 `size` 超过 allocation 范围时，加载失败。
+`input_index + size` 描述 planned 输入。目标 device slice 不写入编译期 plan；加载期 `DavinciModel` 优先从 `input_index_to_allocation_ids_` 解析 refreshable 输入 allocation，否则退回 `input_indexes_to_copy_info_` 中的 copy-only slice。两者都不存在、解析出的 allocation 越界或 `size` 超过 allocation 范围时，加载失败。
 
 #### 序列化方式
 
@@ -688,8 +683,6 @@ NamedAttrs input_h2d_overlap_plan:
       list<NamedAttrs> inputs:
         NamedAttrs input:
           int64 input_index
-          int64 allocation_id
-          int64 allocation_offset
           int64 size
       list<NamedAttrs> wait_points:
         NamedAttrs wait_point:
@@ -698,14 +691,14 @@ NamedAttrs input_h2d_overlap_plan:
           int64 wait_task_id
 ```
 
-所有整数 attr 均写为非负 `int64`；加载期按字段语义再校验为 `uint32` 或 `uint64` 范围，其中 `allocation_offset` 和 `size` 不能超过 `int64` 正数范围。
+所有整数 attr 均写为非负 `int64`；加载期按字段语义再校验为 `uint32` 或 `uint64` 范围，其中 `size` 不能超过 `int64` 正数范围。
 
 `InputH2DOverlapPlan` 至少包含：
 
 - plan version。
 - `copy_stream_id`，必须小于 `ATTR_MODEL_STREAM_NUM`，且对应 stream 不承载模型 task。
 - 拷贝批次列表。
-- 每个输入的 `input_index`、`allocation_id`、`allocation_offset`、`size`。
+- 每个输入的 `input_index`、`size`。
 - 每个 wait point 的最终 `event_id`、`stream_id` 和关联的 `wait_task_id`。
 
 当前仓内未看到可复用的 OM required feature、最小 runtime version 或未知 feature 统一拒绝机制。本特性不新增专门前向兼容保护，默认老 runtime 不支持新 feature OM；新 runtime 必须在 `InputH2DOverlapRuntimePlan::Init` 中解析并强校验 plan attr，attr 缺失时只表示普通 OM 或未生成计划。
@@ -929,7 +922,7 @@ GE 现有 `MemcpyAsyncTaskInfo` 的地址刷新能力是面向逻辑地址刷新
 
 因此首期 H2D 的地址处理边界是：
 
-1. device dst 由 `DavinciModel` 按当前 active base 和 `InputH2DOverlapPlan` 中的目标 slice 在执行期计算。
+1. device dst 由 `DavinciModel` 按当前 active base 和加载期解析出的目标 slice 在执行期计算。
 2. host src 从本次 `InputData` 取得，并作为普通 H2D 接口参数传入。
 3. 模型内 task 不保存本次用户 host src，也不负责发起 H2D。
 

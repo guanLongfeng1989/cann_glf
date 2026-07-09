@@ -746,12 +746,8 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapOptionOnWritesFeaturePlan) {
       planned_input_indexes.emplace(input.input_index);
       EXPECT_GT(input.size, 0U);
       if (input.input_index == 0U) {
-        EXPECT_EQ(input.allocation_id, UINT32_MAX);
-        EXPECT_EQ(input.allocation_offset, 0U);
         EXPECT_EQ(input.size, 96U);
       } else if (input.input_index == 1U) {
-        EXPECT_EQ(input.allocation_id, UINT32_MAX);
-        EXPECT_EQ(input.allocation_offset, 0U);
         EXPECT_EQ(input.size, 160U);
       }
     }
@@ -990,16 +986,11 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapFeaturePlanCanInitDavinciModel) {
 
       MemAllocation allocation = {};
       allocation.id = allocation_id;
-      allocation.data_size = input.allocation_offset + input.size;
+      allocation.data_size = input.size;
       allocation.tensor_size = input.size;
       allocation.type = MemAllocation::INPUT;
       davinci_model.logical_mem_allocations_.emplace_back(allocation);
 
-      MemAllocationSlice copy_info = {};
-      copy_info.id = allocation_id;
-      copy_info.offset = input.allocation_offset;
-      copy_info.data_size = input.size;
-      davinci_model.input_indexes_to_copy_info_.emplace(input.input_index, copy_info);
       expected_input_indexes.emplace(input.input_index);
     }
   }

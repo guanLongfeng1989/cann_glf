@@ -30,8 +30,6 @@ constexpr const char *kPlanAttrGroups = "groups";
 constexpr const char *kPlanAttrInputs = "inputs";
 constexpr const char *kPlanAttrWaitPoints = "wait_points";
 constexpr const char *kPlanAttrInputIndex = "input_index";
-constexpr const char *kPlanAttrAllocationId = "allocation_id";
-constexpr const char *kPlanAttrAllocationOffset = "allocation_offset";
 constexpr const char *kPlanAttrSize = "size";
 constexpr const char *kPlanAttrStreamId = "stream_id";
 constexpr const char *kPlanAttrEventId = "event_id";
@@ -77,8 +75,6 @@ inline bool DecodePlan(const NamedAttrs &plan_attr, InputH2DOverlapFinalPlan &pl
     for (const auto &input_attr : input_attrs) {
       InputH2DOverlapCopyInput input;
       if (!GetUint32Attr(input_attr, kPlanAttrInputIndex, input.input_index) ||
-          !GetUint32Attr(input_attr, kPlanAttrAllocationId, input.allocation_id) ||
-          !GetUint64Attr(input_attr, kPlanAttrAllocationOffset, input.allocation_offset) ||
           !GetUint64Attr(input_attr, kPlanAttrSize, input.size)) {
         return false;
       }
