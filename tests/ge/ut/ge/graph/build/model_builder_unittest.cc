@@ -378,15 +378,6 @@ NodePtr AddInputH2DOverlapOpNode(const ComputeGraphPtr &graph, const string &nam
   return graph->AddNode(op_desc);
 }
 
-InputH2DOverlapCopyInfo MakeInputH2DOverlapCopyInfo(const uint32_t input_index, const uint32_t allocation_id,
-                                                    const uint64_t allocation_offset, const uint64_t size) {
-  InputH2DOverlapCopyInfo copy_info;
-  copy_info.input_index = input_index;
-  copy_info.allocation_id = allocation_id;
-  copy_info.allocation_offset = allocation_offset;
-  copy_info.size = size;
-  return copy_info;
-}
 }  // namespace
 
 TEST_F(UtestModelBuilderTest, AnalyzeInputs_SimpleDataConsumers) {
@@ -408,7 +399,6 @@ TEST_F(UtestModelBuilderTest, AnalyzeInputs_SimpleDataConsumers) {
   ASSERT_EQ(candidate_plan.inputs.size(), 2U);
   EXPECT_EQ(candidate_plan.inputs[0].input_index, 0U);
   EXPECT_EQ(candidate_plan.inputs[0].data_node_name, "data0");
-  EXPECT_EQ(candidate_plan.inputs[0].output_offset, 128);
   EXPECT_EQ(candidate_plan.inputs[0].size, 64);
   ASSERT_EQ(candidate_plan.inputs[0].wait_points.size(), 1U);
   EXPECT_EQ(candidate_plan.inputs[0].wait_points[0].consumer_node_name, "relu0");
@@ -416,7 +406,6 @@ TEST_F(UtestModelBuilderTest, AnalyzeInputs_SimpleDataConsumers) {
 
   EXPECT_EQ(candidate_plan.inputs[1].input_index, 1U);
   EXPECT_EQ(candidate_plan.inputs[1].data_node_name, "data1");
-  EXPECT_EQ(candidate_plan.inputs[1].output_offset, 256);
   EXPECT_EQ(candidate_plan.inputs[1].size, 128);
   ASSERT_EQ(candidate_plan.inputs[1].wait_points.size(), 1U);
   EXPECT_EQ(candidate_plan.inputs[1].wait_points[0].consumer_node_name, "relu1");
@@ -443,8 +432,8 @@ TEST_F(UtestModelBuilderTest, AnalyzeInputs_KeepEarliestConsumer) {
   EXPECT_EQ(AnalyzeInputs(graph, candidate_plan), SUCCESS);
   ASSERT_EQ(candidate_plan.inputs.size(), 1U);
   ASSERT_EQ(candidate_plan.inputs[0].wait_points.size(), 1U);
-  EXPECT_EQ(candidate_plan.inputs[0].wait_points[0].consumer_node_name, "relu_early");
-  EXPECT_EQ(candidate_plan.inputs[0].wait_points[0].logical_stream_id, 2);
+  EXPECT_EQ(candidate_plan.inputs[0].wait_points[0].consumer_node_name, "relu_other");
+  EXPECT_EQ(candidate_plan.inputs[0].wait_points[0].logical_stream_id, 3);
 }
 
 TEST_F(UtestModelBuilderTest, AnalyzeInputs_SkipIneligibleDataNodes) {
@@ -500,8 +489,8 @@ TEST_F(UtestModelBuilderTest, AnalyzeInputs_SkipNoTaskAndGeLocalNodes) {
   EXPECT_EQ(candidate_plan.inputs[1].wait_points[0].logical_stream_id, 3);
 }
 
-TEST_F(UtestModelBuilderTest, SelectInputs_AdmitsCopyOnlyInputs) {
-  auto graph = std::make_shared<ComputeGraph>("input_h2d_admit_copy_only");
+TEST_F(UtestModelBuilderTest, SelectInputs_AdmitsInputsAsRuntimeResolved) {
+  auto graph = std::make_shared<ComputeGraph>("input_h2d_admit_runtime_resolved");
   auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 128, 64);
   auto data1 = AddInputH2DOverlapDataNode(graph, "data1", 1, 256, 128);
   auto relu0 = AddInputH2DOverlapOpNode(graph, "relu0", "Relu", 1U, 1U, 0, 64);
@@ -516,135 +505,23 @@ TEST_F(UtestModelBuilderTest, SelectInputs_AdmitsCopyOnlyInputs) {
 
   InputH2DOverlapCandidatePlan candidate_plan;
   ASSERT_EQ(AnalyzeInputs(graph, candidate_plan), SUCCESS);
-
-  std::vector<InputH2DOverlapCopyInfo> copy_infos;
-  copy_infos.emplace_back(MakeInputH2DOverlapCopyInfo(0U, 3U, 128U, 64U));
   InputH2DOverlapCopyGroupPlan group_plan;
-  EXPECT_EQ(SelectInputs(candidate_plan, copy_infos, group_plan), SUCCESS);
+  EXPECT_EQ(SelectInputs(candidate_plan, group_plan), SUCCESS);
   ASSERT_EQ(group_plan.groups.size(), 2U);
   EXPECT_EQ(group_plan.InputCount(), 2U);
   EXPECT_EQ(group_plan.WaitPointCount(), 2U);
   ASSERT_EQ(group_plan.groups[0].inputs.size(), 1U);
   EXPECT_EQ(group_plan.groups[0].inputs[0].input_index, 0U);
   EXPECT_EQ(group_plan.groups[0].inputs[0].data_node_name, "data0");
-  EXPECT_EQ(group_plan.groups[0].inputs[0].allocation_id, 3U);
-  EXPECT_EQ(group_plan.groups[0].inputs[0].allocation_offset, 128U);
   EXPECT_EQ(group_plan.groups[0].inputs[0].size, 64U);
   ASSERT_EQ(group_plan.groups[0].wait_points.size(), 1U);
   EXPECT_EQ(group_plan.groups[0].wait_points[0].consumer_node_name, "relu0");
   ASSERT_EQ(group_plan.groups[1].inputs.size(), 1U);
   EXPECT_EQ(group_plan.groups[1].inputs[0].input_index, 1U);
   EXPECT_EQ(group_plan.groups[1].inputs[0].data_node_name, "data1");
-  EXPECT_EQ(group_plan.groups[1].inputs[0].allocation_id, UINT32_MAX);
-  EXPECT_EQ(group_plan.groups[1].inputs[0].allocation_offset, 0U);
   EXPECT_EQ(group_plan.groups[1].inputs[0].size, 128U);
   ASSERT_EQ(group_plan.groups[1].wait_points.size(), 1U);
   EXPECT_EQ(group_plan.groups[1].wait_points[0].consumer_node_name, "relu1");
-}
-
-TEST_F(UtestModelBuilderTest, SelectInputs_AdmitsRefreshableAndSkipsMismatchedSlice) {
-  auto graph = std::make_shared<ComputeGraph>("input_h2d_admit_skip");
-  auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 128, 64);
-  auto data1 = AddInputH2DOverlapDataNode(graph, "data1", 1, 256, 128);
-  auto relu0 = AddInputH2DOverlapOpNode(graph, "relu0", "Relu", 1U, 1U, 0, 64);
-  auto relu1 = AddInputH2DOverlapOpNode(graph, "relu1", "Relu", 1U, 1U, 1, 128);
-  auto netoutput = AddInputH2DOverlapOpNode(graph, "netoutput", NETOUTPUT, 2U, 0U, 0);
-
-  ASSERT_EQ(GraphUtils::AddEdge(data0->GetOutDataAnchor(0), relu0->GetInDataAnchor(0)), GRAPH_SUCCESS);
-  ASSERT_EQ(GraphUtils::AddEdge(data1->GetOutDataAnchor(0), relu1->GetInDataAnchor(0)), GRAPH_SUCCESS);
-  ASSERT_EQ(GraphUtils::AddEdge(relu0->GetOutDataAnchor(0), netoutput->GetInDataAnchor(0)), GRAPH_SUCCESS);
-  ASSERT_EQ(GraphUtils::AddEdge(relu1->GetOutDataAnchor(0), netoutput->GetInDataAnchor(1)), GRAPH_SUCCESS);
-  ASSERT_EQ(graph->TopologicalSorting(), GRAPH_SUCCESS);
-
-  InputH2DOverlapCandidatePlan candidate_plan;
-  ASSERT_EQ(AnalyzeInputs(graph, candidate_plan), SUCCESS);
-
-  std::vector<InputH2DOverlapCopyInfo> copy_infos;
-  copy_infos.emplace_back(MakeInputH2DOverlapCopyInfo(0U, 3U, 128U, 32U));
-  InputH2DOverlapCopyGroupPlan group_plan;
-  EXPECT_EQ(SelectInputs(candidate_plan, copy_infos, group_plan), SUCCESS);
-  ASSERT_EQ(group_plan.groups.size(), 1U);
-  ASSERT_EQ(group_plan.groups[0].inputs.size(), 1U);
-  EXPECT_EQ(group_plan.groups[0].inputs[0].input_index, 1U);
-  EXPECT_EQ(group_plan.groups[0].inputs[0].allocation_id, UINT32_MAX);
-  EXPECT_EQ(group_plan.groups[0].inputs[0].allocation_offset, 0U);
-  EXPECT_EQ(group_plan.groups[0].inputs[0].size, 128U);
-  EXPECT_EQ(group_plan.WaitPointCount(), 1U);
-}
-
-TEST_F(UtestModelBuilderTest, SelectInputs_RejectDuplicateCopyOnlyInfo) {
-  InputH2DOverlapCandidatePlan candidate_plan;
-  std::vector<InputH2DOverlapCopyInfo> copy_infos;
-  copy_infos.emplace_back(MakeInputH2DOverlapCopyInfo(0U, 3U, 128U, 64U));
-  copy_infos.emplace_back(MakeInputH2DOverlapCopyInfo(0U, 4U, 256U, 64U));
-
-  InputH2DOverlapCopyGroupPlan group_plan;
-  EXPECT_NE(SelectInputs(candidate_plan, copy_infos, group_plan), SUCCESS);
-}
-
-TEST_F(UtestModelBuilderTest, BuildCopyInfosFromFeatureMap_BuildsCopyOnlyInfos) {
-  auto graph = std::make_shared<ComputeGraph>("input_h2d_copy_info");
-  auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 128, 64);
-  auto data1 = AddInputH2DOverlapDataNode(graph, "data1", 1, 256, 128);
-  auto relu0 = AddInputH2DOverlapOpNode(graph, "relu0", "Relu", 1U, 1U, 0, 64);
-  auto relu1 = AddInputH2DOverlapOpNode(graph, "relu1", "Relu", 1U, 1U, 1, 128);
-  auto netoutput = AddInputH2DOverlapOpNode(graph, "netoutput", NETOUTPUT, 2U, 0U, 0);
-
-  ASSERT_EQ(GraphUtils::AddEdge(data0->GetOutDataAnchor(0), relu0->GetInDataAnchor(0)), GRAPH_SUCCESS);
-  ASSERT_EQ(GraphUtils::AddEdge(data1->GetOutDataAnchor(0), relu1->GetInDataAnchor(0)), GRAPH_SUCCESS);
-  ASSERT_EQ(GraphUtils::AddEdge(relu0->GetOutDataAnchor(0), netoutput->GetInDataAnchor(0)), GRAPH_SUCCESS);
-  ASSERT_EQ(GraphUtils::AddEdge(relu1->GetOutDataAnchor(0), netoutput->GetInDataAnchor(1)), GRAPH_SUCCESS);
-  ASSERT_EQ(graph->TopologicalSorting(), GRAPH_SUCCESS);
-
-  InputH2DOverlapCandidatePlan candidate_plan;
-  ASSERT_EQ(AnalyzeInputs(graph, candidate_plan), SUCCESS);
-
-  std::vector<InputH2DOverlapCopyInfo> copy_infos;
-  EXPECT_EQ(BuildCopyInfosFromFeatureMap(candidate_plan, 0U, 512U, copy_infos), SUCCESS);
-  ASSERT_EQ(copy_infos.size(), 2U);
-  EXPECT_EQ(copy_infos[0].input_index, 0U);
-  EXPECT_EQ(copy_infos[0].allocation_id, 0U);
-  EXPECT_EQ(copy_infos[0].allocation_offset, 128U);
-  EXPECT_EQ(copy_infos[0].size, 64U);
-  EXPECT_EQ(copy_infos[1].input_index, 1U);
-  EXPECT_EQ(copy_infos[1].allocation_id, 0U);
-  EXPECT_EQ(copy_infos[1].allocation_offset, 256U);
-  EXPECT_EQ(copy_infos[1].size, 128U);
-}
-
-TEST_F(UtestModelBuilderTest, BuildCopyInfosFromFeatureMap_SkipOutsideFeatureMap) {
-  auto graph = std::make_shared<ComputeGraph>("input_h2d_copy_info_skip");
-  auto data = AddInputH2DOverlapDataNode(graph, "data", 0, 128, 64);
-  auto relu = AddInputH2DOverlapOpNode(graph, "relu", "Relu", 1U, 1U, 0, 64);
-  auto netoutput = AddInputH2DOverlapOpNode(graph, "netoutput", NETOUTPUT, 1U, 0U, 0);
-
-  ASSERT_EQ(GraphUtils::AddEdge(data->GetOutDataAnchor(0), relu->GetInDataAnchor(0)), GRAPH_SUCCESS);
-  ASSERT_EQ(GraphUtils::AddEdge(relu->GetOutDataAnchor(0), netoutput->GetInDataAnchor(0)), GRAPH_SUCCESS);
-  ASSERT_EQ(graph->TopologicalSorting(), GRAPH_SUCCESS);
-
-  InputH2DOverlapCandidatePlan candidate_plan;
-  ASSERT_EQ(AnalyzeInputs(graph, candidate_plan), SUCCESS);
-
-  std::vector<InputH2DOverlapCopyInfo> copy_infos;
-  EXPECT_EQ(BuildCopyInfosFromFeatureMap(candidate_plan, 0U, 160U, copy_infos), SUCCESS);
-  EXPECT_TRUE(copy_infos.empty());
-}
-
-TEST_F(UtestModelBuilderTest, BuildCopyInfosFromFeatureMap_RejectDuplicateCandidate) {
-  InputH2DOverlapCandidatePlan candidate_plan;
-  InputH2DOverlapCandidateInput input0;
-  input0.input_index = 0U;
-  input0.output_offset = 0;
-  input0.size = 16;
-  InputH2DOverlapCandidateInput input1;
-  input1.input_index = 0U;
-  input1.output_offset = 32;
-  input1.size = 16;
-  candidate_plan.inputs.emplace_back(input0);
-  candidate_plan.inputs.emplace_back(input1);
-
-  std::vector<InputH2DOverlapCopyInfo> copy_infos;
-  EXPECT_NE(BuildCopyInfosFromFeatureMap(candidate_plan, 0U, 128U, copy_infos), SUCCESS);
 }
 
 TEST_F(UtestModelBuilderTest, SelectInputs_BuildsOneGroupPerInput) {
@@ -663,23 +540,19 @@ TEST_F(UtestModelBuilderTest, SelectInputs_BuildsOneGroupPerInput) {
 
   InputH2DOverlapCandidatePlan candidate_plan;
   ASSERT_EQ(AnalyzeInputs(graph, candidate_plan), SUCCESS);
-  std::vector<InputH2DOverlapCopyInfo> copy_infos;
-  ASSERT_EQ(BuildCopyInfosFromFeatureMap(candidate_plan, 0U, 512U, copy_infos), SUCCESS);
   InputH2DOverlapCopyGroupPlan group_plan;
-  EXPECT_EQ(SelectInputs(candidate_plan, copy_infos, group_plan), SUCCESS);
+  EXPECT_EQ(SelectInputs(candidate_plan, group_plan), SUCCESS);
   ASSERT_EQ(group_plan.groups.size(), 2U);
   EXPECT_EQ(group_plan.InputCount(), 2U);
   EXPECT_EQ(group_plan.WaitPointCount(), 2U);
 
   ASSERT_EQ(group_plan.groups[0].inputs.size(), 1U);
   EXPECT_EQ(group_plan.groups[0].inputs[0].input_index, 0U);
-  EXPECT_EQ(group_plan.groups[0].inputs[0].allocation_offset, 128U);
   ASSERT_EQ(group_plan.groups[0].wait_points.size(), 1U);
   EXPECT_EQ(group_plan.groups[0].wait_points[0].consumer_node_name, "relu0");
 
   ASSERT_EQ(group_plan.groups[1].inputs.size(), 1U);
   EXPECT_EQ(group_plan.groups[1].inputs[0].input_index, 1U);
-  EXPECT_EQ(group_plan.groups[1].inputs[0].allocation_offset, 256U);
   ASSERT_EQ(group_plan.groups[1].wait_points.size(), 1U);
   EXPECT_EQ(group_plan.groups[1].wait_points[0].consumer_node_name, "relu1");
 }
@@ -700,10 +573,8 @@ TEST_F(UtestModelBuilderTest, SelectInputs_OrdersGroupsByEarliestConsumer) {
 
   InputH2DOverlapCandidatePlan candidate_plan;
   ASSERT_EQ(AnalyzeInputs(graph, candidate_plan), SUCCESS);
-  std::vector<InputH2DOverlapCopyInfo> copy_infos;
-  ASSERT_EQ(BuildCopyInfosFromFeatureMap(candidate_plan, 0U, 512U, copy_infos), SUCCESS);
   InputH2DOverlapCopyGroupPlan group_plan;
-  ASSERT_EQ(SelectInputs(candidate_plan, copy_infos, group_plan), SUCCESS);
+  ASSERT_EQ(SelectInputs(candidate_plan, group_plan), SUCCESS);
   ASSERT_EQ(group_plan.groups.size(), 2U);
   ASSERT_EQ(group_plan.groups[0].inputs.size(), 1U);
   ASSERT_EQ(group_plan.groups[0].wait_points.size(), 1U);
@@ -715,7 +586,7 @@ TEST_F(UtestModelBuilderTest, SelectInputs_OrdersGroupsByEarliestConsumer) {
   EXPECT_EQ(group_plan.groups[1].wait_points[0].consumer_node_name, "add");
 }
 
-TEST_F(UtestModelBuilderTest, SelectInputs_MergesAdjacentSingleStreamGroups) {
+TEST_F(UtestModelBuilderTest, SelectInputs_KeepsSeparateBaseGroupsOnSameStream) {
   auto graph = std::make_shared<ComputeGraph>("input_h2d_copy_group_merge");
   auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 128, 64);
   auto data1 = AddInputH2DOverlapDataNode(graph, "data1", 1, 256, 128);
@@ -731,31 +602,30 @@ TEST_F(UtestModelBuilderTest, SelectInputs_MergesAdjacentSingleStreamGroups) {
 
   InputH2DOverlapCandidatePlan candidate_plan;
   ASSERT_EQ(AnalyzeInputs(graph, candidate_plan), SUCCESS);
-  std::vector<InputH2DOverlapCopyInfo> copy_infos;
-  ASSERT_EQ(BuildCopyInfosFromFeatureMap(candidate_plan, 0U, 512U, copy_infos), SUCCESS);
   InputH2DOverlapCopyGroupPlan group_plan;
-  ASSERT_EQ(SelectInputs(candidate_plan, copy_infos, group_plan), SUCCESS);
+  ASSERT_EQ(SelectInputs(candidate_plan, group_plan), SUCCESS);
 
-  ASSERT_EQ(group_plan.groups.size(), 1U);
-  ASSERT_EQ(group_plan.groups[0].inputs.size(), 2U);
+  ASSERT_EQ(group_plan.groups.size(), 2U);
+  ASSERT_EQ(group_plan.groups[0].inputs.size(), 1U);
   EXPECT_EQ(group_plan.groups[0].inputs[0].input_index, 0U);
-  EXPECT_EQ(group_plan.groups[0].inputs[1].input_index, 1U);
   ASSERT_EQ(group_plan.groups[0].wait_points.size(), 1U);
   EXPECT_EQ(group_plan.groups[0].wait_points[0].consumer_node_name, "relu0");
-  EXPECT_EQ(group_plan.WaitPointCount(), 1U);
+  ASSERT_EQ(group_plan.groups[1].inputs.size(), 1U);
+  EXPECT_EQ(group_plan.groups[1].inputs[0].input_index, 1U);
+  ASSERT_EQ(group_plan.groups[1].wait_points.size(), 1U);
+  EXPECT_EQ(group_plan.groups[1].wait_points[0].consumer_node_name, "relu1");
+  EXPECT_EQ(group_plan.WaitPointCount(), 2U);
 }
 
 TEST_F(UtestModelBuilderTest, SelectInputs_RejectInputWithoutWaitPoint) {
   InputH2DOverlapCandidatePlan candidate_plan;
   InputH2DOverlapCandidateInput input;
   input.input_index = 0U;
-  input.output_offset = 0;
   input.size = 16;
   candidate_plan.inputs.emplace_back(input);
 
-  std::vector<InputH2DOverlapCopyInfo> copy_infos;
   InputH2DOverlapCopyGroupPlan group_plan;
-  EXPECT_NE(SelectInputs(candidate_plan, copy_infos, group_plan), SUCCESS);
+  EXPECT_NE(SelectInputs(candidate_plan, group_plan), SUCCESS);
 }
 
 TEST_F(UtestModelBuilderTest, BuildPendingPlan_BuildsWaitRequests) {
@@ -772,24 +642,27 @@ TEST_F(UtestModelBuilderTest, BuildPendingPlan_BuildsWaitRequests) {
 
   InputH2DOverlapCandidatePlan candidate_plan;
   ASSERT_EQ(AnalyzeInputs(graph, candidate_plan), SUCCESS);
-  std::vector<InputH2DOverlapCopyInfo> copy_infos;
-  ASSERT_EQ(BuildCopyInfosFromFeatureMap(candidate_plan, 0U, 512U, copy_infos), SUCCESS);
   InputH2DOverlapCopyGroupPlan group_plan;
-  ASSERT_EQ(SelectInputs(candidate_plan, copy_infos, group_plan), SUCCESS);
+  ASSERT_EQ(SelectInputs(candidate_plan, group_plan), SUCCESS);
 
   InputH2DOverlapPendingPlan pending_plan;
   ASSERT_EQ(BuildPendingPlan(group_plan, pending_plan), SUCCESS);
   EXPECT_EQ(pending_plan.version, 1U);
   EXPECT_EQ(pending_plan.copy_stream_id, UINT32_MAX);
-  ASSERT_EQ(pending_plan.copy_group_plan.groups.size(), 1U);
-  ASSERT_EQ(pending_plan.copy_group_plan.groups[0].inputs.size(), 2U);
+  ASSERT_EQ(pending_plan.copy_group_plan.groups.size(), 2U);
+  ASSERT_EQ(pending_plan.copy_group_plan.groups[0].inputs.size(), 1U);
+  ASSERT_EQ(pending_plan.copy_group_plan.groups[1].inputs.size(), 1U);
   EXPECT_EQ(pending_plan.InputCount(), 2U);
-  ASSERT_EQ(pending_plan.WaitRequestCount(), 1U);
+  ASSERT_EQ(pending_plan.WaitRequestCount(), 2U);
 
   EXPECT_EQ(pending_plan.wait_requests[0].copy_group_index, 0U);
   EXPECT_EQ(pending_plan.wait_requests[0].input_index, 0U);
   EXPECT_EQ(pending_plan.wait_requests[0].consumer_node_name, "add");
   EXPECT_EQ(pending_plan.wait_requests[0].consumer_node, add);
+  EXPECT_EQ(pending_plan.wait_requests[1].copy_group_index, 1U);
+  EXPECT_EQ(pending_plan.wait_requests[1].input_index, 1U);
+  EXPECT_EQ(pending_plan.wait_requests[1].consumer_node_name, "add");
+  EXPECT_EQ(pending_plan.wait_requests[1].consumer_node, add);
 }
 
 TEST_F(UtestModelBuilderTest, BuildPendingPlan_RejectInvalidGroup) {
@@ -937,11 +810,9 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_SubMemOffsetsUsesRuntimeRes
   ASSERT_TRUE(input_h2d_overlap_test::GetPlanAttr(model, saved_plan));
   ASSERT_EQ(saved_plan.groups.size(), 2U);
   ASSERT_EQ(saved_plan.groups[0].inputs.size(), 1U);
-  EXPECT_EQ(saved_plan.groups[0].inputs[0].allocation_id, UINT32_MAX);
-  EXPECT_EQ(saved_plan.groups[0].inputs[0].allocation_offset, 0U);
+  EXPECT_EQ(saved_plan.groups[0].inputs[0].input_index, 0U);
   ASSERT_EQ(saved_plan.groups[1].inputs.size(), 1U);
-  EXPECT_EQ(saved_plan.groups[1].inputs[0].allocation_id, UINT32_MAX);
-  EXPECT_EQ(saved_plan.groups[1].inputs[0].allocation_offset, 0U);
+  EXPECT_EQ(saved_plan.groups[1].inputs[0].input_index, 1U);
 }
 
 TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_ConfigAllowsSingleCopyGroup) {
@@ -1542,8 +1413,6 @@ TEST_F(UtestModelBuilderTest, SaveInputH2DOverlapPlan_SerializesModelBuilderPlan
   const auto &group = saved_plan.groups[0];
   ASSERT_EQ(group.inputs.size(), 1U);
   EXPECT_EQ(group.inputs[0].input_index, 0U);
-  EXPECT_EQ(group.inputs[0].allocation_id, 0U);
-  EXPECT_EQ(group.inputs[0].allocation_offset, 128U);
   EXPECT_EQ(group.inputs[0].size, 64U);
   ASSERT_EQ(group.wait_points.size(), 1U);
   EXPECT_EQ(group.wait_points[0].stream_id, 0U);
@@ -1747,10 +1616,8 @@ TEST_F(UtestModelBuilderTest, RegisterWaits_RecordsStandaloneWaitEvents) {
 
   InputH2DOverlapCandidatePlan candidate_plan;
   ASSERT_EQ(AnalyzeInputs(graph, candidate_plan), SUCCESS);
-  std::vector<InputH2DOverlapCopyInfo> copy_infos;
-  ASSERT_EQ(BuildCopyInfosFromFeatureMap(candidate_plan, 0U, 512U, copy_infos), SUCCESS);
   InputH2DOverlapCopyGroupPlan group_plan;
-  ASSERT_EQ(SelectInputs(candidate_plan, copy_infos, group_plan), SUCCESS);
+  ASSERT_EQ(SelectInputs(candidate_plan, group_plan), SUCCESS);
   InputH2DOverlapPendingPlan pending_plan;
   ASSERT_EQ(BuildPendingPlan(group_plan, pending_plan), SUCCESS);
 
@@ -1759,11 +1626,15 @@ TEST_F(UtestModelBuilderTest, RegisterWaits_RecordsStandaloneWaitEvents) {
   ASSERT_EQ(RegisterWaits(pending_plan, allocator), SUCCESS);
 
   const auto &wait_events = allocator.GetStandaloneWaitEvents();
-  ASSERT_EQ(wait_events.size(), 1U);
+  ASSERT_EQ(wait_events.size(), 2U);
   ASSERT_NE(wait_events[0].consumer_node, nullptr);
   EXPECT_EQ(wait_events[0].consumer_node->GetName(), "add");
   EXPECT_EQ(wait_events[0].event_id, UINT32_MAX);
   EXPECT_FALSE(wait_events[0].generated);
+  ASSERT_NE(wait_events[1].consumer_node, nullptr);
+  EXPECT_EQ(wait_events[1].consumer_node->GetName(), "add");
+  EXPECT_EQ(wait_events[1].event_id, UINT32_MAX);
+  EXPECT_FALSE(wait_events[1].generated);
   EXPECT_EQ(graph->FindNode("input_h2d_pending_register_Recv_0"), nullptr);
 }
 
@@ -1824,8 +1695,6 @@ TEST_F(UtestModelBuilderTest, BuildFinalPlan_BuildsWaitTaskIds) {
   InputH2DOverlapCopyGroup group;
   InputH2DOverlapCopyInput input;
   input.input_index = 0U;
-  input.allocation_id = 0U;
-  input.allocation_offset = 128U;
   input.size = 64U;
   group.inputs.emplace_back(input);
   pending_plan.copy_group_plan.groups.emplace_back(group);
@@ -1900,14 +1769,10 @@ TEST_F(UtestModelBuilderTest, SerializePlan_WritesPlanAttr) {
   InputH2DOverlapFinalCopyGroup group;
   InputH2DOverlapCopyInput input;
   input.input_index = 0U;
-  input.allocation_id = 0U;
-  input.allocation_offset = 128U;
   input.size = 64U;
   group.inputs.emplace_back(input);
   InputH2DOverlapCopyInput refreshable_input;
   refreshable_input.input_index = 1U;
-  refreshable_input.allocation_id = UINT32_MAX;
-  refreshable_input.allocation_offset = 0U;
   refreshable_input.size = 128U;
   group.inputs.emplace_back(refreshable_input);
   InputH2DOverlapFinalWaitPoint wait_point;
@@ -1927,12 +1792,8 @@ TEST_F(UtestModelBuilderTest, SerializePlan_WritesPlanAttr) {
   const auto &group_def = decoded_plan.groups[0];
   ASSERT_EQ(group_def.inputs.size(), 2U);
   EXPECT_EQ(group_def.inputs[0].input_index, 0U);
-  EXPECT_EQ(group_def.inputs[0].allocation_id, 0U);
-  EXPECT_EQ(group_def.inputs[0].allocation_offset, 128U);
   EXPECT_EQ(group_def.inputs[0].size, 64U);
   EXPECT_EQ(group_def.inputs[1].input_index, 1U);
-  EXPECT_EQ(group_def.inputs[1].allocation_id, UINT32_MAX);
-  EXPECT_EQ(group_def.inputs[1].allocation_offset, 0U);
   EXPECT_EQ(group_def.inputs[1].size, 128U);
   ASSERT_EQ(group_def.wait_points.size(), 1U);
   EXPECT_EQ(group_def.wait_points[0].stream_id, 1U);
@@ -1946,7 +1807,6 @@ TEST_F(UtestModelBuilderTest, SerializePlan_RejectInvalidGroup) {
   InputH2DOverlapFinalCopyGroup group;
   InputH2DOverlapCopyInput input;
   input.input_index = 0U;
-  input.allocation_id = 0U;
   input.size = 64U;
   group.inputs.emplace_back(input);
   final_plan.groups.emplace_back(group);

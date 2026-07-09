@@ -44,8 +44,6 @@ constexpr const char *kInputH2DOverlapPlanAttrGroups = "groups";
 constexpr const char *kInputH2DOverlapPlanAttrInputs = "inputs";
 constexpr const char *kInputH2DOverlapPlanAttrWaitPoints = "wait_points";
 constexpr const char *kInputH2DOverlapPlanAttrInputIndex = "input_index";
-constexpr const char *kInputH2DOverlapPlanAttrAllocationId = "allocation_id";
-constexpr const char *kInputH2DOverlapPlanAttrAllocationOffset = "allocation_offset";
 constexpr const char *kInputH2DOverlapPlanAttrSize = "size";
 constexpr const char *kInputH2DOverlapPlanAttrStreamId = "stream_id";
 constexpr const char *kInputH2DOverlapPlanAttrEventId = "event_id";
@@ -170,7 +168,7 @@ bool GetDataInputIndex(const OpDescPtr &op_desc, const uint32_t data_op_index, u
   return true;
 }
 
-bool GetDataOutputInfo(const OpDescPtr &op_desc, int64_t &output_offset, int64_t &size) {
+bool GetDataOutputSize(const OpDescPtr &op_desc, int64_t &size) {
   const auto output_offsets = op_desc->GetOutputOffset();
   if (output_offsets.empty()) {
     GELOGD("[InputH2DOverlap] skip data node:%s because output offset is empty.", op_desc->GetNamePtr());
@@ -190,42 +188,7 @@ bool GetDataOutputInfo(const OpDescPtr &op_desc, int64_t &output_offset, int64_t
     GELOGD("[InputH2DOverlap] skip data node:%s because output0 size:%ld is invalid.", op_desc->GetNamePtr(), size);
     return false;
   }
-  output_offset = output_offsets[kDataOutputIndex];
   return true;
-}
-
-bool IsValidCopyInfo(const InputH2DOverlapCopyInfo &copy_info) {
-  return (copy_info.allocation_id != std::numeric_limits<uint32_t>::max()) && (copy_info.size > 0U);
-}
-
-Status BuildCopyInfoMap(const std::vector<InputH2DOverlapCopyInfo> &copy_infos,
-                        std::map<uint32_t, InputH2DOverlapCopyInfo> &copy_info_map) {
-  copy_info_map.clear();
-  for (const auto &copy_info : copy_infos) {
-    if (!IsValidCopyInfo(copy_info)) {
-      GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] invalid copy info, input:%u, allocation:%u, size:%" PRIu64 ".",
-             copy_info.input_index, copy_info.allocation_id, copy_info.size);
-      return PARAM_INVALID;
-    }
-    if (!copy_info_map.emplace(copy_info.input_index, copy_info).second) {
-      GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] duplicated copy-only input index:%u.", copy_info.input_index);
-      return PARAM_INVALID;
-    }
-  }
-  return SUCCESS;
-}
-
-bool IsCopyInfoMatched(const InputH2DOverlapCandidateInput &input, const InputH2DOverlapCopyInfo &copy_info) {
-  if ((input.output_offset < 0) || (input.size <= 0) || (static_cast<uint64_t>(input.size) != copy_info.size)) {
-    return false;
-  }
-  if (copy_info.output_offset >= 0) {
-    return input.output_offset == copy_info.output_offset;
-  }
-  if (copy_info.allocation_offset > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
-    return false;
-  }
-  return input.output_offset == static_cast<int64_t>(copy_info.allocation_offset);
 }
 
 bool IsTopoIndexBefore(const int64_t lhs, const int64_t rhs) {
@@ -279,15 +242,6 @@ bool IsCopyGroupBefore(const InputH2DOverlapCopyGroup &lhs, const InputH2DOverla
   return lhs.inputs.front().data_node_name < rhs.inputs.front().data_node_name;
 }
 
-bool IsInsideFeatureMap(const InputH2DOverlapCandidateInput &input, const uint64_t feature_map_size) {
-  if ((input.output_offset < 0) || (input.size <= 0)) {
-    return false;
-  }
-  const auto offset = static_cast<uint64_t>(input.output_offset);
-  const auto size = static_cast<uint64_t>(input.size);
-  return (offset <= feature_map_size) && (size <= (feature_map_size - offset));
-}
-
 Status AddInputToCopyGroup(const InputH2DOverlapCandidateInput &input, const InputH2DOverlapCopyInput &copy_item,
                            InputH2DOverlapCopyGroupPlan &group_plan) {
   GE_ASSERT_TRUE(!input.wait_points.empty(), "input:%u has no wait point.", input.input_index);
@@ -326,16 +280,14 @@ Status AnalyzeInputs(const ComputeGraphPtr &compute_graph, InputH2DOverlapCandid
       continue;
     }
 
-    int64_t output_offset = 0;
     int64_t size = 0;
-    if (!GetDataOutputInfo(op_desc, output_offset, size)) {
+    if (!GetDataOutputSize(op_desc, size)) {
       continue;
     }
 
     InputH2DOverlapCandidateInput candidate_input;
     candidate_input.input_index = input_index;
     candidate_input.data_node_name = node->GetName();
-    candidate_input.output_offset = output_offset;
     candidate_input.size = size;
     candidate_input.wait_points = FindFirstConsumerWaitPoint(node, input_index, topo_index);
     if (candidate_input.wait_points.empty()) {
@@ -355,47 +307,8 @@ Status AnalyzeInputs(const ComputeGraphPtr &compute_graph, InputH2DOverlapCandid
   return SUCCESS;
 }
 
-Status BuildCopyInfosFromFeatureMap(const InputH2DOverlapCandidatePlan &plan, const uint32_t feature_map_allocation_id,
-                                    const uint64_t feature_map_size, std::vector<InputH2DOverlapCopyInfo> &copy_infos) {
-  copy_infos.clear();
-  if (feature_map_allocation_id == std::numeric_limits<uint32_t>::max()) {
-    GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] invalid feature map allocation id:%u.", feature_map_allocation_id);
-    return PARAM_INVALID;
-  }
-  if (feature_map_size == 0U) {
-    GELOGI("[InputH2DOverlap] feature map size is zero, skip copy-only info build.");
-    return SUCCESS;
-  }
-
-  std::unordered_set<uint32_t> copy_only_input_indexes;
-  for (const auto &input : plan.inputs) {
-    if (!IsInsideFeatureMap(input, feature_map_size)) {
-      GELOGD("[InputH2DOverlap] skip input:%u, data:%s because slice is out of feature map size:%" PRIu64 ".",
-             input.input_index, input.data_node_name.c_str(), feature_map_size);
-      continue;
-    }
-    if (!copy_only_input_indexes.emplace(input.input_index).second) {
-      GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] duplicated copy-only candidate input index:%u.",
-             input.input_index);
-      return PARAM_INVALID;
-    }
-
-    InputH2DOverlapCopyInfo copy_info;
-    copy_info.input_index = input.input_index;
-    copy_info.output_offset = input.output_offset;
-    copy_info.allocation_id = feature_map_allocation_id;
-    copy_info.allocation_offset = static_cast<uint64_t>(input.output_offset);
-    copy_info.size = static_cast<uint64_t>(input.size);
-    copy_infos.emplace_back(copy_info);
-  }
-  return SUCCESS;
-}
-
-Status SelectInputs(const InputH2DOverlapCandidatePlan &plan, const std::vector<InputH2DOverlapCopyInfo> &copy_infos,
-                    InputH2DOverlapCopyGroupPlan &group_plan) {
+Status SelectInputs(const InputH2DOverlapCandidatePlan &plan, InputH2DOverlapCopyGroupPlan &group_plan) {
   group_plan.groups.clear();
-  std::map<uint32_t, InputH2DOverlapCopyInfo> copy_info_map;
-  GE_CHK_STATUS_RET(BuildCopyInfoMap(copy_infos, copy_info_map), "[Build][InputH2DOverlapCopyInfoMap] failed.");
 
   std::unordered_set<uint32_t> selected_input_indexes;
   for (const auto &input : plan.inputs) {
@@ -409,25 +322,8 @@ Status SelectInputs(const InputH2DOverlapCandidatePlan &plan, const std::vector<
     copy_item.input_index = input.input_index;
     copy_item.data_node_name = input.data_node_name;
     copy_item.size = static_cast<uint64_t>(input.size);
-
-    const auto iter = copy_info_map.find(input.input_index);
-    if (iter == copy_info_map.cend()) {
-      GELOGD("[InputH2DOverlap] admit input:%u, data:%s as runtime-resolved input.", input.input_index,
-             input.data_node_name.c_str());
-      copy_item.allocation_id = UINT32_MAX;
-      copy_item.allocation_offset = 0U;
-      GE_ASSERT_SUCCESS(AddInputToCopyGroup(input, copy_item, group_plan), "[Add][InputH2DOverlapCopyGroup] failed.");
-      continue;
-    }
-    if (!IsCopyInfoMatched(input, iter->second)) {
-      GELOGW("[InputH2DOverlap] skip input:%u, data:%s because candidate slice does not match copy-only info.",
-             input.input_index, input.data_node_name.c_str());
-      continue;
-    }
-
-    copy_item.allocation_id = iter->second.allocation_id;
-    copy_item.allocation_offset = iter->second.allocation_offset;
-    copy_item.size = iter->second.size;
+    GELOGD("[InputH2DOverlap] admit input:%u, data:%s as runtime-resolved input.", input.input_index,
+           input.data_node_name.c_str());
     GE_ASSERT_SUCCESS(AddInputToCopyGroup(input, copy_item, group_plan), "[Add][InputH2DOverlapCopyGroup] failed.");
   }
   std::stable_sort(group_plan.groups.begin(), group_plan.groups.end(), IsCopyGroupBefore);
@@ -558,12 +454,6 @@ Status BuildInputH2DOverlapInputAttr(const InputH2DOverlapCopyInput &input, Name
   input_attr.SetName("input");
   GE_CHK_STATUS_RET(SetInputH2DOverlapPlanIntAttr(input_attr, kInputH2DOverlapPlanAttrInputIndex, input.input_index),
                     "[Set][InputH2DOverlapInputIndex] failed.");
-  GE_CHK_STATUS_RET(
-      SetInputH2DOverlapPlanIntAttr(input_attr, kInputH2DOverlapPlanAttrAllocationId, input.allocation_id),
-      "[Set][InputH2DOverlapAllocationId] failed.");
-  GE_CHK_STATUS_RET(
-      SetInputH2DOverlapPlanIntAttr(input_attr, kInputH2DOverlapPlanAttrAllocationOffset, input.allocation_offset),
-      "[Set][InputH2DOverlapAllocationOffset] failed.");
   GE_CHK_STATUS_RET(SetInputH2DOverlapPlanIntAttr(input_attr, kInputH2DOverlapPlanAttrSize, input.size),
                     "[Set][InputH2DOverlapInputSize] failed.");
   return SUCCESS;
@@ -595,11 +485,8 @@ Status SerializePlan(const InputH2DOverlapFinalPlan &final_plan, NamedAttrs &pla
     GE_ASSERT_TRUE((!group.inputs.empty()) && (!group.wait_points.empty()),
                    "final copy group:%zu input or wait point is empty.", group_index);
     for (const auto &input : group.inputs) {
-      GE_ASSERT_TRUE(input.size > 0U, "invalid final input, group:%zu, input:%u, allocation:%u, size:%" PRIu64 ".",
-                     group_index, input.input_index, input.allocation_id, input.size);
-      GE_ASSERT_TRUE((input.allocation_id != UINT32_MAX) || (input.allocation_offset == 0U),
-                     "invalid runtime-resolved input, group:%zu, input:%u, offset:%" PRIu64 ", size:%" PRIu64 ".",
-                     group_index, input.input_index, input.allocation_offset, input.size);
+      GE_ASSERT_TRUE(input.size > 0U, "invalid final input, group:%zu, input:%u, size:%" PRIu64 ".", group_index,
+                     input.input_index, input.size);
       GE_ASSERT_TRUE(planned_input_indexes.emplace(input.input_index).second, "duplicated final input index:%u.",
                      input.input_index);
     }

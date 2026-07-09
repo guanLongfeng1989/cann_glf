@@ -19,7 +19,6 @@
 namespace ge {
 constexpr const char_t *kInputH2DOverlapOptionName = "ge.compile.inputH2DOverlap";
 constexpr char kInputH2DOverlapPlanAttrName[] = "_ge_input_h2d_overlap_plan";
-constexpr uint32_t kInputH2DOverlapDefaultFeatureMapAllocationId = 0U;
 }  // namespace ge
 
 #endif  // GE_GRAPH_BUILD_INPUT_H2D_OVERLAP_CONSTANTS_H_

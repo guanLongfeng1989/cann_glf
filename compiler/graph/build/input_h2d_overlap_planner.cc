@@ -24,7 +24,6 @@
 #include <nlohmann/json.hpp>
 
 #include "common/checker.h"
-#include "common/opskernel/ops_kernel_info_types.h"
 #include "common/proto_util/proto_util.h"
 #include "framework/common/debug/ge_log.h"
 #include "framework/common/framework_types_internal.h"
@@ -166,61 +165,6 @@ bool IsInputH2DOverlapDynamicShapeGraph(const ComputeGraphPtr &compute_graph, st
     }
   }
   return false;
-}
-
-uint64_t GetDefaultFeatureMapMemorySize(const std::map<uint64_t, size_t> &mem_type_to_mem_offset,
-                                        const size_t zero_copy_mem_size) {
-  const auto iter = mem_type_to_mem_offset.find(RT_MEMORY_HBM);
-  if ((iter == mem_type_to_mem_offset.cend()) || (iter->second <= zero_copy_mem_size)) {
-    return 0U;
-  }
-  return static_cast<uint64_t>(iter->second - zero_copy_mem_size);
-}
-
-uint32_t GetInputH2DOverlapFeatureMapAllocationBaseId(const ComputeGraphPtr &compute_graph,
-                                                      const uint64_t feature_map_size) {
-  if ((compute_graph == nullptr) || (feature_map_size == 0U)) {
-    return kInputH2DOverlapDefaultFeatureMapAllocationId;
-  }
-
-  uint32_t output_slice_allocation_count = 0U;
-  for (const auto &node : compute_graph->GetDirectNode()) {
-    if ((node == nullptr) || (node->GetType() != NETOUTPUT)) {
-      continue;
-    }
-    const auto op_desc = node->GetOpDesc();
-    if (op_desc == nullptr) {
-      continue;
-    }
-    const auto input_offsets = op_desc->GetInputOffset();
-    const auto input_count = node->GetAllInDataAnchorsSize();
-    for (uint32_t input_index = 0U; input_index < input_count; ++input_index) {
-      if (input_index >= input_offsets.size()) {
-        continue;
-      }
-      const auto input_offset = input_offsets[input_index];
-      if ((input_offset < 0) || (static_cast<uint64_t>(input_offset) >= feature_map_size)) {
-        continue;
-      }
-      const auto in_anchor = node->GetInDataAnchor(static_cast<int32_t>(input_index));
-      if ((in_anchor == nullptr) || (in_anchor->GetPeerOutAnchor() == nullptr)) {
-        continue;
-      }
-      const auto peer_out_anchor = in_anchor->GetPeerOutAnchor();
-      const auto peer_node = peer_out_anchor->GetOwnerNode();
-      if ((peer_node == nullptr) || (peer_node->GetOpDesc() == nullptr)) {
-        continue;
-      }
-      const auto output_desc =
-          peer_node->GetOpDesc()->GetOutputDescPtr(static_cast<uint32_t>(peer_out_anchor->GetIdx()));
-      bool is_zero_copy_block = false;
-      if ((output_desc != nullptr) && AttrUtils::GetBool(output_desc, ATTR_IS_ZERO_COPY_BLOCK, is_zero_copy_block) &&
-          is_zero_copy_block) {
-        ++output_slice_allocation_count;
-      }
-    }
-  }
-  return kInputH2DOverlapDefaultFeatureMapAllocationId + output_slice_allocation_count;
 }
 
 uint64_t AccumulateInputH2DOverlapBytes(const uint64_t current_bytes, const uint64_t input_size) {
@@ -900,27 +844,6 @@ Status CheckInputH2DOverlapGraphSupported(const ComputeGraphPtr &compute_graph,
   return SUCCESS;
 }
 
-Status BuildInputH2DOverlapCopyInfos(const ComputeGraphPtr &compute_graph,
-                                     const std::map<uint64_t, size_t> &mem_type_to_mem_offset,
-                                     const size_t zero_copy_mem_size,
-                                     const std::vector<std::vector<int64_t>> &sub_mem_offsets,
-                                     const InputH2DOverlapCandidatePlan &candidate_plan,
-                                     std::vector<InputH2DOverlapCopyInfo> &copy_infos) {
-  copy_infos.clear();
-  if (!sub_mem_offsets.empty()) {
-    GELOGD("[InputH2DOverlap] sub memory info is present. Use runtime-resolved copy info for planned inputs.");
-    return SUCCESS;
-  }
-
-  const auto feature_map_size = GetDefaultFeatureMapMemorySize(mem_type_to_mem_offset, zero_copy_mem_size);
-  const auto feature_map_allocation_base_id =
-      GetInputH2DOverlapFeatureMapAllocationBaseId(compute_graph, feature_map_size);
-  GE_CHK_STATUS_RET(
-      BuildCopyInfosFromFeatureMap(candidate_plan, feature_map_allocation_base_id, feature_map_size, copy_infos),
-      "[Build][InputH2DOverlapCopyInfos] failed.");
-  return SUCCESS;
-}
-
 Status ApplyInputH2DOverlapPlanningPolicy(const ComputeGraphPtr &compute_graph, const StreamAllocator &stream_allocator,
                                           const std::string &config_path, const InputH2DOverlapConfig &overlap_config,
                                           InputH2DOverlapCopyGroupPlan &group_plan) {
@@ -968,6 +891,9 @@ Status BuildPendingPlanIfEnabled(const ComputeGraphPtr &compute_graph,
                                  const std::vector<std::vector<int64_t>> &sub_mem_offsets,
                                  const StreamAllocator &stream_allocator, InputH2DOverlapPendingPlan &pending_plan) {
   GE_CHECK_NOTNULL(compute_graph);
+  (void)mem_type_to_mem_offset;
+  (void)zero_copy_mem_size;
+  (void)sub_mem_offsets;
   pending_plan = InputH2DOverlapPendingPlan();
   InputH2DOverlapOption selected_option = InputH2DOverlapOption::kDisabled;
   std::string config_path;
@@ -990,13 +916,8 @@ Status BuildPendingPlanIfEnabled(const ComputeGraphPtr &compute_graph,
     return SUCCESS;
   }
 
-  std::vector<InputH2DOverlapCopyInfo> copy_infos;
-  GE_CHK_STATUS_RET(BuildInputH2DOverlapCopyInfos(compute_graph, mem_type_to_mem_offset, zero_copy_mem_size,
-                                                  sub_mem_offsets, candidate_plan, copy_infos),
-                    "[Build][InputH2DOverlapCopyInfos] failed.");
-
   InputH2DOverlapCopyGroupPlan group_plan;
-  GE_ASSERT_SUCCESS(SelectInputs(candidate_plan, copy_infos, group_plan), "[Select][InputH2DOverlapInputs] failed.");
+  GE_ASSERT_SUCCESS(SelectInputs(candidate_plan, group_plan), "[Select][InputH2DOverlapInputs] failed.");
   GE_CHK_STATUS_RET(
       ApplyInputH2DOverlapPlanningPolicy(compute_graph, stream_allocator, config_path, overlap_config, group_plan),
       "[Apply][InputH2DOverlapPlanningPolicy] failed.");

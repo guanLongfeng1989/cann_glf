@@ -39,7 +39,6 @@ struct InputH2DOverlapWaitPoint {
 struct InputH2DOverlapCandidateInput {
   uint32_t input_index = 0U;
   std::string data_node_name;
-  int64_t output_offset = 0;
   int64_t size = 0;
   std::vector<InputH2DOverlapWaitPoint> wait_points;
 };
@@ -60,19 +59,9 @@ struct InputH2DOverlapCandidatePlan {
   }
 };
 
-struct InputH2DOverlapCopyInfo {
-  uint32_t input_index = 0U;
-  int64_t output_offset = -1;
-  uint32_t allocation_id = 0U;
-  uint64_t allocation_offset = 0U;
-  uint64_t size = 0U;
-};
-
 struct InputH2DOverlapCopyInput {
   uint32_t input_index = 0U;
   std::string data_node_name;
-  uint32_t allocation_id = 0U;
-  uint64_t allocation_offset = 0U;
   uint64_t size = 0U;
 };
 
@@ -155,10 +144,7 @@ struct InputH2DOverlapFinalPlan {
 };
 
 Status AnalyzeInputs(const ComputeGraphPtr &compute_graph, InputH2DOverlapCandidatePlan &plan);
-Status BuildCopyInfosFromFeatureMap(const InputH2DOverlapCandidatePlan &plan, uint32_t feature_map_allocation_id,
-                                    uint64_t feature_map_size, std::vector<InputH2DOverlapCopyInfo> &copy_infos);
-Status SelectInputs(const InputH2DOverlapCandidatePlan &plan, const std::vector<InputH2DOverlapCopyInfo> &copy_infos,
-                    InputH2DOverlapCopyGroupPlan &group_plan);
+Status SelectInputs(const InputH2DOverlapCandidatePlan &plan, InputH2DOverlapCopyGroupPlan &group_plan);
 Status BuildPendingPlan(const InputH2DOverlapCopyGroupPlan &group_plan, InputH2DOverlapPendingPlan &pending_plan);
 Status AddCopyStream(InputH2DOverlapPendingPlan &pending_plan, int64_t &stream_num);
 Status RegisterWaits(const InputH2DOverlapPendingPlan &pending_plan, StreamAllocator &stream_allocator);

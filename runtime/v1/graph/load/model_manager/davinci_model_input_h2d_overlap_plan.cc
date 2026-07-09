@@ -37,7 +37,6 @@ namespace ge {
 namespace {
 constexpr uint32_t kPlaceHostData = static_cast<uint32_t>(Placement::kPlacementHost);
 constexpr uint32_t kInputH2DOverlapPlanVersion = 1U;
-constexpr uint32_t kInvalidInputH2DOverlapAllocationId = 0xFFFFFFFFU;
 constexpr int64_t kDataMemAlignSizeCompare = 64;
 constexpr int64_t kOverflowUserSize = INT64_MAX - kDataMemAlignSizeCompare;
 constexpr const char *kInputH2DOverlapPlanAttrName = "_ge_input_h2d_overlap_plan";
@@ -47,12 +46,11 @@ constexpr const char *kInputH2DOverlapPlanAttrGroups = "groups";
 constexpr const char *kInputH2DOverlapPlanAttrInputs = "inputs";
 constexpr const char *kInputH2DOverlapPlanAttrWaitPoints = "wait_points";
 constexpr const char *kInputH2DOverlapPlanAttrInputIndex = "input_index";
-constexpr const char *kInputH2DOverlapPlanAttrAllocationId = "allocation_id";
-constexpr const char *kInputH2DOverlapPlanAttrAllocationOffset = "allocation_offset";
 constexpr const char *kInputH2DOverlapPlanAttrSize = "size";
 constexpr const char *kInputH2DOverlapPlanAttrStreamId = "stream_id";
 constexpr const char *kInputH2DOverlapPlanAttrEventId = "event_id";
 constexpr const char *kInputH2DOverlapPlanAttrWaitTaskId = "wait_task_id";
+constexpr uint32_t kInvalidInputH2DOverlapInputIndex = UINT32_MAX;
 constexpr const char *K_INPUT = "Input";
 constexpr int32_t kInputH2DOverlapPointerAttrUnavailable = -1;
 
@@ -199,6 +197,39 @@ Status GetInputH2DOverlapPlanUint32Attr(const NamedAttrs &attrs, const char *con
     return PARAM_INVALID;
   }
   value = static_cast<uint32_t>(raw_value);
+  return SUCCESS;
+}
+
+Status LoadInputH2DOverlapInputIndexesFromAttr(const NamedAttrs &plan_attr, std::set<uint32_t> &input_indexes) {
+  uint32_t version = 0U;
+  GE_CHK_STATUS_RET(GetInputH2DOverlapPlanUint32Attr(plan_attr, kInputH2DOverlapPlanAttrVersion, version),
+                    "[Get][InputH2DOverlapPlanVersion] failed.");
+  if (version != kInputH2DOverlapPlanVersion) {
+    GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] invalid plan version:%u, supported:%u.", version,
+           kInputH2DOverlapPlanVersion);
+    return PARAM_INVALID;
+  }
+
+  std::vector<NamedAttrs> group_attrs;
+  if (!AttrUtils::GetListNamedAttrs(plan_attr, kInputH2DOverlapPlanAttrGroups, group_attrs)) {
+    GELOGE(PARAM_INVALID, "[Get][InputH2DOverlap] plan copy groups attr failed.");
+    return PARAM_INVALID;
+  }
+
+  for (size_t group_index = 0U; group_index < group_attrs.size(); ++group_index) {
+    std::vector<NamedAttrs> input_attrs;
+    if (!AttrUtils::GetListNamedAttrs(group_attrs[group_index], kInputH2DOverlapPlanAttrInputs, input_attrs)) {
+      GELOGE(PARAM_INVALID, "[Get][InputH2DOverlap] group:%zu inputs attr failed.", group_index);
+      return PARAM_INVALID;
+    }
+    for (size_t input_index = 0U; input_index < input_attrs.size(); ++input_index) {
+      uint32_t planned_input_index = 0U;
+      GE_CHK_STATUS_RET(GetInputH2DOverlapPlanUint32Attr(input_attrs[input_index], kInputH2DOverlapPlanAttrInputIndex,
+                                                         planned_input_index),
+                        "[Get][InputH2DOverlapInputIndex] failed, group:%zu, input:%zu.", group_index, input_index);
+      (void)input_indexes.insert(planned_input_index);
+    }
+  }
   return SUCCESS;
 }
 
@@ -413,14 +444,14 @@ class InputH2DOverlapSyncCopyWorker {
     batch_param.attrs.emplace_back(BuildInputH2DOverlapBatchAttr(static_cast<int32_t>(device_id_)));
     batch_param.attr_indexes.emplace_back(0U);
     uint64_t group_copy_bytes = 0U;
-    uint32_t group_first_input = kInvalidInputH2DOverlapAllocationId;
+    uint32_t group_first_input = kInvalidInputH2DOverlapInputIndex;
     for (const auto &item : group.inputs) {
       batch_param.dsts.emplace_back(item.dst);
       batch_param.dst_sizes.emplace_back(static_cast<size_t>(item.dst_size));
       batch_param.srcs.emplace_back(item.src);
       batch_param.src_sizes.emplace_back(static_cast<size_t>(item.copy_size));
       group_copy_bytes += item.copy_size;
-      if (group_first_input == kInvalidInputH2DOverlapAllocationId) {
+      if (group_first_input == kInvalidInputH2DOverlapInputIndex) {
         group_first_input = item.input_index;
       }
     }
@@ -467,7 +498,7 @@ class InputH2DOverlapSyncCopyWorker {
     uint64_t memcpy_sync_us = 0U;
     uint64_t record_event_us = 0U;
     uint64_t max_memcpy_sync_us = 0U;
-    uint32_t max_input = kInvalidInputH2DOverlapAllocationId;
+    uint32_t max_input = kInvalidInputH2DOverlapInputIndex;
     uint64_t max_copy_bytes = 0U;
     for (const auto &group : request.groups) {
       GE_CHK_STATUS_RET(
@@ -674,13 +705,6 @@ Status InputH2DOverlapRuntimePlan::ParseAttr(const NamedAttrs &plan_attr) {
       GE_CHK_STATUS_RET(
           GetInputH2DOverlapPlanUint32Attr(input_attr, kInputH2DOverlapPlanAttrInputIndex, input.input_index),
           "[Get][InputH2DOverlapInputIndex] failed, group:%zu, input:%zu.", group_index, input_index);
-      GE_CHK_STATUS_RET(
-          GetInputH2DOverlapPlanUint32Attr(input_attr, kInputH2DOverlapPlanAttrAllocationId, input.allocation_id),
-          "[Get][InputH2DOverlapAllocationId] failed, group:%zu, input:%zu.", group_index, input_index);
-      GE_CHK_STATUS_RET(GetInputH2DOverlapPlanUint64Attr(input_attr, kInputH2DOverlapPlanAttrAllocationOffset,
-                                                         input.allocation_offset),
-                        "[Get][InputH2DOverlapAllocationOffset] failed, group:%zu, input:%zu.", group_index,
-                        input_index);
       GE_CHK_STATUS_RET(GetInputH2DOverlapPlanUint64Attr(input_attr, kInputH2DOverlapPlanAttrSize, input.size),
                         "[Get][InputH2DOverlapInputSize] failed, group:%zu, input:%zu.", group_index, input_index);
       group.inputs.emplace_back(input);
@@ -718,17 +742,142 @@ Status InputH2DOverlapRuntimePlan::LoadInputIndexes(const GeModel *const ge_mode
     return SUCCESS;
   }
 
-  InputH2DOverlapRuntimePlan parsed_plan;
-  GE_ASSERT_SUCCESS(parsed_plan.ParseAttr(plan_attr), "[Parse][InputH2DOverlapPlanAttr] failed, model_id:%u.",
-                    model_id);
-  for (const auto &group : parsed_plan.groups_) {
-    for (const auto &input : group.inputs) {
-      (void)input_indexes_.insert(input.input_index);
-    }
-  }
+  GE_ASSERT_SUCCESS(LoadInputH2DOverlapInputIndexesFromAttr(plan_attr, input_indexes_),
+                    "[Load][InputH2DOverlapInputIndexes] failed, model_id:%u.", model_id);
   enabled_ = !input_indexes_.empty();
   GELOGI("[InputH2DOverlap] load planned input indexes, model_id:%u, planned_input_num:%zu.", model_id,
          input_indexes_.size());
+  return SUCCESS;
+}
+
+Status InputH2DOverlapRuntimePlan::ValidateParsedPlan(
+    const uint32_t model_id, const bool is_online_infer_dynamic, const bool has_no_tiling_input,
+    const RuntimeParam &runtime_param, const std::map<uint32_t, uint32_t> &stream_to_first_task_id) const {
+  GE_ASSERT_TRUE(!(is_online_infer_dynamic || has_no_tiling_input),
+                 "[Check][InputH2DOverlap] only static shape input with tiling is supported, "
+                 "dynamic:%d, no_tiling_input:%d, model_id:%u.",
+                 static_cast<int32_t>(is_online_infer_dynamic), static_cast<int32_t>(has_no_tiling_input), model_id);
+  GE_ASSERT_TRUE(!groups_.empty(), "[Check][InputH2DOverlap] copy group is empty, model_id:%u.", model_id);
+  GE_ASSERT_TRUE(copy_stream_id_ < runtime_param.stream_num,
+                 "[Check][InputH2DOverlap] copy stream id:%u is out of stream num:%u, model_id:%u.", copy_stream_id_,
+                 runtime_param.stream_num, model_id);
+  GE_ASSERT_TRUE(stream_to_first_task_id.count(copy_stream_id_) == 0U,
+                 "[Check][InputH2DOverlap] copy stream id:%u carries model task, model_id:%u.", copy_stream_id_,
+                 model_id);
+  return SUCCESS;
+}
+
+Status InputH2DOverlapRuntimePlan::ResolveInputCopyItem(
+    const uint32_t model_id, const InputH2DOverlapCopyItem &input_def,
+    const std::vector<MemAllocation> &logical_mem_allocations,
+    const std::map<uint32_t, MemAllocationSlice> &input_indexes_to_copy_info,
+    const std::vector<uint32_t> &input_index_to_allocation_ids, InputH2DOverlapCopyItem &runtime_input) {
+  const uint32_t input_index = input_def.input_index;
+  GE_ASSERT_TRUE(input_indexes_.emplace(input_index).second,
+                 "[Check][InputH2DOverlap] duplicated planned input index:%u, model_id:%u.", input_index, model_id);
+
+  uint32_t allocation_id = UINT32_MAX;
+  uint64_t allocation_offset = 0U;
+  const uint64_t input_size = input_def.size;
+  const auto copy_info_iter = input_indexes_to_copy_info.find(input_index);
+  if ((static_cast<size_t>(input_index) < input_index_to_allocation_ids.size()) &&
+      (input_index_to_allocation_ids[static_cast<size_t>(input_index)] != UINT32_MAX)) {
+    allocation_id = input_index_to_allocation_ids[static_cast<size_t>(input_index)];
+  } else {
+    GE_ASSERT_TRUE(copy_info_iter != input_indexes_to_copy_info.cend(),
+                   "[Check][InputH2DOverlap] input index:%u is neither refreshable nor copy-only, model_id:%u.",
+                   input_index, model_id);
+    allocation_id = copy_info_iter->second.id;
+    allocation_offset = copy_info_iter->second.offset;
+    GE_ASSERT_TRUE(copy_info_iter->second.data_size == input_size,
+                   "[Check][InputH2DOverlap] input size does not match copy-only info, input:%u, "
+                   "plan_size:%" PRIu64 ", copy_info_size:%" PRIu64 ", model_id:%u.",
+                   input_index, input_size, copy_info_iter->second.data_size, model_id);
+  }
+
+  GE_ASSERT_TRUE(allocation_id < logical_mem_allocations.size(),
+                 "[Check][InputH2DOverlap] invalid allocation id:%u, allocation size:%zu, model_id:%u.", allocation_id,
+                 logical_mem_allocations.size(), model_id);
+  const auto &allocation = logical_mem_allocations[allocation_id];
+  GE_ASSERT_TRUE((input_size > 0U) && (allocation_offset <= allocation.data_size) &&
+                     (input_size <= (allocation.data_size - allocation_offset)),
+                 "[Check][InputH2DOverlap] invalid input slice, input:%u, allocation:%u, "
+                 "offset:%" PRIu64 ", size:%" PRIu64 ", allocation_size:%" PRIu64 ", model_id:%u.",
+                 input_index, allocation_id, allocation_offset, input_size, allocation.data_size, model_id);
+
+  runtime_input = {input_index, allocation_id, allocation_offset, input_size};
+  return SUCCESS;
+}
+
+Status InputH2DOverlapRuntimePlan::AppendWaitPoint(const uint32_t model_id, const InputH2DOverlapWaitPoint &wait_def,
+                                                   const domi::ModelTaskDef &model_task_def,
+                                                   const RuntimeParam &runtime_param, std::set<uint32_t> &event_ids,
+                                                   InputH2DOverlapCopyGroup &group) const {
+  const uint32_t stream_id = wait_def.stream_id;
+  const uint32_t event_id = wait_def.event_id;
+  const uint32_t wait_task_id = wait_def.wait_task_id;
+  GE_ASSERT_TRUE((stream_id < runtime_param.stream_num) && (stream_id != copy_stream_id_),
+                 "[Check][InputH2DOverlap] invalid wait stream id:%u, copy stream id:%u, "
+                 "stream num:%u, model_id:%u.",
+                 stream_id, copy_stream_id_, runtime_param.stream_num, model_id);
+  GE_ASSERT_TRUE(event_id < runtime_param.event_num,
+                 "[Check][InputH2DOverlap] invalid event id:%u, event num:%u, model_id:%u.", event_id,
+                 runtime_param.event_num, model_id);
+  GE_ASSERT_TRUE(event_ids.emplace(event_id).second, "[Check][InputH2DOverlap] duplicated event id:%u, model_id:%u.",
+                 event_id, model_id);
+  GE_ASSERT_TRUE(wait_task_id < static_cast<uint32_t>(model_task_def.task_size()),
+                 "[Check][InputH2DOverlap] wait task id:%u is out of task size:%d, model_id:%u.", wait_task_id,
+                 model_task_def.task_size(), model_id);
+
+  const auto &wait_task_def = model_task_def.task(static_cast<int32_t>(wait_task_id));
+  GE_ASSERT_TRUE((wait_task_def.type() == static_cast<uint32_t>(ModelTaskType::MODEL_TASK_EVENT_WAIT)) &&
+                     (wait_task_def.stream_id() == stream_id) && (wait_task_def.event_id() == event_id),
+                 "[Check][InputH2DOverlap] wait task does not match plan, task_id:%u, "
+                 "task_type:%u, task_stream:%u, task_event:%u, plan_stream:%u, plan_event:%u, model_id:%u.",
+                 wait_task_id, wait_task_def.type(), wait_task_def.stream_id(), wait_task_def.event_id(), stream_id,
+                 event_id, model_id);
+  group.wait_points.push_back({stream_id, event_id, wait_task_id});
+  return SUCCESS;
+}
+
+Status InputH2DOverlapRuntimePlan::AppendCopyGroup(
+    const uint32_t model_id, const InputH2DOverlapCopyGroup &group_def, const domi::ModelTaskDef &model_task_def,
+    const RuntimeParam &runtime_param, const std::vector<MemAllocation> &logical_mem_allocations,
+    const std::map<uint32_t, MemAllocationSlice> &input_indexes_to_copy_info,
+    const std::vector<uint32_t> &input_index_to_allocation_ids, std::set<uint32_t> &event_ids) {
+  GE_ASSERT_TRUE((!group_def.inputs.empty()) && (!group_def.wait_points.empty()),
+                 "[Check][InputH2DOverlap] copy group input or wait point is empty, model_id:%u.", model_id);
+
+  InputH2DOverlapCopyGroup group;
+  for (const auto &input_def : group_def.inputs) {
+    InputH2DOverlapCopyItem runtime_input;
+    GE_ASSERT_SUCCESS(ResolveInputCopyItem(model_id, input_def, logical_mem_allocations, input_indexes_to_copy_info,
+                                           input_index_to_allocation_ids, runtime_input));
+    group.inputs.emplace_back(runtime_input);
+  }
+  for (const auto &wait_def : group_def.wait_points) {
+    GE_ASSERT_SUCCESS(AppendWaitPoint(model_id, wait_def, model_task_def, runtime_param, event_ids, group));
+  }
+  groups_.emplace_back(std::move(group));
+  return SUCCESS;
+}
+
+Status InputH2DOverlapRuntimePlan::BuildRuntimePlan(
+    const uint32_t model_id, const domi::ModelTaskDef &model_task_def, const RuntimeParam &runtime_param,
+    const std::vector<MemAllocation> &logical_mem_allocations,
+    const std::map<uint32_t, MemAllocationSlice> &input_indexes_to_copy_info,
+    const std::vector<uint32_t> &input_index_to_allocation_ids, InputH2DOverlapRuntimePlan &runtime_plan,
+    std::set<uint32_t> &event_ids) const {
+  runtime_plan = InputH2DOverlapRuntimePlan();
+  runtime_plan.enabled_ = true;
+  runtime_plan.copy_stream_id_ = copy_stream_id_;
+  for (const auto &group_def : groups_) {
+    GE_ASSERT_SUCCESS(runtime_plan.AppendCopyGroup(model_id, group_def, model_task_def, runtime_param,
+                                                   logical_mem_allocations, input_indexes_to_copy_info,
+                                                   input_index_to_allocation_ids, event_ids));
+  }
+  GE_ASSERT_TRUE(!runtime_plan.input_indexes_.empty(), "[Check][InputH2DOverlap] planned input is empty, model_id:%u.",
+                 model_id);
   return SUCCESS;
 }
 
@@ -747,157 +896,14 @@ Status InputH2DOverlapRuntimePlan::Init(const GeModel *const ge_model, const dom
   InputH2DOverlapRuntimePlan parsed_plan;
   GE_CHK_STATUS_RET(parsed_plan.ParseAttr(plan_attr), "[Parse][InputH2DOverlapPlanAttr] failed, model_id:%u.",
                     model_id);
-  if (is_online_infer_dynamic || has_no_tiling_input) {
-    GELOGE(UNSUPPORTED,
-           "[Check][InputH2DOverlap] only static shape input with tiling is supported, "
-           "dynamic:%d, no_tiling_input:%d, model_id:%u.",
-           static_cast<int32_t>(is_online_infer_dynamic), static_cast<int32_t>(has_no_tiling_input), model_id);
-    return UNSUPPORTED;
-  }
-
-  if (parsed_plan.groups_.empty()) {
-    GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] copy group is empty, model_id:%u.", model_id);
-    return PARAM_INVALID;
-  }
-  if (parsed_plan.copy_stream_id_ >= runtime_param.stream_num) {
-    GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] copy stream id:%u is out of stream num:%u, model_id:%u.",
-           parsed_plan.copy_stream_id_, runtime_param.stream_num, model_id);
-    return PARAM_INVALID;
-  }
-  if (stream_to_first_task_id.count(parsed_plan.copy_stream_id_) > 0U) {
-    GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] copy stream id:%u carries model task, model_id:%u.",
-           parsed_plan.copy_stream_id_, model_id);
-    return PARAM_INVALID;
-  }
+  GE_ASSERT_SUCCESS(parsed_plan.ValidateParsedPlan(model_id, is_online_infer_dynamic, has_no_tiling_input,
+                                                   runtime_param, stream_to_first_task_id));
 
   InputH2DOverlapRuntimePlan runtime_plan;
-  runtime_plan.enabled_ = true;
-  runtime_plan.copy_stream_id_ = parsed_plan.copy_stream_id_;
   std::set<uint32_t> event_ids;
-  for (const auto &group_def : parsed_plan.groups_) {
-    if (group_def.inputs.empty() || group_def.wait_points.empty()) {
-      GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] copy group input or wait point is empty, model_id:%u.", model_id);
-      return PARAM_INVALID;
-    }
-
-    InputH2DOverlapCopyGroup group;
-    for (const auto &input_def : group_def.inputs) {
-      const uint32_t input_index = input_def.input_index;
-      if (!runtime_plan.input_indexes_.emplace(input_index).second) {
-        GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] duplicated planned input index:%u, model_id:%u.", input_index,
-               model_id);
-        return PARAM_INVALID;
-      }
-
-      uint32_t allocation_id = input_def.allocation_id;
-      uint64_t allocation_offset = input_def.allocation_offset;
-      const uint64_t input_size = input_def.size;
-      const auto copy_info_iter = input_indexes_to_copy_info.find(input_index);
-      const bool has_fixed_copy_only_slice = (allocation_id != kInvalidInputH2DOverlapAllocationId);
-      if (allocation_id == kInvalidInputH2DOverlapAllocationId) {
-        if (allocation_offset != 0U) {
-          GELOGE(PARAM_INVALID,
-                 "[Check][InputH2DOverlap] invalid runtime-resolved input offset, input:%u, "
-                 "offset:%" PRIu64 ", model_id:%u.",
-                 input_index, allocation_offset, model_id);
-          return PARAM_INVALID;
-        }
-        if ((static_cast<size_t>(input_index) < input_index_to_allocation_ids.size()) &&
-            (input_index_to_allocation_ids[static_cast<size_t>(input_index)] != UINT32_MAX)) {
-          allocation_id = input_index_to_allocation_ids[static_cast<size_t>(input_index)];
-          allocation_offset = 0U;
-        } else if (copy_info_iter != input_indexes_to_copy_info.cend()) {
-          allocation_id = copy_info_iter->second.id;
-          allocation_offset = copy_info_iter->second.offset;
-        } else {
-          GELOGE(PARAM_INVALID,
-                 "[Check][InputH2DOverlap] input index:%u is neither refreshable nor copy-only, "
-                 "model_id:%u.",
-                 input_index, model_id);
-          return PARAM_INVALID;
-        }
-      } else if (copy_info_iter == input_indexes_to_copy_info.cend()) {
-        GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] input index:%u is not a copy-only input, model_id:%u.",
-               input_index, model_id);
-        return PARAM_INVALID;
-      }
-
-      if (allocation_id >= logical_mem_allocations.size()) {
-        GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] invalid allocation id:%u, allocation size:%zu, model_id:%u.",
-               allocation_id, logical_mem_allocations.size(), model_id);
-        return PARAM_INVALID;
-      }
-
-      const auto &allocation = logical_mem_allocations[allocation_id];
-      if ((input_size == 0U) || (allocation_offset > allocation.data_size) ||
-          (input_size > (allocation.data_size - allocation_offset))) {
-        GELOGE(PARAM_INVALID,
-               "[Check][InputH2DOverlap] invalid input slice, input:%u, allocation:%u, "
-               "offset:%" PRIu64 ", size:%" PRIu64 ", allocation_size:%" PRIu64 ", model_id:%u.",
-               input_index, allocation_id, allocation_offset, input_size, allocation.data_size, model_id);
-        return PARAM_INVALID;
-      }
-
-      if (has_fixed_copy_only_slice &&
-          ((copy_info_iter->second.id != allocation_id) || (copy_info_iter->second.offset != allocation_offset) ||
-           (copy_info_iter->second.data_size != input_size))) {
-        const auto &copy_info = copy_info_iter->second;
-        GELOGE(PARAM_INVALID,
-               "[Check][InputH2DOverlap] input slice does not match copy-only info, input:%u, "
-               "plan:[%u, %" PRIu64 ", %" PRIu64 "], copy_info:[%u, %" PRIu64 ", %" PRIu64 "], model_id:%u.",
-               input_index, allocation_id, allocation_offset, input_size, copy_info.id, copy_info.offset,
-               copy_info.data_size, model_id);
-        return PARAM_INVALID;
-      }
-
-      group.inputs.push_back({input_index, allocation_id, allocation_offset, input_size});
-    }
-
-    for (const auto &wait_def : group_def.wait_points) {
-      const uint32_t stream_id = wait_def.stream_id;
-      const uint32_t event_id = wait_def.event_id;
-      const uint32_t wait_task_id = wait_def.wait_task_id;
-      if ((stream_id >= runtime_param.stream_num) || (stream_id == runtime_plan.copy_stream_id_)) {
-        GELOGE(PARAM_INVALID,
-               "[Check][InputH2DOverlap] invalid wait stream id:%u, copy stream id:%u, "
-               "stream num:%u, model_id:%u.",
-               stream_id, runtime_plan.copy_stream_id_, runtime_param.stream_num, model_id);
-        return PARAM_INVALID;
-      }
-      if (event_id >= runtime_param.event_num) {
-        GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] invalid event id:%u, event num:%u, model_id:%u.", event_id,
-               runtime_param.event_num, model_id);
-        return PARAM_INVALID;
-      }
-      if (!event_ids.emplace(event_id).second) {
-        GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] duplicated event id:%u, model_id:%u.", event_id, model_id);
-        return PARAM_INVALID;
-      }
-      if (wait_task_id >= static_cast<uint32_t>(model_task_def.task_size())) {
-        GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] wait task id:%u is out of task size:%d, model_id:%u.",
-               wait_task_id, model_task_def.task_size(), model_id);
-        return PARAM_INVALID;
-      }
-
-      const auto &wait_task_def = model_task_def.task(static_cast<int32_t>(wait_task_id));
-      if ((wait_task_def.type() != static_cast<uint32_t>(ModelTaskType::MODEL_TASK_EVENT_WAIT)) ||
-          (wait_task_def.stream_id() != stream_id) || (wait_task_def.event_id() != event_id)) {
-        GELOGE(PARAM_INVALID,
-               "[Check][InputH2DOverlap] wait task does not match plan, task_id:%u, "
-               "task_type:%u, task_stream:%u, task_event:%u, plan_stream:%u, plan_event:%u, model_id:%u.",
-               wait_task_id, wait_task_def.type(), wait_task_def.stream_id(), wait_task_def.event_id(), stream_id,
-               event_id, model_id);
-        return PARAM_INVALID;
-      }
-      group.wait_points.push_back({stream_id, event_id, wait_task_id});
-    }
-    runtime_plan.groups_.emplace_back(std::move(group));
-  }
-
-  if (runtime_plan.input_indexes_.empty()) {
-    GELOGE(PARAM_INVALID, "[Check][InputH2DOverlap] planned input is empty, model_id:%u.", model_id);
-    return PARAM_INVALID;
-  }
+  GE_ASSERT_SUCCESS(parsed_plan.BuildRuntimePlan(model_id, model_task_def, runtime_param, logical_mem_allocations,
+                                                 input_indexes_to_copy_info, input_index_to_allocation_ids,
+                                                 runtime_plan, event_ids));
   *this = std::move(runtime_plan);
   sync_copy_worker_ = MakeUnique<InputH2DOverlapSyncCopyWorker>();
   GE_CHECK_NOTNULL(sync_copy_worker_);

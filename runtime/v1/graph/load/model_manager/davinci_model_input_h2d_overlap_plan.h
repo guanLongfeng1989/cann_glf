@@ -66,28 +66,23 @@ class InputH2DOverlapRuntimePlan {
 
   Status LoadInputIndexes(const GeModel *ge_model, uint32_t model_id);
 
-  Status Init(const GeModel *ge_model, const domi::ModelTaskDef &model_task_def,
-              bool is_online_infer_dynamic, bool has_no_tiling_input, uint32_t model_id,
-              const RuntimeParam &runtime_param,
+  Status Init(const GeModel *ge_model, const domi::ModelTaskDef &model_task_def, bool is_online_infer_dynamic,
+              bool has_no_tiling_input, uint32_t model_id, const RuntimeParam &runtime_param,
               const std::map<uint32_t, uint32_t> &stream_to_first_task_id,
               const std::vector<MemAllocation> &logical_mem_allocations,
               const std::map<uint32_t, MemAllocationSlice> &input_indexes_to_copy_info,
               const std::vector<uint32_t> &input_index_to_allocation_ids);
 
   Status Launch(uint32_t model_id, const std::vector<aclrtStream> &stream_list,
-                const std::vector<aclrtEvent> &event_list,
-                const std::vector<MemAllocation> &logical_mem_allocations,
-                const uint64_t *allocation_ids_to_active_base_addr,
-                const std::vector<gert::Tensor> &tensors,
-                const std::set<uint32_t> &prepared_input_indexes,
-                bool is_dynamic, bool is_dynamic_aipp, int32_t log_level) const;
+                const std::vector<aclrtEvent> &event_list, const std::vector<MemAllocation> &logical_mem_allocations,
+                const uint64_t *allocation_ids_to_active_base_addr, const std::vector<gert::Tensor> &tensors,
+                const std::set<uint32_t> &prepared_input_indexes, bool is_dynamic, bool is_dynamic_aipp,
+                int32_t log_level) const;
 
   Status Launch(uint32_t model_id, const std::vector<aclrtStream> &stream_list,
-                const std::vector<aclrtEvent> &event_list,
-                const std::vector<MemAllocation> &logical_mem_allocations,
-                const uint64_t *allocation_ids_to_active_base_addr,
-                const InputData &input_data, const std::vector<GeTensor> &tensors,
-                const std::set<uint32_t> &prepared_input_indexes,
+                const std::vector<aclrtEvent> &event_list, const std::vector<MemAllocation> &logical_mem_allocations,
+                const uint64_t *allocation_ids_to_active_base_addr, const InputData &input_data,
+                const std::vector<GeTensor> &tensors, const std::set<uint32_t> &prepared_input_indexes,
                 bool use_tensor_desc_placement, bool is_dynamic, bool is_dynamic_aipp, int32_t log_level) const;
 
   bool Enabled() const;
@@ -95,6 +90,27 @@ class InputH2DOverlapRuntimePlan {
 
  private:
   Status ParseAttr(const NamedAttrs &plan_attr);
+  Status ValidateParsedPlan(uint32_t model_id, bool is_online_infer_dynamic, bool has_no_tiling_input,
+                            const RuntimeParam &runtime_param,
+                            const std::map<uint32_t, uint32_t> &stream_to_first_task_id) const;
+  Status BuildRuntimePlan(uint32_t model_id, const domi::ModelTaskDef &model_task_def,
+                          const RuntimeParam &runtime_param, const std::vector<MemAllocation> &logical_mem_allocations,
+                          const std::map<uint32_t, MemAllocationSlice> &input_indexes_to_copy_info,
+                          const std::vector<uint32_t> &input_index_to_allocation_ids,
+                          InputH2DOverlapRuntimePlan &runtime_plan, std::set<uint32_t> &event_ids) const;
+  Status AppendCopyGroup(uint32_t model_id, const InputH2DOverlapCopyGroup &group_def,
+                         const domi::ModelTaskDef &model_task_def, const RuntimeParam &runtime_param,
+                         const std::vector<MemAllocation> &logical_mem_allocations,
+                         const std::map<uint32_t, MemAllocationSlice> &input_indexes_to_copy_info,
+                         const std::vector<uint32_t> &input_index_to_allocation_ids, std::set<uint32_t> &event_ids);
+  Status ResolveInputCopyItem(uint32_t model_id, const InputH2DOverlapCopyItem &input_def,
+                              const std::vector<MemAllocation> &logical_mem_allocations,
+                              const std::map<uint32_t, MemAllocationSlice> &input_indexes_to_copy_info,
+                              const std::vector<uint32_t> &input_index_to_allocation_ids,
+                              InputH2DOverlapCopyItem &runtime_input);
+  Status AppendWaitPoint(uint32_t model_id, const InputH2DOverlapWaitPoint &wait_def,
+                         const domi::ModelTaskDef &model_task_def, const RuntimeParam &runtime_param,
+                         std::set<uint32_t> &event_ids, InputH2DOverlapCopyGroup &group) const;
 
   bool enabled_ = false;
   uint32_t copy_stream_id_ = 0U;
