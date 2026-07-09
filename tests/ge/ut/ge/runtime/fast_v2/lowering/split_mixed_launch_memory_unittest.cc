@@ -25,7 +25,7 @@
 #include "lowering/pass/copy_flow_launch_fuse.h"
 #include "lowering/pass/remove_launch_free_edge.h"
 #include "mmpa/mmpa_api.h"
-#include "runtime/v2/utils/utils.h"
+#include "utils/utils.h"
 
 namespace gert {
 namespace bg {
