@@ -11,17 +11,23 @@
 #include "graph/load/model_manager/task_info/ge/custom_task_info.h"
 
 #include <cinttypes>
+#include <limits>
+#include <set>
 
 #include "acl/acl_rt.h"
 #include "common/checker.h"
+#include "common/ge_common/ge_types.h"
+#include "common/kernel_handles_manager/kernel_handle_utils.h"
 #include "common/tbe_handle_store/tbe_handle_store.h"
 #include "exe_graph/runtime/eager_op_execution_context.h"
 #include "exe_graph/runtime/update_args_context.h"
 #include "framework/runtime/args_handler.h"
+#include "graph/debug/ge_attr_define.h"
 #include "graph/debug/ge_util.h"
 #include "graph/load/model_manager/model_manager.h"
 #include "graph/load/model_manager/model_utils.h"
 #include "graph/manager/graph_var_manager.h"
+#include "graph/utils/args_format_desc_utils.h"
 #include "graph/utils/node_utils.h"
 #include "graph/custom_op.h"
 #include "graph/custom_op_registry.h"
@@ -35,6 +41,9 @@ namespace ge {
 namespace {
 const ge::char_t *const kDumpOutput = "output";
 const ge::char_t *const kDumpInput = "input";
+constexpr size_t kCustomOpArgsReserved = 16UL;
+constexpr size_t kCustomOpArgsFieldSize = sizeof(void *);
+constexpr const char_t *kDefaultCustomKernelMagic = "RT_DEV_BINARY_MAGIC_ELF_AIVEC";
 
 bool IsInputDescValid(const ge::GeTensorDesc &input_desc, size_t &invalid_index_num) {
   if (input_desc.IsValid() != ge::GRAPH_SUCCESS) {
@@ -65,6 +74,38 @@ std::vector<void *> GetHoldersRawPtr(const std::vector<std::unique_ptr<uint8_t[]
     (void)holderRawPtr.emplace_back(holder.get());
   }
   return holderRawPtr;
+}
+
+Status GetCustomKernelBinaryMagic(const OpDescPtr &op_desc, int32_t &binary_magic) {
+  GE_ASSERT_NOTNULL(op_desc);
+  std::string magic_value;
+  (void)AttrUtils::GetStr(op_desc, TVM_ATTR_NAME_MAGIC, magic_value);
+  if (magic_value.empty()) {
+    magic_value = kDefaultCustomKernelMagic;
+    GELOGW("Custom op %s(%s) has no %s attr, use default magic %s.", op_desc->GetNamePtr(), op_desc->GetTypePtr(),
+           TVM_ATTR_NAME_MAGIC.c_str(), magic_value.c_str());
+  }
+
+  if (magic_value == "RT_DEV_BINARY_MAGIC_ELF") {
+    binary_magic = RT_DEV_BINARY_MAGIC_ELF;
+    return SUCCESS;
+  }
+  if (magic_value == "RT_DEV_BINARY_MAGIC_ELF_AIVEC") {
+    binary_magic = RT_DEV_BINARY_MAGIC_ELF_AIVEC;
+    return SUCCESS;
+  }
+  if (magic_value == "RT_DEV_BINARY_MAGIC_ELF_AICUBE") {
+    binary_magic = RT_DEV_BINARY_MAGIC_ELF_AICUBE;
+    return SUCCESS;
+  }
+
+  GELOGE(PARAM_INVALID, "[CUSTOM OP] invalid %s attr %s for op %s(%s)", TVM_ATTR_NAME_MAGIC.c_str(),
+         magic_value.c_str(), op_desc->GetNamePtr(), op_desc->GetTypePtr());
+  return PARAM_INVALID;
+}
+
+std::string MakeCustomKernelBinName(const uint32_t model_id, const OpDescPtr &op_desc, const std::string &kernel_name) {
+  return std::to_string(model_id) + "_" + op_desc->GetName() + "_" + kernel_name;
 }
 }  // namespace
 
@@ -176,7 +217,12 @@ Status CustomTaskInfo::ParseTaskRunParam(const domi::TaskDef &task_def, DavinciM
   const auto &custom_op_registry = davinci_model->GetCustomOpRegistry();
   GE_ASSERT_NOTNULL(custom_op_registry, "[CUSTOM OP] custom op registry is nullptr for op %s.",
                     op_desc_->GetName().c_str());
-  is_args_refreshable_ = custom_op_registry->IsAddressRefreshable(op_type);
+  args_refresh_strategy_ = custom_op_registry->GetArgsRefreshStrategy(op_type);
+  is_args_refreshable_ = args_refresh_strategy_ != ArgsRefreshStrategy::kNone;
+
+  if (args_refresh_strategy_ == ArgsRefreshStrategy::kAnnotatedArgs) {
+    return ParseAnnotatedArgsTaskRunParam(kernel_def, context, task_run_param);
+  }
 
   for (size_t i = 0UL; i < input_data_addrs_.size(); i++) {
     task_run_param.parsed_input_addrs.push_back({input_data_addrs_[i], input_mem_types_[i], is_args_refreshable_, {0}});
@@ -189,13 +235,118 @@ Status CustomTaskInfo::ParseTaskRunParam(const domi::TaskDef &task_def, DavinciM
     task_run_param.parsed_workspace_addrs.push_back(
         {workspace_addrs_[i], workspace_mem_types_[i], is_args_refreshable_, {0}});
   }
-  const auto mem_size = input_data_addrs_.size() + output_data_addrs_.size() + workspace_addrs_.size();
-  task_run_param.args_descs.push_back(
-      {static_cast<int64_t>(MemSizeAlign(mem_size, sizeof(uintptr_t))), args_placement_});
-  GELOGI("Get args size[%u] of op[%s], is known node[%d], task_type: %d, placement: %d.", mem_size,
+  const auto io_count = input_data_addrs_.size() + output_data_addrs_.size();
+  const auto args_size = (io_count + kCustomOpArgsReserved) * kCustomOpArgsFieldSize;
+  task_run_param.args_descs.push_back({static_cast<int64_t>(args_size), args_placement_});
+  GELOGI("Get args size[%zu] of op[%s], is known node[%d], task_type: %d, placement: %d.", args_size,
          op_desc_->GetName().c_str(), static_cast<int32_t>(davinci_model->IsFeatureBaseRefreshable()),
          static_cast<int32_t>(static_cast<ModelTaskType>(task_def.type())), args_placement_);
   return SUCCESS;
+}
+
+Status CustomTaskInfo::ParseAnnotatedArgsTaskRunParam(const domi::KernelDef &kernel_def,
+                                                      const domi::KernelContext &context,
+                                                      TaskRunParam &task_run_param) {
+  args_data_from_taskdef_.clear();
+  arg_descs_from_taskdef_.clear();
+  args_size_from_taskdef_ = 0UL;
+  kernel_name_.clear();
+  block_dim_ = 1U;
+  has_annotated_args_ = false;
+
+  const auto &args_format_str = context.args_format();
+  GE_ASSERT_TRUE(!args_format_str.empty(), "[CUSTOM OP] kAnnotatedArgs requires non-empty args_format for op %s",
+                 op_desc_->GetNamePtr());
+  GE_ASSERT_SUCCESS(ArgsFormatDescUtils::Parse(args_format_str, arg_descs_from_taskdef_));
+  const size_t args_count = static_cast<size_t>(context.args_count());
+  GE_ASSERT_TRUE(args_count == arg_descs_from_taskdef_.size(),
+                 "[CUSTOM OP] kAnnotatedArgs args_count %zu does not match parsed arg_descs size %zu for op %s",
+                 args_count, arg_descs_from_taskdef_.size(), op_desc_->GetNamePtr());
+  const auto &kernel_args = kernel_def.args();
+  const size_t args_size = static_cast<size_t>(kernel_def.args_size());
+  GE_ASSERT_TRUE(kernel_args.size() == args_size,
+                 "[CUSTOM OP] kAnnotatedArgs kernel.args().size() %zu does not match args_size %zu for op %s",
+                 kernel_args.size(), args_size, op_desc_->GetNamePtr());
+  GE_ASSERT_TRUE(args_count <= (std::numeric_limits<size_t>::max() / sizeof(uint64_t)),
+                 "[CUSTOM OP] kAnnotatedArgs args_count %zu * sizeof(uint64_t) overflows for op %s", args_count,
+                 op_desc_->GetNamePtr());
+  GE_ASSERT_TRUE(args_size == args_count * sizeof(uint64_t),
+                 "[CUSTOM OP] kAnnotatedArgs args_size %zu != args_count * sizeof(uint64_t) for op %s", args_size,
+                 op_desc_->GetNamePtr());
+
+  GE_ASSERT_TRUE(!kernel_def.kernel_name().empty(), "[CUSTOM OP] kAnnotatedArgs kernel_name is empty for op %s",
+                 op_desc_->GetNamePtr());
+  GE_ASSERT_TRUE(kernel_def.block_dim() > 0U, "[CUSTOM OP] kAnnotatedArgs block_dim is 0 for op %s",
+                 op_desc_->GetNamePtr());
+
+  args_size_from_taskdef_ = args_size;
+  args_data_from_taskdef_.assign(kernel_args.begin(), kernel_args.end());
+  kernel_name_ = kernel_def.kernel_name();
+  block_dim_ = kernel_def.block_dim();
+  has_annotated_args_ = true;
+
+  std::set<std::pair<ge::AddrType, int32_t>> referenced_io;
+  GE_ASSERT_SUCCESS(CollectAnnotatedReferencedIo(referenced_io));
+  AppendAnnotatedArgsAddrs(referenced_io, task_run_param);
+  task_run_param.args_descs.push_back(
+      {static_cast<int64_t>(MemSizeAlign(args_size, sizeof(uintptr_t))), args_placement_});
+  GELOGI("kAnnotatedArgs parsed args[%zu] of op[%s], placement: %d.", args_size, op_desc_->GetName().c_str(),
+         args_placement_);
+  return SUCCESS;
+}
+
+Status CustomTaskInfo::CollectAnnotatedReferencedIo(std::set<std::pair<ge::AddrType, int32_t>> &referenced_io) const {
+  for (const auto &desc : arg_descs_from_taskdef_) {
+    if (desc.addr_type == ge::AddrType::CUSTOM_VALUE) {
+      continue;
+    }
+    GE_ASSERT_TRUE(desc.ir_idx >= 0, "[CUSTOM OP] kAnnotatedArgs ArgDesc ir_idx %d is invalid for op %s", desc.ir_idx,
+                   op_desc_->GetNamePtr());
+    const size_t index = static_cast<size_t>(desc.ir_idx);
+    if (desc.addr_type == ge::AddrType::INPUT) {
+      GE_ASSERT_TRUE(index < input_data_addrs_.size(),
+                     "[CUSTOM OP] kAnnotatedArgs ArgDesc INPUT ir_idx %d out of range %zu for op %s", desc.ir_idx,
+                     input_data_addrs_.size(), op_desc_->GetNamePtr());
+      referenced_io.emplace(ge::AddrType::INPUT, desc.ir_idx);
+    } else if (desc.addr_type == ge::AddrType::OUTPUT) {
+      GE_ASSERT_TRUE(index < output_data_addrs_.size(),
+                     "[CUSTOM OP] kAnnotatedArgs ArgDesc OUTPUT ir_idx %d out of range %zu for op %s", desc.ir_idx,
+                     output_data_addrs_.size(), op_desc_->GetNamePtr());
+      referenced_io.emplace(ge::AddrType::OUTPUT, desc.ir_idx);
+    } else if (desc.addr_type == ge::AddrType::WORKSPACE) {
+      GE_ASSERT_TRUE(index < workspace_addrs_.size(),
+                     "[CUSTOM OP] kAnnotatedArgs ArgDesc WORKSPACE ir_idx %d out of range %zu for op %s", desc.ir_idx,
+                     workspace_addrs_.size(), op_desc_->GetNamePtr());
+      referenced_io.emplace(ge::AddrType::WORKSPACE, desc.ir_idx);
+    } else {
+      GELOGE(FAILED, "[CUSTOM OP] kAnnotatedArgs unsupported ArgDesc type %d for op %s",
+             static_cast<int32_t>(desc.addr_type), op_desc_->GetNamePtr());
+      return FAILED;
+    }
+  }
+  return SUCCESS;
+}
+
+void CustomTaskInfo::AppendAnnotatedArgsAddrs(const std::set<std::pair<ge::AddrType, int32_t>> &referenced_io,
+                                              TaskRunParam &task_run_param) const {
+  for (size_t i = 0UL; i < input_data_addrs_.size(); i++) {
+    const bool support_refresh = referenced_io.count({ge::AddrType::INPUT, static_cast<int32_t>(i)}) > 0U;
+    AddrDesc addr_desc = {input_data_addrs_[i], input_mem_types_[i], support_refresh, {0}};
+    addr_desc.participate_in_args_refresh = support_refresh;
+    task_run_param.parsed_input_addrs.push_back(addr_desc);
+  }
+  for (size_t i = 0UL; i < output_data_addrs_.size(); i++) {
+    const bool support_refresh = referenced_io.count({ge::AddrType::OUTPUT, static_cast<int32_t>(i)}) > 0U;
+    AddrDesc addr_desc = {output_data_addrs_[i], output_mem_types_[i], support_refresh, {0}};
+    addr_desc.participate_in_args_refresh = support_refresh;
+    task_run_param.parsed_output_addrs.push_back(addr_desc);
+  }
+  for (size_t i = 0UL; i < workspace_addrs_.size(); i++) {
+    const bool support_refresh = referenced_io.count({ge::AddrType::WORKSPACE, static_cast<int32_t>(i)}) > 0U;
+    AddrDesc addr_desc = {workspace_addrs_[i], workspace_mem_types_[i], support_refresh, {0}};
+    addr_desc.participate_in_args_refresh = support_refresh;
+    task_run_param.parsed_workspace_addrs.push_back(addr_desc);
+  }
 }
 
 Status CustomTaskInfo::Init(const domi::TaskDef &task_def, DavinciModel *const davinci_model, const PisToArgs &args,
@@ -209,6 +360,7 @@ Status CustomTaskInfo::Init(const domi::TaskDef &task_def, DavinciModel *const d
   GE_CHK_STATUS_RET_NOLOG(SetStream(task_def.stream_id(), davinci_model_->GetStreamList()));
 
   UpdateIoAndWorkspaceAddrs(iow_addrs);
+  stream_id_ = task_def.stream_id();
   GE_ASSERT_TRUE((args[static_cast<size_t>(args_placement_)].dev_addr != 0U),
                  "[Check][Param] Op:%s, dev addr is nullptr.", op_desc_->GetName().c_str());
   auto mem_block_manager_allocator = davinci_model_->GetAllocator();
@@ -306,10 +458,14 @@ Status CustomTaskInfo::Distribute() {
 
   GE_ASSERT_SUCCESS(ConstructCustomKernelContextInputsOutputs(op_desc_, inputs_holder_, outputs_holder_));
 
+  if (args_refresh_strategy_ == ArgsRefreshStrategy::kAnnotatedArgs) {
+    return DistributeAnnotatedArgsFromTaskDef();
+  }
+
   args_handler_ = ge::ComGraphMakeUnique<SinkOpArgsHandler>(this);
   GE_ASSERT_NOTNULL(args_handler_);
-  std::vector<void*> additional_inputs = {sink_only_allocator_.get(), stream_};
-  std::vector<void*> additional_outputs = {&ws_vec_, args_handler_.get()};
+  std::vector<void *> additional_inputs = {sink_only_allocator_.get(), stream_};
+  std::vector<void *> additional_outputs = {&ws_vec_, args_handler_.get()};
 
   eager_context_holder_ = gert::KernelRunContextBuilder()
                               .Inputs(GetHoldersRawPtr(inputs_holder_))
@@ -334,6 +490,63 @@ Status CustomTaskInfo::Distribute() {
 
   GELOGI("CustomTaskInfo Distribute Success, node: %s, stream_id: %u, stream: %p, task_id: %u",
          op_desc_->GetName().c_str(), stream_id_, stream_, task_id_);
+  return SUCCESS;
+}
+
+Status CustomTaskInfo::DistributeAnnotatedArgsFromTaskDef() {
+  GE_ASSERT_TRUE(has_annotated_args_, "Annotated args taskdef data is not parsed, op=%s", op_desc_->GetNamePtr());
+  GE_ASSERT_TRUE(!args_data_from_taskdef_.empty(), "Annotated args bytes are empty, op=%s", op_desc_->GetNamePtr());
+  GE_ASSERT_TRUE(args_data_from_taskdef_.size() == args_size_from_taskdef_,
+                 "Annotated args bytes size %zu does not match args_size %zu, op=%s", args_data_from_taskdef_.size(),
+                 args_size_from_taskdef_, op_desc_->GetNamePtr());
+  GE_ASSERT_TRUE(args_size_from_taskdef_ <= std::numeric_limits<uint32_t>::max(),
+                 "Annotated args size %zu exceeds uint32 max, op=%s", args_size_from_taskdef_, op_desc_->GetNamePtr());
+
+  const auto *const dev_args =
+      MallocReadOnlyDevArgsImpl(args_data_from_taskdef_.data(), args_size_from_taskdef_, arg_descs_from_taskdef_.data(),
+                                arg_descs_from_taskdef_.size());
+  GE_ASSERT_NOTNULL(dev_args, "Malloc annotated args failed, op=%s", op_desc_->GetNamePtr());
+  GE_ASSERT_TRUE(dev_args->args_size <= std::numeric_limits<uint32_t>::max(),
+                 "Annotated device args size %zu exceeds uint32 max, op=%s", dev_args->args_size,
+                 op_desc_->GetNamePtr());
+
+  const auto kernel_bin = davinci_model_->FindTbeKernelBin(kernel_name_);
+  GE_ASSERT_NOTNULL(kernel_bin, "[CUSTOM OP] cannot find kernel bin %s for op %s(%s)", kernel_name_.c_str(),
+                    op_desc_->GetNamePtr(), op_desc_->GetTypePtr());
+
+  int32_t binary_magic = 0;
+  GE_ASSERT_SUCCESS(GetCustomKernelBinaryMagic(op_desc_, binary_magic));
+  AicoreRegisterInfo aicore_register_info;
+  aicore_register_info.magic = binary_magic;
+  aicore_register_info.kernel_bin = kernel_bin;
+  aicore_register_info.kernel_bin_name = MakeCustomKernelBinName(davinci_model_->GetModelId(), op_desc_, kernel_name_);
+  KernelRegisterInfo register_info = aicore_register_info;
+
+  auto kernel_handles_manager = davinci_model_->GetKernelHandlesManager(KernelHandleType::kAicore);
+  GE_ASSERT_NOTNULL(kernel_handles_manager);
+  const auto bin_name = kernel_handles_manager->GenerateKey(register_info);
+  auto bin_handle = kernel_handles_manager->GetOrRegisterKernel(register_info, bin_name);
+  GE_ASSERT_NOTNULL(bin_handle);
+  auto func_handle = KernelHandleUtils::GetFuncHandle(bin_handle, kernel_name_);
+  GE_ASSERT_NOTNULL(func_handle);
+
+  SetTaskTag(op_desc_->GetNamePtr());
+  LaunchKernelParam launch_kernel_param;
+  launch_kernel_param.args = dev_args->args_data;
+  launch_kernel_param.args_size = static_cast<uint32_t>(dev_args->args_size);
+  launch_kernel_param.block_dim = block_dim_;
+  launch_kernel_param.stream = stream_;
+  GE_ASSERT_SUCCESS(KernelHandleUtils::LaunchKernel(func_handle, launch_kernel_param));
+  GE_ASSERT_RT_OK(aclrtGetThreadLastTaskId(&task_id_));
+  int32_t rt_stream_id = 0;
+  GE_ASSERT_RT_OK(aclrtStreamGetId(stream_, &rt_stream_id));
+  stream_id_ = static_cast<uint32_t>(rt_stream_id);
+  CacheLastTaskExtendInfoIfCollective(op_desc_->GetName(), op_desc_->GetType());
+  input_count_ = input_data_addrs_.size();
+  output_count_ = output_data_addrs_.size();
+  GELOGI(
+      "CustomTaskInfo distribute annotated args from TaskDef success, node: %s, kernel: %s, stream_id: %u, task_id: %u",
+      op_desc_->GetName().c_str(), kernel_name_.c_str(), stream_id_, task_id_);
   return SUCCESS;
 }
 
@@ -407,6 +620,150 @@ const gert::KernelArgs *CustomTaskInfo::MallocReadOnlyDevArgsImpl(void *host_arg
   return &kernel_args_device_deque_.back();
 }
 
+Status CustomTaskInfo::ResolveAnnotatedArgDesc(const ge::ArgDesc &arg_desc, uint64_t &logical_addr,
+                                               ge::AddrType &addr_type) const {
+  addr_type = arg_desc.addr_type;
+  if (arg_desc.ir_idx < 0) {
+    GELOGE(FAILED, "Annotated arg desc ir_idx is invalid, op=%s, type=%d, ir_idx=%d", op_desc_->GetNamePtr(),
+           static_cast<int32_t>(arg_desc.addr_type), arg_desc.ir_idx);
+    return FAILED;
+  }
+
+  const size_t index = static_cast<size_t>(arg_desc.ir_idx);
+  if (arg_desc.addr_type == ge::AddrType::INPUT) {
+    GE_ASSERT_TRUE(index < input_data_addrs_.size(), "Annotated args input index %zu out of range %zu", index,
+                   input_data_addrs_.size());
+    logical_addr = input_data_addrs_[index];
+    return SUCCESS;
+  }
+  if (arg_desc.addr_type == ge::AddrType::OUTPUT) {
+    GE_ASSERT_TRUE(index < output_data_addrs_.size(), "Annotated args output index %zu out of range %zu", index,
+                   output_data_addrs_.size());
+    logical_addr = output_data_addrs_[index];
+    return SUCCESS;
+  }
+  if (arg_desc.addr_type == ge::AddrType::WORKSPACE) {
+    GE_ASSERT_TRUE(index < workspace_addrs_.size(), "Annotated args workspace index %zu out of range %zu", index,
+                   workspace_addrs_.size());
+    logical_addr = workspace_addrs_[index];
+    return SUCCESS;
+  }
+
+  GELOGE(FAILED, "Unsupported annotated arg desc type %d, op=%s", static_cast<int32_t>(arg_desc.addr_type),
+         op_desc_->GetNamePtr());
+  return FAILED;
+}
+
+Status CustomTaskInfo::ResolveAnnotatedLogicalAddr(uint64_t logical_addr, MemAllocationAndOffset &mem_allocation) {
+  GE_CHECK_NOTNULL(davinci_model_);
+  auto &logical_mem_allocations = davinci_model_->GetLogicalMemAllocation();
+  GE_ASSERT_TRUE(!logical_mem_allocations.empty(), "Logical mem allocation is empty, op=%s", op_desc_->GetNamePtr());
+
+  const size_t absolute_id = logical_mem_allocations.size() - 1U;
+  size_t matched_id = absolute_id;
+  bool matched = false;
+  for (auto &allocation : logical_mem_allocations) {
+    const uint64_t start = allocation.logical_addr;
+    uint64_t end = 0U;
+    GE_ASSERT_TRUE(!ge::AddOverflow(start, allocation.data_size, end),
+                   "Annotated args logical allocation overflow, op=%s", op_desc_->GetNamePtr());
+    if ((logical_addr >= start) && (logical_addr < end)) {
+      allocation.hit_count++;
+      matched_id = static_cast<size_t>(allocation.id);
+      matched = true;
+      break;
+    }
+  }
+
+  if (!matched) {
+    matched_id = absolute_id;
+  }
+  GE_ASSERT_TRUE(matched_id < logical_mem_allocations.size(),
+                 "Annotated args allocation id %zu out of range %zu, op=%s", matched_id, logical_mem_allocations.size(),
+                 op_desc_->GetNamePtr());
+  const auto &matched_allocation = logical_mem_allocations[matched_id];
+  GE_ASSERT_TRUE(logical_addr >= matched_allocation.logical_addr,
+                 "Annotated args logical addr 0x%" PRIx64 " is smaller than allocation base 0x%" PRIx64 ", op=%s",
+                 logical_addr, matched_allocation.logical_addr, op_desc_->GetNamePtr());
+  mem_allocation.id = matched_id;
+  mem_allocation.offset = logical_addr - matched_allocation.logical_addr;
+  mem_allocation.type = matched_allocation.type;
+  return SUCCESS;
+}
+
+Status CustomTaskInfo::BuildAnnotatedArgsRefreshRecord(void *host_args_addr, size_t host_args_size,
+                                                       const ge::ArgDesc *arg_descs, size_t arg_desc_count,
+                                                       AnnotatedArgsRefreshRecord &record) {
+  GE_ASSERT_NOTNULL(host_args_addr);
+  GE_ASSERT_NOTNULL(arg_descs);
+  GE_ASSERT_TRUE(arg_desc_count <= (std::numeric_limits<size_t>::max() / sizeof(uint64_t)));
+  GE_ASSERT_TRUE(arg_desc_count * sizeof(uint64_t) <= host_args_size);
+
+  record.host_args_addr = host_args_addr;
+  record.host_args_size = host_args_size;
+  record.slots.reserve(arg_desc_count);
+  for (size_t i = 0UL; i < arg_desc_count; ++i) {
+    const auto &desc = arg_descs[i];
+    if (desc.addr_type == ge::AddrType::CUSTOM_VALUE) {
+      continue;
+    }
+
+    uint64_t logical_addr = 0UL;
+    ge::AddrType addr_type = ge::AddrType::CUSTOM_VALUE;
+    GE_ASSERT_SUCCESS(ResolveAnnotatedArgDesc(desc, logical_addr, addr_type));
+
+    AnnotatedArgSlotRefreshInfo slot;
+    slot.byte_offset = i * sizeof(uint64_t);
+    slot.addr_type = addr_type;
+    slot.ir_idx = desc.ir_idx;
+    GE_ASSERT_SUCCESS(ResolveAnnotatedLogicalAddr(logical_addr, slot.mem_allocation));
+    record.slots.emplace_back(std::move(slot));
+  }
+
+  if (record.slots.empty()) {
+    GELOGI("Annotated args contains no refreshable address slot, op=%s", op_desc_->GetNamePtr());
+  }
+  return SUCCESS;
+}
+
+const gert::KernelArgs *CustomTaskInfo::MallocReadOnlyDevArgsImpl(void *host_args, size_t args_size,
+                                                                  const ge::ArgDesc *arg_descs, size_t arg_desc_count) {
+  const size_t old_host_size = kernel_args_host_deque_.size();
+  const size_t old_device_size = kernel_args_device_deque_.size();
+  const size_t old_allocation_size = args_allocation_results_.size();
+  const size_t old_annotated_record_size = annotated_args_refresh_records_.size();
+
+  const auto *dev_args = MallocReadOnlyDevArgsImpl(host_args, args_size);
+  if (dev_args == nullptr) {
+    return nullptr;
+  }
+  if (args_refresh_strategy_ != ArgsRefreshStrategy::kAnnotatedArgs) {
+    return dev_args;
+  }
+
+  if (kernel_args_host_deque_.empty()) {
+    GELOGE(FAILED, "Annotated args refresh requires host args entry, task_id=%u", task_id_);
+    kernel_args_host_deque_.resize(old_host_size);
+    kernel_args_device_deque_.resize(old_device_size);
+    args_allocation_results_.resize(old_allocation_size);
+    annotated_args_refresh_records_.resize(old_annotated_record_size);
+    return nullptr;
+  }
+
+  AnnotatedArgsRefreshRecord record;
+  if (BuildAnnotatedArgsRefreshRecord(kernel_args_host_deque_.back().args_data,
+                                      kernel_args_host_deque_.back().args_size, arg_descs, arg_desc_count,
+                                      record) != SUCCESS) {
+    kernel_args_host_deque_.resize(old_host_size);
+    kernel_args_device_deque_.resize(old_device_size);
+    args_allocation_results_.resize(old_allocation_size);
+    annotated_args_refresh_records_.resize(old_annotated_record_size);
+    return nullptr;
+  }
+  annotated_args_refresh_records_.emplace_back(std::move(record));
+  return dev_args;
+}
+
 const std::deque<gert::KernelArgs> &CustomTaskInfo::GetKernelArgsDeque(gert::Placement placement) const {
   if (placement == gert::Placement::kPlacementHost) {
     return kernel_args_host_deque_;
@@ -415,11 +772,32 @@ const std::deque<gert::KernelArgs> &CustomTaskInfo::GetKernelArgsDeque(gert::Pla
   }
 }
 
-Status CustomTaskInfo::UpdateHostArgs(void *base_addr, size_t mem_size) {
-  if (args_update_op_ == nullptr) {
-    GELOGE(FAILED, "UpdateHostArgs called on non-ArgsUpdater operator, task_id=%u", task_id_);
-    return FAILED;
+Status CustomTaskInfo::GetAnnotatedArgsRefreshInfos(std::vector<AnnotatedArgsRefreshInfo> &infos) const {
+  for (size_t record_index = 0UL; record_index < annotated_args_refresh_records_.size(); ++record_index) {
+    const auto &record = annotated_args_refresh_records_[record_index];
+    for (const auto &slot : record.slots) {
+      AnnotatedArgsRefreshInfo info;
+      info.args_record_index = record_index;
+      info.refresh_info.id = static_cast<uint32_t>(slot.mem_allocation.id);
+      info.refresh_info.offset = slot.mem_allocation.offset;
+      info.refresh_info.io_index = slot.ir_idx < 0 ? 0UL : static_cast<uint64_t>(slot.ir_idx);
+      info.refresh_info.args_offset = static_cast<uint64_t>(slot.byte_offset);
+      info.refresh_info.placement = args_placement_;
+      info.refresh_info.args_format_policy = ArgsFormatPolicy::kAddrAll;
+      infos.emplace_back(info);
+    }
   }
+  return SUCCESS;
+}
+
+Status CustomTaskInfo::UpdateHostArgs(void *base_addr, size_t mem_size) {
+  if (args_refresh_strategy_ == ArgsRefreshStrategy::kAnnotatedArgs) {
+    return SUCCESS;
+  }
+  if (args_refresh_strategy_ != ArgsRefreshStrategy::kUpdateCallback) {
+    return SUCCESS;
+  }
+  GE_ASSERT_NOTNULL(args_update_op_);
 
   auto *active_mem_base_addr = reinterpret_cast<uint64_t *>(base_addr);
   if (active_mem_base_addr == nullptr || mem_size == 0) {
