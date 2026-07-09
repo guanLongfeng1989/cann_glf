@@ -33,7 +33,18 @@ namespace gert {
 namespace kernel {
 namespace {
 constexpr size_t kAlignBytes4 = 4U;
+constexpr size_t kMaxCopyFlowAllocCount = 16U;
 }  // namespace
+
+ge::graphStatus CreateCopyFlowAllocSizes(const FastNode *node, KernelContext *context) {
+  (void)node;
+  auto chain = context->GetOutput(0U);
+  GE_ASSERT_NOTNULL(chain);
+  auto sizes = ContinuousVector::Create<size_t>(kMaxCopyFlowAllocCount);
+  GE_ASSERT_NOTNULL(sizes);
+  chain->SetWithDefaultDeleter<uint8_t[]>(sizes.release());
+  return ge::GRAPH_SUCCESS;
+}
 
 ge::graphStatus CreateCopyFlowLaunchTensorData(const FastNode *node, KernelContext *context) {
   (void)node;
@@ -84,6 +95,136 @@ ge::graphStatus CopyTensorToDevice(KernelContext *context, const size_t copy_ind
   }
   out_tensor_data->SetPlacement(kOnDeviceHbm);
 
+  return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus CalcCopyFlowAllocSizes(KernelContext *context) {
+  auto output_num = context->GetInputValue<size_t>(static_cast<size_t>(CalcCopyFlowAllocSizesInputs::kInputsNum));
+  auto args = context->MutableInputPointer<gert::RtKernelLaunchArgsEx>(
+      static_cast<size_t>(CalcCopyFlowAllocSizesInputs::kRtArg));
+  auto alloc_sizes = context->GetOutputPointer<TypedContinuousVector<size_t>>(0U);
+  GE_ASSERT_NOTNULL(args);
+  GE_ASSERT_NOTNULL(alloc_sizes);
+  GE_ASSERT_TRUE(output_num <= alloc_sizes->GetCapacity(), "copy flow output num %zu exceeds capacity %zu", output_num,
+                 alloc_sizes->GetCapacity());
+
+  alloc_sizes->SetSize(output_num);
+  auto sizes_data = alloc_sizes->MutableData();
+  GE_ASSERT_NOTNULL(sizes_data);
+  size_t host_input_data_size = args->GetMergedCopySize();
+  const auto max_host_input_data_len = kMaxHostInputDataLen + args->GetMergedCopySize();
+  for (size_t i = 0U; i < output_num; ++i) {
+    sizes_data[i] = 0U;
+    auto addr_index = i * kSizeOfCopyToDevice + static_cast<size_t>(CalcCopyFlowAllocSizesInputs::kAddrAndLengthStart);
+    auto tensor_data = context->GetInputValue<gert::GertTensorData *>(addr_index);
+    auto tensor_size = context->GetInputValue<size_t>(addr_index + 1U);
+    auto src_storage_shape = context->GetInputPointer<StorageShape>(addr_index + 2U);
+    auto data_type = context->GetInputValue<ge::DataType>(addr_index + 3U);
+    GE_ASSERT_NOTNULL(tensor_data);
+    GE_ASSERT_NOTNULL(src_storage_shape);
+    if (!TensorPlacementUtils::IsOnHost(tensor_data->GetPlacement())) {
+      continue;
+    }
+
+    const auto host_tensor_size = ge::GetSizeInBytes(src_storage_shape->GetStorageShape().GetShapeSize(), data_type);
+    if (host_tensor_size < 0) {
+      GELOGE(ge::GRAPH_FAILED, "shape_size[%" PRId64 "], data_type[%s]",
+             src_storage_shape->GetStorageShape().GetShapeSize(),
+             ge::TypeUtils::DataTypeToSerialString(data_type).c_str());
+      return ge::GRAPH_FAILED;
+    }
+    const size_t align_size = ge::RoundUp(static_cast<uint64_t>(host_tensor_size), kAlignBytes4);
+    const auto new_host_input_data_size = host_input_data_size + align_size;
+    if (new_host_input_data_size > max_host_input_data_len) {
+      sizes_data[i] = tensor_size;
+    } else {
+      host_input_data_size = new_host_input_data_size;
+    }
+  }
+  return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus CopyFlowLaunchWithAllocatedAddrs(KernelContext *context) {
+  auto output_num = context->GetOutputNum();
+  if (static_cast<size_t>(UpdateLaunchArgsAndCopyInputs::kAddrAndLengthStart) + (output_num * kSizeOfCopyToDevice) !=
+      context->GetInputNum()) {
+    GELOGE(ge::GRAPH_FAILED, "input num is not matched, input start %zu, output num %zu, total input num %zu",
+           static_cast<size_t>(UpdateLaunchArgsAndCopyInputs::kAddrAndLengthStart), output_num, context->GetInputNum());
+    return ge::GRAPH_FAILED;
+  }
+
+  auto input_num = context->GetInputPointer<size_t>(static_cast<size_t>(UpdateLaunchArgsAndCopyInputs::kInputsNum));
+  GE_CHECK_NOTNULL(input_num);
+  if (*input_num != output_num) {
+    GELOGE(ge::GRAPH_FAILED, "host input num %zu, is not match output num %zu,", *input_num, output_num);
+    return ge::GRAPH_FAILED;
+  }
+
+  auto args = context->MutableInputPointer<gert::RtKernelLaunchArgsEx>(
+      static_cast<size_t>(UpdateLaunchArgsAndCopyInputs::kRtArg));
+  auto stream = context->GetInputValue<aclrtStream>(static_cast<size_t>(UpdateLaunchArgsAndCopyInputs::kStream));
+  auto allocated_addrs = context->GetInputPointer<TypedContinuousVector<GertTensorData *>>(
+      static_cast<size_t>(UpdateLaunchArgsAndCopyInputs::kAllocatedAddrs));
+  auto inputs_index_cvv = context->GetInputValue<ContinuousVectorVector *>(
+      static_cast<size_t>(UpdateLaunchArgsAndCopyInputs::kInputsIndex));
+  GE_ASSERT_NOTNULL(args);
+  GE_ASSERT_NOTNULL(allocated_addrs);
+  GE_ASSERT_NOTNULL(inputs_index_cvv);
+  GE_ASSERT_TRUE(allocated_addrs->GetSize() == output_num, "allocated addr num %zu is not match output num %zu",
+                 allocated_addrs->GetSize(), output_num);
+  GE_ASSERT_SUCCESS(args->UpdateMergedCopyInfo());
+
+  auto allocated_data = allocated_addrs->GetData();
+  GE_ASSERT_NOTNULL(allocated_data);
+  for (size_t i = 0U; i < output_num; ++i) {
+    auto addr_index = i * kSizeOfCopyToDevice + static_cast<size_t>(UpdateLaunchArgsAndCopyInputs::kAddrAndLengthStart);
+    auto tensor_data = context->GetInputValue<gert::GertTensorData *>(addr_index);
+    auto src_storage_shape = context->GetInputPointer<StorageShape>(addr_index + 2U);
+    auto data_type = context->GetInputValue<ge::DataType>(addr_index + 3U);
+    auto out_tensor_data =
+        context->GetOutputPointer<gert::GertTensorData>(i + static_cast<size_t>(CopyFlowLaunchOutputs::kAddress));
+    GE_ASSERT_NOTNULL(tensor_data);
+    GE_ASSERT_NOTNULL(src_storage_shape);
+    GE_ASSERT_NOTNULL(out_tensor_data);
+    if (TensorPlacementUtils::IsOnDevice(tensor_data->GetPlacement())) {
+      out_tensor_data->ShareFrom(*tensor_data);
+      continue;
+    }
+    if (!TensorPlacementUtils::IsOnHost(tensor_data->GetPlacement())) {
+      GELOGE(ge::GRAPH_FAILED, "unsupported copy form placement %d to device hbm",
+             static_cast<int32_t>(tensor_data->GetPlacement()));
+      return ge::GRAPH_FAILED;
+    }
+
+    const auto host_tensor_size = ge::GetSizeInBytes(src_storage_shape->GetStorageShape().GetShapeSize(), data_type);
+    if (host_tensor_size < 0) {
+      GELOGE(ge::GRAPH_FAILED, "shape_size[%" PRId64 "], data_type[%s]",
+             src_storage_shape->GetStorageShape().GetShapeSize(),
+             ge::TypeUtils::DataTypeToSerialString(data_type).c_str());
+      return ge::GRAPH_FAILED;
+    }
+    const auto allocated_tensor_data = allocated_data[i];
+    GE_ASSERT_NOTNULL(allocated_tensor_data);
+    if (allocated_tensor_data->GetAddr() != nullptr) {
+      GELOGD("StreamCopyH2D, host addr %p, host tensor size %zu, device addr %p, alloc device size %zu",
+             tensor_data->GetAddr(), static_cast<size_t>(host_tensor_size), allocated_tensor_data->GetAddr(),
+             allocated_tensor_data->GetSize());
+      if (host_tensor_size > 0U) {
+        GE_ASSERT_RT_OK(aclrtMemcpyAsync(allocated_tensor_data->GetAddr(), allocated_tensor_data->GetSize(),
+                                         tensor_data->GetAddr(), static_cast<size_t>(host_tensor_size),
+                                         ACL_MEMCPY_HOST_TO_BUF_TO_DEVICE, stream));
+      }
+      out_tensor_data->ShareFrom(*allocated_tensor_data);
+      continue;
+    }
+
+    auto inputs_index_cv = inputs_index_cvv->Get(i);
+    GE_ASSERT_NOTNULL(inputs_index_cv);
+    RtKernelLaunchArgsEx::HostInputInfo host_input{tensor_data->GetAddr(), inputs_index_cv,
+                                                   static_cast<size_t>(host_tensor_size)};
+    GE_ASSERT_SUCCESS(args->UpdateHostInputArgs(host_input));
+  }
+  GE_ASSERT_GRAPH_SUCCESS(args->AlignHostInputSize());
   return ge::GRAPH_SUCCESS;
 }
 
@@ -161,9 +302,15 @@ ge::graphStatus CopyFlowLaunch(KernelContext *context) {
   GE_ASSERT_GRAPH_SUCCESS(args->AlignHostInputSize());
   return ge::GRAPH_SUCCESS;
 }
+// Legacy mixed CopyFlowLaunch is replaced by CalcCopyFlowAllocSizes + AllocBatchHbm + UpdateLaunchArgsAndCopy.
 REGISTER_KERNEL(CopyFlowLaunch)
     .RunFunc(CopyFlowLaunch)
     .OutputsCreator(CreateCopyFlowLaunchTensorData)
     .ConcurrentCriticalSectionKey(kKernelUseMemory);
+REGISTER_KERNEL(CalcCopyFlowAllocSizes).RunFunc(CalcCopyFlowAllocSizes).OutputsCreator(CreateCopyFlowAllocSizes);
+REGISTER_KERNEL(UpdateLaunchArgsAndCopy)
+    .RunFunc(CopyFlowLaunchWithAllocatedAddrs)
+    .OutputsCreator(CreateCopyFlowLaunchTensorData)
+    .ConcurrentCriticalSectionKey(kKernelLaunch);
 }  // namespace kernel
 }  // namespace gert

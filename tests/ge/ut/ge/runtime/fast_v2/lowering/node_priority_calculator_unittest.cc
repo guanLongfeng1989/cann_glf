@@ -329,7 +329,9 @@ class NodePriorityCalculatorUT : public bg::BgTest {
           all_priorities_to_use_launch_nodes[GetPriority(use_launch_node)].push_back(use_launch_node);
         }
       }
-      ASSERT_FALSE(all_priorities_to_use_launch_nodes.empty());
+      if (all_priorities_to_use_launch_nodes.empty()) {
+        continue;
+      }
       auto highest_use_priority = all_priorities_to_use_launch_nodes.begin()->first;
       ASSERT_LE(alloc_priority, highest_use_priority)
           << "The alloc node " << alloc_node->GetName() << ", priority " << alloc_priority

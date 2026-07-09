@@ -382,7 +382,7 @@ flowchart TD
 1. **Init Graph Generation**: Extract all initialization operations (constant loading, stream allocation, memory allocator creation) into an independent Init subgraph.
 2. **Main Graph Generation**: For each ComputeGraph node, find corresponding `NodeConverter` (through `NodeConverterRegistry`), call its lowering function to generate one or more ExecuteGraph nodes.
 3. **Event Synchronization**: `LoweringEventSync` handles cross-stream Send/Wait event synchronization.
-4. **Optimization**: `OfflineOptimizer` optimizes generated ExecuteGraph (such as constant folding, dead code elimination).
+4. **Optimization**: `OfflineOptimizer` optimizes generated ExecuteGraph (such as constant folding, dead code elimination, and removing control dependencies from pure Launch nodes to Free nodes). `CopyFlowLaunchFuse` splits copy-flow mixed nodes into `CalcCopyFlowAllocSizes`, `AllocBatchHbm`, and `UpdateLaunchArgsAndCopy`, which respectively handle size calculation, memory allocation, and launch-argument update/asynchronous copy.
 
 v1 at runtime through `DistributeTask` dispatches Task one by one to device, while v2 at compile time has already converted ComputeGraph to directly executable ExecuteGraph. Runtime does not need any "translation" step.
 
@@ -456,6 +456,18 @@ streams_to_executor_: map<aclrtStream, unique_ptr<ModelV2Executor>>
 Each Stream one Executor is because in async execution mode, multiple Streams may concurrently execute different inference requests of same model. Each Executor maintains its own execution state (input/output binding, iteration count etc.), mutually non-interfering.
 
 This is consistent with Ascend Stream's design philosophy — Stream is ordered queue of device-side operations, different Streams can parallelize.
+
+### 4.6 Multi-threaded Memory Recycling and Launch Submission Timing
+
+The RT2 multi-thread topological executor dispatches memory Kernels and Launch Kernels to different worker groups. After allocation failure, the memory pool synchronizes the stream and recycles cached memory. Because `rtStreamSynchronize` can only wait for tasks that have already been submitted to the stream, Launch-class tasks in the same scheduling batch must finish submission before memory recycling.
+
+The scheduler solves this timing issue with a Launch submission waterline. Before each batch is dispatched, it counts ready Launch tasks; each task carries the corresponding waterline during execution; after a Launch Kernel function returns, the submitted count is increased. Before `CachingMemAllocator` and `L2MemPool` synchronize the stream, they first wait for the waterline and then enter the original synchronization and recycling flow. This does not change single-threaded or non-RT2 multi-threaded paths, and avoids missing asynchronous Launch tasks that were not yet submitted under multi-threading.
+
+For mixed Kernels that still contain both memory access and asynchronous RTS/ACL submission, such as `ExecuteOpFunc`, `ExecuteCustomOp`, `ExecuteCustomOpWithInferShape`, `EnsureTensorAtOutMemory`, `AicpuFuseHost`, `CopyH2D`, `MakeSureTensorAtDevice`, and `CopyFlowLaunch`, scheduling classification remains in the memory worker to avoid blocking the launch worker. `ExecTask` waits for the current batch's Launch submission waterline at task entry, ensuring same-batch ready Launch tasks have entered the stream queue before the mixed Kernel accesses memory-pool addresses or submits asynchronous work.
+
+Lowering should avoid generating mixed Kernels that both allocate/free memory and submit asynchronous stream work. The Identity `CopyTensor2D` H2D path generates `CalcCopyAllocSize`, `AllocMemHbm`, `LaunchH2DCopy`, and `FreeMemory`, where `AllocMemHbm`/`FreeMemory` represent memory critical sections and `LaunchH2DCopy` represents the asynchronous copy submission boundary. This lets the multi-thread scheduler build correct synchronization by Kernel type.
+
+When Kernel registration submits RTS/ACL actions to the stream queue, it should use the `kKernelLaunch` mark so the scheduler can wait for these asynchronous submissions before memory recycling. Typical scenarios include AICore/AICPU/DVPP/CMO task launch, event record/wait, asynchronous copy such as `LaunchH2DCopy`, and NPU float status get/clear. `SyncStream` itself is a stream fence and is not included in Launch classification.
 
 ---
 
