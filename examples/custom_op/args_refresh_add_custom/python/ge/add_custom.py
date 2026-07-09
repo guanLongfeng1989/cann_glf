@@ -52,7 +52,8 @@ def _load_kernel():
     import acl  # pylint: disable=import-outside-toplevel
 
     kernel_binary_path = _get_kernel_binary_path()
-    bin_handle, ret = acl.rt.binary_load_from_file(str(kernel_binary_path), [])
+    options = [{"type": 1, "value": 1}]  # RT_DEV_BINARY_MAGIC_ELF_AIVEC
+    bin_handle, ret = acl.rt.binary_load_from_file(str(kernel_binary_path), options)
     _check_ret(ret, "acl.rt.binary_load_from_file")
     try:
         func_handle, ret = acl.rt.binary_get_function(bin_handle, _KERNEL_NAME)
