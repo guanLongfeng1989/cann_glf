@@ -14,7 +14,7 @@ import atexit
 import ctypes
 from pathlib import Path
 
-from ge.custom_op import EagerExecuteOp, register_custom_op
+from ge.custom_op import EagerExecuteOp, register_op_impl
 
 
 _KERNEL_NAME = "add_custom"
@@ -121,7 +121,7 @@ def _malloc_device_args(host_args: _AddKernelArgs):
     return dev_args, args_size
 
 
-@register_custom_op(op_type="AddPythonCustomOp")
+@register_op_impl(op_type="AddPythonCustomOp")
 class AddPythonCustomOp(EagerExecuteOp):
     def execute(self, ctx):
         input_x = ctx.get_input_tensor(0)
@@ -178,5 +178,4 @@ class AddPythonCustomOp(EagerExecuteOp):
         print("[PythonCustomOp] acl.rt.launch_kernel ret={}".format(ret))
         if ret != 0:
             acl.rt.free(dev_args)
-            return False
-        return True
+            raise RuntimeError("acl.rt.launch_kernel failed, ret={}".format(ret))

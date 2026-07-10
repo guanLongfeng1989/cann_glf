@@ -33,7 +33,7 @@
 - Python API：
   - `BaseCustomOp`
   - `EagerExecuteOp`
-  - `register_custom_op`
+  - `register_op_impl`
   - `EagerOpExecutionContext` borrowed view，以及其当前 C++ 对外方法的 Python 访问接口
   - `Tensor` / `Shape` / `StorageShape` / `StorageFormat` / `KernelArgs` 等 context 返回对象的最小访问能力
 - Python native module：
@@ -73,14 +73,14 @@
 ```python
 from ge.custom_op import (
   EagerExecuteOp,
-  register_custom_op,
+  register_op_impl,
   EagerOpExecutionContext,
 )
 
 
-@register_custom_op(op_type="AddCustom")
+@register_op_impl(op_type="AddCustom")
 class AddCustom(EagerExecuteOp):
-    def execute(self, ctx: EagerOpExecutionContext) -> "StatusLike":
+    def execute(self, ctx: EagerOpExecutionContext) -> None:
         # 获取输入 Tensor
         input_x = ctx.get_input_tensor(0)
         input_y = ctx.get_input_tensor(1)
@@ -90,8 +90,6 @@ class AddCustom(EagerExecuteOp):
 
         # 调用 kernel
         launch_add_custom(input_x.addr, input_y.addr, output_z.addr, input_x.size, stream=ctx.get_stream())
-
-        return True
 ```
 
 通过环境变量指定 Python 文件路径：
@@ -122,7 +120,7 @@ Python 侧放入当前 `ge_py`：
 api/python/ge/ge/custom_op/
 ├── __init__.py              # 导出公共 API
 ├── base.py                  # BaseCustomOp, EagerExecuteOp, CompilableOp, ShapeInferOp, PortableOp
-├── registry.py              # @register_custom_op 装饰器 + _CustomOpRegistry
+├── registry.py              # @register_op_impl 装饰器 + _OpImplRegistry
 ├── _bridge.py               # C++ bridge 调用入口，创建 holder，执行 execute
 ├── _artifact_utils.py       # 解析 python_custom_op_artifacts 下的版本化产物 manifest
 ├── _native.py               # 加载并 re-export 版本匹配的 _ge_custom_op_native.so
@@ -179,7 +177,7 @@ inc/graph_metadef/graph/custom_op_cast.h
 
 ```text
 用户 import Python custom op 模块
-  -> @register_custom_op
+  -> @register_op_impl
   -> ge.custom_op.registry 保存 descriptor
 
 GEInitialize
@@ -193,7 +191,7 @@ GEInitialize
        -> dlopen 版本匹配的 libge_python_custom_op_bridge.so
        -> 配置版本匹配的 _ge_custom_op_native.so 路径
        -> bridge 加载 ge.custom_op._ge_custom_op_native
-       -> bridge 调 ge.custom_op._bridge.load_and_get_custom_op_descriptors()
+       -> bridge 调 ge.custom_op._bridge.load_and_get_op_impl_descriptors()
        -> 注册 creator 到 CustomOpFactory
   -> 加载 op proto
   -> LoadPassPlugins
@@ -227,7 +225,7 @@ GEInitialize
 | 插件路径解析与模块加载 | `api/python/ge/ge/passes/bootstrap.py` | `api/python/ge/ge/custom_op/bootstrap.py` | 逻辑保持一致，环境变量和模块前缀独立 | 需求完成后评估是否抽取不依赖 `ge.passes` 包初始化的轻量公共 loader |
 | descriptor 注册表骨架 | `api/python/ge/ge/passes/registry.py` | `api/python/ge/ge/custom_op/registry.py` | 保持独立，字段和唯一性约束不同 | 如 registry 生命周期、锁和字典管理继续重复，可抽通用 registry helper |
 | bridge holder 生命周期 | `api/python/ge/ge/passes/_bridge.py` | `api/python/ge/ge/custom_op/_bridge.py` | 保持独立，回调类型和 native 对象不同 | 如 holder 创建/销毁/清理模式稳定，可抽 holder 管理小工具 |
-| `StatusLike` 返回语义 | `api/python/ge/ge/passes/base.py` | `api/python/ge/ge/custom_op/base.py` | 保持同名语义，避免跨包依赖 | 后续若 Python 侧状态码协议统一，可迁移到公共 typing 模块 |
+| `execute` 返回语义 | - | `api/python/ge/ge/custom_op/base.py` | 正常返回即成功，失败抛异常 | 不再通过返回值传递状态码 |
 | 动态加载模块清理 | `api/python/ge/ge/passes/_bridge.py` | `api/python/ge/ge/custom_op/_bridge.py` | 使用不同模块名前缀分别清理 | 若公共 loader 抽取，可统一提供 unload/clear 接口 |
 
 阶段性结论：当前不新增公共模块。待 Python custom op 阶段一到阶段四闭环完成后，再基于实际稳定接口分析是否在 `ge` 包下新增轻量公共模块承载 plugin loader、holder 管理或状态码类型，避免现在为未稳定的 custom op bridge/native 设计过早抽象。
@@ -240,19 +238,13 @@ GEInitialize
 
 ```python
 from abc import ABC, abstractmethod
-from typing import Optional, Union
-
-
-StatusLike = Optional[Union[bool, int]]
-
-
 class BaseCustomOp(ABC):
     pass
 
 
 class EagerExecuteOp(BaseCustomOp):
     @abstractmethod
-    def execute(self, ctx: "EagerOpExecutionContext") -> StatusLike:
+    def execute(self, ctx: "EagerOpExecutionContext") -> None:
         raise NotImplementedError
 ```
 
@@ -381,7 +373,7 @@ Descriptor：
 
 ```python
 @dataclass(frozen=True)
-class CustomOpDescriptor:
+class OpImplDescriptor:
     descriptor_key: str
     op_type: str
     module_name: str
@@ -400,7 +392,7 @@ class CustomOpDescriptor:
 ```
 
 ```python
-@register_custom_op(op_type="AddCustom")
+@register_op_impl(op_type="AddCustom")
 class MyAddOp(EagerExecuteOp):
     def execute(self, ctx):
         pass
@@ -409,27 +401,27 @@ class MyAddOp(EagerExecuteOp):
 1. 检查类是否继承 `BaseCustomOp`
 2. 检查 `op_type` 是否为非空字符串。
 3. 确定支持的接口列表（通过 `issubclass` 检查）
-4. 创建 `CustomOpDescriptor`（包含 op_type、interfaces 等）
-5. 注册到 `_CustomOpRegistry`
+4. 创建 `OpImplDescriptor`（包含 op_type、interfaces 等）
+5. 注册到 `_OpImplRegistry`
 
 ### 5.4 Bridge helper（_bridge.py）
 
 `ge.custom_op._bridge` 提供 C++ bridge 调用的 Python 函数：
 
 ```python
-def load_and_get_custom_op_descriptors() -> List[dict]:
-    return get_registered_custom_op_dicts()
+def load_and_get_op_impl_descriptors() -> List[dict]:
+    return get_registered_op_impl_dicts()
 
 
-def create_custom_op_holder(instance_id: str, descriptor_key: str) -> bool:
+def create_op_impl_holder(instance_id: str, descriptor_key: str) -> bool:
     ...
 
 
-def destroy_custom_op_holder(instance_id: str) -> bool:
+def destroy_op_impl_holder(instance_id: str) -> bool:
     ...
 
 
-def call_execute(instance_id: str, ctx) -> StatusLike:
+def call_execute(instance_id: str, ctx) -> None:
     ...
 ```
 
@@ -758,8 +750,8 @@ examples/custom_op/ascendc_add_custom/python/README.md
 
 - 新增 `ge.custom_op` 包。
 - 实现 `BaseCustomOp`、`EagerExecuteOp`。
-- 实现 `register_custom_op`。
-- 实现 `get_registered_custom_op_dicts`。
+- 实现 `register_op_impl`。
+- 实现 `get_registered_op_impl_dicts`。
 - Python UT 覆盖合法注册、重复注册、非法能力声明。
 
 ### 阶段二：Python native module
@@ -914,5 +906,5 @@ tests/ge/ut/ge/graph_ir/ge_custom_op_factory_unittest.cc
 
 ## 16. 验收标准
 
-- Python 用户可以通过 `@register_custom_op(op_type="AddCustom")` 注册继承 `EagerExecuteOp` 的类。
+- Python 用户可以通过 `@register_op_impl(op_type="AddCustom")` 注册继承 `EagerExecuteOp` 的类。
 - 新增 Python example 可以完成 AddCustom 端到端执行，结果与现有 C++ example 一致。

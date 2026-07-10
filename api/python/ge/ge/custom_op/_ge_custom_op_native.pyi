@@ -40,7 +40,6 @@ class EagerOpExecutionContext:
         def execute(self, ctx: EagerOpExecutionContext):
             x = ctx.get_input_tensor(0)
             y = ctx.malloc_output_tensor(0, x.shape, x.format, x.data_type)
-            return True
     """
 
     def get_input_tensor(self, index: int) -> Tensor:
@@ -48,6 +47,10 @@ class EagerOpExecutionContext:
 
         Raises ``RuntimeError`` if unavailable.
         """
+        ...
+
+    def get_input_num(self) -> int:
+        """Return the number of runtime input tensors for current compute node."""
         ...
 
     def get_required_input_tensor(self, ir_index: int) -> Tensor:

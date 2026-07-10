@@ -10,7 +10,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-"""Python custom op registry and decorators."""
+"""Python custom op implementation registry and decorators."""
 
 import inspect
 import threading
@@ -24,8 +24,8 @@ _INTERFACE_SPECS = ((INTERFACE_EAGER_EXECUTE, EagerExecuteOp),)
 
 
 @dataclass(frozen=True)
-class CustomOpDescriptor:
-    """Normalized Python custom op descriptor."""
+class OpImplDescriptor:
+    """Normalized Python custom op implementation descriptor."""
 
     descriptor_key: str
     op_type: str
@@ -44,43 +44,41 @@ class CustomOpDescriptor:
         }
 
 
-class _CustomOpRegistry:
+class _OpImplRegistry:
     def __init__(self) -> None:
         self._lock = threading.RLock()
-        self._descriptor_key_to_desc: Dict[str, CustomOpDescriptor] = {}
-        self._op_type_to_desc: Dict[str, CustomOpDescriptor] = {}
+        self._descriptor_key_to_desc: Dict[str, OpImplDescriptor] = {}
+        self._op_type_to_desc: Dict[str, OpImplDescriptor] = {}
 
     def clear(self) -> None:
         with self._lock:
             self._descriptor_key_to_desc.clear()
             self._op_type_to_desc.clear()
 
-    def register(self, descriptor: CustomOpDescriptor) -> CustomOpDescriptor:
+    def register(self, descriptor: OpImplDescriptor) -> OpImplDescriptor:
         with self._lock:
             if descriptor.descriptor_key in self._descriptor_key_to_desc:
                 raise ValueError(
-                    f"python custom op descriptor_key already exists: {descriptor.descriptor_key}"
+                    f"python op impl descriptor_key already exists: {descriptor.descriptor_key}"
                 )
             if descriptor.op_type in self._op_type_to_desc:
                 raise ValueError(
-                    f"python custom op type already exists: {descriptor.op_type}"
+                    f"python op impl type already exists: {descriptor.op_type}"
                 )
             self._descriptor_key_to_desc[descriptor.descriptor_key] = descriptor
             self._op_type_to_desc[descriptor.op_type] = descriptor
         return descriptor
 
-    def get_by_descriptor_key(
-        self, descriptor_key: str
-    ) -> Optional[CustomOpDescriptor]:
+    def get_by_descriptor_key(self, descriptor_key: str) -> Optional[OpImplDescriptor]:
         with self._lock:
             return self._descriptor_key_to_desc.get(descriptor_key)
 
-    def get_all(self) -> List[CustomOpDescriptor]:
+    def get_all(self) -> List[OpImplDescriptor]:
         with self._lock:
             return list(self._descriptor_key_to_desc.values())
 
 
-_CUSTOM_OP_REGISTRY = _CustomOpRegistry()
+_OP_IMPL_REGISTRY = _OpImplRegistry()
 
 
 def _build_descriptor_key(module_name: str, class_name: str, op_type: str) -> str:
@@ -89,7 +87,7 @@ def _build_descriptor_key(module_name: str, class_name: str, op_type: str) -> st
 
 def _normalize_op_type(op_type: str) -> str:
     if not isinstance(op_type, str) or not op_type:
-        raise TypeError("register_custom_op op_type must be a non-empty string")
+        raise TypeError("register_op_impl op_type must be a non-empty string")
     return op_type
 
 
@@ -100,16 +98,16 @@ def _collect_interfaces(cls: Type[BaseCustomOp]) -> List[str]:
 def _get_interfaces(cls: Type[BaseCustomOp]) -> List[str]:
     interfaces = _collect_interfaces(cls)
     if not interfaces:
-        raise TypeError("register_custom_op expects a supported BaseCustomOp subclass")
+        raise TypeError("register_op_impl expects a supported BaseCustomOp subclass")
     return interfaces
 
 
-def _register_custom_op_class(
+def _register_op_impl_class(
     cls: Type[BaseCustomOp], *, op_type: str
 ) -> Type[BaseCustomOp]:
     module_name = cls.__module__
     class_name = cls.__name__
-    descriptor = CustomOpDescriptor(
+    descriptor = OpImplDescriptor(
         descriptor_key=_build_descriptor_key(module_name, class_name, op_type),
         op_type=op_type,
         module_name=module_name,
@@ -117,37 +115,37 @@ def _register_custom_op_class(
         interfaces=_get_interfaces(cls),
         cls=cls,
     )
-    _CUSTOM_OP_REGISTRY.register(descriptor)
-    setattr(cls, "__ge_custom_op_descriptor__", descriptor)
+    _OP_IMPL_REGISTRY.register(descriptor)
+    setattr(cls, "__ge_op_impl_descriptor__", descriptor)
     return cls
 
 
-def register_custom_op(*, op_type: str) -> callable:
-    """Decorator for Python custom op classes."""
+def register_op_impl(*, op_type: str) -> callable:
+    """Decorator for Python custom op implementation classes."""
 
     normalized_op_type = _normalize_op_type(op_type)
 
     def decorator(cls: Type[BaseCustomOp]) -> Type[BaseCustomOp]:
         if not inspect.isclass(cls) or not issubclass(cls, BaseCustomOp):
-            raise TypeError("register_custom_op expects a BaseCustomOp subclass")
-        return _register_custom_op_class(cls, op_type=normalized_op_type)
+            raise TypeError("register_op_impl expects a BaseCustomOp subclass")
+        return _register_op_impl_class(cls, op_type=normalized_op_type)
 
     return decorator
 
 
-def clear_registered_custom_ops() -> None:
-    _CUSTOM_OP_REGISTRY.clear()
+def clear_registered_op_impls() -> None:
+    _OP_IMPL_REGISTRY.clear()
 
 
-def get_registered_custom_ops() -> List[CustomOpDescriptor]:
-    return _CUSTOM_OP_REGISTRY.get_all()
+def get_registered_op_impls() -> List[OpImplDescriptor]:
+    return _OP_IMPL_REGISTRY.get_all()
 
 
-def get_registered_custom_op_dicts() -> List[dict]:
-    return [item.to_bridge_dict() for item in get_registered_custom_ops()]
+def get_registered_op_impl_dicts() -> List[dict]:
+    return [item.to_bridge_dict() for item in get_registered_op_impls()]
 
 
-def get_registered_custom_op_by_descriptor_key(
+def get_registered_op_impl_by_descriptor_key(
     descriptor_key: str,
-) -> Optional[CustomOpDescriptor]:
-    return _CUSTOM_OP_REGISTRY.get_by_descriptor_key(descriptor_key)
+) -> Optional[OpImplDescriptor]:
+    return _OP_IMPL_REGISTRY.get_by_descriptor_key(descriptor_key)

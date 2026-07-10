@@ -16,24 +16,22 @@ __all__ = [
     "BaseCustomOp",
     "EagerExecuteOp",
     "EagerOpExecutionContext",
-    "StatusLike",
-    "clear_registered_custom_ops",
-    "get_registered_custom_op_by_descriptor_key",
-    "get_registered_custom_op_dicts",
-    "get_registered_custom_ops",
-    "register_custom_op",
+    "clear_registered_op_impls",
+    "get_registered_op_impl_by_descriptor_key",
+    "get_registered_op_impl_dicts",
+    "get_registered_op_impls",
+    "register_op_impl",
 ]
 
 _LAZY_EXPORTS = {
     "BaseCustomOp": ".base",
     "EagerExecuteOp": ".base",
     "EagerOpExecutionContext": ".base",
-    "StatusLike": ".base",
-    "clear_registered_custom_ops": ".registry",
-    "get_registered_custom_op_by_descriptor_key": ".registry",
-    "get_registered_custom_op_dicts": ".registry",
-    "get_registered_custom_ops": ".registry",
-    "register_custom_op": ".registry",
+    "clear_registered_op_impls": ".registry",
+    "get_registered_op_impl_by_descriptor_key": ".registry",
+    "get_registered_op_impl_dicts": ".registry",
+    "get_registered_op_impls": ".registry",
+    "register_op_impl": ".registry",
 }
 
 

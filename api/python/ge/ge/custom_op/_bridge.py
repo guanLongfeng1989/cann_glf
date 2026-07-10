@@ -17,32 +17,32 @@ import threading
 from dataclasses import dataclass
 from typing import Dict
 
-from .base import BaseCustomOp, EagerExecuteOp, StatusLike
-from .bootstrap import get_registered_custom_ops, load_custom_op_plugins
-from .registry import get_registered_custom_op_by_descriptor_key
+from .base import BaseCustomOp, EagerExecuteOp
+from .bootstrap import get_registered_op_impls, load_custom_op_plugins
+from .registry import get_registered_op_impl_by_descriptor_key
 
 
 @dataclass
-class _CustomOpHolder:
+class _OpImplHolder:
     descriptor_key: str
     instance_id: str
     instance: BaseCustomOp
 
 
 _HOLDER_LOCK = threading.RLock()
-_CUSTOM_OP_HOLDERS: Dict[str, _CustomOpHolder] = {}
+_OP_IMPL_HOLDERS: Dict[str, _OpImplHolder] = {}
 
 
-def load_and_get_custom_op_descriptors() -> list:
+def load_and_get_op_impl_descriptors() -> list:
     load_custom_op_plugins()
-    return get_registered_custom_ops()
+    return get_registered_op_impls()
 
 
-def _get_holder(instance_id: str) -> _CustomOpHolder:
+def _get_holder(instance_id: str) -> _OpImplHolder:
     with _HOLDER_LOCK:
-        holder = _CUSTOM_OP_HOLDERS.get(instance_id)
+        holder = _OP_IMPL_HOLDERS.get(instance_id)
     if holder is None:
-        raise KeyError(f"python custom op holder is not created: {instance_id}")
+        raise KeyError(f"python op impl holder is not created: {instance_id}")
     return holder
 
 
@@ -56,22 +56,22 @@ def _get_eager_execute_op(instance_id: str) -> EagerExecuteOp:
 
 
 def _get_or_load_descriptor(descriptor_key: str):
-    descriptor = get_registered_custom_op_by_descriptor_key(descriptor_key)
+    descriptor = get_registered_op_impl_by_descriptor_key(descriptor_key)
     if descriptor is not None:
         return descriptor
     load_custom_op_plugins()
-    descriptor = get_registered_custom_op_by_descriptor_key(descriptor_key)
+    descriptor = get_registered_op_impl_by_descriptor_key(descriptor_key)
     if descriptor is None:
-        raise KeyError(f"python custom op descriptor_key not found: {descriptor_key}")
+        raise KeyError(f"python op impl descriptor_key not found: {descriptor_key}")
     return descriptor
 
 
-def create_custom_op_holder(instance_id: str, descriptor_key: str) -> bool:
+def create_op_impl_holder(instance_id: str, descriptor_key: str) -> bool:
     descriptor = _get_or_load_descriptor(descriptor_key)
     with _HOLDER_LOCK:
-        if instance_id in _CUSTOM_OP_HOLDERS:
+        if instance_id in _OP_IMPL_HOLDERS:
             return True
-        _CUSTOM_OP_HOLDERS[instance_id] = _CustomOpHolder(
+        _OP_IMPL_HOLDERS[instance_id] = _OpImplHolder(
             descriptor_key=descriptor_key,
             instance_id=instance_id,
             instance=descriptor.cls(),
@@ -79,22 +79,22 @@ def create_custom_op_holder(instance_id: str, descriptor_key: str) -> bool:
     return True
 
 
-def destroy_custom_op_holder(instance_id: str) -> bool:
+def destroy_op_impl_holder(instance_id: str) -> bool:
     with _HOLDER_LOCK:
-        return _CUSTOM_OP_HOLDERS.pop(instance_id, None) is not None
+        return _OP_IMPL_HOLDERS.pop(instance_id, None) is not None
 
 
-def call_execute(instance_id: str, ctx) -> StatusLike:
+def call_execute(instance_id: str, ctx) -> None:
     try:
         custom_op = _get_eager_execute_op(instance_id)
-        return custom_op.execute(ctx)
+        custom_op.execute(ctx)
     finally:
         ctx._invalidate()
 
 
-def clear_custom_op_holders() -> None:
+def clear_op_impl_holders() -> None:
     with _HOLDER_LOCK:
-        _CUSTOM_OP_HOLDERS.clear()
+        _OP_IMPL_HOLDERS.clear()
 
 
 def clear_loaded_custom_op_modules() -> None:

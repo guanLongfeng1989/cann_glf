@@ -122,17 +122,21 @@ class EagerOpExecutionContext : public ExtendedKernelContext {
    */
   const KernelArgs *MallocReadOnlyDevArgs(void *host_args, size_t args_size) const;
 
-  enum class AdditionalInputIndex : uint32_t {
-    kDeviceAllocator = 0,
-    kStream,
-    kNum
-  };
+  /**
+   * 获取当前ComputeNode的实际输入个数，不包含执行上下文追加的内部输入。
+   * @return 当前ComputeNode输入个数，异常时返回0
+   */
+  size_t GetComputeNodeInputNum() const {
+    const auto input_num = GetAdditionalInputStartIndex();
+    if (input_num < 0) {
+      return 0U;
+    }
+    return static_cast<size_t>(input_num);
+  }
 
-  enum class AdditionalOutputIndex : uint32_t {
-    kWorkSpace = 0,
-    kArgsHandler,
-    kNum
-  };
+  enum class AdditionalInputIndex : uint32_t { kDeviceAllocator = 0, kStream, kNum };
+
+  enum class AdditionalOutputIndex : uint32_t { kWorkSpace = 0, kArgsHandler, kNum };
 
  protected:
   int64_t GetAdditionalInputStartIndex() const {

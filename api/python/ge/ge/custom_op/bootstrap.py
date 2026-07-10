@@ -20,7 +20,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Iterable, List
 
-from .registry import get_registered_custom_op_dicts
+from .registry import get_registered_op_impl_dicts
 
 ENV_PY_CUSTOM_OP_PATH = "ASCEND_CUSTOM_OPP_PATH"
 _MODULE_PREFIX = "_ge_py_custom_op_"
@@ -88,5 +88,5 @@ def load_custom_op_plugins() -> List[ModuleType]:
     return loaded_modules
 
 
-def get_registered_custom_ops() -> List[dict]:
-    return get_registered_custom_op_dicts()
+def get_registered_op_impls() -> List[dict]:
+    return get_registered_op_impl_dicts()

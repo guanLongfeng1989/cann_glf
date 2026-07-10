@@ -29,13 +29,13 @@ except ImportError as exc:
 @pytest.fixture(autouse=True)
 def clear_python_custom_op_runtime(monkeypatch):
     monkeypatch.delenv(bootstrap.ENV_PY_CUSTOM_OP_PATH, raising=False)
-    custom_op.clear_registered_custom_ops()
-    bridge.clear_custom_op_holders()
+    custom_op.clear_registered_op_impls()
+    bridge.clear_op_impl_holders()
     bridge.clear_loaded_custom_op_modules()
     yield
-    bridge.clear_custom_op_holders()
+    bridge.clear_op_impl_holders()
     bridge.clear_loaded_custom_op_modules()
-    custom_op.clear_registered_custom_ops()
+    custom_op.clear_registered_op_impls()
 
 
 def _write_custom_op_module(
@@ -44,12 +44,12 @@ def _write_custom_op_module(
     file_path = dir_path / f"{module_name}.py"
     file_path.write_text(
         textwrap.dedent(f"""
-        from ge.custom_op import EagerExecuteOp, register_custom_op
+        from ge.custom_op import EagerExecuteOp, register_op_impl
 
-        @register_custom_op(op_type="{op_type}")
+        @register_op_impl(op_type="{op_type}")
         class {class_name}(EagerExecuteOp):
             def execute(self, ctx):
-                return True
+                pass
     """).strip()
         + "\n",
         encoding="utf-8",
@@ -57,96 +57,209 @@ def _write_custom_op_module(
     return file_path
 
 
-def test_register_custom_op_exports_descriptor_dict():
-    @custom_op.register_custom_op(op_type="AddCustom")
+class _FakeEagerContext:
+    def __init__(self, inputs=None):
+        self.inputs = list(inputs or [])
+        self.invalidated = False
+        self.stream = "fake_stream"
+        self.output_tensors = {}
+
+    def get_input_num(self):
+        return len(self.inputs)
+
+    def get_input_tensor(self, index):
+        return self.inputs[index]
+
+    def get_required_input_tensor(self, ir_index):
+        return ("required", ir_index)
+
+    def get_optional_input_tensor(self, ir_index):
+        return ("optional", ir_index)
+
+    def get_dynamic_input_tensor(self, ir_index, relative_index):
+        return ("dynamic", ir_index, relative_index)
+
+    def malloc_output_tensor(self, index, shape, format, dtype):
+        tensor = ("output", index, shape, format, dtype)
+        self.output_tensors[index] = tensor
+        return tensor
+
+    def make_output_ref_input(self, output_index, input_index):
+        tensor = self.inputs[input_index]
+        self.output_tensors[output_index] = tensor
+        return tensor
+
+    def malloc_workspace(self, size):
+        return ("workspace", size)
+
+    def get_output_tensor(self, index):
+        return self.output_tensors[index]
+
+    def get_stream(self):
+        return self.stream
+
+    def _invalidate(self):
+        self.invalidated = True
+
+
+def test_register_op_impl_exports_descriptor_dict():
+    @custom_op.register_op_impl(op_type="AddCustom")
     class AddCustom(custom_op.EagerExecuteOp):
         def execute(self, ctx):
-            return True
+            pass
 
-    descriptors = custom_op.get_registered_custom_op_dicts()
+    descriptors = custom_op.get_registered_op_impl_dicts()
 
     assert len(descriptors) == 1
     assert descriptors[0]["op_type"] == "AddCustom"
     assert descriptors[0]["class_name"] == "AddCustom"
     assert descriptors[0]["interfaces"] == ["eager_execute"]
-    assert AddCustom.__ge_custom_op_descriptor__.to_bridge_dict() == descriptors[0]
+    assert AddCustom.__ge_op_impl_descriptor__.to_bridge_dict() == descriptors[0]
 
 
-def test_register_custom_op_rejects_duplicate_op_type():
-    @custom_op.register_custom_op(op_type="AddCustom")
-    class AddCustom(custom_op.EagerExecuteOp):
-        def execute(self, ctx):
+def test_inputs_execute_adapts_inputs_and_injects_context_methods():
+    @custom_op.register_op_impl(op_type="AutoExecuteCustom")
+    class AutoExecuteCustom(custom_op.EagerExecuteOp):
+        def __init__(self):
+            self.seen_inputs = None
+            self.seen_stream = None
+            self.seen_optional = None
+
+        def execute(self, inputs) -> None:
+            self.seen_inputs = inputs
+            self.seen_stream = self.get_stream()
+            self.seen_optional = self.get_optional_input_tensor(1)
+
+    ctx = _FakeEagerContext(inputs=["x", "y"])
+    instance = AutoExecuteCustom()
+
+    assert instance.execute(ctx) is None
+    assert instance.seen_inputs == ["x", "y"]
+    assert instance.seen_stream == "fake_stream"
+    assert instance.seen_optional == ("optional", 1)
+    assert "get_stream" not in instance.__dict__
+    assert "get_optional_input_tensor" not in instance.__dict__
+
+
+def test_inputs_execute_restores_existing_instance_attribute():
+    @custom_op.register_op_impl(op_type="AutoExecuteRestoreCustom")
+    class AutoExecuteRestoreCustom(custom_op.EagerExecuteOp):
+        def __init__(self):
+            self.get_stream = "user_value"
+
+        def execute(self, inputs) -> None:
+            assert self.get_stream() == "fake_stream"
+
+    ctx = _FakeEagerContext(inputs=["x"])
+    instance = AutoExecuteRestoreCustom()
+
+    assert instance.execute(ctx) is None
+    assert instance.get_stream == "user_value"
+
+
+def test_inputs_execute_ignores_return_value():
+    @custom_op.register_op_impl(op_type="AutoExecuteReturnCustom")
+    class AutoExecuteReturnCustom(custom_op.EagerExecuteOp):
+        def execute(self, inputs) -> None:
             return True
 
-    with pytest.raises(ValueError, match="custom op type already exists"):
+    assert AutoExecuteReturnCustom().execute(_FakeEagerContext(inputs=["x"])) is None
 
-        @custom_op.register_custom_op(op_type="AddCustom")
+
+def test_ctx_execute_keeps_context_argument():
+    @custom_op.register_op_impl(op_type="ContextExecuteCustom")
+    class ContextExecuteCustom(custom_op.EagerExecuteOp):
+        def __init__(self):
+            self.seen_ctx = None
+
+        def execute(self, ctx) -> None:
+            self.seen_ctx = ctx
+
+    ctx = _FakeEagerContext(inputs=["x"])
+    instance = ContextExecuteCustom()
+
+    assert instance.execute(ctx) is None
+    assert instance.seen_ctx is ctx
+
+
+def test_register_op_impl_rejects_duplicate_op_type():
+    @custom_op.register_op_impl(op_type="AddCustom")
+    class AddCustom(custom_op.EagerExecuteOp):
+        def execute(self, ctx):
+            pass
+
+    with pytest.raises(ValueError, match="op impl type already exists"):
+
+        @custom_op.register_op_impl(op_type="AddCustom")
         class AddCustomAgain(custom_op.EagerExecuteOp):
             def execute(self, ctx):
-                return True
+                pass
 
 
-def test_register_custom_op_rejects_invalid_op_type():
+def test_register_op_impl_rejects_invalid_op_type():
     with pytest.raises(TypeError, match="non-empty string"):
-        custom_op.register_custom_op(op_type="")
+        custom_op.register_op_impl(op_type="")
 
     with pytest.raises(TypeError, match="non-empty string"):
-        custom_op.register_custom_op(op_type=None)
+        custom_op.register_op_impl(op_type=None)
 
 
-def test_register_custom_op_rejects_non_custom_op_class():
+def test_register_op_impl_rejects_non_custom_op_class():
     with pytest.raises(TypeError, match="expects a BaseCustomOp subclass"):
 
-        @custom_op.register_custom_op(op_type="BadCustom")
+        @custom_op.register_op_impl(op_type="BadCustom")
         class BadCustom:
             pass
 
 
-def test_register_custom_op_rejects_unsupported_base_only_class():
+def test_register_op_impl_rejects_unsupported_base_only_class():
     with pytest.raises(TypeError, match="expects a supported BaseCustomOp subclass"):
 
-        @custom_op.register_custom_op(op_type="BaseOnlyCustom")
+        @custom_op.register_op_impl(op_type="BaseOnlyCustom")
         class BaseOnlyCustom(custom_op.BaseCustomOp):
             pass
 
 
 def test_bridge_custom_op_holder_and_execute():
-    @custom_op.register_custom_op(op_type="AddCustom")
+    @custom_op.register_op_impl(op_type="AddCustom")
     class AddCustom(custom_op.EagerExecuteOp):
         def __init__(self):
             self.called_ctx = None
 
         def execute(self, ctx):
             self.called_ctx = ctx
-            return ctx == "fake_ctx"
+            assert ctx.stream == "fake_stream"
 
-    descriptors = bridge.load_and_get_custom_op_descriptors()
+    descriptors = bridge.load_and_get_op_impl_descriptors()
     assert len(descriptors) == 1
 
     instance_id = "AddCustom#1"
     descriptor_key = descriptors[0]["descriptor_key"]
-    assert bridge.create_custom_op_holder(instance_id, descriptor_key) is True
-    assert bridge.call_execute(instance_id, "fake_ctx") is True
-    assert bridge.destroy_custom_op_holder(instance_id) is True
+    ctx = _FakeEagerContext()
+    assert bridge.create_op_impl_holder(instance_id, descriptor_key) is True
+    assert bridge.call_execute(instance_id, ctx) is None
+    assert ctx.invalidated is True
+    assert bridge.destroy_op_impl_holder(instance_id) is True
 
 
-@pytest.mark.parametrize("execute_result", [None, True, False, 123])
-def test_bridge_call_execute_returns_status_like(execute_result):
-    @custom_op.register_custom_op(op_type="StatusLikeCustom")
-    class StatusLikeCustom(custom_op.EagerExecuteOp):
+def test_bridge_call_execute_ignores_return_value():
+    @custom_op.register_op_impl(op_type="ReturnCustom")
+    class ReturnCustom(custom_op.EagerExecuteOp):
         def execute(self, ctx):
-            return execute_result
+            return True
 
-    descriptor_key = bridge.load_and_get_custom_op_descriptors()[0]["descriptor_key"]
-    instance_id = "StatusLikeCustom#1"
-    assert bridge.create_custom_op_holder(instance_id, descriptor_key) is True
-    assert bridge.call_execute(instance_id, "fake_ctx") == execute_result
-    assert bridge.destroy_custom_op_holder(instance_id) is True
+    descriptor_key = bridge.load_and_get_op_impl_descriptors()[0]["descriptor_key"]
+    instance_id = "ReturnCustom#1"
+    ctx = _FakeEagerContext()
+    assert bridge.create_op_impl_holder(instance_id, descriptor_key) is True
+    assert bridge.call_execute(instance_id, ctx) is None
+    assert ctx.invalidated is True
+    assert bridge.destroy_op_impl_holder(instance_id) is True
 
 
 def test_bridge_rejects_unknown_descriptor_key():
     with pytest.raises(KeyError, match="descriptor_key not found"):
-        bridge.create_custom_op_holder("unknown#1", "not-found")
+        bridge.create_op_impl_holder("unknown#1", "not-found")
 
 
 def test_bridge_loads_custom_op_plugins_from_env_path(tmp_path, monkeypatch):
@@ -155,7 +268,7 @@ def test_bridge_loads_custom_op_plugins_from_env_path(tmp_path, monkeypatch):
     )
     monkeypatch.setenv(bootstrap.ENV_PY_CUSTOM_OP_PATH, str(module_path))
 
-    descriptors = bridge.load_and_get_custom_op_descriptors()
+    descriptors = bridge.load_and_get_op_impl_descriptors()
 
     assert len(descriptors) == 1
     assert descriptors[0]["op_type"] == "EnvCustom"
@@ -167,4 +280,4 @@ def test_load_custom_op_plugins_rejects_missing_path(monkeypatch):
     monkeypatch.setenv(bootstrap.ENV_PY_CUSTOM_OP_PATH, "/path/not/exist/custom_op.py")
 
     with pytest.raises(FileNotFoundError, match="python custom op path does not exist"):
-        bridge.load_and_get_custom_op_descriptors()
+        bridge.load_and_get_op_impl_descriptors()

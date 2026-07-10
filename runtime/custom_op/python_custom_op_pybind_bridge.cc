@@ -88,7 +88,7 @@ class PythonCustomOpPybindBridge {
     py::gil_scoped_acquire gil;
     py::object descriptors_obj;
     try {
-      descriptors_obj = bridge_module_.attr("load_and_get_custom_op_descriptors")();
+      descriptors_obj = bridge_module_.attr("load_and_get_op_impl_descriptors")();
     } catch (const py::error_already_set &err) {
       GELOGE(FAILED, "Load python custom op descriptors failed: %s", err.what());
       return FAILED;
@@ -149,8 +149,7 @@ class PythonCustomOpPybindBridge {
     py::gil_scoped_acquire gil;
     const std::string instance_id = BuildInstanceId(desc.descriptor_key);
     try {
-      const bool created =
-          bridge_module_.attr("create_custom_op_holder")(instance_id, desc.descriptor_key).cast<bool>();
+      const bool created = bridge_module_.attr("create_op_impl_holder")(instance_id, desc.descriptor_key).cast<bool>();
       if (!created) {
         GELOGW("Create python custom op holder failed, descriptor key[%s], instance id[%s].",
                desc.descriptor_key.c_str(), instance_id.c_str());
@@ -172,7 +171,7 @@ class PythonCustomOpPybindBridge {
       py::gil_scoped_acquire gil;
       try {
         EnsureBridgeModuleUnlocked();
-        (void)bridge_module_.attr("destroy_custom_op_holder")(holder->instance_id);
+        (void)bridge_module_.attr("destroy_op_impl_holder")(holder->instance_id);
       } catch (const py::error_already_set &err) {
         GELOGW("Destroy python custom op holder failed, descriptor key[%s], instance id[%s]: %s",
                holder->descriptor_key.c_str(), holder->instance_id.c_str(), err.what());
@@ -194,14 +193,14 @@ class PythonCustomOpPybindBridge {
     py::gil_scoped_acquire gil;
     try {
       const bool created =
-          bridge_module_.attr("create_custom_op_holder")(holder->instance_id, holder->descriptor_key).cast<bool>();
+          bridge_module_.attr("create_op_impl_holder")(holder->instance_id, holder->descriptor_key).cast<bool>();
       if (!created) {
         GELOGE(GRAPH_FAILED, "Ensure python custom op holder failed, descriptor key[%s], instance id[%s].",
                holder->descriptor_key.c_str(), holder->instance_id.c_str());
         return GRAPH_FAILED;
       }
-      py::object result = bridge_module_.attr("call_execute")(holder->instance_id, BuildPythonContext(ctx));
-      return TranslateStatusLike(result);
+      (void)bridge_module_.attr("call_execute")(holder->instance_id, BuildPythonContext(ctx));
+      return GRAPH_SUCCESS;
     } catch (const py::error_already_set &err) {
       GELOGE(GRAPH_FAILED, "Execute python custom op failed, descriptor key[%s], instance id[%s]: %s",
              holder->descriptor_key.c_str(), holder->instance_id.c_str(), err.what());
@@ -280,9 +279,9 @@ class PythonCustomOpPybindBridge {
   void ResetBridgeStateUnlocked() {
     try {
       EnsureBridgeModuleUnlocked();
-      (void)bridge_module_.attr("clear_custom_op_holders")();
+      (void)bridge_module_.attr("clear_op_impl_holders")();
       (void)bridge_module_.attr("clear_loaded_custom_op_modules")();
-      (void)py::module_::import(kCustomOpModuleName).attr("clear_registered_custom_ops")();
+      (void)py::module_::import(kCustomOpModuleName).attr("clear_registered_op_impls")();
     } catch (const py::error_already_set &err) {
       GELOGW("Reset python custom op bridge state failed: %s", err.what());
     }
@@ -339,21 +338,6 @@ class PythonCustomOpPybindBridge {
   static py::object BuildPythonContext(gert::EagerOpExecutionContext *ctx) {
     py::module_ native_module = py::module_::import(kCustomOpNativeModuleName);
     return native_module.attr("_borrow_eager_op_execution_context")(py::int_(reinterpret_cast<uintptr_t>(ctx)));
-  }
-
-  static graphStatus TranslateStatusLike(const py::object &result) {
-    if (result.is_none()) {
-      return GRAPH_SUCCESS;
-    }
-    if (py::isinstance<py::bool_>(result)) {
-      return result.cast<bool>() ? GRAPH_SUCCESS : GRAPH_FAILED;
-    }
-    if (py::isinstance<py::int_>(result)) {
-      return static_cast<graphStatus>(result.cast<uint32_t>());
-    }
-    GELOGE(GRAPH_FAILED, "Python custom op returned unsupported type: %s",
-           std::string(py::str(py::type::of(result))).c_str());
-    return GRAPH_FAILED;
   }
 
   static PythonCustomOpCallbacks GetCallbacks() {

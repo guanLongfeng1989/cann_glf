@@ -30,6 +30,10 @@ class BorrowedEagerOpExecutionContext {
     return CastRequiredTensor(tensor, "Failed to get input tensor");
   }
 
+  size_t GetInputNum() const {
+    return Get()->GetComputeNodeInputNum();
+  }
+
   py::object GetRequiredInputTensor(size_t ir_index) const {
     const auto *tensor = Get()->GetRequiredInputTensor(ir_index);
     return CastRequiredTensor(tensor, "Failed to get required input tensor");
@@ -127,6 +131,7 @@ void BindEagerOpExecutionContext(py::module_ &m) {
   py::class_<BorrowedEagerOpExecutionContext>(m, "EagerOpExecutionContext",
                                               "Borrowed view of gert::EagerOpExecutionContext")
       .def("get_input_tensor", &BorrowedEagerOpExecutionContext::GetInputTensor, py::arg("index"))
+      .def("get_input_num", &BorrowedEagerOpExecutionContext::GetInputNum)
       .def("get_required_input_tensor", &BorrowedEagerOpExecutionContext::GetRequiredInputTensor, py::arg("ir_index"))
       .def("get_optional_input_tensor", &BorrowedEagerOpExecutionContext::GetOptionalInputTensor, py::arg("ir_index"))
       .def("get_dynamic_input_tensor", &BorrowedEagerOpExecutionContext::GetDynamicInputTensor, py::arg("ir_index"),
