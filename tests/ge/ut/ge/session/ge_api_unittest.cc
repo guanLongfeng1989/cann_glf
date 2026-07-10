@@ -1915,15 +1915,15 @@ TEST_F(UtestGeApi, LoadGraph_NotCompiled_ReportE10062) {
 
 static Graph MakeSqueezeV3Graph() {
   auto com_graph = MakeShared<ComputeGraph>("g1");
-  auto data1 = com_graph->AddNode(OpDesc("data1", "Data"));
-  auto data2 = com_graph->AddNode(OpDesc("data2", "Data"));
-  auto squeeze = com_graph->AddNode(OpDesc("squeeze", "SqueezeV3"));
+  auto data1 = com_graph->AddNode(MakeShared<OpDesc>("data1", "Data"));
+  auto data2 = com_graph->AddNode(MakeShared<OpDesc>("data2", "Data"));
+  auto squeeze = com_graph->AddNode(MakeShared<OpDesc>("squeeze", "SqueezeV3"));
   squeeze->GetOpDesc()->SetOpKernelLibName(kEngineNameAiCore);
   squeeze->GetOpDesc()->SetOpEngineName(kEngineNameAiCore);
   squeeze->GetOpDesc()->AppendIrInput("x", kIrInputRequired);
   squeeze->GetOpDesc()->AppendIrInput("axes", kIrInputRequired);
-  AddCompileResult(squeeze, false);
-  auto net_output = com_graph->AddNode(OpDesc("NetOutput", "NetOutput"));
+  gert::AddCompileResult(squeeze, false);
+  auto net_output = com_graph->AddNode(MakeShared<OpDesc>("NetOutput", "NetOutput"));
   net_output->GetOpDesc()->SetSrcName({"squeeze"});
   net_output->GetOpDesc()->SetSrcIndex({0});
   GraphUtils::AddEdge(data1->GetOutDataAnchor(0), squeeze->GetInDataAnchor(0));
