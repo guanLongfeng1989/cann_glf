@@ -1003,7 +1003,7 @@ Status LogicalStreamAllocator::RunOptimizeByTopoPasses(const ComputeGraphPtr &gr
     return SUCCESS;
   }
   std::vector<OptimizeByTopoPassPtr> passes;
-  passes.emplace_back(MakeShared<OptimizeIneffectiveMultiStreamPass>());
+  // passes.emplace_back(MakeShared<OptimizeIneffectiveMultiStreamPass>());
 
   for (auto &pass : passes) {
     GE_CHECK_NOTNULL(pass);
