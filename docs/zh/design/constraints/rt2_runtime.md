@@ -11,6 +11,7 @@
 - 调用RT2的加载和执行接口时，必须确保加载和执行使用相同的stream和allocator。如果使用不同的stream和allocator，需要在加载完成后调用流同步接口，以确保加载完成。
 - 在RT2执行器的构造过程中，不应修改计算图。否则，可能会导致多次构造执行器失败。
 - RT2 Lowering生成的执行节点顺序并不代表执行器执行节点的顺序。编写Lowering函数时，务必注意节点依赖关系，以确保执行时序的正确性。
+- 基础 Lowering 中张量搬运应保留 `CopyH2D`、`MakeSureTensorAtDevice` 等混合 Kernel，保证单线程场景沿用原有构图流程。`CopyFlowLaunchFuse` 应在单线程和多线程下都生成 `CopyFlowLaunch` 混合 Kernel；当 `IsEnableRt2MultiThread()` 开启时，再由 `SplitMixedLaunchMemory` pass 将 H2D/MakeSure 拆为 `CalcDeviceCopySizes`、`AllocMemHbm`、`LaunchH2DCopy`、`FreeMemory`，将 `CopyFlowLaunch` 拆为 `CalcCopyFlowAllocSizes`、`AllocBatchHbm`、`UpdateLaunchArgsAndCopy`；`CalcDeviceCopySizes` 在执行时基于真实源/目标 placement 判断是否需要申请和拷贝，无需拷贝时输出 size 0，避免 `AllocMemHbm` 申请内存和 `LaunchH2DCopy` 触发 D2D 拷贝。`DT_STRING` 仅在确定需要拷贝后决定使用 string size 计算。
 
 **执行时：**
 - 涉及资源处理时，需要考虑资源规格和限制，以及资源的生命周期。
@@ -46,6 +47,8 @@
 **具体原则：**
 
 - 新增kernel实现时，需要支持多线程调用。如果涉及处理临界资源（如内存相关kernel），需要给该kernel打上标记（通过kernel注册时注册ConcurrentCriticalSectionKey接口），以避免多线程执行场景下的资源竞争和异常。
+- RT2 多线程中应优先将内存申请/释放与异步 RTS/ACL 提交拆成独立 Kernel。`SplitMixedLaunchMemory` 必须与 `RemoveLaunchFreeEdge` 使用同一多线程开关，并在 `RemoveLaunchFreeEdge` 前执行，使新生成的 launch/free 边可继续被优化。必须保留混合 Kernel 时，应注册为 memory 临界区并纳入 `IsMixedLaunchMemoryNode`，由 `ExecTask` 在执行前等待 Launch 提交水位线；不得将这类 Kernel 放入 launch worker，避免 launch 线程自等待。
+- 动态 shape 多流开关 `ENABLE_DYNAMIC_SHAPE_MULTI_STREAM=1` 与 RT2 多线程优化互斥，`IsEnableRt2MultiThread()` 必须返回 `false`。`RemoveLaunchFreeEdge` 只适用于 `kKernelLaunch` kernel 在同一条 stream 上串行提交的场景，多流执行下不得移除 Launch 到 Free 的控制边。
 
 ---
 

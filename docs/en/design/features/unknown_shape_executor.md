@@ -289,10 +289,14 @@ Lowering is RT2.0's core conversion mechanism, defined in `runtime/v2/lowering/`
 1. **Init Graph generation**: Extract all initialization operations (constant loading, stream allocation, memory allocator creation) to independent Init subgraph
 2. **Main Graph generation**: For each ComputeGraph node, find corresponding `NodeConverter` through `NodeConverterRegistry`, call its lowering function to generate one or more ExecuteGraph nodes
 3. **Event synchronization Lowering**: `LoweringEventSync` handles cross-stream Send/Wait event synchronization
-4. **Offline optimization**: `OfflineOptimizer` optimizes generated ExecuteGraph (constant folding, dead code elimination, etc.)
+4. **Offline optimization**: `OfflineOptimizer` optimizes generated ExecuteGraph (constant folding, dead code elimination, removing control dependencies from pure Launch nodes to Free nodes, etc.)
 5. **Topological sort**: Topologically sort nodes, determine execution order
 6. **Priority calculation**: `NodePriorityCalculator` calculates priority for nodes
 7. **Graph-level data append**: Append Stream, Event, Notify and other graph-level resources to ExecuteGraph
+
+In the offline optimization phase, `RemoveLaunchFreeEdge` only removes control edges from pure Launch nodes to device Free nodes. Pure Launch nodes include `ExecuteOpLaunch` and Kernels registered to the Launch thread through `ConcurrentCriticalSectionKey(kKernelLaunch)`; mixed Kernels that also change memory state cannot be treated directly as Launch nodes. `CopyFlowLaunchFuse` splits copy-flow scenarios into three stages: `CalcCopyFlowAllocSizes` calculates batch sizes that require device copy, `AllocBatchHbm` allocates memory in the memory thread, and `UpdateLaunchArgsAndCopy` updates launch args and submits asynchronous copy in the launch thread. If `ENABLE_DYNAMIC_SHAPE_MULTI_STREAM=1` enables dynamic-shape multi-stream execution, `IsEnableRt2MultiThread()` returns `false`, because `RemoveLaunchFreeEdge` requires `kKernelLaunch` Kernels to be submitted serially on the same stream and multi-stream execution does not satisfy this optimization precondition.
+
+For retained mixed Kernels, the RT2 multi-thread executor uses a scheduling-layer barrier. `ExecuteOpFunc`, `ExecuteCustomOp`, `ExecuteCustomOpWithInferShape`, `EnsureTensorAtOutMemory`, `AicpuFuseHost`, `CopyH2D`, `MakeSureTensorAtDevice`, and `CopyFlowLaunch` still belong to the memory worker. Before these nodes execute, `ExecTask` waits until the Launch submission waterline of the current scheduling batch is reached. This protects memory-pool addresses from same-batch Launch tasks that have not yet been submitted, while also avoiding mixed Kernels entering the launch worker and waiting on themselves.
 
 #### 5.1.2 NodeConverter Registration Mechanism
 

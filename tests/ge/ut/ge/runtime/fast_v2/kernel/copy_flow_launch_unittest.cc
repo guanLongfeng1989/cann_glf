@@ -21,6 +21,7 @@
 #include "kernel/tensor_attr.h"
 #include "faker/fake_value.h"
 #include "faker/kernel_outputs_faker.h"
+#include "faker/continuous_vector_builder.h"
 #include "common/plugin/ge_make_unique_util.h"
 #include "stub/gert_runtime_stub.h"
 #include "checker/memory_profiling_log_matcher.h"
@@ -782,6 +783,350 @@ TEST_F(CopyFlowLaunchKernelTest, CopyFlowLaunch_HostNotAlign4Byte) {
       std::string(reinterpret_cast<char *>(args->GetArgsPointer<void>(RtKernelLaunchArgsEx::ArgsType::kHostInputData)));
   // 按照实际shape来拷贝，只拷贝3个字节
   EXPECT_EQ(input0_value, "123");
+
+  context_holder.FreeAll();
+}
+// 测试 CalcCopyFlowAllocSizes - 全部 device 输入，alloc size 全为 0
+TEST_F(CopyFlowLaunchKernelTest, CalcCopyFlowAllocSizes_AllDeviceInputs) {
+  auto tensor_holder1 = TensorFaker().Placement(kOnDeviceHbm).Shape({10, 20}).Build();
+  auto shape1 = tensor_holder1.GetTensor()->GetShape();
+  auto data_type1 = tensor_holder1.GetTensor()->GetDataType();
+  auto size1 = ge::RoundUp(ge::GetSizeInBytes(shape1.GetStorageShape().GetShapeSize(), data_type1), 512);
+
+  size_t output_num = 1;
+  auto launch_args = CreateLaunchArg(output_num, output_num);
+  GertTensorData input_tensor_data1;
+  TensorUtils::RefTdToGtd(tensor_holder1.GetTensor()->GetTensorData(), -1, input_tensor_data1);
+
+  auto outputs = OutputsHolder::Fake(1);
+  auto context_holder =
+      KernelRunContextFaker()
+          .KernelIONum(static_cast<size_t>(kernel::CalcCopyFlowAllocSizesInputs::kAddrAndLengthStart) + 4, 1)
+          .Inputs(std::vector<void *>({reinterpret_cast<void *>(output_num), launch_args.get(), &input_tensor_data1,
+                                       reinterpret_cast<void *>(size1), &shape1, reinterpret_cast<void *>(data_type1)}))
+          .Outputs(outputs.pointer)
+          .Build();
+
+  auto run_context = context_holder.GetContext<KernelContext>();
+  auto funcs = KernelRegistry::GetInstance().FindKernelFuncs(kernel::kCalcCopyFlowAllocSizes);
+  ASSERT_NE(funcs, nullptr);
+  ASSERT_NE(funcs->outputs_creator, nullptr);
+  ASSERT_NE(funcs->run_func, nullptr);
+
+  ASSERT_EQ(funcs->outputs_creator(nullptr, run_context), ge::GRAPH_SUCCESS);
+  EXPECT_EQ(funcs->run_func(run_context), ge::GRAPH_SUCCESS);
+
+  auto alloc_sizes = run_context->GetOutputPointer<TypedContinuousVector<size_t>>(0U);
+  ASSERT_NE(alloc_sizes, nullptr);
+  EXPECT_EQ(alloc_sizes->GetSize(), output_num);
+  EXPECT_EQ(alloc_sizes->GetData()[0], 0U);
+
+  context_holder.FreeAll();
+}
+
+// 测试 CalcCopyFlowAllocSizes - 全部 host 输入且 size 小于 kMaxHostInputDataLen，均随路拷贝，alloc size 全为 0
+TEST_F(CopyFlowLaunchKernelTest, CalcCopyFlowAllocSizes_HostWithinLimit) {
+  auto tensor_holder1 = TensorFaker().Placement(kOnHost).Shape({}).DataType(ge::DT_INT32).Value<int32_t>({2}).Build();
+  auto shape1 = tensor_holder1.GetTensor()->GetShape();
+  auto data_type1 = tensor_holder1.GetTensor()->GetDataType();
+  auto size1 = ge::RoundUp(ge::GetSizeInBytes(shape1.GetStorageShape().GetShapeSize(), data_type1), 512);
+
+  auto tensor_holder2 = TensorFaker().Placement(kOnHost).Shape({}).DataType(ge::DT_INT32).Value<int32_t>({5}).Build();
+  auto shape2 = tensor_holder2.GetTensor()->GetShape();
+  auto data_type2 = tensor_holder2.GetTensor()->GetDataType();
+  auto size2 = ge::RoundUp(ge::GetSizeInBytes(shape2.GetStorageShape().GetShapeSize(), data_type2), 512);
+
+  size_t output_num = 2;
+  auto launch_args = CreateLaunchArg(output_num, output_num);
+  GertTensorData input_tensor_data1;
+  TensorUtils::RefTdToGtd(tensor_holder1.GetTensor()->GetTensorData(), -1, input_tensor_data1);
+  GertTensorData input_tensor_data2;
+  TensorUtils::RefTdToGtd(tensor_holder2.GetTensor()->GetTensorData(), -1, input_tensor_data2);
+
+  auto outputs = OutputsHolder::Fake(1);
+  auto context_holder =
+      KernelRunContextFaker()
+          .KernelIONum(static_cast<size_t>(kernel::CalcCopyFlowAllocSizesInputs::kAddrAndLengthStart) + 8, 1)
+          .Inputs(std::vector<void *>({reinterpret_cast<void *>(output_num), launch_args.get(), &input_tensor_data1,
+                                       reinterpret_cast<void *>(size1), &shape1, reinterpret_cast<void *>(data_type1),
+                                       &input_tensor_data2, reinterpret_cast<void *>(size2), &shape2,
+                                       reinterpret_cast<void *>(data_type2)}))
+          .Outputs(outputs.pointer)
+          .Build();
+
+  auto run_context = context_holder.GetContext<KernelContext>();
+  auto funcs = KernelRegistry::GetInstance().FindKernelFuncs(kernel::kCalcCopyFlowAllocSizes);
+  ASSERT_NE(funcs, nullptr);
+  ASSERT_NE(funcs->outputs_creator, nullptr);
+  ASSERT_NE(funcs->run_func, nullptr);
+
+  ASSERT_EQ(funcs->outputs_creator(nullptr, run_context), ge::GRAPH_SUCCESS);
+  EXPECT_EQ(funcs->run_func(run_context), ge::GRAPH_SUCCESS);
+
+  auto alloc_sizes = run_context->GetOutputPointer<TypedContinuousVector<size_t>>(0U);
+  ASSERT_NE(alloc_sizes, nullptr);
+  EXPECT_EQ(alloc_sizes->GetSize(), output_num);
+  EXPECT_EQ(alloc_sizes->GetData()[0], 0U);
+  EXPECT_EQ(alloc_sizes->GetData()[1], 0U);
+
+  context_holder.FreeAll();
+}
+
+// 测试 CalcCopyFlowAllocSizes - host 输入超过 kMaxHostInputDataLen，需要独立 HBM 分配
+TEST_F(CopyFlowLaunchKernelTest, CalcCopyFlowAllocSizes_HostExceedLimit) {
+  auto tensor_holder1 = TensorFaker().Placement(kOnHost).Shape({10, 20}).Build();
+  auto shape1 = tensor_holder1.GetTensor()->GetShape();
+  auto data_type1 = tensor_holder1.GetTensor()->GetDataType();
+  auto size1 = ge::RoundUp(ge::GetSizeInBytes(shape1.GetStorageShape().GetShapeSize(), data_type1), 512);
+
+  size_t output_num = 1;
+  auto launch_args = CreateLaunchArg(output_num, output_num);
+  GertTensorData input_tensor_data1;
+  TensorUtils::RefTdToGtd(tensor_holder1.GetTensor()->GetTensorData(), -1, input_tensor_data1);
+
+  auto outputs = OutputsHolder::Fake(1);
+  auto context_holder =
+      KernelRunContextFaker()
+          .KernelIONum(static_cast<size_t>(kernel::CalcCopyFlowAllocSizesInputs::kAddrAndLengthStart) + 4, 1)
+          .Inputs(std::vector<void *>({reinterpret_cast<void *>(output_num), launch_args.get(), &input_tensor_data1,
+                                       reinterpret_cast<void *>(size1), &shape1, reinterpret_cast<void *>(data_type1)}))
+          .Outputs(outputs.pointer)
+          .Build();
+
+  auto run_context = context_holder.GetContext<KernelContext>();
+  auto funcs = KernelRegistry::GetInstance().FindKernelFuncs(kernel::kCalcCopyFlowAllocSizes);
+  ASSERT_NE(funcs, nullptr);
+  ASSERT_NE(funcs->outputs_creator, nullptr);
+  ASSERT_NE(funcs->run_func, nullptr);
+
+  ASSERT_EQ(funcs->outputs_creator(nullptr, run_context), ge::GRAPH_SUCCESS);
+  EXPECT_EQ(funcs->run_func(run_context), ge::GRAPH_SUCCESS);
+
+  auto alloc_sizes = run_context->GetOutputPointer<TypedContinuousVector<size_t>>(0U);
+  ASSERT_NE(alloc_sizes, nullptr);
+  EXPECT_EQ(alloc_sizes->GetSize(), output_num);
+  EXPECT_EQ(alloc_sizes->GetData()[0], size1);
+
+  context_holder.FreeAll();
+}
+
+// 测试 CalcCopyFlowAllocSizes - 混合 device 和 host 输入，第一个 host 小于 limit，第二个 host 超限
+TEST_F(CopyFlowLaunchKernelTest, CalcCopyFlowAllocSizes_MixedDeviceAndHostInputs) {
+  auto tensor_holder1 = TensorFaker().Placement(kOnDeviceHbm).Shape({10, 20}).Build();
+  auto shape1 = tensor_holder1.GetTensor()->GetShape();
+  auto data_type1 = tensor_holder1.GetTensor()->GetDataType();
+  auto size1 = ge::RoundUp(ge::GetSizeInBytes(shape1.GetStorageShape().GetShapeSize(), data_type1), 512);
+  GertTensorData input_tensor_data1;
+  TensorUtils::RefTdToGtd(tensor_holder1.GetTensor()->GetTensorData(), -1, input_tensor_data1);
+
+  auto tensor_holder2 = TensorFaker().Placement(kOnHost).Shape({}).DataType(ge::DT_INT32).Value<int32_t>({3}).Build();
+  auto shape2 = tensor_holder2.GetTensor()->GetShape();
+  auto data_type2 = tensor_holder2.GetTensor()->GetDataType();
+  auto size2 = ge::RoundUp(ge::GetSizeInBytes(shape2.GetStorageShape().GetShapeSize(), data_type2), 512);
+  GertTensorData input_tensor_data2;
+  TensorUtils::RefTdToGtd(tensor_holder2.GetTensor()->GetTensorData(), -1, input_tensor_data2);
+
+  auto tensor_holder3 = TensorFaker().Placement(kOnHost).Shape({10, 20}).Build();
+  auto shape3 = tensor_holder3.GetTensor()->GetShape();
+  auto data_type3 = tensor_holder3.GetTensor()->GetDataType();
+  auto size3 = ge::RoundUp(ge::GetSizeInBytes(shape3.GetStorageShape().GetShapeSize(), data_type3), 512);
+  GertTensorData input_tensor_data3;
+  TensorUtils::RefTdToGtd(tensor_holder3.GetTensor()->GetTensorData(), -1, input_tensor_data3);
+
+  size_t output_num = 3;
+  auto launch_args = CreateLaunchArg(output_num, output_num);
+
+  auto outputs = OutputsHolder::Fake(1);
+  auto context_holder =
+      KernelRunContextFaker()
+          .KernelIONum(static_cast<size_t>(kernel::CalcCopyFlowAllocSizesInputs::kAddrAndLengthStart) + 12, 1)
+          .Inputs(std::vector<void *>({reinterpret_cast<void *>(output_num), launch_args.get(), &input_tensor_data1,
+                                       reinterpret_cast<void *>(size1), &shape1, reinterpret_cast<void *>(data_type1),
+                                       &input_tensor_data2, reinterpret_cast<void *>(size2), &shape2,
+                                       reinterpret_cast<void *>(data_type2), &input_tensor_data3,
+                                       reinterpret_cast<void *>(size3), &shape3, reinterpret_cast<void *>(data_type3)}))
+          .Outputs(outputs.pointer)
+          .Build();
+
+  auto run_context = context_holder.GetContext<KernelContext>();
+  auto funcs = KernelRegistry::GetInstance().FindKernelFuncs(kernel::kCalcCopyFlowAllocSizes);
+  ASSERT_NE(funcs, nullptr);
+  ASSERT_NE(funcs->outputs_creator, nullptr);
+  ASSERT_NE(funcs->run_func, nullptr);
+
+  ASSERT_EQ(funcs->outputs_creator(nullptr, run_context), ge::GRAPH_SUCCESS);
+  EXPECT_EQ(funcs->run_func(run_context), ge::GRAPH_SUCCESS);
+
+  auto alloc_sizes = run_context->GetOutputPointer<TypedContinuousVector<size_t>>(0U);
+  ASSERT_NE(alloc_sizes, nullptr);
+  EXPECT_EQ(alloc_sizes->GetSize(), output_num);
+  EXPECT_EQ(alloc_sizes->GetData()[0], 0U);     // device input
+  EXPECT_EQ(alloc_sizes->GetData()[1], 0U);     // small host input within limit
+  EXPECT_EQ(alloc_sizes->GetData()[2], size3);  // large host input exceeds limit
+
+  context_holder.FreeAll();
+}
+
+TEST_F(CopyFlowLaunchKernelTest, CalcCopyFlowAllocSizes_InputNumMismatch) {
+  auto tensor_holder1 = TensorFaker().Placement(kOnDeviceHbm).Shape({10, 20}).Build();
+  auto shape1 = tensor_holder1.GetTensor()->GetShape();
+  auto data_type1 = tensor_holder1.GetTensor()->GetDataType();
+  auto size1 = ge::RoundUp(ge::GetSizeInBytes(shape1.GetStorageShape().GetShapeSize(), data_type1), 512);
+  GertTensorData input_tensor_data1;
+  TensorUtils::RefTdToGtd(tensor_holder1.GetTensor()->GetTensorData(), -1, input_tensor_data1);
+
+  size_t output_num = 1;
+  auto launch_args = CreateLaunchArg(output_num, output_num);
+  auto outputs = OutputsHolder::Fake(1);
+  size_t fewer_inputs = static_cast<size_t>(kernel::CalcCopyFlowAllocSizesInputs::kAddrAndLengthStart) + 2;
+  auto context_holder = KernelRunContextFaker()
+                            .KernelIONum(fewer_inputs, 1)
+                            .Inputs(std::vector<void *>({reinterpret_cast<void *>(output_num), launch_args.get(),
+                                                         &input_tensor_data1, reinterpret_cast<void *>(size1)}))
+                            .Outputs(outputs.pointer)
+                            .Build();
+
+  auto run_context = context_holder.GetContext<KernelContext>();
+  auto funcs = KernelRegistry::GetInstance().FindKernelFuncs(kernel::kCalcCopyFlowAllocSizes);
+  ASSERT_NE(funcs, nullptr);
+  ASSERT_NE(funcs->outputs_creator, nullptr);
+  ASSERT_NE(funcs->run_func, nullptr);
+
+  ASSERT_EQ(funcs->outputs_creator(nullptr, run_context), ge::GRAPH_SUCCESS);
+  GertRuntimeStub runtime_stub;
+  runtime_stub.GetSlogStub().NoConsoleOut().SetLevelInfo();
+  EXPECT_EQ(funcs->run_func(run_context), ge::GRAPH_FAILED);
+
+  context_holder.FreeAll();
+}
+
+// 测试 UpdateLaunchArgsAndCopy(CopyFlowLaunchWithAllocatedAddrs) - 全部 device 输入，无需拷贝
+TEST_F(CopyFlowLaunchKernelTest, UpdateLaunchArgsAndCopy_AllDeviceInputs) {
+  auto tensor_holder1 = TensorFaker().Placement(kOnDeviceHbm).Shape({10, 20}).Build();
+  auto shape1 = tensor_holder1.GetTensor()->GetShape();
+  auto data_type1 = tensor_holder1.GetTensor()->GetDataType();
+  auto size1 = ge::RoundUp(ge::GetSizeInBytes(shape1.GetStorageShape().GetShapeSize(), data_type1), 512);
+
+  GertTensorData input_tensor_data1;
+  TensorUtils::RefTdToGtd(tensor_holder1.GetTensor()->GetTensorData(), -1, input_tensor_data1);
+
+  size_t input_num = 1;
+  size_t output_num = 1;
+  auto launch_args = CreateLaunchArg(input_num, output_num);
+
+  std::vector<std::vector<int32_t>> host_inputs_addr_index = {{0}};
+  size_t cvv_total_size = 0U;
+  auto const_index_data = GetContinuousVector2DByVector2D(host_inputs_addr_index, cvv_total_size);
+
+  auto alloc_addrs_holder = ContinuousVectorBuilder::Create<GertTensorData *>({nullptr});
+
+  auto outputs = OutputsHolder::Fake(1);
+  auto context_holder =
+      KernelRunContextFaker()
+          .KernelIONum(static_cast<size_t>(kernel::UpdateLaunchArgsAndCopyInputs::kAddrAndLengthStart) + 4, 1)
+          .Inputs(std::vector<void *>({reinterpret_cast<void *>(input_num), const_index_data.get(), launch_args.get(),
+                                       reinterpret_cast<void *>(0x11), alloc_addrs_holder.get(), &input_tensor_data1,
+                                       reinterpret_cast<void *>(size1), &shape1, reinterpret_cast<void *>(data_type1)}))
+          .Outputs(outputs.pointer)
+          .Build();
+
+  auto run_context = context_holder.GetContext<KernelContext>();
+  auto funcs = KernelRegistry::GetInstance().FindKernelFuncs(kernel::kUpdateLaunchArgsAndCopy);
+  ASSERT_NE(funcs, nullptr);
+  ASSERT_NE(funcs->outputs_creator, nullptr);
+  ASSERT_NE(funcs->run_func, nullptr);
+
+  ASSERT_EQ(funcs->outputs_creator(nullptr, run_context), ge::GRAPH_SUCCESS);
+  EXPECT_EQ(funcs->run_func(run_context), ge::GRAPH_SUCCESS);
+
+  auto addr_start = static_cast<size_t>(kernel::CopyFlowLaunchOutputs::kAddress);
+  auto tensor_data1 = run_context->GetOutputPointer<GertTensorData>(addr_start);
+  ASSERT_NE(tensor_data1, nullptr);
+  EXPECT_EQ(tensor_data1->GetAddr(), tensor_holder1.GetTensor()->GetAddr());
+  EXPECT_EQ(tensor_data1->GetSize(), tensor_holder1.GetTensor()->GetSize());
+  EXPECT_EQ(tensor_data1->GetPlacement(), kOnDeviceHbm);
+
+  context_holder.FreeAll();
+}
+
+TEST_F(CopyFlowLaunchKernelTest, UpdateLaunchArgsAndCopy_InputNumMismatch) {
+  auto tensor_holder1 = TensorFaker().Placement(kOnDeviceHbm).Shape({10, 20}).Build();
+  auto shape1 = tensor_holder1.GetTensor()->GetShape();
+  auto data_type1 = tensor_holder1.GetTensor()->GetDataType();
+  auto size1 = ge::RoundUp(ge::GetSizeInBytes(shape1.GetStorageShape().GetShapeSize(), data_type1), 512);
+
+  GertTensorData input_tensor_data1;
+  TensorUtils::RefTdToGtd(tensor_holder1.GetTensor()->GetTensorData(), -1, input_tensor_data1);
+
+  size_t input_num = 1;
+  auto launch_args = CreateLaunchArg(input_num, 1);
+
+  std::vector<std::vector<int32_t>> host_inputs_addr_index = {{0}};
+  size_t cvv_total_size = 0U;
+  auto const_index_data = GetContinuousVector2DByVector2D(host_inputs_addr_index, cvv_total_size);
+
+  auto alloc_addrs_holder = ContinuousVectorBuilder::Create<GertTensorData *>({nullptr});
+
+  auto outputs = OutputsHolder::Fake(1);
+  // 提供比预期少的输入数量
+  size_t fewer_inputs = static_cast<size_t>(kernel::UpdateLaunchArgsAndCopyInputs::kAddrAndLengthStart) + 2;
+  auto context_holder =
+      KernelRunContextFaker()
+          .KernelIONum(fewer_inputs, 1)
+          .Inputs(std::vector<void *>({reinterpret_cast<void *>(input_num), const_index_data.get(), launch_args.get(),
+                                       reinterpret_cast<void *>(0x11), alloc_addrs_holder.get(), &input_tensor_data1,
+                                       reinterpret_cast<void *>(size1)}))
+          .Outputs(outputs.pointer)
+          .Build();
+
+  auto run_context = context_holder.GetContext<KernelContext>();
+  auto funcs = KernelRegistry::GetInstance().FindKernelFuncs(kernel::kUpdateLaunchArgsAndCopy);
+  ASSERT_NE(funcs, nullptr);
+  ASSERT_NE(funcs->run_func, nullptr);
+
+  GertRuntimeStub runtime_stub;
+  runtime_stub.GetSlogStub().NoConsoleOut().SetLevelInfo();
+  EXPECT_EQ(funcs->run_func(run_context), ge::GRAPH_FAILED);
+
+  context_holder.FreeAll();
+}
+
+TEST_F(CopyFlowLaunchKernelTest, UpdateLaunchArgsAndCopy_OutputNumMismatch) {
+  auto tensor_holder1 = TensorFaker().Placement(kOnDeviceHbm).Shape({10, 20}).Build();
+  auto shape1 = tensor_holder1.GetTensor()->GetShape();
+  auto data_type1 = tensor_holder1.GetTensor()->GetDataType();
+  auto size1 = ge::RoundUp(ge::GetSizeInBytes(shape1.GetStorageShape().GetShapeSize(), data_type1), 512);
+
+  GertTensorData input_tensor_data1;
+  TensorUtils::RefTdToGtd(tensor_holder1.GetTensor()->GetTensorData(), -1, input_tensor_data1);
+
+  size_t input_num = 0;  // mismatch with output_num (1)
+  auto launch_args = CreateLaunchArg(1, 1);
+
+  std::vector<std::vector<int32_t>> host_inputs_addr_index = {{0}};
+  size_t cvv_total_size = 0U;
+  auto const_index_data = GetContinuousVector2DByVector2D(host_inputs_addr_index, cvv_total_size);
+
+  auto alloc_addrs_holder = ContinuousVectorBuilder::Create<GertTensorData *>({nullptr});
+
+  auto outputs = OutputsHolder::Fake(1);
+  auto context_holder =
+      KernelRunContextFaker()
+          .KernelIONum(static_cast<size_t>(kernel::UpdateLaunchArgsAndCopyInputs::kAddrAndLengthStart) + 4, 1)
+          .Inputs(std::vector<void *>({reinterpret_cast<void *>(input_num), const_index_data.get(), launch_args.get(),
+                                       reinterpret_cast<void *>(0x11), alloc_addrs_holder.get(), &input_tensor_data1,
+                                       reinterpret_cast<void *>(size1), &shape1, reinterpret_cast<void *>(data_type1)}))
+          .Outputs(outputs.pointer)
+          .Build();
+
+  auto run_context = context_holder.GetContext<KernelContext>();
+  auto funcs = KernelRegistry::GetInstance().FindKernelFuncs(kernel::kUpdateLaunchArgsAndCopy);
+  ASSERT_NE(funcs, nullptr);
+  ASSERT_NE(funcs->run_func, nullptr);
+
+  GertRuntimeStub runtime_stub;
+  runtime_stub.GetSlogStub().NoConsoleOut().SetLevelInfo();
+  EXPECT_EQ(funcs->run_func(run_context), ge::GRAPH_FAILED);
 
   context_holder.FreeAll();
 }

@@ -37,6 +37,7 @@ std::set<std::string> g_prune_nodes_white_list = {
     "CalcTensorSizeFromShape",
     "CalcTensorSizeFromStorage",
     "CalcUnalignedTensorSizeFromStorage",
+    "CalcDeviceCopySizes",
     "SplitTensor",
     "Const",
     "InferShape",
