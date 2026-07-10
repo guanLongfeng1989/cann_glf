@@ -2071,13 +2071,17 @@ TEST_F(GeApiTest, SessionApis_GraphNotExist_ReportE10062) {
 }
 
 static ge::Graph BuildSqueezeV3Graph() {
-  auto com_graph = MakeShared<ComputeGraph>("g1");
-  auto data1 = com_graph->AddNode(MakeShared<OpDesc>("data1", "Data"));
-  auto data2 = com_graph->AddNode(MakeShared<OpDesc>("data2", "Data"));
-  auto squeeze = com_graph->AddNode(MakeShared<OpDesc>("squeeze", "SqueezeV3"));
+  auto data1 = OP_CFG(DATA).InCnt(0).OutCnt(1).Build("data1");
+  auto data2 = OP_CFG(DATA).InCnt(0).OutCnt(1).Build("data2");
+  auto squeeze = OP_CFG("SqueezeV3").InCnt(2).OutCnt(1).Build("squeeze");
   squeeze->GetOpDesc()->AppendIrInput("x", kIrInputRequired);
   squeeze->GetOpDesc()->AppendIrInput("axes", kIrInputRequired);
-  auto net_output = com_graph->AddNode(MakeShared<OpDesc>("NetOutput", "NetOutput"));
+  auto net_output = OP_CFG(NETOUTPUT).InCnt(1).OutCnt(0).Build("netoutput");
+  auto com_graph = MakeShared<ComputeGraph>("g1");
+  com_graph->AddNode(data1);
+  com_graph->AddNode(data2);
+  com_graph->AddNode(squeeze);
+  com_graph->AddNode(net_output);
   GraphUtils::AddEdge(data1->GetOutDataAnchor(0), squeeze->GetInDataAnchor(0));
   GraphUtils::AddEdge(data2->GetOutDataAnchor(0), squeeze->GetInDataAnchor(1));
   GraphUtils::AddEdge(squeeze->GetOutDataAnchor(0), net_output->GetInDataAnchor(0));
@@ -2088,6 +2092,7 @@ static ge::Graph BuildSqueezeV3Graph() {
 
 TEST_F(GeApiTest, whole_graph_jit_compile_load_execute) {
   mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
+  dlog_setlevel(GE_MODULE_NAME, DLOG_INFO, 0);
   auto ascend_path = EnvPath().GetAscendInstallPath();
   char old_opp[MMPA_MAX_PATH] = {'\0'}, old_ld[MMPA_MAX_PATH] = {'\0'};
   mmGetEnv("ASCEND_OPP_PATH", old_opp, MMPA_MAX_PATH);
@@ -2119,12 +2124,14 @@ TEST_F(GeApiTest, whole_graph_jit_compile_load_execute) {
     EXPECT_EQ(SUCCESS, session.ExecuteGraphWithStreamAsync(graph_id, nullptr, gert_inputs, gert_outputs));
   }
   unsetenv("AUTOFUSE_FLAGS");
+  dlog_setlevel(GE_MODULE_NAME, DLOG_ERROR, 0);
   mmSetEnv("ASCEND_OPP_PATH", old_opp, 1);
   mmSetEnv("LD_LIBRARY_PATH", old_ld, 1);
 }
 
 TEST_F(GeApiTest, whole_graph_jit_build_run_graph) {
   mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
+  dlog_setlevel(GE_MODULE_NAME, DLOG_INFO, 0);
   auto ascend_path = EnvPath().GetAscendInstallPath();
   char old_opp[MMPA_MAX_PATH] = {'\0'}, old_ld[MMPA_MAX_PATH] = {'\0'};
   mmGetEnv("ASCEND_OPP_PATH", old_opp, MMPA_MAX_PATH);
@@ -2159,6 +2166,7 @@ TEST_F(GeApiTest, whole_graph_jit_build_run_graph) {
     EXPECT_EQ(session.RunGraph(graph_id, inputs, outputs), SUCCESS);
   }
   unsetenv("AUTOFUSE_FLAGS");
+  dlog_setlevel(GE_MODULE_NAME, DLOG_ERROR, 0);
   mmSetEnv("ASCEND_OPP_PATH", old_opp, 1);
   mmSetEnv("LD_LIBRARY_PATH", old_ld, 1);
 }
