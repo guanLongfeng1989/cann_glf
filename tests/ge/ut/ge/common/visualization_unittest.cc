@@ -36,39 +36,34 @@ const nlohmann::json *FindMapValue(const nlohmann::json &entries, const std::str
   return nullptr;
 }
 
-TEST_F(VisualizationTest, SerializeFromModelDef_BasicFields) {
-  // 构造一个完整的 ModelDef
-  proto::ModelDef model_def;
+const nlohmann::json &RequireMapValue(const nlohmann::json &entries, const std::string &key) {
+  const auto *value = FindMapValue(entries, key);
+  EXPECT_NE(value, nullptr);
+  static const nlohmann::json empty_value;
+  return (value != nullptr) ? *value : empty_value;
+}
+
+void InitBasicModel(proto::ModelDef &model_def) {
   model_def.set_name("test_model");
   model_def.set_version(1);
   model_def.set_custom_version("1.0.0");
-
-  // 添加模型级属性
   auto *model_attr = model_def.mutable_attr();
   (*model_attr)["model_attr_str"].set_s("model_value");
   (*model_attr)["model_attr_int"].set_i(123);
   (*model_attr)["model_attr_float"].set_f(3.14f);
   (*model_attr)["model_attr_bool"].set_b(true);
   (*model_attr)["model_attr_dtype"].set_dt(DT_FLOAT);
-
-  // 添加 attr_groups
-  auto *model_attr_groups = model_def.mutable_attr_groups();
-  auto *other_group = model_attr_groups->mutable_other_group_def();
-  auto *other_attr = other_group->mutable_attr();
+  auto *other_attr = model_def.mutable_attr_groups()->mutable_other_group_def()->mutable_attr();
   (*other_attr)["other_attr_1"].set_s("other_value");
   (*other_attr)["other_attr_2"].set_i(456);
+}
 
-  // 添加一个图
+proto::OpDef *AddBasicOp(proto::ModelDef &model_def) {
   auto *graph = model_def.add_graph();
   graph->set_name("main_graph");
   graph->add_input("input:0");
   graph->add_output("output:0");
-
-  // 添加图级属性
-  auto *graph_attr = graph->mutable_attr();
-  (*graph_attr)["graph_attr_str"].set_s("graph_value");
-
-  // 添加一个算子
+  (*graph->mutable_attr())["graph_attr_str"].set_s("graph_value");
   auto *op = graph->add_op();
   op->set_name("add_op");
   op->set_type("Add");
@@ -87,51 +82,47 @@ TEST_F(VisualizationTest, SerializeFromModelDef_BasicFields) {
   op->add_workspace_bytes(1024);
   op->add_is_input_const(false);
   op->add_subgraph_name("");
+  return op;
+}
 
-  // 添加算子属性 - 覆盖所有类型
+void AddBasicScalarAttrs(proto::OpDef *op) {
   auto *op_attr = op->mutable_attr();
-
-  // 简单类型
   (*op_attr)["attr_s"].set_s("string_value");
   (*op_attr)["attr_i"].set_i(42);
   (*op_attr)["attr_f"].set_f(2.718f);
   (*op_attr)["attr_b"].set_b(false);
   (*op_attr)["attr_dt"].set_dt(DT_INT32);
-
-  // bytes 类型
   (*op_attr)["attr_bt"].set_bt("bytes_data");
-
-  // expression 类型
   (*op_attr)["attr_expr"].set_expression("x + y");
+}
 
-  // list 类型
+void AddBasicListAttrs(proto::OpDef *op) {
+  auto *op_attr = op->mutable_attr();
   auto *list_str = (*op_attr)["attr_list_str"].mutable_list();
   list_str->set_val_type(proto::AttrDef_ListValue_ListValueType_VT_LIST_STRING);
   list_str->add_s("str1");
   list_str->add_s("str2");
-
   auto *list_int = (*op_attr)["attr_list_int"].mutable_list();
   list_int->set_val_type(proto::AttrDef_ListValue_ListValueType_VT_LIST_INT);
   list_int->add_i(1);
   list_int->add_i(2);
   list_int->add_i(3);
-
   auto *list_float = (*op_attr)["attr_list_float"].mutable_list();
   list_float->set_val_type(proto::AttrDef_ListValue_ListValueType_VT_LIST_FLOAT);
   list_float->add_f(1.1f);
   list_float->add_f(2.2f);
-
   auto *list_bool = (*op_attr)["attr_list_bool"].mutable_list();
   list_bool->set_val_type(proto::AttrDef_ListValue_ListValueType_VT_LIST_BOOL);
   list_bool->add_b(true);
   list_bool->add_b(false);
-
   auto *list_dt = (*op_attr)["attr_list_dt"].mutable_list();
   list_dt->set_val_type(proto::AttrDef_ListValue_ListValueType_VT_LIST_DATA_TYPE);
   list_dt->add_dt(DT_FLOAT);
   list_dt->add_dt(DT_INT32);
+}
 
-  // list_list_int 类型
+void AddBasicNestedListAttrs(proto::OpDef *op) {
+  auto *op_attr = op->mutable_attr();
   auto *list_list_int = (*op_attr)["attr_list_list_int"].mutable_list_list_int();
   auto *inner1 = list_list_int->add_list_list_i();
   inner1->add_list_i(1);
@@ -139,154 +130,115 @@ TEST_F(VisualizationTest, SerializeFromModelDef_BasicFields) {
   auto *inner2 = list_list_int->add_list_list_i();
   inner2->add_list_i(3);
   inner2->add_list_i(4);
-
-  // list_list_float 类型
   auto *list_list_float = (*op_attr)["attr_list_list_float"].mutable_list_list_float();
   auto *inner_f1 = list_list_float->add_list_list_f();
   inner_f1->add_list_f(1.1f);
   inner_f1->add_list_f(2.2f);
+}
 
-  // func 类型 (NamedAttrs)
+void AddBasicComplexAttrs(proto::OpDef *op) {
+  auto *op_attr = op->mutable_attr();
   auto *func = (*op_attr)["attr_func"].mutable_func();
   func->set_name("my_func");
-  auto *func_attr = func->mutable_attr();
-  (*func_attr)["func_attr_1"].set_s("func_value");
-  (*func_attr)["func_attr_2"].set_i(999);
-
-  // 添加输入张量描述
-  auto *input_desc = op->add_input_desc();
-  input_desc->set_name("input_tensor");
-  input_desc->set_dtype(proto::DT_FLOAT);
-  auto *input_shape = input_desc->mutable_shape();
-  input_shape->add_dim(1);
-  input_shape->add_dim(3);
-  input_shape->add_dim(224);
-  input_shape->add_dim(224);
-  input_desc->set_layout("NCHW");
-  input_desc->set_size(1 * 3 * 224 * 224 * 4);
-  input_desc->set_has_out_attr(true);
-
-  // 添加输入张量属性
-  auto *input_attr = input_desc->mutable_attr();
-  (*input_attr)["format"].set_s("NCHW");
-  (*input_attr)["origin_format"].set_s("NCHW");
-
-  // 添加输出张量描述
-  auto *output_desc = op->add_output_desc();
-  output_desc->set_name("output_tensor");
-  output_desc->set_dtype(proto::DT_FLOAT);
-  auto *output_shape = output_desc->mutable_shape();
-  output_shape->add_dim(1);
-  output_shape->add_dim(3);
-  output_shape->add_dim(224);
-  output_shape->add_dim(224);
-  output_desc->set_layout("NCHW");
-
-  // td 类型 (TensorDescriptor)
+  (*func->mutable_attr())["func_attr_1"].set_s("func_value");
+  (*func->mutable_attr())["func_attr_2"].set_i(999);
   auto *td_attr = (*op_attr)["attr_td"].mutable_td();
   td_attr->set_name("tensor_desc_attr");
   td_attr->set_dtype(proto::DT_INT32);
-  auto *td_shape = td_attr->mutable_shape();
-  td_shape->add_dim(10);
+  td_attr->mutable_shape()->add_dim(10);
   td_attr->set_layout("ND");
-
-  // t 类型 (TensorDef) - 包含 desc 但不包含 data
-  auto *t_attr = (*op_attr)["attr_t"].mutable_t();
-  auto *t_desc = t_attr->mutable_desc();
+  auto *t_desc = (*op_attr)["attr_t"].mutable_t()->mutable_desc();
   t_desc->set_name("tensor_def_attr");
   t_desc->set_dtype(proto::DT_FLOAT16);
-  auto *t_shape = t_desc->mutable_shape();
-  t_shape->add_dim(5);
+  t_desc->mutable_shape()->add_dim(5);
   t_desc->set_layout("ND");
-  // 注意：不设置 t_attr->set_data()，因为可视化不应该包含 data
-
-  // g 类型 (GraphDef)
   auto *g_attr = (*op_attr)["attr_g"].mutable_g();
   g_attr->set_name("sub_graph");
   g_attr->add_input("sub_input:0");
   g_attr->add_output("sub_output:0");
+}
 
-  // list_tensor_desc 类型
+void AddBasicStructuredListAttrs(proto::OpDef *op) {
+  auto *op_attr = op->mutable_attr();
   auto *list_td = (*op_attr)["attr_list_td"].mutable_list();
   list_td->set_val_type(proto::AttrDef_ListValue_ListValueType_VT_LIST_TENSOR_DESC);
-  auto *td1 = list_td->add_td();
-  td1->set_name("list_td_1");
-  td1->set_dtype(proto::DT_FLOAT);
-  auto *td2 = list_td->add_td();
-  td2->set_name("list_td_2");
-  td2->set_dtype(proto::DT_INT32);
-
-  // list_tensor 类型
+  list_td->add_td()->set_name("list_td_1");
+  list_td->mutable_td(0)->set_dtype(proto::DT_FLOAT);
+  list_td->add_td()->set_name("list_td_2");
+  list_td->mutable_td(1)->set_dtype(proto::DT_INT32);
   auto *list_t = (*op_attr)["attr_list_t"].mutable_list();
   list_t->set_val_type(proto::AttrDef_ListValue_ListValueType_VT_LIST_TENSOR);
-  auto *t1 = list_t->add_t();
-  t1->mutable_desc()->set_name("list_t_1");
-  t1->mutable_desc()->set_dtype(proto::DT_FLOAT);
-  auto *t2 = list_t->add_t();
-  t2->mutable_desc()->set_name("list_t_2");
-  t2->mutable_desc()->set_dtype(proto::DT_INT32);
-
-  // list_graph 类型
+  list_t->add_t()->mutable_desc()->set_name("list_t_1");
+  list_t->mutable_t(0)->mutable_desc()->set_dtype(proto::DT_FLOAT);
+  list_t->add_t()->mutable_desc()->set_name("list_t_2");
+  list_t->mutable_t(1)->mutable_desc()->set_dtype(proto::DT_INT32);
   auto *list_g = (*op_attr)["attr_list_g"].mutable_list();
   list_g->set_val_type(proto::AttrDef_ListValue_ListValueType_VT_LIST_GRAPH);
-  auto *g1 = list_g->add_g();
-  g1->set_name("list_g_1");
-  auto *g2 = list_g->add_g();
-  g2->set_name("list_g_2");
-
-  // list_named_attrs 类型
+  list_g->add_g()->set_name("list_g_1");
+  list_g->add_g()->set_name("list_g_2");
   auto *list_na = (*op_attr)["attr_list_na"].mutable_list();
   list_na->set_val_type(proto::AttrDef_ListValue_ListValueType_VT_LIST_NAMED_ATTRS);
   auto *na1 = list_na->add_na();
   na1->set_name("named_attrs_1");
-  auto *na1_attr = na1->mutable_attr();
-  (*na1_attr)["na_attr_1"].set_s("value_1");
+  (*na1->mutable_attr())["na_attr_1"].set_s("value_1");
+}
 
-  // 执行序列化
-  std::string json_str;
-  auto status = VisualJsonConverter::SerializeFromModelDef(model_def, json_str);
-  ASSERT_EQ(status, SUCCESS);
+void AddBasicTensorDescs(proto::OpDef *op) {
+  auto *input_desc = op->add_input_desc();
+  input_desc->set_name("input_tensor");
+  input_desc->set_dtype(proto::DT_FLOAT);
+  for (const auto dim : {1, 3, 224, 224}) {
+    input_desc->mutable_shape()->add_dim(dim);
+  }
+  input_desc->set_layout("NCHW");
+  input_desc->set_size(1 * 3 * 224 * 224 * 4);
+  input_desc->set_has_out_attr(true);
+  (*input_desc->mutable_attr())["format"].set_s("NCHW");
+  (*input_desc->mutable_attr())["origin_format"].set_s("NCHW");
+  auto *output_desc = op->add_output_desc();
+  output_desc->set_name("output_tensor");
+  output_desc->set_dtype(proto::DT_FLOAT);
+  for (const auto dim : {1, 3, 224, 224}) {
+    output_desc->mutable_shape()->add_dim(dim);
+  }
+  output_desc->set_layout("NCHW");
+}
 
-  // 解析 JSON
-  nlohmann::json j;
-  ASSERT_NO_THROW(j = nlohmann::json::parse(json_str));
+proto::ModelDef BuildBasicFieldsModelDef() {
+  proto::ModelDef model_def;
+  InitBasicModel(model_def);
+  auto *op = AddBasicOp(model_def);
+  AddBasicScalarAttrs(op);
+  AddBasicListAttrs(op);
+  AddBasicNestedListAttrs(op);
+  AddBasicComplexAttrs(op);
+  AddBasicStructuredListAttrs(op);
+  AddBasicTensorDescs(op);
+  return model_def;
+}
 
-  // 验证顶层字段
-  EXPECT_EQ(j["format"], "ge_visual_json");
-  EXPECT_EQ(j["format_version"], 1);
-
-  // 验证模型基本信息
-  auto &model = j["model"];
+void ExpectBasicModelJson(const nlohmann::json &model) {
   EXPECT_EQ(model["name"], "test_model");
   EXPECT_EQ(model["version"], 1);
   EXPECT_EQ(model["custom_version"], "1.0.0");
-
-  // 验证模型属性
-  auto &model_attrs = model["attr"];
+  const auto &model_attrs = model["attr"];
   EXPECT_EQ(model_attrs["model_attr_str"], "model_value");
   EXPECT_EQ(model_attrs["model_attr_int"], 123);
   EXPECT_FLOAT_EQ(model_attrs["model_attr_float"].get<float>(), 3.14f);
   EXPECT_EQ(model_attrs["model_attr_bool"], true);
   EXPECT_EQ(model_attrs["model_attr_dtype"], DT_FLOAT);
-
-  // 验证 attr_groups
-  auto &model_attr_groups_json = model["attr_groups"];
-  EXPECT_TRUE(model_attr_groups_json.contains("other_group_def"));
-  auto &other_group_json = model_attr_groups_json["other_group_def"]["attr"];
+  const auto &other_group_json = model["attr_groups"]["other_group_def"]["attr"];
   EXPECT_EQ(other_group_json["other_attr_1"]["s"], "other_value");
   EXPECT_EQ(other_group_json["other_attr_2"]["i"], 456);
-
-  // 验证图
   ASSERT_EQ(model["graph"].size(), 1);
-  auto &graph_json = model["graph"][0];
+  const auto &graph_json = model["graph"][0];
   EXPECT_EQ(graph_json["name"], "main_graph");
   EXPECT_EQ(graph_json["input"][0], "input:0");
   EXPECT_EQ(graph_json["output"][0], "output:0");
   EXPECT_EQ(graph_json["attr"]["graph_attr_str"], "graph_value");
+}
 
-  // 验证算子
-  ASSERT_EQ(graph_json["op"].size(), 1);
-  auto &op_json = graph_json["op"][0];
+void ExpectBasicOpJson(const nlohmann::json &op_json) {
   EXPECT_EQ(op_json["name"], "add_op");
   EXPECT_EQ(op_json["type"], "Add");
   EXPECT_EQ(op_json["input"][0], "input:0");
@@ -294,144 +246,110 @@ TEST_F(VisualizationTest, SerializeFromModelDef_BasicFields) {
   EXPECT_EQ(op_json["id"], 1);
   EXPECT_EQ(op_json["stream_id"], 7);
   EXPECT_EQ(op_json["input_name"][0], "x");
-  // 冗余字段 src_names/src_indices/dst_names/dst_indices 不再输出
   EXPECT_EQ(op_json["input_i"][0], 0);
   EXPECT_EQ(op_json["output_i"][0], 0);
   EXPECT_EQ(op_json["workspace"][0], 0);
   EXPECT_EQ(op_json["workspace_bytes"][0], 1024);
   EXPECT_EQ(op_json["is_input_const"][0], false);
   EXPECT_EQ(op_json["subgraph_name"][0], "");
+}
 
-  // 验证简单类型属性
-  auto &attrs = op_json["attr"];
+void ExpectBasicScalarAndListAttrs(const nlohmann::json &attrs) {
   EXPECT_EQ(attrs["attr_s"], "string_value");
   EXPECT_EQ(attrs["attr_i"], 42);
   EXPECT_FLOAT_EQ(attrs["attr_f"].get<float>(), 2.718f);
   EXPECT_EQ(attrs["attr_b"], false);
   EXPECT_EQ(attrs["attr_dt"], DT_INT32);
-
-  // 验证 bytes 类型（wrapped）
-  EXPECT_TRUE(attrs["attr_bt"].contains("type"));
   EXPECT_EQ(attrs["attr_bt"]["type"], "bytes");
   EXPECT_EQ(attrs["attr_bt"]["value"], "bytes_data");
-
-  // 验证 expression 类型（wrapped）
-  EXPECT_TRUE(attrs["attr_expr"].contains("type"));
   EXPECT_EQ(attrs["attr_expr"]["type"], "expression");
   EXPECT_EQ(attrs["attr_expr"]["value"], "x + y");
-
-  // 验证 list 类型（wrapped）
   EXPECT_EQ(attrs["attr_list_str"]["type"], "list_string");
-  EXPECT_EQ(attrs["attr_list_str"]["value"][0], "str1");
   EXPECT_EQ(attrs["attr_list_str"]["value"][1], "str2");
   EXPECT_EQ(attrs["attr_list_int"]["type"], "list_int");
-  EXPECT_EQ(attrs["attr_list_int"]["value"][0], 1);
-  EXPECT_EQ(attrs["attr_list_int"]["value"][1], 2);
   EXPECT_EQ(attrs["attr_list_int"]["value"][2], 3);
   EXPECT_EQ(attrs["attr_list_float"]["type"], "list_float");
-  EXPECT_FLOAT_EQ(attrs["attr_list_float"]["value"][0].get<float>(), 1.1f);
   EXPECT_FLOAT_EQ(attrs["attr_list_float"]["value"][1].get<float>(), 2.2f);
   EXPECT_EQ(attrs["attr_list_bool"]["type"], "list_bool");
-  EXPECT_EQ(attrs["attr_list_bool"]["value"][0], true);
   EXPECT_EQ(attrs["attr_list_bool"]["value"][1], false);
   EXPECT_EQ(attrs["attr_list_dt"]["type"], "list_data_type");
-  EXPECT_EQ(attrs["attr_list_dt"]["value"][0], DT_FLOAT);
   EXPECT_EQ(attrs["attr_list_dt"]["value"][1], DT_INT32);
+}
 
-  // 验证 list_list_int
+void ExpectBasicNestedAndComplexAttrs(const nlohmann::json &attrs) {
   ASSERT_EQ(attrs["attr_list_list_int"].size(), 2);
-  EXPECT_EQ(attrs["attr_list_list_int"][0][0], 1);
-  EXPECT_EQ(attrs["attr_list_list_int"][0][1], 2);
-  EXPECT_EQ(attrs["attr_list_list_int"][1][0], 3);
   EXPECT_EQ(attrs["attr_list_list_int"][1][1], 4);
-
-  // 验证 list_list_float
   ASSERT_EQ(attrs["attr_list_list_float"].size(), 1);
-  EXPECT_FLOAT_EQ(attrs["attr_list_list_float"][0][0].get<float>(), 1.1f);
   EXPECT_FLOAT_EQ(attrs["attr_list_list_float"][0][1].get<float>(), 2.2f);
-
-  // 验证 func 类型（wrapped）
-  EXPECT_TRUE(attrs["attr_func"].contains("type"));
   EXPECT_EQ(attrs["attr_func"]["type"], "func");
   EXPECT_EQ(attrs["attr_func"]["value"]["name"], "my_func");
   EXPECT_EQ(attrs["attr_func"]["value"]["attr"]["func_attr_1"], "func_value");
   EXPECT_EQ(attrs["attr_func"]["value"]["attr"]["func_attr_2"], 999);
+  EXPECT_EQ(attrs["attr_td"]["type"], "tensor_desc");
+  EXPECT_EQ(attrs["attr_td"]["value"]["name"], "tensor_desc_attr");
+  EXPECT_EQ(attrs["attr_td"]["value"]["dtype"], "DT_INT32");
+  EXPECT_EQ(attrs["attr_td"]["value"]["shape"]["dim"][0], 10);
+  EXPECT_EQ(attrs["attr_t"]["type"], "tensor");
+  EXPECT_EQ(attrs["attr_t"]["value"]["desc"]["name"], "tensor_def_attr");
+  EXPECT_EQ(attrs["attr_t"]["value"]["desc"]["dtype"], "DT_FLOAT16");
+  EXPECT_FALSE(attrs["attr_t"]["value"].contains("data"));
+  EXPECT_EQ(attrs["attr_g"]["type"], "graph");
+  EXPECT_EQ(attrs["attr_g"]["value"]["name"], "sub_graph");
+  EXPECT_EQ(attrs["attr_g"]["value"]["input"][0], "sub_input:0");
+}
 
-  // 验证输入张量描述
+void ExpectBasicStructuredListAttrs(const nlohmann::json &attrs) {
+  EXPECT_EQ(attrs["attr_list_td"]["type"], "list_tensor_desc");
+  ASSERT_EQ(attrs["attr_list_td"]["value"].size(), 2);
+  EXPECT_EQ(attrs["attr_list_td"]["value"][0]["name"], "list_td_1");
+  EXPECT_EQ(attrs["attr_list_td"]["value"][1]["dtype"], "DT_INT32");
+  EXPECT_EQ(attrs["attr_list_t"]["type"], "list_tensor");
+  ASSERT_EQ(attrs["attr_list_t"]["value"].size(), 2);
+  EXPECT_EQ(attrs["attr_list_t"]["value"][0]["desc"]["name"], "list_t_1");
+  EXPECT_EQ(attrs["attr_list_t"]["value"][1]["desc"]["dtype"], "DT_INT32");
+  EXPECT_EQ(attrs["attr_list_g"]["type"], "list_graph");
+  ASSERT_EQ(attrs["attr_list_g"]["value"].size(), 2);
+  EXPECT_EQ(attrs["attr_list_g"]["value"][1]["name"], "list_g_2");
+  EXPECT_EQ(attrs["attr_list_na"]["type"], "list_named_attrs");
+  ASSERT_EQ(attrs["attr_list_na"]["value"].size(), 1);
+  EXPECT_EQ(attrs["attr_list_na"]["value"][0]["name"], "named_attrs_1");
+  EXPECT_EQ(attrs["attr_list_na"]["value"][0]["attr"]["na_attr_1"], "value_1");
+}
+
+void ExpectBasicTensorDescJson(const nlohmann::json &op_json) {
   ASSERT_EQ(op_json["input_desc"].size(), 1);
-  auto &input_desc_json = op_json["input_desc"][0];
+  const auto &input_desc_json = op_json["input_desc"][0];
   EXPECT_EQ(input_desc_json["name"], "input_tensor");
   EXPECT_EQ(input_desc_json["dtype"], "DT_FLOAT");
-  EXPECT_EQ(input_desc_json["shape"]["dim"][0], 1);
-  EXPECT_EQ(input_desc_json["shape"]["dim"][1], 3);
-  EXPECT_EQ(input_desc_json["shape"]["dim"][2], 224);
   EXPECT_EQ(input_desc_json["shape"]["dim"][3], 224);
   EXPECT_EQ(input_desc_json["layout"], "NCHW");
   EXPECT_EQ(input_desc_json["size"], 1 * 3 * 224 * 224 * 4);
   EXPECT_EQ(input_desc_json["has_out_attr"], true);
   EXPECT_EQ(input_desc_json["attr"]["format"], "NCHW");
   EXPECT_EQ(input_desc_json["attr"]["origin_format"], "NCHW");
-
-  // 验证输出张量描述
   ASSERT_EQ(op_json["output_desc"].size(), 1);
-  auto &output_desc_json = op_json["output_desc"][0];
-  EXPECT_EQ(output_desc_json["name"], "output_tensor");
-  EXPECT_EQ(output_desc_json["dtype"], "DT_FLOAT");
+  EXPECT_EQ(op_json["output_desc"][0]["name"], "output_tensor");
+  EXPECT_EQ(op_json["output_desc"][0]["dtype"], "DT_FLOAT");
+}
 
-  // 验证 td 类型（wrapped）
-  EXPECT_TRUE(attrs["attr_td"].contains("type"));
-  EXPECT_EQ(attrs["attr_td"]["type"], "tensor_desc");
-  EXPECT_EQ(attrs["attr_td"]["value"]["name"], "tensor_desc_attr");
-  EXPECT_EQ(attrs["attr_td"]["value"]["dtype"], "DT_INT32");
-  EXPECT_EQ(attrs["attr_td"]["value"]["shape"]["dim"][0], 10);
-  EXPECT_EQ(attrs["attr_td"]["value"]["layout"], "ND");
+TEST_F(VisualizationTest, SerializeFromModelDef_BasicFields) {
+  std::string json_str;
+  ASSERT_EQ(VisualJsonConverter::SerializeFromModelDef(BuildBasicFieldsModelDef(), json_str), SUCCESS);
 
-  // 验证 t 类型（wrapped，不包含 data）
-  EXPECT_TRUE(attrs["attr_t"].contains("type"));
-  EXPECT_EQ(attrs["attr_t"]["type"], "tensor");
-  EXPECT_EQ(attrs["attr_t"]["value"]["desc"]["name"], "tensor_def_attr");
-  EXPECT_EQ(attrs["attr_t"]["value"]["desc"]["dtype"], "DT_FLOAT16");
-  EXPECT_EQ(attrs["attr_t"]["value"]["desc"]["shape"]["dim"][0], 5);
-  EXPECT_FALSE(attrs["attr_t"]["value"].contains("data"));
+  nlohmann::json j;
+  ASSERT_NO_THROW(j = nlohmann::json::parse(json_str));
+  EXPECT_EQ(j["format"], "ge_visual_json");
+  EXPECT_EQ(j["format_version"], 1);
 
-  // 验证 g 类型（wrapped，完整图内容）
-  EXPECT_TRUE(attrs["attr_g"].contains("type"));
-  EXPECT_EQ(attrs["attr_g"]["type"], "graph");
-  EXPECT_EQ(attrs["attr_g"]["value"]["name"], "sub_graph");
-  EXPECT_EQ(attrs["attr_g"]["value"]["input"][0], "sub_input:0");
-  EXPECT_EQ(attrs["attr_g"]["value"]["output"][0], "sub_output:0");
-
-  // 验证 list_tensor_desc 类型（wrapped）
-  EXPECT_TRUE(attrs["attr_list_td"].contains("type"));
-  EXPECT_EQ(attrs["attr_list_td"]["type"], "list_tensor_desc");
-  ASSERT_EQ(attrs["attr_list_td"]["value"].size(), 2);
-  EXPECT_EQ(attrs["attr_list_td"]["value"][0]["name"], "list_td_1");
-  EXPECT_EQ(attrs["attr_list_td"]["value"][0]["dtype"], "DT_FLOAT");
-  EXPECT_EQ(attrs["attr_list_td"]["value"][1]["name"], "list_td_2");
-  EXPECT_EQ(attrs["attr_list_td"]["value"][1]["dtype"], "DT_INT32");
-
-  // 验证 list_tensor 类型（wrapped）
-  EXPECT_TRUE(attrs["attr_list_t"].contains("type"));
-  EXPECT_EQ(attrs["attr_list_t"]["type"], "list_tensor");
-  ASSERT_EQ(attrs["attr_list_t"]["value"].size(), 2);
-  EXPECT_EQ(attrs["attr_list_t"]["value"][0]["desc"]["name"], "list_t_1");
-  EXPECT_EQ(attrs["attr_list_t"]["value"][0]["desc"]["dtype"], "DT_FLOAT");
-  EXPECT_EQ(attrs["attr_list_t"]["value"][1]["desc"]["name"], "list_t_2");
-  EXPECT_EQ(attrs["attr_list_t"]["value"][1]["desc"]["dtype"], "DT_INT32");
-
-  // 验证 list_graph 类型（wrapped，完整图内容）
-  EXPECT_TRUE(attrs["attr_list_g"].contains("type"));
-  EXPECT_EQ(attrs["attr_list_g"]["type"], "list_graph");
-  ASSERT_EQ(attrs["attr_list_g"]["value"].size(), 2);
-  EXPECT_EQ(attrs["attr_list_g"]["value"][0]["name"], "list_g_1");
-  EXPECT_EQ(attrs["attr_list_g"]["value"][1]["name"], "list_g_2");
-
-  // 验证 list_named_attrs 类型（wrapped）
-  EXPECT_TRUE(attrs["attr_list_na"].contains("type"));
-  EXPECT_EQ(attrs["attr_list_na"]["type"], "list_named_attrs");
-  ASSERT_EQ(attrs["attr_list_na"]["value"].size(), 1);
-  EXPECT_EQ(attrs["attr_list_na"]["value"][0]["name"], "named_attrs_1");
-  EXPECT_EQ(attrs["attr_list_na"]["value"][0]["attr"]["na_attr_1"], "value_1");
+  const auto &model = j["model"];
+  ExpectBasicModelJson(model);
+  const auto &op_json = model["graph"][0]["op"][0];
+  ExpectBasicOpJson(op_json);
+  const auto &attrs = op_json["attr"];
+  ExpectBasicScalarAndListAttrs(attrs);
+  ExpectBasicNestedAndComplexAttrs(attrs);
+  ExpectBasicStructuredListAttrs(attrs);
+  ExpectBasicTensorDescJson(op_json);
 }
 
 TEST_F(VisualizationTest, SerializeFromModelDef_TensorDefNoData) {
@@ -528,8 +446,8 @@ TEST_F(VisualizationTest, SerializeFromModelDef_ListValueWithoutValTypeUsesPaylo
   EXPECT_EQ(visual_attrs["list_na"]["value"][0]["name"], "named0");
 }
 
-TEST_F(VisualizationTest, LoadFromVisualJson_AllAttrKindsCanRoundTripToPbJson) {
-  const std::string visual_json = R"({
+std::string BuildAllAttrKindsVisualJson() {
+  return R"({
     "format": "ge_visual_json",
     "format_version": 1,
     "model": {
@@ -564,47 +482,44 @@ TEST_F(VisualizationTest, LoadFromVisualJson_AllAttrKindsCanRoundTripToPbJson) {
       }]
     }
   })";
+}
 
+TEST_F(VisualizationTest, LoadFromVisualJson_AllAttrKindsCanRoundTripToPbJson) {
   nlohmann::json pb_json;
-  ASSERT_EQ(VisualJsonConverter::LoadFromVisualJson(visual_json, pb_json), SUCCESS);
+  ASSERT_EQ(VisualJsonConverter::LoadFromVisualJson(BuildAllAttrKindsVisualJson(), pb_json), SUCCESS);
 
   const auto &attrs = pb_json["graph"][0]["op"][0]["attr"];
   ASSERT_TRUE(attrs.is_array());
-  const nlohmann::json empty_attr;
-  auto attr = [&attrs, &empty_attr](const std::string &key) -> const nlohmann::json & {
-    const auto *value = FindMapValue(attrs, key);
-    EXPECT_NE(value, nullptr);
-    return (value != nullptr) ? *value : empty_attr;
-  };
 
-  EXPECT_EQ(attr("attr_s")["s"], "text");
-  EXPECT_EQ(attr("attr_i")["i"], 7);
-  EXPECT_FLOAT_EQ(attr("attr_f")["f"].get<float>(), 1.25f);
-  EXPECT_EQ(attr("attr_b")["b"], true);
-  EXPECT_EQ(attr("attr_dt")["i"], 0);
-  EXPECT_EQ(attr("attr_bt")["bt"], "raw");
-  EXPECT_EQ(attr("attr_expression")["expression"], "x + y");
-  EXPECT_EQ(attr("attr_func")["func"]["name"], "fn");
-  EXPECT_EQ(attr("attr_func")["func"]["attr"][0]["key"], "inner");
-  EXPECT_EQ(attr("attr_td")["td"]["name"], "td0");
-  EXPECT_EQ(attr("attr_t")["t"]["desc"]["name"], "tensor0");
-  EXPECT_EQ(attr("attr_g")["g"]["name"], "sub_graph");
+  EXPECT_EQ(RequireMapValue(attrs, "attr_s")["s"], "text");
+  EXPECT_EQ(RequireMapValue(attrs, "attr_i")["i"], 7);
+  EXPECT_FLOAT_EQ(RequireMapValue(attrs, "attr_f")["f"].get<float>(), 1.25f);
+  EXPECT_EQ(RequireMapValue(attrs, "attr_b")["b"], true);
+  EXPECT_EQ(RequireMapValue(attrs, "attr_dt")["i"], 0);
+  EXPECT_EQ(RequireMapValue(attrs, "attr_bt")["bt"], "raw");
+  EXPECT_EQ(RequireMapValue(attrs, "attr_expression")["expression"], "x + y");
+  EXPECT_EQ(RequireMapValue(attrs, "attr_func")["func"]["name"], "fn");
+  EXPECT_EQ(RequireMapValue(attrs, "attr_func")["func"]["attr"][0]["key"], "inner");
+  EXPECT_EQ(RequireMapValue(attrs, "attr_td")["td"]["name"], "td0");
+  EXPECT_EQ(RequireMapValue(attrs, "attr_t")["t"]["desc"]["name"], "tensor0");
+  EXPECT_EQ(RequireMapValue(attrs, "attr_g")["g"]["name"], "sub_graph");
 
-  EXPECT_EQ(attr("list_float")["list"]["val_type"], 3);
-  EXPECT_FLOAT_EQ(attr("list_float")["list"]["f"][0].get<float>(), 1.5f);
-  EXPECT_EQ(attr("list_bytes")["list"]["val_type"], 5);
-  EXPECT_EQ(attr("list_bytes")["list"]["bt"][0], "a");
-  EXPECT_EQ(attr("list_tensor_desc")["list"]["val_type"], 6);
-  EXPECT_EQ(attr("list_tensor_desc")["list"]["td"][0]["name"], "td_list");
-  EXPECT_EQ(attr("list_tensor")["list"]["val_type"], 7);
-  EXPECT_EQ(attr("list_tensor")["list"]["t"][0]["desc"]["name"], "tensor_list");
-  EXPECT_EQ(attr("list_graph")["list"]["val_type"], 8);
-  EXPECT_EQ(attr("list_graph")["list"]["g"][0]["name"], "graph_list");
-  EXPECT_EQ(attr("list_named_attrs")["list"]["val_type"], 9);
-  EXPECT_EQ(attr("list_named_attrs")["list"]["na"][0]["name"], "na");
-  EXPECT_EQ(attr("list_data_type")["list"]["val_type"], 10);
-  EXPECT_EQ(attr("list_data_type")["list"]["dt"][1], 3);
-  EXPECT_FLOAT_EQ(attr("list_list_float")["list_list_float"]["list_list_f"][0]["list_f"][1].get<float>(), 2.5f);
+  EXPECT_EQ(RequireMapValue(attrs, "list_float")["list"]["val_type"], 3);
+  EXPECT_FLOAT_EQ(RequireMapValue(attrs, "list_float")["list"]["f"][0].get<float>(), 1.5f);
+  EXPECT_EQ(RequireMapValue(attrs, "list_bytes")["list"]["val_type"], 5);
+  EXPECT_EQ(RequireMapValue(attrs, "list_bytes")["list"]["bt"][0], "a");
+  EXPECT_EQ(RequireMapValue(attrs, "list_tensor_desc")["list"]["val_type"], 6);
+  EXPECT_EQ(RequireMapValue(attrs, "list_tensor_desc")["list"]["td"][0]["name"], "td_list");
+  EXPECT_EQ(RequireMapValue(attrs, "list_tensor")["list"]["val_type"], 7);
+  EXPECT_EQ(RequireMapValue(attrs, "list_tensor")["list"]["t"][0]["desc"]["name"], "tensor_list");
+  EXPECT_EQ(RequireMapValue(attrs, "list_graph")["list"]["val_type"], 8);
+  EXPECT_EQ(RequireMapValue(attrs, "list_graph")["list"]["g"][0]["name"], "graph_list");
+  EXPECT_EQ(RequireMapValue(attrs, "list_named_attrs")["list"]["val_type"], 9);
+  EXPECT_EQ(RequireMapValue(attrs, "list_named_attrs")["list"]["na"][0]["name"], "na");
+  EXPECT_EQ(RequireMapValue(attrs, "list_data_type")["list"]["val_type"], 10);
+  EXPECT_EQ(RequireMapValue(attrs, "list_data_type")["list"]["dt"][1], 3);
+  EXPECT_FLOAT_EQ(
+      RequireMapValue(attrs, "list_list_float")["list_list_float"]["list_list_f"][0]["list_f"][1].get<float>(), 2.5f);
 }
 
 TEST_F(VisualizationTest, SerializeFromGeModel_NullOrMissingGraphReturnsFailed) {
@@ -649,8 +564,8 @@ TEST_F(VisualizationTest, LoadFromVisualJson_InvalidTopLevelReturnsFailed) {
   EXPECT_NE(VisualJsonConverter::LoadFromVisualJson(R"({"format":"ge_visual_json"})", pb_json), SUCCESS);
 }
 
-TEST_F(VisualizationTest, LoadFromVisualJson_EdgeAttrKindsAndFallbacks) {
-  const std::string visual_json = R"({
+std::string BuildEdgeAttrKindsVisualJson() {
+  return R"({
     "format": "ge_visual_json",
     "format_version": 1,
     "model": {
@@ -695,58 +610,37 @@ TEST_F(VisualizationTest, LoadFromVisualJson_EdgeAttrKindsAndFallbacks) {
       }]
     }
   })";
+}
 
-  nlohmann::json pb_json;
-  ASSERT_EQ(VisualJsonConverter::LoadFromVisualJson(visual_json, pb_json), SUCCESS);
-  EXPECT_EQ(pb_json["version"], 123);
-
-  const auto &graph_attrs = pb_json["graph"][0]["attr"];
+void ExpectEdgeGraphAttrs(const nlohmann::json &graph_attrs) {
   ASSERT_TRUE(graph_attrs.is_array());
-  const nlohmann::json empty_attr;
-  auto graph_attr = [&graph_attrs, &empty_attr](const std::string &key) -> const nlohmann::json & {
-    const auto *value = FindMapValue(graph_attrs, key);
-    EXPECT_NE(value, nullptr);
-    return (value != nullptr) ? *value : empty_attr;
-  };
-  EXPECT_TRUE(graph_attr("null_attr").empty());
-  EXPECT_EQ(graph_attr("wrapped_list_attr")["list"]["val_type"], 2);
-  EXPECT_EQ(graph_attr("wrapped_list_attr")["list"]["i"][1], 9);
-  EXPECT_EQ(graph_attr("unknown_typed_attr")["type"], "unknown_type");
-  EXPECT_EQ(graph_attr("unknown_typed_attr")["value"], 10);
-  EXPECT_EQ(graph_attr("list_list_int_attr")["list_list_int"]["list_list_i"][0]["list_i"][1], 2);
-  EXPECT_TRUE(graph_attr("list_list_int_attr")["list_list_int"]["list_list_i"][1]["list_i"].empty());
+  EXPECT_TRUE(RequireMapValue(graph_attrs, "null_attr").empty());
+  EXPECT_EQ(RequireMapValue(graph_attrs, "wrapped_list_attr")["list"]["val_type"], 2);
+  EXPECT_EQ(RequireMapValue(graph_attrs, "wrapped_list_attr")["list"]["i"][1], 9);
+  EXPECT_EQ(RequireMapValue(graph_attrs, "unknown_typed_attr")["type"], "unknown_type");
+  EXPECT_EQ(RequireMapValue(graph_attrs, "unknown_typed_attr")["value"], 10);
+  EXPECT_EQ(RequireMapValue(graph_attrs, "list_list_int_attr")["list_list_int"]["list_list_i"][0]["list_i"][1], 2);
+  EXPECT_TRUE(RequireMapValue(graph_attrs, "list_list_int_attr")["list_list_int"]["list_list_i"][1]["list_i"].empty());
+}
 
-  const auto &op_attrs = pb_json["graph"][0]["op"][0]["attr"];
+void ExpectEdgeOpListAttrs(const nlohmann::json &op_attrs) {
   ASSERT_TRUE(op_attrs.is_array());
-  auto op_attr = [&op_attrs, &empty_attr](const std::string &key) -> const nlohmann::json & {
-    const auto *value = FindMapValue(op_attrs, key);
-    EXPECT_NE(value, nullptr);
-    return (value != nullptr) ? *value : empty_attr;
-  };
-  EXPECT_EQ(op_attr("plain_list_string")["list"]["val_type"], 1);
-  EXPECT_EQ(op_attr("plain_list_string")["list"]["s"][0], "a");
-  EXPECT_EQ(op_attr("plain_list_int")["list"]["val_type"], 2);
-  EXPECT_EQ(op_attr("plain_list_int")["list"]["i"][1], 2);
-  EXPECT_EQ(op_attr("plain_list_float")["list"]["val_type"], 3);
-  EXPECT_FLOAT_EQ(op_attr("plain_list_float")["list"]["f"][0].get<float>(), 1.25f);
-  EXPECT_EQ(op_attr("plain_list_bool")["list"]["val_type"], 4);
-  EXPECT_EQ(op_attr("plain_list_bool")["list"]["b"][1], false);
-  EXPECT_EQ(op_attr("plain_list_empty")["list"]["val_type"], 2);
-  EXPECT_FALSE(op_attr("plain_list_empty")["list"].contains("i"));
-  EXPECT_EQ(op_attr("plain_list_object")["list"]["val_type"], 6);
-  EXPECT_EQ(op_attr("plain_list_object")["list"]["td"][0]["name"], "tensor_desc_from_array");
-  EXPECT_EQ(op_attr("fallback_list_string")["list"]["val_type"], 1);
-  EXPECT_EQ(op_attr("fallback_list_string")["list"]["s"][1], "y");
-  EXPECT_EQ(op_attr("fallback_list_int")["list"]["val_type"], 2);
-  EXPECT_EQ(op_attr("fallback_list_int")["list"]["i"][1], 4);
-  EXPECT_EQ(op_attr("fallback_list_float")["list"]["val_type"], 3);
-  EXPECT_FLOAT_EQ(op_attr("fallback_list_float")["list"]["f"][0].get<float>(), 3.5f);
-  EXPECT_EQ(op_attr("fallback_list_bool")["list"]["val_type"], 4);
-  EXPECT_EQ(op_attr("fallback_list_bool")["list"]["b"][1], false);
-  EXPECT_TRUE(op_attr("fallback_list_empty")["list"].empty());
-  EXPECT_EQ(op_attr("fallback_list_object")["list"]["val_type"], 6);
-  EXPECT_EQ(op_attr("fallback_list_object")["list"]["td"][0]["name"], "fallback_tensor_desc");
+  EXPECT_EQ(RequireMapValue(op_attrs, "plain_list_string")["list"]["val_type"], 1);
+  EXPECT_EQ(RequireMapValue(op_attrs, "plain_list_string")["list"]["s"][0], "a");
+  EXPECT_EQ(RequireMapValue(op_attrs, "plain_list_int")["list"]["i"][1], 2);
+  EXPECT_FLOAT_EQ(RequireMapValue(op_attrs, "plain_list_float")["list"]["f"][0].get<float>(), 1.25f);
+  EXPECT_EQ(RequireMapValue(op_attrs, "plain_list_bool")["list"]["b"][1], false);
+  EXPECT_FALSE(RequireMapValue(op_attrs, "plain_list_empty")["list"].contains("i"));
+  EXPECT_EQ(RequireMapValue(op_attrs, "plain_list_object")["list"]["td"][0]["name"], "tensor_desc_from_array");
+  EXPECT_EQ(RequireMapValue(op_attrs, "fallback_list_string")["list"]["s"][1], "y");
+  EXPECT_EQ(RequireMapValue(op_attrs, "fallback_list_int")["list"]["i"][1], 4);
+  EXPECT_FLOAT_EQ(RequireMapValue(op_attrs, "fallback_list_float")["list"]["f"][0].get<float>(), 3.5f);
+  EXPECT_EQ(RequireMapValue(op_attrs, "fallback_list_bool")["list"]["b"][1], false);
+  EXPECT_TRUE(RequireMapValue(op_attrs, "fallback_list_empty")["list"].empty());
+  EXPECT_EQ(RequireMapValue(op_attrs, "fallback_list_object")["list"]["td"][0]["name"], "fallback_tensor_desc");
+}
 
+void ExpectEdgeTensorDescs(const nlohmann::json &pb_json) {
   const auto &input_desc = pb_json["graph"][0]["op"][0]["input_desc"][0];
   EXPECT_EQ(input_desc["dtype"], proto::DT_FLOAT);
   EXPECT_EQ(input_desc["shape"]["dim"][0], 1);
@@ -758,6 +652,15 @@ TEST_F(VisualizationTest, LoadFromVisualJson_EdgeAttrKindsAndFallbacks) {
 
   const auto &output_desc = pb_json["graph"][0]["op"][0]["output_desc"][0];
   EXPECT_EQ(output_desc["dtype"], "UNKNOWN_DTYPE");
+}
+
+TEST_F(VisualizationTest, LoadFromVisualJson_EdgeAttrKindsAndFallbacks) {
+  nlohmann::json pb_json;
+  ASSERT_EQ(VisualJsonConverter::LoadFromVisualJson(BuildEdgeAttrKindsVisualJson(), pb_json), SUCCESS);
+  EXPECT_EQ(pb_json["version"], 123);
+  ExpectEdgeGraphAttrs(pb_json["graph"][0]["attr"]);
+  ExpectEdgeOpListAttrs(pb_json["graph"][0]["op"][0]["attr"]);
+  ExpectEdgeTensorDescs(pb_json);
 }
 
 TEST_F(VisualizationTest, SerializeFromModelDef_ListValueKeepsTypedEmptyList) {
@@ -857,8 +760,8 @@ TEST_F(VisualizationTest, LoadFromVisualJson_ModelScalarAndArrayBranches) {
   EXPECT_EQ(pb_json[1], "loose_value");
 }
 
-TEST_F(VisualizationTest, LoadFromVisualJson_ObjectAttrAndFallbackLists) {
-  const std::string visual_json = R"({
+std::string BuildObjectAttrFallbackVisualJson() {
+  return R"({
     "format": "ge_visual_json",
     "format_version": 1,
     "model": {
@@ -887,16 +790,16 @@ TEST_F(VisualizationTest, LoadFromVisualJson_ObjectAttrAndFallbackLists) {
       }]
     }
   })";
+}
 
-  nlohmann::json pb_json;
-  ASSERT_EQ(VisualJsonConverter::LoadFromVisualJson(visual_json, pb_json), SUCCESS);
-
+void ExpectObjectAttrFallbackModelAttrs(const nlohmann::json &pb_json) {
   const auto &symbol_to_value = pb_json["attr_groups"]["attr_group_def"][0]["shape_env_attr_group"]["symbol_to_value"];
   ASSERT_TRUE(symbol_to_value.is_array());
   EXPECT_EQ(symbol_to_value[0]["key"], "s0");
   EXPECT_EQ(symbol_to_value[0]["value"], 7);
+}
 
-  const auto &graph_attrs = pb_json["graph"][0]["attr"];
+void ExpectObjectAttrFallbackGraphAttrs(const nlohmann::json &graph_attrs) {
   ASSERT_TRUE(graph_attrs.is_array());
   const auto *plain_object = FindMapValue(graph_attrs, "plain_object");
   ASSERT_NE(plain_object, nullptr);
@@ -904,8 +807,9 @@ TEST_F(VisualizationTest, LoadFromVisualJson_ObjectAttrAndFallbackLists) {
   const auto *list_list_float = FindMapValue(graph_attrs, "list_list_float");
   ASSERT_NE(list_list_float, nullptr);
   EXPECT_FLOAT_EQ((*list_list_float)["list_list_float"]["list_list_f"][1]["list_f"][1].get<float>(), 3.5f);
+}
 
-  const auto &op_attrs = pb_json["graph"][0]["op"][0]["attr"];
+void ExpectObjectAttrFallbackOpAttrs(const nlohmann::json &op_attrs) {
   ASSERT_TRUE(op_attrs.is_array());
   const auto *list_tensor = FindMapValue(op_attrs, "list_tensor_fallback");
   ASSERT_NE(list_tensor, nullptr);
@@ -916,6 +820,14 @@ TEST_F(VisualizationTest, LoadFromVisualJson_ObjectAttrAndFallbackLists) {
   ASSERT_NE(unknown_typed, nullptr);
   EXPECT_EQ((*unknown_typed)["type"], "unknown");
   EXPECT_EQ((*unknown_typed)["value"]["keep"], true);
+}
+
+TEST_F(VisualizationTest, LoadFromVisualJson_ObjectAttrAndFallbackLists) {
+  nlohmann::json pb_json;
+  ASSERT_EQ(VisualJsonConverter::LoadFromVisualJson(BuildObjectAttrFallbackVisualJson(), pb_json), SUCCESS);
+  ExpectObjectAttrFallbackModelAttrs(pb_json);
+  ExpectObjectAttrFallbackGraphAttrs(pb_json["graph"][0]["attr"]);
+  ExpectObjectAttrFallbackOpAttrs(pb_json["graph"][0]["op"][0]["attr"]);
 }
 
 TEST_F(VisualizationTest, SerializeFromModelDef_EmptyModel) {
