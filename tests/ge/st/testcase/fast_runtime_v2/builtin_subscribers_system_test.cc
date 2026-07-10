@@ -161,6 +161,7 @@ ge::graphStatus TilingAddFail(TilingContext *tiling_context) {
 }
 
 ge::graphStatus TilingAddSuccess(TilingContext *tiling_context) {
+  tiling_context->SetBlockDim(1);
   return ge::GRAPH_SUCCESS;
 }
 

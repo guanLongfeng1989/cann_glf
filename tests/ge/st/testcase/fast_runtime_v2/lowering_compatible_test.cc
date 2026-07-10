@@ -237,8 +237,10 @@ void *StubOpParseFuncV3(const ge::Operator &op, const ge::AscendString &compilei
 
 bool StubOpTilingFuncV3(const ge::Operator &op, const void *compile_info, optiling::OpRunInfoV2 &op_run_info) {
   op_run_info.SetTilingKey(12);
+  op_run_info.SetBlockDim(1);
   return true;
 }
+
 }  // namespace
 
 TEST_F(LowerCompatibleUnitTest, Lowering_Execute_Model_On_Compatible_InferShape_On_Input_Dependency) {

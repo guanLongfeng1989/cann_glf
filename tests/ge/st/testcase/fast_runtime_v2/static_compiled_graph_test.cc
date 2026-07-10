@@ -196,6 +196,7 @@ namespace {
 UINT32 StubTilingFuncSuccEmpty(TilingContext *context) {
   EXPECT_EQ(context->GetInputDesc(0)->GetDataType(), ge::DT_FLOAT16);
   EXPECT_EQ(context->GetInputTensor(0)->GetDataType(), ge::DT_FLOAT16);
+  context->SetBlockDim(1);
   return ge::GRAPH_SUCCESS;
 }
 

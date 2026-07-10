@@ -495,7 +495,8 @@ struct V4CompileInfo : public optiling::CompileInfoBase {
   int64_t b;
   int64_t c;
 };
-bool V4TilingSuccess(const ge::Operator &, const optiling::CompileInfoPtr, optiling::OpRunInfoV2 &) {
+bool V4TilingSuccess(const ge::Operator &, const optiling::CompileInfoPtr, optiling::OpRunInfoV2 &run_info) {
+  run_info.SetBlockDim(32);
   return true;
 }
 optiling::CompileInfoPtr V4TilingParse(const ge::Operator &, const ge::AscendString &) {
@@ -558,6 +559,7 @@ class DynamicGraphTest : public testing::Test {
 
     tiling_result_ = true;
     tiling_run_info_ = optiling::OpRunInfoV2{};
+    tiling_run_info_.SetBlockDim(32);
 
     auto unique_infer_fun = [](Operator &op) -> graphStatus {
       auto op_desc = OpDescUtils::GetOpDescFromOperator(op);
@@ -646,6 +648,7 @@ class DynamicGraphTest : public testing::Test {
         [](gert::TilingContext *tiling_context) -> graphStatus {
       size_t *workspace_size = tiling_context->GetWorkspaceSizes(1);
       *workspace_size = 1024;
+      tiling_context->SetBlockDim(32);
       return ge::GRAPH_SUCCESS;
     };
 
@@ -681,6 +684,32 @@ class DynamicGraphTest : public testing::Test {
 
     optiling::OpTilingRegistryInterf_V2(CONV2D, tilingfun);
     REGISTER_OP_TILING_UNIQ_V2(Conv2D, tilingfun, 1);
+
+    // 注册FakeOpNpu的tiling桩，避免block_dim=0导致launch失败
+    auto funcs_npu = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry()->CreateOrGetOpImpl("FakeOpNpu");
+    funcs_npu->tiling = tilingfun_rt2;
+    funcs_npu->tiling_parse = reinterpret_cast<gert::KernelRegistry::KernelFunc>(tiling_parse_func_rt2);
+    funcs_npu->compile_info_creator = CreateCompileInfo<DummyCompileInfo>;
+    funcs_npu->compile_info_deleter = DeleteCompileInfo<DummyCompileInfo>;
+
+    optiling::OpTilingRegistryInterf_V2(NEG, mock_tiling_func);
+    REGISTER_OP_TILING_UNIQ_V2(Neg, mock_tiling_func, 1);
+
+    optiling::OpTilingRegistryInterf_V2(TOPKV2, mock_tiling_func);
+    REGISTER_OP_TILING_UNIQ_V2(TopKV2, mock_tiling_func, 1);
+
+    optiling::OpTilingRegistryInterf_V2(CAST, mock_tiling_func);
+    REGISTER_OP_TILING_UNIQ_V2(Cast, mock_tiling_func, 1);
+
+    optiling::OpTilingRegistryInterf_V2(ADD, mock_tiling_func);
+    REGISTER_OP_TILING_UNIQ_V2(Add, mock_tiling_func, 1);
+
+    auto funcs_uniquev2 =
+        gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry()->CreateOrGetOpImpl("UniqueV2");
+    funcs_uniquev2->tiling = tilingfun_rt2;
+    funcs_uniquev2->tiling_parse = reinterpret_cast<gert::KernelRegistry::KernelFunc>(tiling_parse_func_rt2);
+    funcs_uniquev2->compile_info_creator = CreateCompileInfo<DummyCompileInfo>;
+    funcs_uniquev2->compile_info_deleter = DeleteCompileInfo<DummyCompileInfo>;
   }
   void TearDown() {
     MmpaStub::GetInstance().Reset();

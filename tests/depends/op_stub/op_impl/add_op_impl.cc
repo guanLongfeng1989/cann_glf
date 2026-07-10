@@ -71,6 +71,7 @@ ge::graphStatus TilingForAdd(TilingContext *context) {
   GE_ASSERT_NOTNULL(tiling_data);
   tiling_data->Append(*ci);
   tiling_data->Append(ci->a);
+  context->SetBlockDim(1);
   return ge::GRAPH_SUCCESS;
 }
 ge::graphStatus TilingParseForAdd(TilingParseContext *context) {
@@ -97,6 +98,7 @@ ge::graphStatus InferShapeForCast(InferShapeContext *context) {
 }
 
 ge::graphStatus TilingForCast(TilingContext *context) {
+  context->SetBlockDim(1);
   return ge::GRAPH_SUCCESS;
 }
 

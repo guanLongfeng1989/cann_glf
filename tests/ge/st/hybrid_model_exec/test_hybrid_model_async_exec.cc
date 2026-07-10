@@ -838,6 +838,7 @@ TEST_F(HybridModelAsyncTest, Test_run_with_stream_async_with_int4) {
   EXPECT_EQ(hybrid_model.Init(), SUCCESS);
   EXPECT_TRUE(hybrid_model.execute_by_rt_v2_);
 
+  runtime_stub.GetKernelStub().StubTiling();
   HybridModelAsyncExecutor executor(&hybrid_model);
   rtStream_t stream = (void *)0x01;
   EXPECT_EQ(executor.Init(stream), SUCCESS);
@@ -913,6 +914,7 @@ TEST_F(HybridModelAsyncTest, Test_execute_with_stream_async_with_int4) {
   EXPECT_EQ(hybrid_model.Init(), SUCCESS);
   EXPECT_TRUE(hybrid_model.execute_by_rt_v2_);
 
+  runtime_stub.GetKernelStub().StubTiling();
   HybridModelAsyncExecutor executor(&hybrid_model);
   rtStream_t stream = (void *)0x01;
   EXPECT_EQ(executor.Init(stream), SUCCESS);
@@ -938,8 +940,7 @@ TEST_F(HybridModelAsyncTest, Test_execute_with_stream_async_with_int4) {
   }
 
   runtime_stub.Clear();
-  // ASSERT_EQ(executor.ExecuteWithStreamAsync(input_tensors, output_tensors, stream), SUCCESS);
-  executor.ExecuteWithStreamAsync(input_tensors, output_tensors, stream);
+  ASSERT_EQ(executor.ExecuteWithStreamAsync(input_tensors, output_tensors, stream), SUCCESS);
   const auto &stream_res_limit_records = runtime_stub.GetAclRuntimeStub().GetStreamResLimitRecords();
   const auto &use_stream_res_records = runtime_stub.GetAclRuntimeStub().GetUseStreamResRecords();
   auto has_stream_res_limit = [stream, &stream_res_limit_records](const aclrtDevResLimitType type,
@@ -1045,6 +1046,8 @@ TEST_F(HybridModelAsyncTest, ExecuteWithStreamAsync_execute_model_online_host_in
   EXPECT_EQ(hybrid_model.Init(), SUCCESS);
   EXPECT_TRUE(hybrid_model.execute_by_rt_v2_);
   rtStream_t stream = (void *)0x01;
+  GertRuntimeStub runtime_stub;
+  runtime_stub.GetKernelStub().StubTiling();
   HybridModelRtV2Executor executor_rt_v2(&hybrid_model, 0, stream);
   auto ret = executor_rt_v2.Init();
   EXPECT_EQ(ret, SUCCESS);
@@ -1114,6 +1117,8 @@ TEST_F(HybridModelAsyncTest, ExecuteWithStreamAsync_execute_model_online_BatchH2
   EXPECT_EQ(hybrid_model.Init(), SUCCESS);
   EXPECT_TRUE(hybrid_model.execute_by_rt_v2_);
   rtStream_t stream = (void *)0x01;
+  GertRuntimeStub runtime_stub;
+  runtime_stub.GetKernelStub().StubTiling();
   HybridModelRtV2Executor executor_rt_v2(&hybrid_model, 0, stream);
   auto ret = executor_rt_v2.Init();
   EXPECT_EQ(ret, SUCCESS);
@@ -1177,6 +1182,8 @@ TEST_F(HybridModelAsyncTest, Execute_Success_SkipBatchMemcpyWhenSizeIsZero) {
   EXPECT_EQ(hybrid_model.Init(), SUCCESS);
   EXPECT_TRUE(hybrid_model.execute_by_rt_v2_);
   rtStream_t stream = (void *)0x01;
+  GertRuntimeStub runtime_stub;
+  runtime_stub.GetKernelStub().StubTiling();
   HybridModelRtV2Executor executor_rt_v2(&hybrid_model, 0, stream);
   auto ret = executor_rt_v2.Init();
   EXPECT_EQ(ret, SUCCESS);
@@ -1234,6 +1241,8 @@ TEST_F(HybridModelAsyncTest, ExecuteWithStreamAsync_execute_model_online_BatchH2
   EXPECT_EQ(hybrid_model.Init(), SUCCESS);
   EXPECT_TRUE(hybrid_model.execute_by_rt_v2_);
   rtStream_t stream = (void *)0x01;
+  GertRuntimeStub runtime_stub;
+  runtime_stub.GetKernelStub().StubTiling();
   HybridModelRtV2Executor executor_rt_v2(&hybrid_model, 0, stream);
   auto ret = executor_rt_v2.Init();
   EXPECT_EQ(ret, SUCCESS);
@@ -1497,6 +1506,8 @@ TEST_F(HybridModelAsyncTest, ExecuteWithStreamAsync_execute_with_preassigned_out
   EXPECT_EQ(hybrid_model.Init(), SUCCESS);
   EXPECT_TRUE(hybrid_model.execute_by_rt_v2_);
   rtStream_t stream = (void *)0x01;
+  GertRuntimeStub runtime_stub;
+  runtime_stub.GetKernelStub().StubTiling();
   HybridModelRtV2Executor executor_rt_v2(&hybrid_model, 0, stream);
   auto ret = executor_rt_v2.Init();
   EXPECT_EQ(ret, SUCCESS);
@@ -2365,6 +2376,11 @@ TEST_F(StestHybridRt2Executor, run_graph_with_ref_fileconstant_success) {
  */
 TEST_F(StestHybridRt2Executor, run_graph_with_recycle_memory_success) {
   auto graph = ShareGraph::AicoreGraphTwoAdd();
+  for (auto &node : graph->GetAllNodes()) {
+    if (node->GetType() == "Add") {
+      node->GetOpDesc()->SetWorkspaceBytes({4096});
+    }
+  }
   auto netoutput = graph->FindFirstNodeMatchType(ge::NETOUTPUT);
   ASSERT_NE(netoutput, nullptr);
   auto desc = netoutput->GetOpDesc()->MutableInputDesc(0);
@@ -2385,6 +2401,8 @@ TEST_F(StestHybridRt2Executor, run_graph_with_recycle_memory_success) {
   EXPECT_EQ(hybrid_model.Init(), SUCCESS);
   EXPECT_TRUE(hybrid_model.execute_by_rt_v2_);
 
+  GertRuntimeStub runtime_stub;
+  runtime_stub.GetKernelStub().StubTiling();
   HybridModelAsyncExecutor executor(&hybrid_model);
   rtStream_t stream = (void *)0x01;
   EXPECT_EQ(executor.Init(stream), SUCCESS);
@@ -2411,22 +2429,28 @@ TEST_F(StestHybridRt2Executor, run_graph_with_recycle_memory_success) {
     return -1;
   };
 
-  size_t malloc_cnt = 0U;
-  auto malloc_failed = [&malloc_cnt](void **dev_ptr, size_t size, aclrtMemMallocPolicy policy) -> int {
-    ++malloc_cnt;
-    if (malloc_cnt == 1) {
-      *dev_ptr = nullptr;
-      return -1;
-    } else {
-      *dev_ptr = new uint8_t[size];
-      return 0;
+  size_t large_malloc_cnt = 0U;
+  auto malloc_failed = [&large_malloc_cnt](void **dev_ptr, size_t size, aclrtMemMallocPolicy policy) -> int {
+    if (size > 100000) {
+      ++large_malloc_cnt;
+      if (large_malloc_cnt == 1) {
+        *dev_ptr = nullptr;
+        return -1;
+      }
+
     }
+    *dev_ptr = new uint8_t[size];
+    return 0;
   };
 
   auto rts_stub = std::make_shared<MockStreamSync>();
-  ge::AclRuntimeStub::SetInstance(rts_stub);
+  ge::AclRuntimeStub::Install(rts_stub.get());
   EXPECT_CALL(*rts_stub, aclrtSynchronizeStreamWithTimeout).WillRepeatedly(sync_check);
   EXPECT_CALL(*rts_stub, aclrtMalloc).WillRepeatedly(malloc_failed);
+  EXPECT_CALL(*rts_stub, aclrtFree).WillRepeatedly([](void *dev_ptr) -> int {
+      delete[] static_cast<uint8_t *>(dev_ptr);
+      return 0;
+  });
 
   auto slog_sub = std::make_shared<SlogStubImpl>();
   ge::SlogStub::SetInstance(slog_sub);
@@ -2441,7 +2465,7 @@ TEST_F(StestHybridRt2Executor, run_graph_with_recycle_memory_success) {
   }
   EXPECT_TRUE(slog_sub->FindWarnLogEndsWith("Failed to apply for memory. We will try to free memory from memory pool, "
                                             "the above warning log can be ignored. Try to free cached memory...") >= 0);
-  ge::AclRuntimeStub::Reset();
+  ge::AclRuntimeStub::Install(&runtime_stub.GetAclRuntimeStub());
   dlog_setlevel(GE_MODULE_NAME, 3, 0);
 }
 TEST_F(StestHybridRt2Executor, Test_multiStream_execute_by_runGraph_with_rtv2) {

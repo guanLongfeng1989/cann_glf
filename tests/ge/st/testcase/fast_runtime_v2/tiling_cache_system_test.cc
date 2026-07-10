@@ -51,6 +51,7 @@ const std::string DynamicRnnv3StubName = "DynamicRNNV3StubBin";
 UINT32 StubTilingFuncSuccEmpty(TilingContext *context) {
   (void)context;
   TilingCacheSt::tiling_func_call_times.fetch_add(1);
+  context->SetBlockDim(1);
   return ge::GRAPH_SUCCESS;
 }
 

@@ -42,6 +42,30 @@ UINT32 FakeTiling(gert::KernelContext *context) {
   return 0;
 }
 
+UINT32 FakeCacheableTiling(gert::KernelContext *context) {
+  const auto input_num = context->GetInputNum();
+  GE_ASSERT(input_num > 2);
+  auto cacheable_fwk_data = context->GetInputPointer<kernel::CacheableTilingFwkData>(input_num - 3);
+  GE_ASSERT_NOTNULL(cacheable_fwk_data);
+  auto launch_arg = cacheable_fwk_data->fwk_data.launch_arg;
+  GE_ASSERT_NOTNULL(launch_arg);
+  auto tiling_data_av = context->GetOutput(TilingContext::kOutputTilingData);
+  GE_ASSERT_NOTNULL(tiling_data_av);
+  auto launch_arg_av = context->GetOutput(static_cast<size_t>(kernel::TilingExOutputIndex::kRtArg));
+  GE_ASSERT_NOTNULL(launch_arg_av);
+  tiling_data_av->Set(&launch_arg->GetTilingData(), nullptr);
+  launch_arg_av->Set(launch_arg, nullptr);
+  auto tiling_context = reinterpret_cast<gert::TilingContext *>(context);
+  auto tiling_data = tiling_context->GetTilingData<uint64_t>();
+  GE_ASSERT_NOTNULL(tiling_data);
+  tiling_context->SetTilingKey(0);
+  tiling_context->SetBlockDim(32);
+  auto workspaces = tiling_context->GetWorkspaceSizes(1);
+  workspaces[0] = 4096;
+  *tiling_data = 100;
+  return 0;
+}
+
 ge::graphStatus FakeTilingParse(gert::KernelContext *context) {
   return 0;
 }
@@ -79,7 +103,7 @@ KernelStub &KernelStub::SetUp(const std::string &kernel_name, const KernelRegist
 KernelStub &KernelStub::StubTiling() {
   SetUp("TilingParse", FakeTilingParse);
   SetUp("Tiling", FakeTiling);
-  SetUp("CacheableTiling", FakeTiling);
+  SetUp("CacheableTiling", FakeCacheableTiling);
   return *this;
 }
 

@@ -75,17 +75,15 @@ ge::graphStatus TilingForFakeNode(TilingContext *context) {
   EXPECT_EQ(input_tensor1->GetOriginFormat(), ge::FORMAT_NCHW);
   EXPECT_EQ(input_tensor1->GetAddr(), nullptr);
   EXPECT_EQ(input_tensor1->GetSize(), 0);
+  context->SetBlockDim(1);
   return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus TilingForFakeNodeWithDeterminic(TilingContext *context) {
   std::cout << "fake node tiling check deterministc" << std::endl;
-  // 确定性计算的值为1
   auto deterministic = context->GetDeterministic();
   EXPECT_EQ(deterministic, 1);
-  //  强一致性计算紧急需求上库，ge暂时不能依赖metadef，已于BBIT及本地验证DT通过，后续补上
-  //  auto deterministic_level = context->GetDeterministicLevel();
-  //  EXPECT_EQ(deterministic_level, 2);
+  context->SetBlockDim(1);
   return ge::GRAPH_SUCCESS;
 }
 
