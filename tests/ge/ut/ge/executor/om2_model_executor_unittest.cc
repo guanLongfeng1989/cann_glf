@@ -1143,10 +1143,10 @@ TEST_F(Om2ModelExecutorUt, load_ok) {
 }
 
 TEST_F(Om2ModelExecutorUt, load_uses_external_work_ptr_when_size_is_enough) {
-  const auto model_data_holder = LoadValidModelData();
+  auto model_data_holder = LoadValidModelData();
   gert::Om2ModelExecutor executor;
   auto load_arg = MakeOm2LoadArg();
-  std::vector<uint8_t> external_work(4096U, 0U);
+  std::vector<uint8_t> external_work(1024U, 0U);
   load_arg.work_ptr = external_work.data();
   load_arg.work_size = external_work.size();
 
@@ -1154,13 +1154,13 @@ TEST_F(Om2ModelExecutorUt, load_uses_external_work_ptr_when_size_is_enough) {
   EnvValueGuard guard_value("OM2_EXPECT_WORK_PTR_VALUE");
   ASSERT_EQ(setenv("OM2_EXPECT_WORK_PTR_MODE", "EQUAL", 1), 0);
   const std::string expected_ptr = PtrToHexString(external_work.data());
-  ASSERT_EQ(setenv("OM2_EXPECT_WORK_PTR_VALUE", expected_ptr.c_str(), 1), 0);
+  ASSERT_EQ(setenv("OM2_EXPECT_WORK_PTR_VALUE", expected_ptr.c_str()), 0);
 
   EXPECT_EQ(executor.Load(model_data_holder.model_data, load_arg, 1U), SUCCESS);
 }
 
 TEST_F(Om2ModelExecutorUt, load_fails_when_external_work_size_is_too_small) {
-  const auto model_data_holder = LoadValidModelData();
+  auto model_data_holder = LoadValidModelData();
   gert::Om2ModelExecutor executor;
   auto load_arg = MakeOm2LoadArg();
   std::vector<uint8_t> external_work(1U, 0U);

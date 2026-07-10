@@ -23,6 +23,7 @@
 #include "common/path_utils.h"
 #include "framework/common/helper/om2_package_helper.h"
 #include "graph/ge_local_context.h"
+#include "graph/utils/graph_utils.h"
 #include "graph/graph.h"
 #include "graph/op_desc.h"
 #include "graph/utils/file_utils.h"
@@ -73,7 +74,7 @@ GeRootModelPtr CreateSimpleGeRootModel() {
   output_op->AddInputDesc(GeTensorDesc(GeShape({2, 16}), FORMAT_ND, DT_FLOAT));
   auto output_node = compute_graph->AddNode(output_op);
 
-  (void)compute_graph->AddDataEdge(data_node->GetOutDataAnchor(0), output_node->GetInDataAnchor(0));
+  (void)ge::GraphUtils::AddEdge(data_node->GetOutDataAnchor(0), output_node->GetInDataAnchor(0));
 
   auto ge_root_model = std::make_shared<GeRootModel>();
   (void)ge_root_model->Initialize(compute_graph);
