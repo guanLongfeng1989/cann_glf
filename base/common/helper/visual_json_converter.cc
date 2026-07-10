@@ -680,14 +680,14 @@ void VisualJsonConverter::ConvertAttrDefFieldsFromVisual(Json &wrapped,
   // AttrDef oneof 内嵌消息字段（ListValue / NamedAttrs / TensorDescriptor 等）递归还原。
   for (auto w_it = wrapped.begin(); w_it != wrapped.end(); ++w_it) {
     const auto *inner_fd = (attr_desc != nullptr) ? attr_desc->FindFieldByName(w_it.key()) : nullptr;
-    if (inner_fd == nullptr || inner_fd->type() != FD::TYPE_MESSAGE || !w_it.value().is_object()) {
+    if (inner_fd == nullptr || inner_fd->type() != FD::TYPE_MESSAGE) {
       continue;
     }
     if (IsMessageOfType(inner_fd->message_type(), "ListValue")) {
       Json pb_list;
       FromVisualRecursive(w_it.value(), pb_list, inner_fd->message_type());
       w_it.value() = pb_list;
-    } else if (IsListMessageType(inner_fd->message_type())) {
+    } else if (w_it.value().is_object() && IsListMessageType(inner_fd->message_type())) {
       Json pb_inner;
       FromVisualRecursive(w_it.value(), pb_inner, inner_fd->message_type());
       w_it.value() = pb_inner;

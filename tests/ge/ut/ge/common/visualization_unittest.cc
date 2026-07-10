@@ -672,7 +672,13 @@ TEST_F(VisualizationTest, LoadFromVisualJson_EdgeAttrKindsAndFallbacks) {
             "plain_list_float": {"type": "list_float", "value": [1.25]},
             "plain_list_bool": {"type": "list_bool", "value": [true, false]},
             "plain_list_empty": {"type": "list_int", "value": []},
-            "plain_list_object": {"type": "list_tensor_desc", "value": [{"name": "tensor_desc_from_array"}]}
+            "plain_list_object": {"type": "list_tensor_desc", "value": [{"name": "tensor_desc_from_array"}]},
+            "fallback_list_string": {"type": "list", "value": ["x", "y"]},
+            "fallback_list_int": {"type": "list", "value": [3, 4]},
+            "fallback_list_float": {"type": "list", "value": [3.5]},
+            "fallback_list_bool": {"type": "list", "value": [true, false]},
+            "fallback_list_empty": {"type": "list", "value": []},
+            "fallback_list_object": {"type": "list", "value": [{"name": "fallback_tensor_desc"}]}
           },
           "input_desc": [{
             "name": "input0",
@@ -728,6 +734,17 @@ TEST_F(VisualizationTest, LoadFromVisualJson_EdgeAttrKindsAndFallbacks) {
   EXPECT_FALSE(op_attr("plain_list_empty")["list"].contains("i"));
   EXPECT_EQ(op_attr("plain_list_object")["list"]["val_type"], 6);
   EXPECT_EQ(op_attr("plain_list_object")["list"]["td"][0]["name"], "tensor_desc_from_array");
+  EXPECT_EQ(op_attr("fallback_list_string")["list"]["val_type"], 1);
+  EXPECT_EQ(op_attr("fallback_list_string")["list"]["s"][1], "y");
+  EXPECT_EQ(op_attr("fallback_list_int")["list"]["val_type"], 2);
+  EXPECT_EQ(op_attr("fallback_list_int")["list"]["i"][1], 4);
+  EXPECT_EQ(op_attr("fallback_list_float")["list"]["val_type"], 3);
+  EXPECT_FLOAT_EQ(op_attr("fallback_list_float")["list"]["f"][0].get<float>(), 3.5f);
+  EXPECT_EQ(op_attr("fallback_list_bool")["list"]["val_type"], 4);
+  EXPECT_EQ(op_attr("fallback_list_bool")["list"]["b"][1], false);
+  EXPECT_TRUE(op_attr("fallback_list_empty")["list"].empty());
+  EXPECT_EQ(op_attr("fallback_list_object")["list"]["val_type"], 6);
+  EXPECT_EQ(op_attr("fallback_list_object")["list"]["td"][0]["name"], "fallback_tensor_desc");
 
   const auto &input_desc = pb_json["graph"][0]["op"][0]["input_desc"][0];
   EXPECT_EQ(input_desc["dtype"], proto::DT_FLOAT);
