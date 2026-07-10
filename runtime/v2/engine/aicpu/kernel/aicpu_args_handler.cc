@@ -234,7 +234,7 @@ ge::graphStatus AicpuCCArgsHandler::BuildCCArgs(const std::string &arg_data, con
   host_mem_offset_ = ext_info_offset_ + ext_info_size;
   buffer_size_ = host_mem_offset_ + kMaxTotalHostLen;
 
-  GELOGI("AICPU args buffer diag: total_size=%zu, kernel_name_offset=%zu, kernel_name_size=%zu, "
+  GELOGE(ge::FAILED, "AICPU args buffer diag: total_size=%zu, kernel_name_offset=%zu, kernel_name_size=%zu, "
          "so_name_offset=%zu, so_name_size=%zu, io_num=%zu, io_addr_size=%zu, ext_info_size=%zu, "
          "ext_info_offset=%zu, arg_size=%zu.",
          buffer_size_, kernel_name_offset_, kernel_name_size, so_name_offset_, so_name_size,

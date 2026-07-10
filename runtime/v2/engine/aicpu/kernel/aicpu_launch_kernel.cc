@@ -339,7 +339,7 @@ ge::graphStatus AicpuLaunchCCKernel(KernelContext *context) {
   uint32_t flag = RT_KERNEL_DEFAULT;
   uint32_t rt_kernel_type = static_cast<uint32_t>(rtKernelType_t::KERNEL_TYPE_AICPU);
   const auto &op_name = args_handler->GetNodeName();
-  GELOGI("AICPU launch diag: op_name=%s, ccKernelType=%u, block_dim=%u, bin_handle=%p.",
+  GELOGE(ge::FAILED, "AICPU launch diag: op_name=%s, ccKernelType=%u, block_dim=%u, bin_handle=%p.",
          op_name.c_str(), static_cast<uint32_t>(kernel_type), block_dim,
          (bin_handle != nullptr) ? static_cast<void *>(*bin_handle) : nullptr);
   if ((kernel_type == ccKernelType::CUST_AI_CPU) || (!OpJsonBinHandler::IsSupportBinHandle()) ||
@@ -350,7 +350,7 @@ ge::graphStatus AicpuLaunchCCKernel(KernelContext *context) {
     }
     GELOGI("launch cc kernel %s with compatible, kernel_type is %u.", op_name.c_str(), kernel_type);
     const auto &arg_ex = args_handler->GetArgsEx();
-    GELOGI("AICPU launch diag: rt_kernel_type=%u, argsSize=%u, soNameAddrOffset=%zu, kernelNameAddrOffset=%zu, "
+    GELOGE(ge::FAILED, "AICPU launch diag: rt_kernel_type=%u, argsSize=%u, soNameAddrOffset=%zu, kernelNameAddrOffset=%zu, "
            "args=%p, flag=%u.", rt_kernel_type, arg_ex.argsSize, arg_ex.soNameAddrOffset,
            arg_ex.kernelNameAddrOffset, arg_ex.args, flag);
     GE_ASSERT_RT_OK(
