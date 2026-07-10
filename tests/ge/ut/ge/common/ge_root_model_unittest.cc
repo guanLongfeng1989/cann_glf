@@ -282,4 +282,18 @@ TEST_F(UtestGeRootModel, Om2ModelData_MoveSemantics) {
   EXPECT_EQ(om2_data2->weight_data.size(), 3U);
 }
 
+TEST_F(UtestGeRootModel, ForkSharesOm2ModelData) {
+  const auto root_graph = std::make_shared<ComputeGraph>("root_graph");
+  const auto ge_root_model = std::make_shared<GeRootModel>();
+  ASSERT_EQ(ge_root_model->Initialize(root_graph), SUCCESS);
+  const auto om2_data = std::make_shared<gert::Om2ModelData>();
+  om2_data->model_meta.model_name = "om2_fork_model";
+  ge_root_model->SetOm2ModelData(om2_data);
+
+  const auto forked = ge_root_model->Fork();
+  ASSERT_NE(forked, nullptr);
+  EXPECT_TRUE(forked->HasOm2ModelData());
+  EXPECT_EQ(&forked->GetOm2ModelData(), &ge_root_model->GetOm2ModelData());
+}
+
 }  // namespace ge
