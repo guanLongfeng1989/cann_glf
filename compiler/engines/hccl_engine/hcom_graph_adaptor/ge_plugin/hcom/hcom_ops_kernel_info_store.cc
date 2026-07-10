@@ -769,7 +769,11 @@ HcclResult HcomOpsKernelInfoStore::CleanIntervalMemory(const char *tag, std::vec
   HCCL_DEBUG("[CleanIntervalMemory][HcomGetDeviceType]devType is %d", devType);
 
 #ifndef OPEN_BUILD_PROJECT
+#ifdef MACRO_DEV_TYPE_NEW
+  if (devType == DevType::DEV_TYPE_950 || devType == DevType::DEV_TYPE_960 || devType == DevType::DEV_TYPE_910_96) {
+#else
   if (devType == DevType::DEV_TYPE_950) {
+#endif
     // A5适配
     return CleanInterMemoryV2(crackSize, crackAddr, stream);
   }
@@ -2650,9 +2654,15 @@ HcclResult HcomOpsKernelInfoStore::SetKnownShapeWorkspaceResource(const ge::GETa
               HCCL_E_PARA);
   ge::GETaskKernelHcclInfo hcclInfo = hcclInfos[0];  // HCOM场景下只会有一个
   DevType devType = HcomGetDeviceType();
-  // A5
-  // 单p场景算法返回的workSpaceMemSize可能为0，同时workSpaceAddr也是nullptr，所以不做拦截.A3场景workSpaceMemSize最小值为32k，不能为0.
-  if (devType != DevType::DEV_TYPE_950 && (hcclInfo.workSpaceAddr == nullptr || hcclInfo.workSpaceMemSize == 0)) {
+  // A5和A6 单p场景算法返回的workSpaceMemSize可能为0，
+  // 同时workSpaceAddr也是nullptr，所以不做拦截.A3场景workSpaceMemSize最小值为32k，不能为0.
+#ifdef MACRO_DEV_TYPE_NEW
+  if (devType != DevType::DEV_TYPE_950 && devType != DevType::DEV_TYPE_960 && devType != DevType::DEV_TYPE_910_96 &&
+     (hcclInfo.workSpaceAddr == nullptr || hcclInfo.workSpaceMemSize == 0)) {
+#else
+  if (devType != DevType::DEV_TYPE_950 &&
+     (hcclInfo.workSpaceAddr == nullptr || hcclInfo.workSpaceMemSize == 0)) {
+#endif
     HCCL_ERROR(
         "[Set][KnownShapeWorkspaceResource]errNo[0x%016llx] load task failed. "
         "workspace memory ptr is null or size is [%llu]",
@@ -3442,7 +3452,12 @@ HcclResult HcomOpsKernelInfoStore::GetHcclUnfoldStream(const std::string &group,
     HCCL_ERROR("[HcomOpsKernelInfoStore] GetHcclUnfoldStream get soc version failed");
     return HCCL_E_NOT_FOUND;
   }
+#ifdef MACRO_DEV_TYPE_NEW
+  if (socVersion.find("Ascend950") == std::string::npos && socVersion.find("Ascend960") == std::string::npos &&
+      socVersion.find("Ascend910_96") == std::string::npos && socVersion.find("ascend960") == std::string::npos) {
+#else
   if (socVersion.find("Ascend950") == std::string::npos) {
+#endif
     rtStream_t aicpuStream = nullptr;
     CHK_RET(HcomMc2AiCpuStreamAllocAndGet(group.c_str(), streamMode, &aicpuStream));
     unfoldStream = aicpuStream;

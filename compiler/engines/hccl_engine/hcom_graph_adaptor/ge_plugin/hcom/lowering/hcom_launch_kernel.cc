@@ -66,7 +66,7 @@ HcclResult HcomAllGatherKernel(HcomOpLaunchArgs &launchArgs, HcomOpInputStruct *
 #ifndef OPEN_BUILD_PROJECT
   DevType devType = HcomGetDeviceType();
 #ifdef MACRO_DEV_TYPE_NEW
-  if (devType == DevType::DEV_TYPE_950) {
+  if (devType == DevType::DEV_TYPE_950 || devType == DevType::DEV_TYPE_960 || devType == DevType::DEV_TYPE_910_96) {
 #else
   if (devType == DevType::DEV_TYPE_910_95) {
 #endif
@@ -93,7 +93,7 @@ HcclResult HcomLaunchAllGatherKernel(const HcomOpInputStruct *inputStruct, std::
 #ifndef OPEN_BUILD_PROJECT
   DevType devType = HcomGetDeviceType();
 #ifdef MACRO_DEV_TYPE_NEW
-  if (devType == DevType::DEV_TYPE_950) {
+  if (devType == DevType::DEV_TYPE_950 || devType == DevType::DEV_TYPE_960 || devType == DevType::DEV_TYPE_910_96) {
 #else
   if (devType == DevType::DEV_TYPE_910_95) {
 #endif
@@ -269,7 +269,7 @@ HcclResult HcomAllReduceKernel(HcomOpLaunchArgs &launchArgs, HcomOpInputStruct *
 #ifndef OPEN_BUILD_PROJECT
   DevType devType = HcomGetDeviceType();
 #ifdef MACRO_DEV_TYPE_NEW
-  if (devType == DevType::DEV_TYPE_950) {
+  if (devType == DevType::DEV_TYPE_950 || devType == DevType::DEV_TYPE_960 || devType == DevType::DEV_TYPE_910_96) {
 #else
   if (devType == DevType::DEV_TYPE_910_95) {
 #endif
@@ -307,7 +307,7 @@ HcclResult HcomLaunchAllReduceKernel(const HcomOpInputStruct *inputStruct, std::
 #ifndef OPEN_BUILD_PROJECT
   DevType devType = HcomGetDeviceType();
 #ifdef MACRO_DEV_TYPE_NEW
-  if (devType == DevType::DEV_TYPE_950) {
+  if (devType == DevType::DEV_TYPE_950 || devType == DevType::DEV_TYPE_960 || devType == DevType::DEV_TYPE_910_96) {
 #else
   if (devType == DevType::DEV_TYPE_910_95) {
 #endif
@@ -420,7 +420,7 @@ HcclResult HcomBroadcastKernel(HcomOpLaunchArgs &launchArgs, HcomOpInputStruct *
 #ifndef OPEN_BUILD_PROJECT
   DevType devType = HcomGetDeviceType();
 #ifdef MACRO_DEV_TYPE_NEW
-  if (devType == DevType::DEV_TYPE_950) {
+  if (devType == DevType::DEV_TYPE_950 || devType == DevType::DEV_TYPE_960 || devType == DevType::DEV_TYPE_910_96) {
 #else
   if (devType == DevType::DEV_TYPE_910_95) {
 #endif
@@ -447,7 +447,7 @@ HcclResult HcomLaunchBroadcastKernel(const HcomOpInputStruct *inputStruct, std::
 #ifndef OPEN_BUILD_PROJECT
   DevType devType = HcomGetDeviceType();
 #ifdef MACRO_DEV_TYPE_NEW
-  if (devType == DevType::DEV_TYPE_950) {
+  if (devType == DevType::DEV_TYPE_950 || devType == DevType::DEV_TYPE_960 || devType == DevType::DEV_TYPE_910_96) {
 #else
   if (devType == DevType::DEV_TYPE_910_95) {
 #endif
@@ -498,7 +498,7 @@ HcclResult HcomReduceScatterKernel(HcomOpLaunchArgs &launchArgs, HcomOpInputStru
 #ifndef OPEN_BUILD_PROJECT
   DevType devType = HcomGetDeviceType();
 #ifdef MACRO_DEV_TYPE_NEW
-  if (devType == DevType::DEV_TYPE_950) {
+  if (devType == DevType::DEV_TYPE_950 || devType == DevType::DEV_TYPE_960 || devType == DevType::DEV_TYPE_910_96) {
 #else
   if (devType == DevType::DEV_TYPE_910_95) {
 #endif
@@ -525,7 +525,7 @@ HcclResult HcomLaunchReduceScatterKernel(const HcomOpInputStruct *inputStruct, s
 #ifndef OPEN_BUILD_PROJECT
   DevType devType = HcomGetDeviceType();
 #ifdef MACRO_DEV_TYPE_NEW
-  if (devType == DevType::DEV_TYPE_950) {
+  if (devType == DevType::DEV_TYPE_950 || devType == DevType::DEV_TYPE_960 || devType == DevType::DEV_TYPE_910_96) {
 #else
   if (devType == DevType::DEV_TYPE_910_95) {
 #endif
@@ -622,7 +622,7 @@ HcclResult HcomAllToAllVKernel(HcomOpLaunchArgs &launchArgs, HcomOpInputStruct *
 #ifndef OPEN_BUILD_PROJECT
   DevType devType = HcomGetDeviceType();
 #ifdef MACRO_DEV_TYPE_NEW
-  if (devType == DevType::DEV_TYPE_950) {
+  if (devType == DevType::DEV_TYPE_950 || devType == DevType::DEV_TYPE_960 || devType == DevType::DEV_TYPE_910_96) {
 #else
   if (devType == DevType::DEV_TYPE_910_95) {
 #endif
@@ -643,7 +643,7 @@ HcclResult HcomLaunchAllToAllVKernel(const HcomOpInputStruct *inputStruct, std::
 #ifndef OPEN_BUILD_PROJECT
   DevType devType = HcomGetDeviceType();
 #ifdef MACRO_DEV_TYPE_NEW
-  if (devType == DevType::DEV_TYPE_950) {
+  if (devType == DevType::DEV_TYPE_950 || devType == DevType::DEV_TYPE_960 || devType == DevType::DEV_TYPE_910_96) {
 #else
   if (devType == DevType::DEV_TYPE_910_95) {
 #endif
@@ -688,7 +688,7 @@ HcclResult HcomAllToAllVCKernel(HcomOpLaunchArgs &launchArgs, HcomOpInputStruct 
 #ifndef OPEN_BUILD_PROJECT
   DevType devType = HcomGetDeviceType();
 #ifdef MACRO_DEV_TYPE_NEW
-  if (devType == DevType::DEV_TYPE_950) {
+  if (devType == DevType::DEV_TYPE_950 || devType == DevType::DEV_TYPE_960 || devType == DevType::DEV_TYPE_910_96) {
 #else
   if (devType == DevType::DEV_TYPE_910_95) {
 #endif
@@ -709,7 +709,7 @@ HcclResult HcomLaunchAllToAllVCKernel(const HcomOpInputStruct *inputStruct, std:
 #ifndef OPEN_BUILD_PROJECT
   DevType devType = HcomGetDeviceType();
 #ifdef MACRO_DEV_TYPE_NEW
-  if (devType == DevType::DEV_TYPE_950) {
+  if (devType == DevType::DEV_TYPE_950 || devType == DevType::DEV_TYPE_960 || devType == DevType::DEV_TYPE_910_96) {
 #else
   if (devType == DevType::DEV_TYPE_910_95) {
 #endif
@@ -843,7 +843,7 @@ HcclResult HcomSendKernel(HcomOpLaunchArgs &launchArgs, HcomOpInputStruct *input
 #ifndef OPEN_BUILD_PROJECT
   DevType devType = HcomGetDeviceType();
 #ifdef MACRO_DEV_TYPE_NEW
-  if (devType == DevType::DEV_TYPE_950) {
+  if (devType == DevType::DEV_TYPE_950 || devType == DevType::DEV_TYPE_960 || devType == DevType::DEV_TYPE_910_96) {
 #else
   if (devType == DevType::DEV_TYPE_910_95) {
 #endif
@@ -914,7 +914,7 @@ HcclResult HcomLaunchSendKernel(const HcomOpInputStruct *inputStruct, std::vecto
 #ifndef OPEN_BUILD_PROJECT
   DevType devType = HcomGetDeviceType();
 #ifdef MACRO_DEV_TYPE_NEW
-  if (devType == DevType::DEV_TYPE_950) {
+  if (devType == DevType::DEV_TYPE_950 || devType == DevType::DEV_TYPE_960 || devType == DevType::DEV_TYPE_910_96) {
 #else
   if (devType == DevType::DEV_TYPE_910_95) {
 #endif
@@ -934,7 +934,7 @@ HcclResult HcomReduceKernel(HcomOpLaunchArgs &launchArgs, HcomOpInputStruct *inp
 #ifndef OPEN_BUILD_PROJECT
   DevType devType = HcomGetDeviceType();
 #ifdef MACRO_DEV_TYPE_NEW
-  if (devType == DevType::DEV_TYPE_950) {
+  if (devType == DevType::DEV_TYPE_950 || devType == DevType::DEV_TYPE_960 || devType == DevType::DEV_TYPE_910_96) {
 #else
   if (devType == DevType::DEV_TYPE_910_95) {
 #endif
@@ -961,7 +961,7 @@ HcclResult HcomLaunchReduceKernel(const HcomOpInputStruct *inputStruct, std::vec
 #ifndef OPEN_BUILD_PROJECT
   DevType devType = HcomGetDeviceType();
 #ifdef MACRO_DEV_TYPE_NEW
-  if (devType == DevType::DEV_TYPE_950) {
+  if (devType == DevType::DEV_TYPE_950 || devType == DevType::DEV_TYPE_960 || devType == DevType::DEV_TYPE_910_96) {
 #else
   if (devType == DevType::DEV_TYPE_910_95) {
 #endif
@@ -1241,7 +1241,7 @@ ge::graphStatus HcomGetRecvBeforeKernel(HcomOpLaunchArgs &args, std::vector<int6
 #ifndef OPEN_BUILD_PROJECT
   DevType devType = HcomGetDeviceType();
 #ifdef MACRO_DEV_TYPE_NEW
-  if (devType == DevType::DEV_TYPE_950) {
+  if (devType == DevType::DEV_TYPE_950 || devType == DevType::DEV_TYPE_960 || devType == DevType::DEV_TYPE_910_96) {
 #else
   if (devType == DevType::DEV_TYPE_910_95) {
 #endif
@@ -1382,7 +1382,7 @@ ge::graphStatus LaunchRecvKernel(gert::KernelContext *context) {
 #ifndef OPEN_BUILD_PROJECT
   DevType devType = HcomGetDeviceType();
 #ifdef MACRO_DEV_TYPE_NEW
-  if (devType == DevType::DEV_TYPE_950) {
+  if (devType == DevType::DEV_TYPE_950 || devType == DevType::DEV_TYPE_960 || devType == DevType::DEV_TYPE_910_96) {
 #else
   if (devType == DevType::DEV_TYPE_910_95) {
 #endif
