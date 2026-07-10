@@ -45,7 +45,7 @@ Status SerializeCodegenArtifacts(const gert::Om2ModelData &model_data,
                                   const std::shared_ptr<ZipArchiveWriter> &zip_writer) {
   const size_t model_index = 0UL;
   const std::string artifacts_base_dir = FormatOm2Path(OM2_RUNTIME_DIR_FORMAT, std::to_string(model_index).c_str());
-  for (const auto &artifact : model_data.codegen_output.source_artifacts) {
+  for (const auto &artifact : model_data.program_body.source_artifacts) {
     const std::string entry_name = artifacts_base_dir + artifact.file_name;
     GE_ASSERT_TRUE(zip_writer->WriteBytes(entry_name, artifact.data.data(), artifact.data.size(), true),
                    "Failed to write artifact [%s]", artifact.file_name.c_str());
@@ -55,15 +55,15 @@ Status SerializeCodegenArtifacts(const gert::Om2ModelData &model_data,
 
 Status SerializeWeightData(const gert::Om2ModelData &model_data,
                             const std::shared_ptr<ZipArchiveWriter> &zip_writer) {
-  const bool has_internal_const = (model_data.constants_config.internal_weight_size > 0U);
-  if (!has_internal_const || model_data.weight_data.empty()) {
+  const bool has_internal_const = (model_data.constants_data.internal_weight_size > 0U);
+  if (!has_internal_const || model_data.constants_data.weight_data.empty()) {
     return SUCCESS;
   }
   const size_t model_index = 0UL;
   const auto constant_file_name =
       FormatOm2Path("%s%s%zu", OM2_CONSTANTS_DIR, OM2_CONSTANTS_FILE_PREFIX, model_index);
-  GE_ASSERT_TRUE(zip_writer->WriteBytes(constant_file_name, model_data.weight_data.data(),
-                                        model_data.weight_data.size(), false));
+  GE_ASSERT_TRUE(zip_writer->WriteBytes(constant_file_name, model_data.constants_data.weight_data.data(),
+                                        model_data.constants_data.weight_data.size(), false));
   return SUCCESS;
 }
 
@@ -71,9 +71,9 @@ Status SerializeConstantsConfig(const gert::Om2ModelData &model_data,
                                  const std::shared_ptr<ZipArchiveWriter> &zip_writer, const bool is_offline) {
   const size_t model_index = 0UL;
   JsonFile json_file;
-  (void)json_file.Set("internal_weight_size", model_data.constants_config.internal_weight_size);
+  (void)json_file.Set("internal_weight_size", model_data.constants_data.internal_weight_size);
   auto const_json_object = JsonFile::json::object();
-  for (const auto &const_meta : model_data.constants_config.consts) {
+  for (const auto &const_meta : model_data.constants_data.consts) {
     std::string const_key = const_meta.op_name.empty() ? const_meta.file_name : const_meta.op_name;
     if (const_key.empty()) {
       const_key = "constant_" + std::to_string(const_meta.index);
@@ -269,13 +269,13 @@ Status DeserializeCodegenArtifacts(const SimpleZipArchiveReader &reader,
 
       // 将二进制数据直接存储到 artifact.data 中
       artifact.data = std::string(reinterpret_cast<const char *>(buffer.get()), buffer_size);
-      model_data.codegen_output.so_artifact = std::move(artifact);
+      model_data.program_body.so_artifact = std::move(artifact);
       GELOGI("[OM2] Extracted .so file: %s, size: %zu bytes", file_name.c_str(), buffer_size);
     } else {
       std::string content;
       GE_ASSERT_SUCCESS(ExtractEntryToString(reader, entry, content));
       artifact.data = std::move(content);
-      model_data.codegen_output.source_artifacts.push_back(std::move(artifact));
+      model_data.program_body.source_artifacts.push_back(std::move(artifact));
     }
   }
   return SUCCESS;
@@ -287,7 +287,7 @@ Status DeserializeWeightData(const SimpleZipArchiveReader &reader,
   const std::string weight_prefix = std::string(OM2_CONSTANTS_DIR) + OM2_CONSTANTS_FILE_PREFIX;
   for (const auto &entry : entries) {
     if (StartsWith(entry, weight_prefix) && !EndsWith(entry, ".json")) {
-      GE_ASSERT_SUCCESS(ExtractEntryToBytes(reader, entry, model_data.weight_data));
+      GE_ASSERT_SUCCESS(ExtractEntryToBytes(reader, entry, model_data.constants_data.weight_data));
       return SUCCESS;
     }
   }
@@ -308,7 +308,7 @@ Status DeserializeConstantsConfig(const SimpleZipArchiveReader &reader,
 
     size_t internal_weight_size = 0U;
     (void)json_file.Get("internal_weight_size", internal_weight_size);
-    model_data.constants_config.internal_weight_size = internal_weight_size;
+    model_data.constants_data.internal_weight_size = internal_weight_size;
 
     JsonFile::json consts_json;
     if (json_file.Get("consts", consts_json) && consts_json.is_object()) {
@@ -336,19 +336,8 @@ Status DeserializeConstantsConfig(const SimpleZipArchiveReader &reader,
         if (val.contains("op_name")) {
           meta.op_name = val["op_name"].get<std::string>();
         }
-        model_data.constants_config.consts.push_back(meta);
+        model_data.constants_data.consts.push_back(meta);
       }
-    }
-    // 恢复 const_metas 顺序：按 index 排序
-    std::vector<std::pair<size_t, ge::Om2ConstMeta>> indexed_metas;
-    for (const auto &meta : model_data.constants_config.consts) {
-      indexed_metas.emplace_back(meta.index, meta);
-    }
-    std::sort(indexed_metas.begin(), indexed_metas.end(),
-              [](const auto &a, const auto &b) { return a.first < b.first; });
-    for (const auto &[idx, meta] : indexed_metas) {
-      (void)idx;
-      model_data.codegen_output.const_metas.push_back(meta);
     }
     break;  // Only one constants config expected
   }

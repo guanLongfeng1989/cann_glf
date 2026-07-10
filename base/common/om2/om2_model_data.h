@@ -29,11 +29,9 @@ struct Om2KernelBinary {
   std::vector<uint8_t> data;
 };
 
-/// Codegen 产物（源码 + .so）
-struct Om2CodegenOutput {
-  ge::Om2CodegenArtifacts source_artifacts;  // 生成的 .cpp/.h/Makefile 源码
-  ge::Om2CodegenArtifact so_artifact;        // 编译后的 .so 二进制
-  std::vector<ge::Om2ConstMeta> const_metas; // codegen 产生的常量元数据
+struct Om2ProgramBody {
+  ge::Om2CodegenArtifacts source_artifacts;
+  ge::Om2CodegenArtifact so_artifact;
 };
 
 /// 模型元数据
@@ -52,8 +50,8 @@ struct Om2ModelMeta {
   std::vector<std::vector<int64_t>> origin_input_dims;
 };
 
-/// Constants 配置
-struct Om2ConstantsConfig {
+struct Om2ConstantsData {
+  std::vector<uint8_t> weight_data;
   size_t internal_weight_size = 0;
   std::vector<ge::Om2ConstMeta> consts;
 };
@@ -67,12 +65,10 @@ struct Om2DebugInfo {
   std::string ge_proto_entry_name;  // ZIP entry path for ge proto txt
 };
 
-/// OM2 模型统一数据结构
 struct Om2ModelData {
-  Om2CodegenOutput codegen_output;
+  Om2ProgramBody program_body;
   Om2ModelMeta model_meta;
-  Om2ConstantsConfig constants_config;
-  std::vector<uint8_t> weight_data;
+  Om2ConstantsData constants_data;
   std::vector<Om2KernelBinary> kernel_binaries;
   Om2DebugInfo debug_info;
   ge::JsonFile manifest;

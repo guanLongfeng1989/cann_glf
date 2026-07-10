@@ -798,34 +798,22 @@ Status Om2PackageHelper::SaveCodegenArtifacts(std::shared_ptr<ZipArchiveWriter> 
   return SUCCESS;
 }
 
-Status Om2PackageHelper::BuildCodegenOutput(const GeModelPtr &ge_model, gert::Om2CodegenOutput &output) {
-  GELOGI("[OM2] Begin to build codegen output");
+Status Om2PackageHelper::BuildProgramBody(const GeModelPtr &ge_model, gert::Om2ProgramBody &body,
+                                          std::vector<Om2ConstMeta> &const_metas) {
+  GELOGI("[OM2] Begin to build program body");
   Om2Codegen codegen;
-  GE_ASSERT_SUCCESS(codegen.Om2CodegenAndCompile(ge_model, output.source_artifacts, output.const_metas));
-  GE_ASSERT_TRUE(!output.source_artifacts.empty());
+  GE_ASSERT_SUCCESS(codegen.Om2CodegenAndCompile(ge_model, body.source_artifacts, const_metas));
+  GE_ASSERT_TRUE(!body.source_artifacts.empty());
 
-  // Find the .so artifact
-  for (const auto &artifact : output.source_artifacts) {
+  for (const auto &artifact : body.source_artifacts) {
     if (artifact.file_name.find(".so") != std::string::npos) {
-      output.so_artifact = artifact;
+      body.so_artifact = artifact;
       break;
     }
   }
 
-  GELOGI("[OM2] Successfully built codegen output, artifacts count=%zu, const_metas count=%zu",
-         output.source_artifacts.size(), output.const_metas.size());
-  return SUCCESS;
-}
-
-Status Om2PackageHelper::BuildWeightData(const GeModelPtr &ge_model, std::vector<uint8_t> &weight_data) {
-  GELOGI("[OM2] Begin to build weight data");
-  const size_t weight_size = ge_model->GetWeightSize();
-  if (weight_size > 0U) {
-    const uint8_t *weight_ptr = ge_model->GetWeightData();
-    GE_ASSERT_NOTNULL(weight_ptr, "[OM2] Weight data pointer is null");
-    weight_data.assign(weight_ptr, weight_ptr + weight_size);
-  }
-  GELOGI("[OM2] Successfully built weight data, size=%zu", weight_data.size());
+  GELOGI("[OM2] Successfully built program body, artifacts count=%zu, const_metas count=%zu",
+         body.source_artifacts.size(), const_metas.size());
   return SUCCESS;
 }
 
@@ -1022,9 +1010,9 @@ Status Om2PackageHelper::BuildModelMeta(const GeModelPtr &ge_model, gert::Om2Mod
   return SUCCESS;
 }
 
-Status Om2PackageHelper::BuildConstantsConfig(const GeModelPtr &ge_model, const std::vector<Om2ConstMeta> &const_metas,
-                                              gert::Om2ConstantsConfig &config) {
-  GELOGI("[OM2] Begin to build constants config");
+Status Om2PackageHelper::BuildConstantsData(const GeModelPtr &ge_model, const std::vector<Om2ConstMeta> &const_metas,
+                                            gert::Om2ConstantsData &data) {
+  GELOGI("[OM2] Begin to build constants data");
   bool has_internal_const = false;
   for (const auto &const_meta : const_metas) {
     if (const_meta.type == "INTERNAL") {
@@ -1033,14 +1021,21 @@ Status Om2PackageHelper::BuildConstantsConfig(const GeModelPtr &ge_model, const 
     }
   }
 
-  config.internal_weight_size = has_internal_const ? ge_model->GetWeightSize() : 0U;
+  data.internal_weight_size = has_internal_const ? ge_model->GetWeightSize() : 0U;
 
   for (const auto &const_meta : const_metas) {
-    config.consts.push_back(const_meta);
+    data.consts.push_back(const_meta);
   }
 
-  GELOGI("[OM2] Successfully built constants config, internal_weight_size=%zu, consts count=%zu",
-         config.internal_weight_size, config.consts.size());
+  if (has_internal_const) {
+    const size_t weight_size = ge_model->GetWeightSize();
+    const uint8_t *weight_ptr = ge_model->GetWeightData();
+    GE_ASSERT_NOTNULL(weight_ptr, "[OM2] Weight data pointer is null");
+    data.weight_data.assign(weight_ptr, weight_ptr + weight_size);
+  }
+
+  GELOGI("[OM2] Successfully built constants data, internal_weight_size=%zu, consts count=%zu",
+         data.internal_weight_size, data.consts.size());
   return SUCCESS;
 }
 
@@ -1136,22 +1131,11 @@ Status Om2PackageHelper::BuildOm2ModelData(const GeModelPtr &ge_model, gert::Om2
     GELOGW("[OM2] Ge model set opp version unsuccessful!");
   }
 
-  // 1. Build codegen output
-  GE_ASSERT_SUCCESS(BuildCodegenOutput(ge_model, model_data.codegen_output));
-
-  // 2. Build weight data
-  GE_ASSERT_SUCCESS(BuildWeightData(ge_model, model_data.weight_data));
-
-  // 3. Build kernel binaries
+  std::vector<Om2ConstMeta> const_metas;
+  GE_ASSERT_SUCCESS(BuildProgramBody(ge_model, model_data.program_body, const_metas));
   GE_ASSERT_SUCCESS(BuildKernelBinaries(ge_model, model_data.kernel_binaries));
-
-  // 4. Build model metadata
   GE_ASSERT_SUCCESS(BuildModelMeta(ge_model, model_data.model_meta));
-
-  // 5. Build constants config
-  GE_ASSERT_SUCCESS(BuildConstantsConfig(ge_model, model_data.codegen_output.const_metas, model_data.constants_config));
-
-  // 6. Build debug info
+  GE_ASSERT_SUCCESS(BuildConstantsData(ge_model, const_metas, model_data.constants_data));
   GE_ASSERT_SUCCESS(BuildDebugInfo(ge_model, model_data.debug_info));
 
   GELOGI("[OM2] Successfully built Om2ModelData");
