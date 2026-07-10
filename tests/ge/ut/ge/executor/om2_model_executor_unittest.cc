@@ -1154,7 +1154,7 @@ TEST_F(Om2ModelExecutorUt, load_uses_external_work_ptr_when_size_is_enough) {
   EnvValueGuard guard_value("OM2_EXPECT_WORK_PTR_VALUE");
   ASSERT_EQ(setenv("OM2_EXPECT_WORK_PTR_MODE", "EQUAL", 1), 0);
   const std::string expected_ptr = PtrToHexString(external_work.data());
-  ASSERT_EQ(setenv("OM2_EXPECT_WORK_PTR_VALUE", expected_ptr.c_str()), 0);
+  ASSERT_EQ(setenv("OM2_EXPECT_WORK_PTR_VALUE", expected_ptr.c_str(), 1), 0);
 
   EXPECT_EQ(executor.Load(model_data_holder.model_data, load_arg, 1U), SUCCESS);
 }
