@@ -2473,6 +2473,23 @@ Status GraphMemoryAssigner::UpdateParentNodeOffset() const {
     }
     if (need_update_output) {
       node->GetOpDesc()->SetOutputOffset(output_list);
+      std::map<int32_t, int32_t> out2ins;
+      if (TryGetNodeRefIndexes(node, out2ins) == ge::SUCCESS) {
+        std::vector<int64_t> input_list = node->GetOpDesc()->GetInputOffset();
+        bool need_update_input = false;
+        for (const auto &out2in : out2ins) {
+          auto out_i = out2in.first;
+          auto in_i = out2in.second;
+          if (static_cast<size_t>(out_i) < output_list.size() && static_cast<size_t>(in_i) < input_list.size() &&
+              input_list[in_i] != output_list[out_i]) {
+            input_list[in_i] = output_list[out_i];
+            need_update_input = true;
+          }
+        }
+        if (need_update_input) {
+          node->GetOpDesc()->SetInputOffset(input_list);
+        }
+      }
     }
   }
   return SUCCESS;
