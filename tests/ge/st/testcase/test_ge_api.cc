@@ -2069,4 +2069,132 @@ TEST_F(GeApiTest, SessionApis_GraphNotExist_ReportE10062) {
 
   ReInitGe();
 }
+
+TEST_F(GeApiTest, whole_graph_jit_compile_load_execute) {
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
+  auto ascend_install_path = EnvPath().GetAscendInstallPath();
+  char old_opp_path_env[MMPA_MAX_PATH] = {'\0'};
+  char old_ld_path_env[MMPA_MAX_PATH] = {'\0'};
+  (void)mmGetEnv("ASCEND_OPP_PATH", old_opp_path_env, MMPA_MAX_PATH);
+  (void)mmGetEnv("LD_LIBRARY_PATH", old_ld_path_env, MMPA_MAX_PATH);
+  setenv("ASCEND_OPP_PATH", (ascend_install_path + "/opp").c_str(), 1);
+  setenv("LD_LIBRARY_PATH", (ascend_install_path + "/runtime/lib64").c_str(), 1);
+
+  gert::GertRuntimeStub runtime_stub;
+  std::map<std::string, std::string> options_init;
+  options_init.emplace(ge::OPTION_GRAPH_RUN_MODE, "1");
+
+  {
+    Session session(options_init);
+    auto com_graph = MakeShared<ComputeGraph>("g1");
+    auto data1 = com_graph->AddNode(OpDesc("data1", "Data"));
+    auto data2 = com_graph->AddNode(OpDesc("data2", "Data"));
+    auto squeeze = com_graph->AddNode(OpDesc("squeeze", "SqueezeV3"));
+    squeeze->GetOpDesc()->AppendIrInput("x", kIrInputRequired);
+    squeeze->GetOpDesc()->AppendIrInput("axes", kIrInputRequired);
+    auto net_output = com_graph->AddNode(OpDesc("NetOutput", "NetOutput"));
+    GraphUtils::AddEdge(data1->GetOutDataAnchor(0), squeeze->GetInDataAnchor(0));
+    GraphUtils::AddEdge(data2->GetOutDataAnchor(0), squeeze->GetInDataAnchor(1));
+    GraphUtils::AddEdge(squeeze->GetOutDataAnchor(0), net_output->GetInDataAnchor(0));
+    AttrUtils::SetInt(data1->GetOpDesc(), "index", 0);
+    AttrUtils::SetInt(data2->GetOpDesc(), "index", 1);
+    auto graph = GraphUtilsEx::CreateGraphFromComputeGraph(com_graph);
+
+    uint32_t graph_id = 1;
+    std::map<std::string, std::string> options;
+    options.emplace(std::make_pair("ge.inputHintShape", "0:[1, 2, 3, 4];1:[2]"));
+    session.AddGraph(graph_id, graph, options);
+
+    auto ret = session.CompileGraph(graph_id);
+    EXPECT_EQ(ret, SUCCESS);
+
+    std::map<AscendString, AscendString> load_options;
+    ret = session.LoadGraph(graph_id, load_options, nullptr);
+    EXPECT_EQ(ret, SUCCESS);
+
+    std::vector<gert::Tensor> gert_inputs;
+    std::vector<gert::Tensor> gert_outputs;
+    gert_inputs.resize(2);
+    gert_outputs.resize(1);
+    std::vector<float> input_data_1(1 * 2 * 3 * 4, 1.0f);
+    gert_inputs[0] = {{{1, 2, 3, 4}, {1, 2, 3, 4}}, {ge::FORMAT_ND, ge::FORMAT_ND, {}},
+                       gert::kOnDeviceHbm, ge::DT_FLOAT, (void *)input_data_1.data()};
+    std::vector<int32_t> input_data_2(2, 0);
+    gert_inputs[1] = {{{2}, {2}}, {ge::FORMAT_ND, ge::FORMAT_ND, {}},
+                       gert::kOnDeviceHbm, ge::DT_INT32, (void *)input_data_2.data()};
+    std::vector<float> output_data(2 * 3, 0.0f);
+    gert_outputs[0] = {{{2, 3}, {2, 3}}, {ge::FORMAT_ND, ge::FORMAT_ND, {}},
+                       gert::kOnDeviceHbm, ge::DT_FLOAT, (void *)output_data.data()};
+
+    runtime_stub.Clear();
+    EXPECT_EQ(SUCCESS, session.ExecuteGraphWithStreamAsync(graph_id, nullptr, gert_inputs, gert_outputs));
+  }
+  unsetenv("AUTOFUSE_FLAGS");
+  mmSetEnv("ASCEND_OPP_PATH", old_opp_path_env, 1);
+  mmSetEnv("LD_LIBRARY_PATH", old_ld_path_env, 1);
+}
+
+TEST_F(GeApiTest, whole_graph_jit_build_run_graph) {
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
+  auto ascend_install_path = EnvPath().GetAscendInstallPath();
+  char old_opp_path_env[MMPA_MAX_PATH] = {'\0'};
+  char old_ld_path_env[MMPA_MAX_PATH] = {'\0'};
+  (void)mmGetEnv("ASCEND_OPP_PATH", old_opp_path_env, MMPA_MAX_PATH);
+  (void)mmGetEnv("LD_LIBRARY_PATH", old_ld_path_env, MMPA_MAX_PATH);
+  setenv("ASCEND_OPP_PATH", (ascend_install_path + "/opp").c_str(), 1);
+  setenv("LD_LIBRARY_PATH", (ascend_install_path + "/runtime/lib64").c_str(), 1);
+
+  gert::GertRuntimeStub runtime_stub;
+  std::map<std::string, std::string> options_init;
+  options_init.emplace(ge::OPTION_GRAPH_RUN_MODE, "1");
+
+  {
+    Session session(options_init);
+    auto com_graph = MakeShared<ComputeGraph>("g1");
+    auto data1 = com_graph->AddNode(OpDesc("data1", "Data"));
+    auto data2 = com_graph->AddNode(OpDesc("data2", "Data"));
+    auto squeeze = com_graph->AddNode(OpDesc("squeeze", "SqueezeV3"));
+    squeeze->GetOpDesc()->AppendIrInput("x", kIrInputRequired);
+    squeeze->GetOpDesc()->AppendIrInput("axes", kIrInputRequired);
+    auto net_output = com_graph->AddNode(OpDesc("NetOutput", "NetOutput"));
+    GraphUtils::AddEdge(data1->GetOutDataAnchor(0), squeeze->GetInDataAnchor(0));
+    GraphUtils::AddEdge(data2->GetOutDataAnchor(0), squeeze->GetInDataAnchor(1));
+    GraphUtils::AddEdge(squeeze->GetOutDataAnchor(0), net_output->GetInDataAnchor(0));
+    AttrUtils::SetInt(data1->GetOpDesc(), "index", 0);
+    AttrUtils::SetInt(data2->GetOpDesc(), "index", 1);
+    auto graph = GraphUtilsEx::CreateGraphFromComputeGraph(com_graph);
+
+    uint32_t graph_id = 1;
+    session.AddGraph(graph_id, graph);
+
+    std::vector<ge::Tensor> inputs;
+    std::vector<ge::Tensor> outputs;
+    std::vector<float> input_data_1(1 * 2 * 3 * 4, 0.0f);
+    TensorDesc desc_1(Shape({1, 2, 3, 4}), FORMAT_ND, DT_FLOAT);
+    ge::Tensor tensor1{desc_1};
+    tensor1.SetData(reinterpret_cast<uint8_t *>(input_data_1.data()), input_data_1.size() * sizeof(float));
+    inputs.emplace_back(tensor1);
+    std::vector<int32_t> input_data_2(2, 0);
+    TensorDesc desc_2(Shape({2}), FORMAT_ND, DT_INT32);
+    ge::Tensor tensor2{desc_2};
+    tensor2.SetData(reinterpret_cast<uint8_t *>(input_data_2.data()), input_data_2.size() * sizeof(int32_t));
+    inputs.emplace_back(tensor2);
+    std::vector<float> output_data(2 * 3, 0.0f);
+    TensorDesc desc_out(Shape({2, 3}), FORMAT_ND, DT_FLOAT);
+    ge::Tensor out_tensor{desc_out};
+    out_tensor.SetData(reinterpret_cast<uint8_t *>(output_data.data()), output_data.size() * sizeof(float));
+    outputs.emplace_back(out_tensor);
+
+    auto ret = session.BuildGraph(graph_id, inputs);
+    EXPECT_EQ(ret, SUCCESS);
+
+    runtime_stub.Clear();
+    ret = session.RunGraph(graph_id, inputs, outputs);
+    EXPECT_EQ(ret, SUCCESS);
+  }
+  unsetenv("AUTOFUSE_FLAGS");
+  mmSetEnv("ASCEND_OPP_PATH", old_opp_path_env, 1);
+  mmSetEnv("LD_LIBRARY_PATH", old_ld_path_env, 1);
+}
+
 }  // namespace ge

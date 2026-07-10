@@ -1920,6 +1920,8 @@ static Graph MakeSqueezeV3Graph() {
   auto squeeze = com_graph->AddNode(OpDesc("squeeze", "SqueezeV3"));
   squeeze->GetOpDesc()->SetOpKernelLibName(kEngineNameAiCore);
   squeeze->GetOpDesc()->SetOpEngineName(kEngineNameAiCore);
+  squeeze->GetOpDesc()->AppendIrInput("x", kIrInputRequired);
+  squeeze->GetOpDesc()->AppendIrInput("axes", kIrInputRequired);
   AddCompileResult(squeeze, false);
   auto net_output = com_graph->AddNode(OpDesc("NetOutput", "NetOutput"));
   net_output->GetOpDesc()->SetSrcName({"squeeze"});
