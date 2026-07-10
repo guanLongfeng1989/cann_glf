@@ -2109,11 +2109,11 @@ TEST_F(GeApiTest, whole_graph_jit_compile_load_execute) {
 
     std::vector<gert::Tensor> gert_inputs(2), gert_outputs(1);
     std::vector<float> in1(1 * 2 * 3 * 4, 1.0f);
-    gert_inputs[0] = {{{1,2,3,4}, {1,2,3,4}}, {FORMAT_ND, FORMAT_ND, {}}, kOnDeviceHbm, DT_FLOAT, in1.data()};
+    gert_inputs[0] = {{{1, 2, 3, 4}, {1, 2, 3, 4}}, {FORMAT_ND, FORMAT_ND, {}}, kOnDeviceHbm, DT_FLOAT, in1.data()};
     std::vector<int32_t> in2(2, 0);
     gert_inputs[1] = {{{2}, {2}}, {FORMAT_ND, FORMAT_ND, {}}, kOnDeviceHbm, DT_INT32, in2.data()};
     std::vector<float> out(2 * 3, 0.0f);
-    gert_outputs[0] = {{{2,3}, {2,3}}, {FORMAT_ND, FORMAT_ND, {}}, kOnDeviceHbm, DT_FLOAT, out.data()};
+    gert_outputs[0] = {{{2, 3}, {2, 3}}, {FORMAT_ND, FORMAT_ND, {}}, kOnDeviceHbm, DT_FLOAT, out.data()};
 
     runtime_stub.Clear();
     EXPECT_EQ(SUCCESS, session.ExecuteGraphWithStreamAsync(graph_id, nullptr, gert_inputs, gert_outputs));
@@ -2142,7 +2142,7 @@ TEST_F(GeApiTest, whole_graph_jit_build_run_graph) {
 
     std::vector<ge::Tensor> inputs, outputs;
     std::vector<float> in1(1 * 2 * 3 * 4, 0.0f);
-    ge::Tensor t1{TensorDesc(Shape({1,2,3,4}), FORMAT_ND, DT_FLOAT)};
+    ge::Tensor t1{TensorDesc(Shape({1, 2, 3, 4}), FORMAT_ND, DT_FLOAT)};
     t1.SetData(reinterpret_cast<uint8_t *>(in1.data()), in1.size() * sizeof(float));
     inputs.emplace_back(t1);
     std::vector<int32_t> in2(2, 0);
@@ -2150,7 +2150,7 @@ TEST_F(GeApiTest, whole_graph_jit_build_run_graph) {
     t2.SetData(reinterpret_cast<uint8_t *>(in2.data()), in2.size() * sizeof(int32_t));
     inputs.emplace_back(t2);
     std::vector<float> out(2 * 3, 0.0f);
-    ge::Tensor t3{TensorDesc(Shape({2,3}), FORMAT_ND, DT_FLOAT)};
+    ge::Tensor t3{TensorDesc(Shape({2, 3}), FORMAT_ND, DT_FLOAT)};
     t3.SetData(reinterpret_cast<uint8_t *>(out.data()), out.size() * sizeof(float));
     outputs.emplace_back(t3);
 
