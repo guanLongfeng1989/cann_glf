@@ -3759,6 +3759,12 @@ Status GraphManager::RunGraphAsync(const GraphId &graph_id, std::vector<gert::Te
     return status;
   }
   GetThreadLocalContext().SetGraphOption(graph_node->GetOptions());
+  if (IsOm2OnlineMode()) {
+    GELOGE(GE_GRAPH_UNSUPPORTED,
+           "[OM2][Check] RunGraphAsync queue path is unsupported in OM2 online mode, graph_id:%u.",
+           graph_id);
+    return GE_GRAPH_UNSUPPORTED;
+  }
   std::shared_ptr<RunArgs> args;
   GE_MAKE_SHARED(args = std::make_shared<RunArgs>(), return FAILED);
   GE_ASSERT_NOTNULL(args);
@@ -4885,6 +4891,12 @@ Status GraphManager::SetFixedFeatureMemoryBase(uint32_t graph_id, MemoryType typ
            graph_id);
     return GE_GRAPH_UNSUPPORTED;
   }
+  if (IsOm2OnlineMode()) {
+    GELOGE(GE_GRAPH_UNSUPPORTED,
+           "[OM2][Check] Fixed feature memory base is unsupported in OM2 online mode, graph_id:%u.",
+           graph_id);
+    return GE_GRAPH_UNSUPPORTED;
+  }
   std::string reason;
   if (!IsMemoryAndTypeSupport(graph_node, type, memory, size, reason)) {
     GELOGE(GE_GRAPH_UNSUPPORTED, "%s", reason.c_str());
@@ -4946,6 +4958,13 @@ Status GraphManager::UpdateRefreshableFeatureMemoryBase(uint32_t graph_id, const
   const auto compute_graph = graph_node->GetComputeGraph();
   GE_ASSERT_NOTNULL(compute_graph, "graph_id:%u.", graph_id);
   GE_ASSERT_TRUE(!compute_graph->GetGraphUnknownFlag(), "Not support for dynamic compiled graph.");
+
+  if (IsOm2OnlineMode()) {
+    GELOGE(GE_GRAPH_UNSUPPORTED,
+           "[OM2][Check] Refreshable feature memory base is unsupported in OM2 online mode, graph_id:%u.",
+           graph_id);
+    return GE_GRAPH_UNSUPPORTED;
+  }
 
   if (memory == nullptr) {
     GELOGE(PARAM_INVALID, "[Check][Param] invalid null memory ptr , graph_id:%u.", graph_id);

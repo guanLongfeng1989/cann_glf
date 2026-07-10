@@ -14,6 +14,7 @@
 #include <thread>
 
 #include "common/model/executor.h"
+#include "framework/common/om2_tensor_desc.h"
 #include "graph/execute/graph_executor.h"
 
 namespace gert {
@@ -146,6 +147,14 @@ class ModelExecutor : public Executor {
                          const std::vector<gert::Tensor> &inputs,
                          std::vector<gert::Tensor> &outputs);
   ge::Status UnloadOm2Graph(uint32_t graph_id);
+  ge::Status GetOm2ModelTensorDesc(const GraphNodePtr &graph_node,
+                                   const std::vector<ge::Om2TensorDesc> *&input_desc,
+                                   const std::vector<ge::Om2TensorDesc> *&output_desc) const;
+  ge::Status ValidateOm2Tensors(const std::vector<ge::Om2TensorDesc> &descs,
+                                const std::vector<gert::Tensor> &tensors,
+                                const char *kind,
+                                uint32_t graph_id) const;
+  ge::Status PrepareOm2Outputs(const GraphNodePtr &graph_node, std::vector<gert::Tensor> &outputs) const;
 
   bool init_flag_{false};
   uint64_t session_id_{0U};

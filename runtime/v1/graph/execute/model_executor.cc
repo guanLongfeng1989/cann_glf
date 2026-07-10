@@ -14,6 +14,7 @@
 #include "graph/ge_context.h"
 #include "common/compile_profiling/ge_call_wrapper.h"
 #include "common/model/external_allocator_manager.h"
+#include "common/om2/om2_model_data.h"
 #include "common/om2/om2_utils.h"
 #include "common/memory/tensor_trans_utils.h"
 #include "graph/manager/graph_var_manager.h"
@@ -31,6 +32,7 @@
 namespace ge {
 namespace {
 constexpr uint8_t kNeverLoaded = 0U;
+constexpr size_t kOm2OutputMemAlignment = 64U;
 
 ge::GeModelPtr GetGeModel(const GeRootModelPtr &ge_root_model) {
   if (ge_root_model == nullptr) {
@@ -272,6 +274,12 @@ void ModelExecutor::RunThread() {
       ReturnError(args->callback, PARAM_INVALID, "ge_root_model is invalid, thread exit.");
       continue;
     }
+    if (IsOm2OnlineMode()) {
+      args->graph_node->SetRunFlag(false);
+      ReturnError(args->callback, GE_GRAPH_UNSUPPORTED,
+                  "RunGraphAsync is unsupported in OM2 online mode, thread exit");
+      continue;
+    }
     Status ret = SUCCESS;
     args->graph_node->UpdateLoadFlag();
     if (!args->graph_node->GetLoadFlag()) {
@@ -310,6 +318,9 @@ Status ModelExecutor::RunGraph(const GraphNodePtr &graph_node, const GraphId gra
   const auto ge_root_model = graph_node->GetGeRootModel();
   GE_CHECK_NOTNULL(ge_root_model);
   if (IsOm2OnlineMode()) {
+    if (outputs.empty()) {
+      GE_ASSERT_SUCCESS(PrepareOm2Outputs(graph_node, outputs));
+    }
     return RunOm2Graph(graph_node, graph_id, nullptr, inputs, outputs);
   }
   Status ret = graph_executor_.ExecuteGraph(graph_id, ge_root_model, inputs, outputs);
@@ -339,6 +350,7 @@ Status ModelExecutor::RunGraphWithStream(const GraphNodePtr &graph_node, const G
     std::vector<gert::Tensor> gert_inputs;
     GE_ASSERT_SUCCESS(TensorTransUtils::GeTensors2GertTensors(inputs, gert_inputs));
     std::vector<gert::Tensor> gert_outputs;
+    GE_ASSERT_SUCCESS(TensorTransUtils::GeTensors2GertTensors(outputs, gert_outputs));
     auto ret = RunOm2Graph(graph_node, graph_id, stream, gert_inputs, gert_outputs);
     graph_node->SetRunFlag(false);
     graph_node->SetIsSpecificStream(false);
@@ -346,8 +358,6 @@ Status ModelExecutor::RunGraphWithStream(const GraphNodePtr &graph_node, const G
       GELOGE(ret, "[Execute][OM2][Graph] With Stream failed, graph_id = %u.", graph_id);
       return ret;
     }
-    outputs.clear();
-    GE_ASSERT_SUCCESS(TensorTransUtils::GertTensors2GeTensors(gert_outputs, outputs));
     return SUCCESS;
   }
   const auto ret = graph_executor_.ExecuteGraphWithStream(stream, graph_node, ge_root_model, inputs, outputs);
@@ -991,6 +1001,22 @@ Status ModelExecutor::LoadOm2Graph(const GeRootModelPtr &ge_root_model,
   load_arg.device_id = static_cast<int32_t>(GetContext().DeviceId());
   load_arg.model_id = model_id;
 
+  const auto &const_mem = graph_node->GetConstMemoryBase();
+  if (const_mem.first != nullptr) {
+    load_arg.weight_ptr = const_cast<void *>(const_mem.first);
+    load_arg.weight_size = const_mem.second;
+    GELOGI("[OM2] Use external const memory, graph_id=%u, memory=%p, size=%zu.",
+           graph_id, const_mem.first, const_mem.second);
+  }
+
+  const auto &feature_mem = graph_node->GetFeatureMemoryBase();
+  if (feature_mem.first != nullptr) {
+    load_arg.work_ptr = const_cast<void *>(feature_mem.first);
+    load_arg.work_size = feature_mem.second;
+    GELOGI("[OM2] Use external feature memory as work memory, graph_id=%u, memory=%p, size=%zu.",
+           graph_id, feature_mem.first, feature_mem.second);
+  }
+
   const ge::Status ret = Om2ModelManager::GetInstance().LoadModel(
       model_id, model_data, load_arg, session_id_);
   if (ret == SUCCESS) {
@@ -1000,6 +1026,71 @@ Status ModelExecutor::LoadOm2Graph(const GeRootModelPtr &ge_root_model,
     AddGraphNode(graph_id, graph_node);
   }
   return ret;
+}
+
+Status ModelExecutor::GetOm2ModelTensorDesc(const GraphNodePtr &graph_node,
+                                            const std::vector<ge::Om2TensorDesc> *&input_desc,
+                                            const std::vector<ge::Om2TensorDesc> *&output_desc) const {
+  GE_CHECK_NOTNULL(graph_node);
+  const auto ge_root_model = graph_node->GetGeRootModel();
+  GE_CHECK_NOTNULL(ge_root_model);
+  GE_ASSERT_TRUE(ge_root_model->HasOm2ModelData(), "[OM2][Check] Missing Om2ModelData.");
+  const auto &model_meta = ge_root_model->GetOm2ModelData().model_meta;
+  input_desc = &model_meta.input_desc;
+  output_desc = &model_meta.output_desc;
+  return SUCCESS;
+}
+
+Status ModelExecutor::ValidateOm2Tensors(const std::vector<ge::Om2TensorDesc> &descs,
+                                         const std::vector<gert::Tensor> &tensors,
+                                         const char *kind,
+                                         uint32_t graph_id) const {
+  if (descs.size() != tensors.size()) {
+    GELOGE(PARAM_INVALID,
+           "[OM2][Check] Invalid %s tensor count, expected=%zu, actual=%zu, graph_id=%u.",
+           kind, descs.size(), tensors.size(), graph_id);
+    return PARAM_INVALID;
+  }
+  for (size_t i = 0U; i < descs.size(); ++i) {
+    const size_t required_size = descs[i].GetByteSize();
+    if ((required_size > 0U) && (tensors[i].GetAddr() == nullptr)) {
+      GELOGE(PARAM_INVALID, "[OM2][Check] %s tensor[%zu] addr is null, graph_id=%u.", kind, i, graph_id);
+      return PARAM_INVALID;
+    }
+    if (tensors[i].GetSize() < required_size) {
+      GELOGE(PARAM_INVALID,
+             "[OM2][Check] %s tensor[%zu] size is insufficient, expected=%zu, actual=%zu, graph_id=%u.",
+             kind, i, required_size, tensors[i].GetSize(), graph_id);
+      return PARAM_INVALID;
+    }
+  }
+  return SUCCESS;
+}
+
+Status ModelExecutor::PrepareOm2Outputs(const GraphNodePtr &graph_node, std::vector<gert::Tensor> &outputs) const {
+  const std::vector<ge::Om2TensorDesc> *input_desc = nullptr;
+  const std::vector<ge::Om2TensorDesc> *output_desc = nullptr;
+  GE_ASSERT_SUCCESS(GetOm2ModelTensorDesc(graph_node, input_desc, output_desc));
+  GE_ASSERT_NOTNULL(output_desc);
+  outputs.clear();
+  outputs.reserve(output_desc->size());
+  for (const auto &desc : *output_desc) {
+    GeTensor ge_tensor;
+    ge_tensor.MutableTensorDesc().SetShape(GeShape(desc.GetShape()));
+    ge_tensor.MutableTensorDesc().SetOriginShape(GeShape(desc.GetOriginShape()));
+    ge_tensor.MutableTensorDesc().SetDataType(desc.GetDataType());
+    ge_tensor.MutableTensorDesc().SetFormat(desc.GetFormat());
+    ge_tensor.MutableTensorDesc().SetOriginFormat(desc.GetOriginFormat());
+    const auto aligned_ptr = MakeShared<AlignedPtr>(desc.GetByteSize(), kOm2OutputMemAlignment);
+    GE_ASSERT_NOTNULL(aligned_ptr);
+    (void)ge_tensor.SetData(aligned_ptr, desc.GetByteSize());
+    ge_tensor.MutableTensorDesc().SetPlacement(Placement::kPlacementHost);
+
+    gert::Tensor gert_tensor;
+    GE_ASSERT_SUCCESS(TensorTransUtils::GeTensor2GertTensor(ge_tensor, gert_tensor));
+    (void)outputs.emplace_back(std::move(gert_tensor));
+  }
+  return SUCCESS;
 }
 
 Status ModelExecutor::RunOm2Graph(const GraphNodePtr &graph_node,
@@ -1017,6 +1108,14 @@ Status ModelExecutor::RunOm2Graph(const GraphNodePtr &graph_node,
     }
     model_id = it->second;
   }
+
+  const std::vector<ge::Om2TensorDesc> *input_desc = nullptr;
+  const std::vector<ge::Om2TensorDesc> *output_desc = nullptr;
+  GE_ASSERT_SUCCESS(GetOm2ModelTensorDesc(graph_node, input_desc, output_desc));
+  GE_ASSERT_NOTNULL(input_desc);
+  GE_ASSERT_NOTNULL(output_desc);
+  GE_ASSERT_SUCCESS(ValidateOm2Tensors(*input_desc, inputs, "input", graph_id));
+  GE_ASSERT_SUCCESS(ValidateOm2Tensors(*output_desc, outputs, "output", graph_id));
 
   std::vector<gert::Tensor *> input_ptrs;
   std::vector<gert::Tensor *> output_ptrs;
