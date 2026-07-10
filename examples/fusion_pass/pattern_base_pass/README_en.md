@@ -17,6 +17,7 @@ This directory provides examples for implementing custom fusion passes by inheri
 | Custom pass example for splitting grouped convolution | [README](6_decompose_grouped_conv_to_splited_pass/cpp/README.md) |
 | Custom pass example for splitting grouped convolution (Python version) | [README](6_decompose_grouped_conv_to_splited_pass/python/README.md) |
 | Custom pass example for flattening BatchMatMul to MatMul | [README](7_batch_matmul_flatten_pass/cpp/README.md) |
+| Data+Transpose fusion (NCHW→NHWC) custom pass example | [README](8_ads_transpose_fusion_pass/cpp/README.md) |
 
 ## Development Guide
 
