@@ -2462,9 +2462,15 @@ Status GraphMemoryAssigner::UpdateParentNodeOffset() const {
     if (node->GetOpDesc()->GetSubgraphInstanceNames().empty()) {
       continue;
     }
+    std::map<int32_t, int32_t> out2ins;
+    GE_CHK_STATUS_RET(TryGetNodeRefIndexes(node, out2ins), "[Get][RefIndexes]fail for node: %s",
+                      node->GetName().c_str());
     bool need_update_output = false;
     std::vector<int64_t> output_list = node->GetOpDesc()->GetOutputOffset();
     for (uint32_t i = 0; i < output_list.size(); ++i) {
+      if (out2ins.find(static_cast<int32_t>(i)) != out2ins.end()) {
+        continue;
+      }
       auto symbol_offset = GetSymbolOutputOffset(anchor_to_symbol, symbol_to_anchors, node, i);
       if (symbol_offset != ge::kInvalidOffset && output_list[i] != symbol_offset) {
         output_list[i] = symbol_offset;

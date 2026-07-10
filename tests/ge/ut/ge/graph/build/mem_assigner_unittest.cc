@@ -3911,6 +3911,25 @@ TEST_F(UtestMemoryAssignerTest, PartitionedCallSuspendOut_WithPhonyConcatSubgrap
   EXPECT_EQ(partitioned_call_offsets.at(1), relu2_offsets.at(0));
 }
 
+TEST_F(UtestMemoryAssignerTest, WhileWithRefAndSubgraph) {
+  auto graph = block_mem_ut::BuildWhileWithRefAndSubgraph();
+  MemoryAssigner memory_assigner(graph);
+  map<uint64_t, size_t> mem_offset;
+  size_t zero_memory_size = 0U;
+  EXPECT_EQ(memory_assigner.AssignMemory(mem_offset, zero_memory_size), GRAPH_SUCCESS);
+
+  auto partitioned_call = graph->FindNode("partitioned_call");
+  ASSERT_NE(partitioned_call, nullptr);
+  auto output_offsets = partitioned_call->GetOpDesc()->GetOutputOffset();
+  ASSERT_GE(output_offsets.size(), 2U);
+  auto input_offsets = partitioned_call->GetOpDesc()->GetInputOffset();
+  ASSERT_GE(input_offsets.size(), 1U);
+
+  // output[0] has ref to input[0] (ATTR_NAME_REFERENCE), UpdateParentNodeOffset must skip it
+  // so input[0] == output[0] after AssignMemory
+  EXPECT_EQ(input_offsets.at(0), output_offsets.at(0));
+}
+
 TEST_F(UtestMemoryAssignerTest, SingleOutDiffStreamOptimize) {
   map<string, string> options{{"ge.hardwareInfo", "memory_size:102400"}, {MEMORY_OPTIMIZATION_POLICY, kMemoryPriority}};
 
