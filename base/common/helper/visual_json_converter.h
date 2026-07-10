@@ -9,12 +9,13 @@
  */
 
 // OM2 visual JSON 双向转换器。
-// SAVE: GeModel → visual.json → OM2 包
-// LOAD: visual.json → pb_json（等价于 Pb2Json::Message2Json 输出）
+// SAVE: GeModel to visual.json for OM2 package.
+// LOAD: visual.json to pb_json, aligned with Pb2Json::Message2Json output.
 
 #ifndef BASE_COMMON_HELPER_VISUAL_JSON_CONVERTER_H_
 #define BASE_COMMON_HELPER_VISUAL_JSON_CONVERTER_H_
 
+#include <cstdint>
 #include <string>
 #include "common/model/ge_model.h"
 #include "framework/common/ge_inner_error_codes.h"
@@ -28,11 +29,11 @@ struct VisualJsonModel;
 
 class VisualJsonConverter {
  public:
-  // GeModel → visual.json 字符串，供 OM2 包使用。
+  // GeModel to visual.json string for OM2 package.
   static Status SerializeFromGeModel(const GeModelPtr &ge_model, std::string &json);
-  // ModelDef → visual.json 字符串，供 UT 使用。
+  // ModelDef to visual.json string for UT.
   static Status SerializeFromModelDef(const proto::ModelDef &model_def, std::string &json);
-  // visual.json → protobuf JSON，对齐 Pb2Json::Message2Json 输出。
+  // visual.json to protobuf JSON, aligned with Pb2Json::Message2Json output.
   static Status LoadFromVisualJson(const std::string &visual_json_str, nlohmann::json &pb_json);
 
  private:
@@ -40,7 +41,7 @@ class VisualJsonConverter {
   static Status ConvertModelDef(const proto::ModelDef &model_def, VisualJsonModel &visual_model);
   static Status Write(const VisualJsonModel &model, std::string &json_output);
 
-  // ====== ToVisual: protobuf → visual.json ======
+  // ToVisual: protobuf to visual.json.
   // 通过 reflection 遍历 message 树，对 AttrDef/ListValue 做紧凑表达。
   static void SerializeMessageToVisual(const google::protobuf::Message &msg,
                                         nlohmann::json &visual_json);
@@ -62,52 +63,53 @@ class VisualJsonConverter {
                                          const google::protobuf::FieldDescriptor *field,
                                          const char *outer_field_name, const char *inner_field_name,
                                          nlohmann::json &out);
-  // proto map（repeated {key, value}）→ {k: v}。
+  // proto map repeated {key, value} to {k: v}.
   static void SerializeMapField(const google::protobuf::Message &msg,
                                  const google::protobuf::Reflection *ref,
                                  const google::protobuf::FieldDescriptor *field,
                                  nlohmann::json &out);
-  // repeated 字段 → JSON 数组。
+  // repeated field to JSON array.
   static void SerializeRepeatedField(const google::protobuf::Message &msg,
                                       const google::protobuf::Reflection *ref,
                                       const google::protobuf::FieldDescriptor *field,
                                       nlohmann::json &out);
-  // singular 字段 → JSON 标量/对象，委托 SerializeFieldValue。
+  // singular field to JSON scalar or object.
   static void SerializeSingularField(const google::protobuf::Message &msg,
                                       const google::protobuf::Reflection *ref,
                                       const google::protobuf::FieldDescriptor *field,
                                       nlohmann::json &out);
 
-  // ====== FromVisual: visual.json → protobuf JSON ======
+  // FromVisual: visual.json to protobuf JSON.
   // visual JSON 的紧凑表达还原为 Pb2Json 风格的 protobuf JSON。
-  // 与 ToVisual 方向互逆。
   static void FromVisualRecursive(const nlohmann::json &visual_json, nlohmann::json &pb_json,
-                                   const google::protobuf::Descriptor *desc);
+                                   const google::protobuf::Descriptor *desc, uint32_t depth);
   static void ProcessObjectFromVisual(const nlohmann::json &visual_json, nlohmann::json &pb_json,
-                                       const google::protobuf::Descriptor *desc);
+                                       const google::protobuf::Descriptor *desc, uint32_t depth);
   static bool ConvertMapFieldFromVisual(const std::string &key, const nlohmann::json &val,
-                                         const google::protobuf::FieldDescriptor *field, nlohmann::json &pb_json);
+                                         const google::protobuf::FieldDescriptor *field, nlohmann::json &pb_json,
+                                         uint32_t depth);
   static bool ConvertMessageFieldFromVisual(const std::string &key, const nlohmann::json &val,
-                                             const google::protobuf::FieldDescriptor *field, nlohmann::json &pb_json);
+                                             const google::protobuf::FieldDescriptor *field, nlohmann::json &pb_json,
+                                             uint32_t depth);
   static bool ConvertRepeatedMessageFieldFromVisual(const std::string &key, const nlohmann::json &val,
                                                      const google::protobuf::FieldDescriptor *field,
-                                                     nlohmann::json &pb_json);
-  // visual 值 → AttrDef oneof 包装（与 SerializeAttrDef 逆对应）。
-  static nlohmann::json WrapAttrDef(const nlohmann::json &j);
+                                                     nlohmann::json &pb_json, uint32_t depth);
+  // visual value to AttrDef oneof wrapper.
+  static nlohmann::json WrapAttrDef(const nlohmann::json &visual_value);
   // 按 ListValType 将值数组包装为 ListValue 格式。
   static nlohmann::json WrapListValueByType(ListValType val_type, const nlohmann::json &value);
-  // visual list → proto ListValue 格式，含类型推断兜底。
+  // visual list to proto ListValue format with type inference fallback.
   static nlohmann::json WrapListValue(const nlohmann::json &visual_value,
                                        const google::protobuf::Descriptor *list_desc);
   // ListValue 内嵌消息元素递归还原。
   static void ConvertListValueElementsFromVisual(nlohmann::json &wrapped,
-                                                  const google::protobuf::Descriptor *list_desc);
+                                                  const google::protobuf::Descriptor *list_desc, uint32_t depth);
   // AttrDef oneof 内嵌消息递归还原。
   static void ConvertAttrDefFieldsFromVisual(nlohmann::json &wrapped,
-                                              const google::protobuf::Descriptor *attr_desc);
+                                              const google::protobuf::Descriptor *attr_desc, uint32_t depth);
   // visual 数组元素递归还原。
   static void ConvertArrayFromVisual(const nlohmann::json &visual_json, nlohmann::json &pb_json,
-                                      const google::protobuf::Descriptor *desc);
+                                      const google::protobuf::Descriptor *desc, uint32_t depth);
 };
 
 }  // namespace ge

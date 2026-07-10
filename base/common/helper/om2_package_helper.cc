@@ -498,9 +498,9 @@ Status Om2PackageHelper::ExtractVisualJson(const void *model_data, size_t model_
   return SUCCESS;
 }
 
-Status Om2PackageHelper::ExtractGraphProtoTxt(const void *model_data, size_t model_len, std::string &txt_out) {
-  GELOGW("[OM2] ExtractGraphProtoTxt is deprecated; returning visual JSON for ABI compatibility.");
-  return ExtractVisualJson(model_data, model_len, txt_out);
+Status Om2PackageHelper::ExtractGraphProtoTxt(const void *model_data, size_t model_len, std::string &json_out) {
+  GELOGW("[OM2] ExtractGraphProtoTxt is deprecated; extracting visual JSON for ABI compatibility.");
+  return ExtractVisualJson(model_data, model_len, json_out);
 }
 
 Status Om2PackageHelper::SaveConstants(std::shared_ptr<ZipArchiveWriter> &zip_writer, const GeModelPtr &ge_model,
