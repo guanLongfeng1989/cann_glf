@@ -644,6 +644,7 @@ TEST_F(VisualizationTest, SerializeFromGeModel_SimpleGraphSuccess) {
 
 TEST_F(VisualizationTest, LoadFromVisualJson_InvalidTopLevelReturnsFailed) {
   nlohmann::json pb_json;
+  EXPECT_NE(VisualJsonConverter::LoadFromVisualJson("{ invalid json", pb_json), SUCCESS);
   EXPECT_NE(VisualJsonConverter::LoadFromVisualJson("[]", pb_json), SUCCESS);
   EXPECT_NE(VisualJsonConverter::LoadFromVisualJson(R"({"format":"ge_visual_json"})", pb_json), SUCCESS);
 }
@@ -818,6 +819,46 @@ TEST_F(VisualizationTest, SerializeFromModelDef_ListValueWithoutTypeAndPayloadEm
   const auto &attr = j["model"]["graph"][0]["op"][0]["attr"]["unknown_empty"];
   EXPECT_TRUE(attr.is_object());
   EXPECT_TRUE(attr.empty());
+}
+
+TEST_F(VisualizationTest, LoadFromVisualJson_DeepNestedGraphAttrReturnsFailed) {
+  nlohmann::json nested_graph = {{"name", "deep_graph"}};
+  for (int i = 0; i < 80; ++i) {
+    nested_graph = {
+        {"name", "deep_graph"},
+        {"attr", {{"next", {{"type", "graph"}, {"value", nested_graph}}}}}
+    };
+  }
+  const nlohmann::json visual_json = {
+      {"format", "ge_visual_json"},
+      {"format_version", 1},
+      {"model", {{"name", "deep_model"}, {"graph", nlohmann::json::array({nested_graph})}}}
+  };
+
+  nlohmann::json pb_json;
+  EXPECT_NE(VisualJsonConverter::LoadFromVisualJson(visual_json.dump(), pb_json), SUCCESS);
+}
+
+TEST_F(VisualizationTest, LoadFromVisualJson_ModelScalarAndArrayBranches) {
+  nlohmann::json pb_json;
+  const std::string scalar_model = R"({
+    "format": "ge_visual_json",
+    "format_version": 1,
+    "model": "plain_model"
+  })";
+  ASSERT_EQ(VisualJsonConverter::LoadFromVisualJson(scalar_model, pb_json), SUCCESS);
+  EXPECT_EQ(pb_json, "plain_model");
+
+  const std::string array_model = R"({
+    "format": "ge_visual_json",
+    "format_version": 1,
+    "model": [{"name": "array_model"}, "loose_value"]
+  })";
+  ASSERT_EQ(VisualJsonConverter::LoadFromVisualJson(array_model, pb_json), SUCCESS);
+  ASSERT_TRUE(pb_json.is_array());
+  ASSERT_EQ(pb_json.size(), 2);
+  EXPECT_EQ(pb_json[0]["name"], "array_model");
+  EXPECT_EQ(pb_json[1], "loose_value");
 }
 
 TEST_F(VisualizationTest, SerializeFromModelDef_EmptyModel) {

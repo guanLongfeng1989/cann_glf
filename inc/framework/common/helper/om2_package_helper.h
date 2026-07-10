@@ -41,9 +41,6 @@ class GE_FUNC_VISIBILITY Om2PackageHelper : public ModelSaveHelper {
   /// @param json_out    输出 visual JSON 内容。
   static Status ExtractVisualJson(const void *model_data, size_t model_len, std::string &json_out);
 
-  // 兼容旧 atc 二进制 ABI。新的 OM2 包不再携带 ge_proto_*.txt。
-  static Status ExtractGraphProtoTxt(const void *model_data, size_t model_len, std::string &txt_out);
-
  private:
   static Status SaveConstants(std::shared_ptr<ZipArchiveWriter> &zip_writer, const GeModelPtr &ge_model,
                               const size_t model_index, const std::vector<Om2ConstMeta> &const_metas,

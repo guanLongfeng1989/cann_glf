@@ -11,6 +11,7 @@
 #include "common/helper/visual_json_converter.h"
 #include <cstdint>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include "common/ge_common/debug/log.h"
 #include "graph/model.h"
@@ -47,6 +48,7 @@ namespace {
 // OpDef 中在 visual JSON 不输出的字段（编译期连接信息）。
 const std::set<std::string> kOpDefPruneFields = {"src_name", "src_index", "dst_name", "dst_index"};
 constexpr int32_t kJsonIndent = 2;
+constexpr uint32_t kMaxVisualJsonDepth = 256U;
 
 bool IsMessageOfType(const google::protobuf::Descriptor *desc, const std::string &type_name) {
   return desc != nullptr && desc->name() == type_name;
@@ -207,20 +209,20 @@ Status VisualJsonConverter::Write(const VisualJsonModel &model, std::string &jso
 }
 
 Status VisualJsonConverter::ConvertModelDef(const proto::ModelDef &model_def, VisualJsonModel &visual_model) {
-  // 不经过 Pb2Json 中间 JSON，直接由 protobuf reflection → visual JSON。
+  // 不经过 Pb2Json 中间 JSON，直接由 protobuf reflection 生成 visual JSON。
   SerializeMessageToVisual(model_def, visual_model.model);
   return SUCCESS;
 }
 
-// ====== ToVisual: protobuf → visual.json ======
+// ToVisual: protobuf to visual.json.
 
 void VisualJsonConverter::SerializeAttrDef(const google::protobuf::Message &msg,
                                             nlohmann::json &out) {
   const auto *desc = msg.GetDescriptor();
   const auto *ref = msg.GetReflection();
 
-  // AttrDef 的核心是一个 "value" oneof：
-  //   标量类型 → 裸值；复杂类型 → {type, value}；list_list_* → 二维数组
+  // AttrDef 的核心是一个 "value" oneof。
+  // 标量类型输出裸值，复杂类型输出 {type, value}，list_list_* 输出二维数组。
   const auto *oneof = desc->FindOneofByName("value");
   if (oneof == nullptr) {
     return;
@@ -544,61 +546,60 @@ Json VisualJsonConverter::WrapListValueByType(ListValType val_type, const Json &
   return result;
 }
 
-Json VisualJsonConverter::WrapAttrDef(const Json &j) {
-  if (j.is_string()) {
-    return {{"s", j}};
+Json VisualJsonConverter::WrapAttrDef(const Json &visual_value) {
+  if (visual_value.is_string()) {
+    return {{"s", visual_value}};
   }
-  if (j.is_number_integer()) {
-    return {{"i", j}};
+  if (visual_value.is_number_integer()) {
+    return {{"i", visual_value}};
   }
-  if (j.is_number_float()) {
-    return {{"f", j}};
+  if (visual_value.is_number_float()) {
+    return {{"f", visual_value}};
   }
-  if (j.is_boolean()) {
-    return {{"b", j}};
+  if (visual_value.is_boolean()) {
+    return {{"b", visual_value}};
   }
-  if (j.is_null()) {
+  if (visual_value.is_null()) {
     return Json::object();
   }
-  if (j.is_object() && j.contains("type") && j.contains("value")) {
-    const std::string &type_str = j["type"].get<std::string>();
-    // 先查 list 类型表（"list_string" 等 → list 字段内的 ListValue）。
+  if (visual_value.is_object() && visual_value.contains("type") && visual_value.contains("value")) {
+    const std::string &type_str = visual_value["type"].get<std::string>();
+    // 先查 list 类型表，"list_string" 等类型映射到 ListValue 字段。
     const auto *entry = LookupByVisualType(type_str);
     if (entry != nullptr) {
-      return {{"list", WrapListValueByType(entry->val_type, j["value"])}};
+      return {{"list", WrapListValueByType(entry->val_type, visual_value["value"])}};
     }
-    // 非 list 类型的 {type, value} → 对应 oneof 字段。
     if (type_str == "bytes") {
-      return {{"bt", j["value"]}};
+      return {{"bt", visual_value["value"]}};
     }
     if (type_str == "expression") {
-      return {{"expression", j["value"]}};
+      return {{"expression", visual_value["value"]}};
     }
     if (type_str == "list") {
-      return {{"list", j["value"]}};
+      return {{"list", visual_value["value"]}};
     }
     if (type_str == "func") {
-      return {{"func", j["value"]}};
+      return {{"func", visual_value["value"]}};
     }
     if (type_str == "tensor_desc") {
-      return {{"td", j["value"]}};
+      return {{"td", visual_value["value"]}};
     }
     if (type_str == "tensor") {
-      return {{"t", j["value"]}};
+      return {{"t", visual_value["value"]}};
     }
     if (type_str == "graph") {
-      return {{"g", j["value"]}};
+      return {{"g", visual_value["value"]}};
     }
-    return j;
+    return visual_value;
   }
-  // 二维数组 → 按首元素类型判断 list_list_int 或 list_list_float。
-  if (j.is_array() && !j.empty() && j[0].is_array()) {
-    if (j[0].empty() || j[0][0].is_number_integer()) {
-      return WrapNestedList(j, "list_list_int", "list_list_i", "list_i");
+  // 二维数组按首元素类型判断 list_list_int 或 list_list_float。
+  if (visual_value.is_array() && !visual_value.empty() && visual_value[0].is_array()) {
+    if (visual_value[0].empty() || visual_value[0][0].is_number_integer()) {
+      return WrapNestedList(visual_value, "list_list_int", "list_list_i", "list_i");
     }
-    return WrapNestedList(j, "list_list_float", "list_list_f", "list_f");
+    return WrapNestedList(visual_value, "list_list_float", "list_list_f", "list_f");
   }
-  return j;
+  return visual_value;
 }
 
 Json VisualJsonConverter::WrapListValue(const Json &visual_value,
@@ -606,7 +607,7 @@ Json VisualJsonConverter::WrapListValue(const Json &visual_value,
   if (list_desc == nullptr) {
     return visual_value;
   }
-  // {type, value} → 通过表反查 val_type，再包回 {val_type, field: [...]}。
+  // {type, value} 通过表反查 val_type，再包回 {val_type, field: [...]}。
   if (IsTypedListValue(visual_value)) {
     const auto *entry = LookupByVisualType(visual_value["type"].get<std::string>());
     return WrapListValueByType(entry->val_type, visual_value["value"]);
@@ -617,25 +618,27 @@ Json VisualJsonConverter::WrapListValue(const Json &visual_value,
 
   // 兜底：无法通过 type 识别时，根据数组首元素推断 val_type。
   ListValType val_type = ListValType::kNone;
-  if (!visual_value.empty()) {
-    const auto &first = visual_value[0];
-    if (first.is_string()) {
-      val_type = ListValType::kString;
-    } else if (first.is_number_integer()) {
-      val_type = ListValType::kInt;
-    } else if (first.is_number_float()) {
-      val_type = ListValType::kFloat;
-    } else if (first.is_boolean()) {
-      val_type = ListValType::kBool;
-    } else if (first.is_object()) {
-      for (int i = 0; i < list_desc->field_count(); ++i) {
-        const auto *f = list_desc->field(i);
-        if (f->is_repeated() && f->type() == FD::TYPE_MESSAGE) {
-          const auto *entry = LookupByMessageType(f->message_type()->name());
-          if (entry != nullptr) {
-            val_type = entry->val_type;
-            break;
-          }
+  if (visual_value.empty()) {
+    return WrapListValueByType(val_type, visual_value);
+  }
+
+  const auto &first = visual_value[0];
+  if (first.is_string()) {
+    val_type = ListValType::kString;
+  } else if (first.is_number_integer()) {
+    val_type = ListValType::kInt;
+  } else if (first.is_number_float()) {
+    val_type = ListValType::kFloat;
+  } else if (first.is_boolean()) {
+    val_type = ListValType::kBool;
+  } else if (first.is_object()) {
+    for (int i = 0; i < list_desc->field_count(); ++i) {
+      const auto *field = list_desc->field(i);
+      if (field->is_repeated() && field->type() == FD::TYPE_MESSAGE) {
+        const auto *entry = LookupByMessageType(field->message_type()->name());
+        if (entry != nullptr) {
+          val_type = entry->val_type;
+          break;
         }
       }
     }
@@ -645,7 +648,8 @@ Json VisualJsonConverter::WrapListValue(const Json &visual_value,
 }
 
 void VisualJsonConverter::ConvertListValueElementsFromVisual(Json &wrapped,
-                                                              const google::protobuf::Descriptor *list_desc) {
+                                                              const google::protobuf::Descriptor *list_desc,
+                                                              uint32_t depth) {
   if (!wrapped.is_object()) {
     return;
   }
@@ -664,7 +668,7 @@ void VisualJsonConverter::ConvertListValueElementsFromVisual(Json &wrapped,
     for (const auto &elem : w_it.value()) {
       if (elem.is_object()) {
         Json pb_elem;
-        FromVisualRecursive(elem, pb_elem, elem_desc);
+        FromVisualRecursive(elem, pb_elem, elem_desc, depth + 1U);
         pb_arr.push_back(pb_elem);
       } else {
         pb_arr.push_back(elem);
@@ -675,7 +679,8 @@ void VisualJsonConverter::ConvertListValueElementsFromVisual(Json &wrapped,
 }
 
 void VisualJsonConverter::ConvertAttrDefFieldsFromVisual(Json &wrapped,
-                                                          const google::protobuf::Descriptor *attr_desc) {
+                                                          const google::protobuf::Descriptor *attr_desc,
+                                                          uint32_t depth) {
   if (!wrapped.is_object()) {
     return;
   }
@@ -687,23 +692,24 @@ void VisualJsonConverter::ConvertAttrDefFieldsFromVisual(Json &wrapped,
     }
     if (IsMessageOfType(inner_fd->message_type(), "ListValue")) {
       Json pb_list;
-      FromVisualRecursive(w_it.value(), pb_list, inner_fd->message_type());
+      FromVisualRecursive(w_it.value(), pb_list, inner_fd->message_type(), depth + 1U);
       w_it.value() = pb_list;
     } else if (w_it.value().is_object() && IsListMessageType(inner_fd->message_type())) {
       Json pb_inner;
-      FromVisualRecursive(w_it.value(), pb_inner, inner_fd->message_type());
+      FromVisualRecursive(w_it.value(), pb_inner, inner_fd->message_type(), depth + 1U);
       w_it.value() = pb_inner;
     }
   }
 }
 
 void VisualJsonConverter::ConvertArrayFromVisual(const Json &visual_json, Json &pb_json,
-                                                  const google::protobuf::Descriptor *desc) {
+                                                  const google::protobuf::Descriptor *desc,
+                                                  uint32_t depth) {
   pb_json = Json::array();
   for (const auto &elem : visual_json) {
     if (elem.is_object()) {
       Json pb_elem;
-      FromVisualRecursive(elem, pb_elem, desc);
+      FromVisualRecursive(elem, pb_elem, desc, depth + 1U);
       pb_json.push_back(pb_elem);
     } else {
       pb_json.push_back(elem);
@@ -712,7 +718,8 @@ void VisualJsonConverter::ConvertArrayFromVisual(const Json &visual_json, Json &
 }
 
 bool VisualJsonConverter::ConvertMapFieldFromVisual(const std::string &key, const Json &val,
-                                                     const google::protobuf::FieldDescriptor *field, Json &pb_json) {
+                                                     const google::protobuf::FieldDescriptor *field, Json &pb_json,
+                                                     uint32_t depth) {
   if (field == nullptr || !field->is_map() || !val.is_object()) {
     return false;
   }
@@ -724,7 +731,7 @@ bool VisualJsonConverter::ConvertMapFieldFromVisual(const std::string &key, cons
   for (auto entry = val.begin(); entry != val.end(); ++entry) {
     if (value_desc != nullptr) {
       Json pb_val;
-      FromVisualRecursive(entry.value(), pb_val, value_desc);
+      FromVisualRecursive(entry.value(), pb_val, value_desc, depth + 1U);
       pb_arr.push_back({{"key", entry.key()}, {"value", pb_val}});
     } else {
       pb_arr.push_back({{"key", entry.key()}, {"value", entry.value()}});
@@ -736,7 +743,7 @@ bool VisualJsonConverter::ConvertMapFieldFromVisual(const std::string &key, cons
 
 bool VisualJsonConverter::ConvertMessageFieldFromVisual(const std::string &key, const Json &val,
                                                          const google::protobuf::FieldDescriptor *field,
-                                                         Json &pb_json) {
+                                                         Json &pb_json, uint32_t depth) {
   if (field == nullptr || field->type() != FD::TYPE_MESSAGE) {
     return false;
   }
@@ -744,19 +751,19 @@ bool VisualJsonConverter::ConvertMessageFieldFromVisual(const std::string &key, 
   const auto *sub_desc = field->message_type();
   if (IsMessageOfType(sub_desc, "AttrDef")) {
     Json wrapped = WrapAttrDef(val);
-    ConvertAttrDefFieldsFromVisual(wrapped, sub_desc);
+    ConvertAttrDefFieldsFromVisual(wrapped, sub_desc, depth + 1U);
     pb_json[key] = wrapped;
     return true;
   }
   if (IsMessageOfType(sub_desc, "ListValue") && (val.is_array() || IsTypedListValue(val))) {
     Json wrapped = WrapListValue(val, sub_desc);
-    ConvertListValueElementsFromVisual(wrapped, sub_desc);
+    ConvertListValueElementsFromVisual(wrapped, sub_desc, depth + 1U);
     pb_json[key] = wrapped;
     return true;
   }
   if (val.is_object()) {
     Json pb_val;
-    FromVisualRecursive(val, pb_val, sub_desc);
+    FromVisualRecursive(val, pb_val, sub_desc, depth + 1U);
     pb_json[key] = pb_val;
     return true;
   }
@@ -765,27 +772,21 @@ bool VisualJsonConverter::ConvertMessageFieldFromVisual(const std::string &key, 
 
 bool VisualJsonConverter::ConvertRepeatedMessageFieldFromVisual(const std::string &key, const Json &val,
                                                                  const google::protobuf::FieldDescriptor *field,
-                                                                 Json &pb_json) {
+                                                                 Json &pb_json, uint32_t depth) {
   if (field == nullptr || !field->is_repeated() || field->type() != FD::TYPE_MESSAGE || !val.is_array()) {
     return false;
   }
 
   const auto *sub_desc = field->message_type();
   Json pb_arr;
-  ConvertArrayFromVisual(val, pb_arr, sub_desc);
+  ConvertArrayFromVisual(val, pb_arr, sub_desc, depth + 1U);
   pb_json[key] = pb_arr;
   return true;
 }
 
 void VisualJsonConverter::ProcessObjectFromVisual(const Json &visual_json, Json &pb_json,
-                                                   const google::protobuf::Descriptor *desc) {
-  // FromVisual 逐字段分派：
-  //   map 字段      → {k: v} 展开为 [{key, value}]
-  //   AttrDef 字段  → WrapAttrDef 反向包装
-  //   ListValue 字段 → WrapListValue 反向包装
-  //   repeated msg  → ConvertArrayFromVisual 数组递归
-  //   enum 字段     → 名称字符串 → 数字
-  //   默认          → 原样拷贝
+                                                   const google::protobuf::Descriptor *desc, uint32_t depth) {
+  // FromVisual 逐字段分派，依次处理 map、message、repeated message、enum 和默认字段。
   pb_json = Json::object();
   for (auto it = visual_json.begin(); it != visual_json.end(); ++it) {
     const std::string &key = it.key();
@@ -793,13 +794,13 @@ void VisualJsonConverter::ProcessObjectFromVisual(const Json &visual_json, Json 
     const auto &val = it.value();
 
     // 先还原 proto 复合字段：map、单个 message 字段、repeated message 数组字段。
-    if (ConvertMapFieldFromVisual(key, val, field, pb_json)) {
+    if (ConvertMapFieldFromVisual(key, val, field, pb_json, depth + 1U)) {
       continue;
     }
-    if (ConvertMessageFieldFromVisual(key, val, field, pb_json)) {
+    if (ConvertMessageFieldFromVisual(key, val, field, pb_json, depth + 1U)) {
       continue;
     }
-    if (ConvertRepeatedMessageFieldFromVisual(key, val, field, pb_json)) {
+    if (ConvertRepeatedMessageFieldFromVisual(key, val, field, pb_json, depth + 1U)) {
       continue;
     }
 
@@ -818,22 +819,24 @@ void VisualJsonConverter::ProcessObjectFromVisual(const Json &visual_json, Json 
 }
 
 void VisualJsonConverter::FromVisualRecursive(const Json &visual_json, Json &pb_json,
-                                               const google::protobuf::Descriptor *desc) {
-  // AttrDef → WrapAttrDef / ListValue → WrapListValue / object → 逐字段 / array → 数组递归 / 标量 → 拷贝。
+                                               const google::protobuf::Descriptor *desc, uint32_t depth) {
+  if (depth > kMaxVisualJsonDepth) {
+    throw std::runtime_error("visual JSON nesting is too deep");
+  }
   if (IsMessageOfType(desc, "AttrDef")) {
     pb_json = WrapAttrDef(visual_json);
-    ConvertAttrDefFieldsFromVisual(pb_json, desc);
+    ConvertAttrDefFieldsFromVisual(pb_json, desc, depth + 1U);
     return;
   }
   if (IsMessageOfType(desc, "ListValue")) {
     pb_json = WrapListValue(visual_json, desc);
-    ConvertListValueElementsFromVisual(pb_json, desc);
+    ConvertListValueElementsFromVisual(pb_json, desc, depth + 1U);
     return;
   }
   if (visual_json.is_object()) {
-    ProcessObjectFromVisual(visual_json, pb_json, desc);
+    ProcessObjectFromVisual(visual_json, pb_json, desc, depth + 1U);
   } else if (visual_json.is_array()) {
-    ConvertArrayFromVisual(visual_json, pb_json, desc);
+    ConvertArrayFromVisual(visual_json, pb_json, desc, depth + 1U);
   } else {
     pb_json = visual_json;
   }
@@ -872,7 +875,7 @@ Status VisualJsonConverter::LoadFromVisualJson(const std::string &visual_json_st
     return FAILED;
   }
   try {
-    FromVisualRecursive(visual_json["model"], pb_json, proto::ModelDef::descriptor());
+    FromVisualRecursive(visual_json["model"], pb_json, proto::ModelDef::descriptor(), 0U);
   } catch (const std::exception &e) {
     GELOGE(FAILED, "[LoadFromVisualJson] Failed to convert visual JSON: %s", e.what());
     return FAILED;
