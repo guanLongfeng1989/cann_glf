@@ -25,11 +25,9 @@ class Om2ModelDataTest : public testing::Test {
 TEST_F(Om2ModelDataTest, DefaultConstruction) {
   Om2ModelData model_data;
 
-  // Verify default values for codegen_output
-  EXPECT_TRUE(model_data.codegen_output.source_artifacts.empty());
-  EXPECT_TRUE(model_data.codegen_output.so_artifact.file_name.empty());
-  EXPECT_TRUE(model_data.codegen_output.so_artifact.data.empty());
-  EXPECT_TRUE(model_data.codegen_output.const_metas.empty());
+  EXPECT_TRUE(model_data.program_body.source_artifacts.empty());
+  EXPECT_TRUE(model_data.program_body.so_artifact.file_name.empty());
+  EXPECT_TRUE(model_data.program_body.so_artifact.data.empty());
 
   // Verify default values for model_meta
   EXPECT_TRUE(model_data.model_meta.model_name.empty());
@@ -45,12 +43,10 @@ TEST_F(Om2ModelDataTest, DefaultConstruction) {
   EXPECT_TRUE(model_data.model_meta.user_designate_shape_order.empty());
   EXPECT_TRUE(model_data.model_meta.origin_input_dims.empty());
 
-  // Verify default values for constants_config
-  EXPECT_EQ(model_data.constants_config.internal_weight_size, 0U);
-  EXPECT_TRUE(model_data.constants_config.consts.empty());
+  EXPECT_EQ(model_data.constants_data.internal_weight_size, 0U);
+  EXPECT_TRUE(model_data.constants_data.consts.empty());
 
-  // Verify default values for other fields
-  EXPECT_TRUE(model_data.weight_data.empty());
+  EXPECT_TRUE(model_data.constants_data.weight_data.empty());
   EXPECT_TRUE(model_data.kernel_binaries.empty());
 
   // Verify debug_info
@@ -66,33 +62,20 @@ TEST_F(Om2ModelDataTest, PopulateCodegenOutput) {
   ge::Om2CodegenArtifact artifact1;
   artifact1.file_name = "model.cpp";
   artifact1.data = "int main() { return 0; }";
-  model_data.codegen_output.source_artifacts.push_back(artifact1);
+  model_data.program_body.source_artifacts.push_back(artifact1);
 
   ge::Om2CodegenArtifact artifact2;
   artifact2.file_name = "model.h";
   artifact2.data = "#pragma once\nvoid func();";
-  model_data.codegen_output.source_artifacts.push_back(artifact2);
+  model_data.program_body.source_artifacts.push_back(artifact2);
 
-  // Add SO artifact
-  model_data.codegen_output.so_artifact.file_name = "libmodel.so";
-  model_data.codegen_output.so_artifact.data = "binary data";
+  model_data.program_body.so_artifact.file_name = "libmodel.so";
+  model_data.program_body.so_artifact.data = "binary data";
 
-  // Add const metas
-  ge::Om2ConstMeta const_meta;
-  const_meta.index = 0;
-  const_meta.type = "weight";
-  const_meta.file_name = "weight.bin";
-  const_meta.offset = 0;
-  const_meta.size = 1024;
-  model_data.codegen_output.const_metas.push_back(const_meta);
-
-  // Verify
-  EXPECT_EQ(model_data.codegen_output.source_artifacts.size(), 2U);
-  EXPECT_EQ(model_data.codegen_output.source_artifacts[0].file_name, "model.cpp");
-  EXPECT_EQ(model_data.codegen_output.source_artifacts[1].file_name, "model.h");
-  EXPECT_EQ(model_data.codegen_output.so_artifact.file_name, "libmodel.so");
-  EXPECT_EQ(model_data.codegen_output.const_metas.size(), 1U);
-  EXPECT_EQ(model_data.codegen_output.const_metas[0].type, "weight");
+  EXPECT_EQ(model_data.program_body.source_artifacts.size(), 2U);
+  EXPECT_EQ(model_data.program_body.source_artifacts[0].file_name, "model.cpp");
+  EXPECT_EQ(model_data.program_body.source_artifacts[1].file_name, "model.h");
+  EXPECT_EQ(model_data.program_body.so_artifact.file_name, "libmodel.so");
 }
 
 // Test populating model metadata
@@ -143,7 +126,7 @@ TEST_F(Om2ModelDataTest, PopulateModelMeta) {
 TEST_F(Om2ModelDataTest, PopulateConstantsConfig) {
   Om2ModelData model_data;
 
-  model_data.constants_config.internal_weight_size = 2048;
+  model_data.constants_data.internal_weight_size = 2048;
 
   ge::Om2ConstMeta const1;
   const1.index = 0;
@@ -151,7 +134,7 @@ TEST_F(Om2ModelDataTest, PopulateConstantsConfig) {
   const1.file_name = "weight0.bin";
   const1.offset = 0;
   const1.size = 1024;
-  model_data.constants_config.consts.push_back(const1);
+  model_data.constants_data.consts.push_back(const1);
 
   ge::Om2ConstMeta const2;
   const2.index = 1;
@@ -159,27 +142,24 @@ TEST_F(Om2ModelDataTest, PopulateConstantsConfig) {
   const2.file_name = "bias0.bin";
   const2.offset = 1024;
   const2.size = 1024;
-  model_data.constants_config.consts.push_back(const2);
+  model_data.constants_data.consts.push_back(const2);
 
-  // Verify
-  EXPECT_EQ(model_data.constants_config.internal_weight_size, 2048);
-  EXPECT_EQ(model_data.constants_config.consts.size(), 2U);
-  EXPECT_EQ(model_data.constants_config.consts[0].size, 1024);
-  EXPECT_EQ(model_data.constants_config.consts[1].size, 1024);
+  EXPECT_EQ(model_data.constants_data.internal_weight_size, 2048);
+  EXPECT_EQ(model_data.constants_data.consts.size(), 2U);
+  EXPECT_EQ(model_data.constants_data.consts[0].size, 1024);
+  EXPECT_EQ(model_data.constants_data.consts[1].size, 1024);
 }
 
 // Test populating weight data
 TEST_F(Om2ModelDataTest, PopulateWeightData) {
   Om2ModelData model_data;
 
-  // Add weight data
   std::vector<uint8_t> weights = {0x01, 0x02, 0x03, 0x04, 0x05};
-  model_data.weight_data = weights;
+  model_data.constants_data.weight_data = weights;
 
-  // Verify
-  EXPECT_EQ(model_data.weight_data.size(), 5U);
-  EXPECT_EQ(model_data.weight_data[0], 0x01);
-  EXPECT_EQ(model_data.weight_data[4], 0x05);
+  EXPECT_EQ(model_data.constants_data.weight_data.size(), 5U);
+  EXPECT_EQ(model_data.constants_data.weight_data[0], 0x01);
+  EXPECT_EQ(model_data.constants_data.weight_data[4], 0x05);
 }
 
 // Test populating kernel binaries
@@ -242,14 +222,13 @@ TEST_F(Om2ModelDataTest, PopulateManifest) {
 TEST_F(Om2ModelDataTest, MoveSemantics) {
   Om2ModelData model_data1;
   model_data1.model_meta.model_name = "test_model";
-  model_data1.weight_data = {0x01, 0x02, 0x03};
+  model_data1.constants_data.weight_data = {0x01, 0x02, 0x03};
 
-  // Move construct
   Om2ModelData model_data2 = std::move(model_data1);
 
   EXPECT_EQ(model_data2.model_meta.model_name, "test_model");
-  EXPECT_EQ(model_data2.weight_data.size(), 3U);
-  EXPECT_TRUE(model_data1.weight_data.empty());
+  EXPECT_EQ(model_data2.constants_data.weight_data.size(), 3U);
+  EXPECT_TRUE(model_data1.constants_data.weight_data.empty());
 }
 
 }  // namespace

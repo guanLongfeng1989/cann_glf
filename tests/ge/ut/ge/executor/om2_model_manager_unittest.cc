@@ -102,8 +102,8 @@ gert::Om2ModelData MakeOm2ModelDataWithFakeSo(const std::string &so_bytes_path) 
 
   // Load fake .so bytes
   auto so_bytes = ReadFileBytes(so_bytes_path);
-  model_data.codegen_output.so_artifact.file_name = "libtest_model_om2.so";
-  model_data.codegen_output.so_artifact.data = std::string(so_bytes.begin(), so_bytes.end());
+  model_data.program_body.so_artifact.file_name = "libtest_model_om2.so";
+  model_data.program_body.so_artifact.data = std::string(so_bytes.begin(), so_bytes.end());
 
   return model_data;
 }

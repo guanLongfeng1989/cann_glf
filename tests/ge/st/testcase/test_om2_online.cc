@@ -143,9 +143,8 @@ TEST_F(Om2OnlineSessionTest, GeRootModel_Om2DataLifecycle) {
 TEST_F(Om2OnlineSessionTest, Om2ModelData_StructureIntegrity) {
   gert::Om2ModelData model_data;
 
-  // Populate codegen output
-  model_data.codegen_output.so_artifact.file_name = "libtest.so";
-  model_data.codegen_output.so_artifact.data = {0x7f, 0x45, 0x4c, 0x46};
+  model_data.program_body.so_artifact.file_name = "libtest.so";
+  model_data.program_body.so_artifact.data = {0x7f, 0x45, 0x4c, 0x46};
 
   // Populate model meta
   model_data.model_meta.model_name = "test_model";
@@ -158,16 +157,14 @@ TEST_F(Om2OnlineSessionTest, Om2ModelData_StructureIntegrity) {
   kernel.data = {0x01, 0x02, 0x03};
   model_data.kernel_binaries.push_back(kernel);
 
-  // Populate weight data
-  model_data.weight_data = {0xAA, 0xBB, 0xCC, 0xDD};
+  model_data.constants_data.weight_data = {0xAA, 0xBB, 0xCC, 0xDD};
 
-  // Verify
-  EXPECT_EQ(model_data.codegen_output.so_artifact.file_name, "libtest.so");
-  EXPECT_EQ(model_data.codegen_output.so_artifact.data.size(), 4U);
+  EXPECT_EQ(model_data.program_body.so_artifact.file_name, "libtest.so");
+  EXPECT_EQ(model_data.program_body.so_artifact.data.size(), 4U);
   EXPECT_EQ(model_data.model_meta.work_size, 4096U);
   EXPECT_EQ(model_data.kernel_binaries.size(), 1U);
   EXPECT_EQ(model_data.kernel_binaries[0].name, "test_kernel");
-  EXPECT_EQ(model_data.weight_data.size(), 4U);
+  EXPECT_EQ(model_data.constants_data.weight_data.size(), 4U);
 }
 
 // Test: Multiple GeRootModel instances with OM2 data
@@ -204,7 +201,7 @@ TEST_F(Om2OnlineSessionTest, Om2ModelData_SharedPtrFork) {
 
   auto om2_data = std::make_shared<gert::Om2ModelData>();
   om2_data->model_meta.model_name = "shared_model";
-  om2_data->weight_data = {0x01, 0x02, 0x03};
+  om2_data->constants_data.weight_data = {0x01, 0x02, 0x03};
   ge_root_model->SetOm2ModelData(om2_data);
 
   // Simulate fork: shared_ptr copy
@@ -212,7 +209,7 @@ TEST_F(Om2OnlineSessionTest, Om2ModelData_SharedPtrFork) {
 
   EXPECT_TRUE(ge_root_model->HasOm2ModelData());
   EXPECT_EQ(forked_data->model_meta.model_name, "shared_model");
-  EXPECT_EQ(forked_data->weight_data.size(), 3U);
+  EXPECT_EQ(forked_data->constants_data.weight_data.size(), 3U);
 
   // Both point to the same data
   EXPECT_EQ(&ge_root_model->GetOm2ModelData(), forked_data.get());
