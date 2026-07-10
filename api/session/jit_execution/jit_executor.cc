@@ -123,8 +123,8 @@ Status GetAllValueDependInputData(const ComputeGraphPtr &graph, std::set<size_t>
       if (!SymbolicInferUtil::IsValueDependDataInput(node, i)) {
         continue;
       }
-      const auto src_node = node->GetInDataAnchor(static_cast<int32_t>(i))->GetPeerOutAnchor()->GetOwnerNode();
       int32_t index = -1;
+      const auto src_node = node->GetInDataAnchor(static_cast<int32_t>(i))->GetPeerOutAnchor()->GetOwnerNode();
       (void)AttrUtils::GetInt(src_node->GetOpDesc(), ATTR_NAME_INDEX, index);
       if (index >= 0) {
         GELOGD("Value-depend input data[%d] of node[%s]", index, node->GetNamePtr());
