@@ -1913,16 +1913,66 @@ TEST_F(UtestGeApi, LoadGraph_NotCompiled_ReportE10062) {
   // Leave GE initialized (no GEFinalize) to avoid destroying the fake-op environment.
 }
 
+static Graph MakeSqueezeV3Graph() {
+  auto com_graph = MakeShared<ComputeGraph>("g1");
+  auto data1 = com_graph->AddNode(OpDesc("data1", "Data"));
+  auto data2 = com_graph->AddNode(OpDesc("data2", "Data"));
+  auto squeeze = com_graph->AddNode(OpDesc("squeeze", "SqueezeV3"));
+  squeeze->GetOpDesc()->SetOpKernelLibName(kEngineNameAiCore);
+  squeeze->GetOpDesc()->SetOpEngineName(kEngineNameAiCore);
+  AddCompileResult(squeeze, false);
+  auto net_output = com_graph->AddNode(OpDesc("NetOutput", "NetOutput"));
+  net_output->GetOpDesc()->SetSrcName({"squeeze"});
+  net_output->GetOpDesc()->SetSrcIndex({0});
+  GraphUtils::AddEdge(data1->GetOutDataAnchor(0), squeeze->GetInDataAnchor(0));
+  GraphUtils::AddEdge(data2->GetOutDataAnchor(0), squeeze->GetInDataAnchor(1));
+  GraphUtils::AddEdge(squeeze->GetOutDataAnchor(0), net_output->GetInDataAnchor(0));
+  data1->GetOpDesc()->MutableOutputDesc(0)->SetFormat(FORMAT_ND);
+  data1->GetOpDesc()->MutableOutputDesc(0)->SetOriginFormat(FORMAT_ND);
+  data1->GetOpDesc()->MutableOutputDesc(0)->SetShape(GeShape({1, 2, 3, 4}));
+  data1->GetOpDesc()->MutableOutputDesc(0)->SetOriginShape(GeShape({1, 2, 3, 4}));
+  data1->GetOpDesc()->MutableOutputDesc(0)->SetDataType(DT_FLOAT);
+  data1->GetOpDesc()->MutableOutputDesc(0)->SetOriginDataType(DT_FLOAT);
+  AttrUtils::SetInt(data1->GetOpDesc(), "index", 0);
+  data1->GetOpDesc()->SetOpKernelLibName(kEngineNameGeLocal);
+  data1->GetOpDesc()->SetOpEngineName(kEngineNameGeLocal);
+  data2->GetOpDesc()->MutableOutputDesc(0)->SetFormat(FORMAT_ND);
+  data2->GetOpDesc()->MutableOutputDesc(0)->SetOriginFormat(FORMAT_ND);
+  data2->GetOpDesc()->MutableOutputDesc(0)->SetShape(GeShape({2}));
+  data2->GetOpDesc()->MutableOutputDesc(0)->SetOriginShape(GeShape({2}));
+  data2->GetOpDesc()->MutableOutputDesc(0)->SetDataType(DT_INT32);
+  data2->GetOpDesc()->MutableOutputDesc(0)->SetOriginDataType(DT_INT32);
+  AttrUtils::SetInt(data2->GetOpDesc(), "index", 1);
+  data2->GetOpDesc()->SetOpKernelLibName(kEngineNameGeLocal);
+  data2->GetOpDesc()->SetOpEngineName(kEngineNameGeLocal);
+  squeeze->GetOpDesc()->MutableInputDesc(0)->SetFormat(FORMAT_ND);
+  squeeze->GetOpDesc()->MutableInputDesc(0)->SetOriginFormat(FORMAT_ND);
+  squeeze->GetOpDesc()->MutableInputDesc(1)->SetFormat(FORMAT_ND);
+  squeeze->GetOpDesc()->MutableInputDesc(1)->SetOriginFormat(FORMAT_ND);
+  squeeze->GetOpDesc()->MutableOutputDesc(0)->SetFormat(FORMAT_ND);
+  squeeze->GetOpDesc()->MutableOutputDesc(0)->SetOriginFormat(FORMAT_ND);
+  squeeze->GetOpDesc()->MutableOutputDesc(0)->SetShape(GeShape({2, 3}));
+  squeeze->GetOpDesc()->MutableOutputDesc(0)->SetOriginShape(GeShape({2, 3}));
+  squeeze->GetOpDesc()->MutableOutputDesc(0)->SetDataType(DT_FLOAT);
+  squeeze->GetOpDesc()->MutableOutputDesc(0)->SetOriginDataType(DT_FLOAT);
+  net_output->GetOpDesc()->MutableInputDesc(0)->SetFormat(FORMAT_ND);
+  net_output->GetOpDesc()->MutableInputDesc(0)->SetOriginFormat(FORMAT_ND);
+  net_output->GetOpDesc()->SetOpKernelLibName(kEngineNameGeLocal);
+  net_output->GetOpDesc()->SetOpEngineName(kEngineNameGeLocal);
+  (void)ge::AttrUtils::SetBool(com_graph, ge::ATTR_SINGLE_OP_SCENE, true);
+  return GraphUtilsEx::CreateGraphFromComputeGraph(com_graph);
+}
+
 TEST_F(UtestGeApi, whole_graph_jit_compile_load_execute) {
   mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
   dlog_setlevel(GE_MODULE_NAME, 2, 0);
   OperatorFactoryImpl::RegisterInferShapeFunc("Data", [](Operator &op) { return GRAPH_SUCCESS; });
-  OperatorFactoryImpl::RegisterInferShapeFunc("Reshape", [](Operator &op) { return GRAPH_SUCCESS; });
+  OperatorFactoryImpl::RegisterInferShapeFunc("SqueezeV3", [](Operator &op) { return GRAPH_SUCCESS; });
   OperatorFactoryImpl::RegisterInferShapeFunc("NetOutput", [](Operator &op) { return GRAPH_SUCCESS; });
 
   gert::GertRuntimeStub rtstub;
   rtstub.GetRtsRuntimeStub().Clear();
-  rtstub.StubByNodeTypes({"Data", "Reshape", "NetOutput"});
+  rtstub.StubByNodeTypes({"Data", "SqueezeV3", "NetOutput"});
   rtstub.GetKernelStub().AllKernelRegisteredAndSuccess();
   OpsKernelBuilderPtr builder = MakeShared<GeFakeOpsKernelBuilder>();
   OpsKernelBuilderRegistry::GetInstance().Register(kEngineNameAiCore, builder);
@@ -1933,9 +1983,7 @@ TEST_F(UtestGeApi, whole_graph_jit_compile_load_execute) {
   EXPECT_EQ(GEInitialize(options), SUCCESS);
   Session session(options);
 
-  ComputeGraphPtr com_graph = gert::ShareGraph::BuildDataDependencySingleOpNodeGraph();
-  auto graph = GraphUtilsEx::CreateGraphFromComputeGraph(com_graph);
-  (void)ge::AttrUtils::SetBool(com_graph, ge::ATTR_SINGLE_OP_SCENE, true);
+  auto graph = MakeSqueezeV3Graph();
   GraphId graph_id = 1;
   EXPECT_EQ(session.AddGraph(graph_id, graph, options), SUCCESS);
   EXPECT_EQ(session.CompileGraph(graph_id), SUCCESS);
@@ -1961,7 +2009,7 @@ TEST_F(UtestGeApi, whole_graph_jit_compile_load_execute) {
   unsetenv("AUTOFUSE_FLAGS");
   RuntimeStub::Reset();
   OperatorFactoryImpl::operator_infershape_funcs_->erase("Data");
-  OperatorFactoryImpl::operator_infershape_funcs_->erase("Reshape");
+  OperatorFactoryImpl::operator_infershape_funcs_->erase("SqueezeV3");
   OperatorFactoryImpl::operator_infershape_funcs_->erase("NetOutput");
   GetThreadLocalContext().SetGlobalOption({});
   GetThreadLocalContext().SetSessionOption({});
@@ -1973,12 +2021,12 @@ TEST_F(UtestGeApi, whole_graph_jit_build_run_graph) {
   mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
   dlog_setlevel(GE_MODULE_NAME, 2, 0);
   OperatorFactoryImpl::RegisterInferShapeFunc("Data", [](Operator &op) { return GRAPH_SUCCESS; });
-  OperatorFactoryImpl::RegisterInferShapeFunc("Reshape", [](Operator &op) { return GRAPH_SUCCESS; });
+  OperatorFactoryImpl::RegisterInferShapeFunc("SqueezeV3", [](Operator &op) { return GRAPH_SUCCESS; });
   OperatorFactoryImpl::RegisterInferShapeFunc("NetOutput", [](Operator &op) { return GRAPH_SUCCESS; });
 
   gert::GertRuntimeStub rtstub;
   rtstub.GetRtsRuntimeStub().Clear();
-  rtstub.StubByNodeTypes({"Data", "Reshape", "NetOutput"});
+  rtstub.StubByNodeTypes({"Data", "SqueezeV3", "NetOutput"});
   rtstub.GetKernelStub().AllKernelRegisteredAndSuccess();
   OpsKernelBuilderPtr builder = MakeShared<GeFakeOpsKernelBuilder>();
   OpsKernelBuilderRegistry::GetInstance().Register(kEngineNameAiCore, builder);
@@ -2001,9 +2049,7 @@ TEST_F(UtestGeApi, whole_graph_jit_build_run_graph) {
   EXPECT_EQ(GEInitialize(options), SUCCESS);
   Session session(options);
 
-  ComputeGraphPtr com_graph = gert::ShareGraph::BuildDataDependencySingleOpNodeGraph();
-  auto graph = GraphUtilsEx::CreateGraphFromComputeGraph(com_graph);
-  (void)ge::AttrUtils::SetBool(com_graph, ge::ATTR_SINGLE_OP_SCENE, true);
+  auto graph = MakeSqueezeV3Graph();
   GraphId graph_id = 1;
   EXPECT_EQ(session.AddGraph(graph_id, graph, options), SUCCESS);
   EXPECT_EQ(session.BuildGraph(graph_id, inputs), SUCCESS);
@@ -2014,7 +2060,7 @@ TEST_F(UtestGeApi, whole_graph_jit_build_run_graph) {
   unsetenv("AUTOFUSE_FLAGS");
   RuntimeStub::Reset();
   OperatorFactoryImpl::operator_infershape_funcs_->erase("Data");
-  OperatorFactoryImpl::operator_infershape_funcs_->erase("Reshape");
+  OperatorFactoryImpl::operator_infershape_funcs_->erase("SqueezeV3");
   OperatorFactoryImpl::operator_infershape_funcs_->erase("NetOutput");
   GetThreadLocalContext().SetGlobalOption({});
   GetThreadLocalContext().SetSessionOption({});
@@ -2024,36 +2070,27 @@ TEST_F(UtestGeApi, whole_graph_jit_build_run_graph) {
 
 TEST_F(UtestGeApi, whole_graph_jit_run_graph_async) {
   // Path B (async): AddGraph -> RunGraphAsync (whole-graph JIT path)
-  // Use Reshape with Data-as-shape-input to exercise value-dependency path
-  // Enable Whole-Graph JIT: autofuse=true but slice_schedule NOT true
   mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
-
   dlog_setlevel(GE_MODULE_NAME, 2, 0);
-
   OperatorFactoryImpl::RegisterInferShapeFunc("Data", [](Operator &op) { return GRAPH_SUCCESS; });
-  OperatorFactoryImpl::RegisterInferShapeFunc("Reshape", [](Operator &op) { return GRAPH_SUCCESS; });
+  OperatorFactoryImpl::RegisterInferShapeFunc("SqueezeV3", [](Operator &op) { return GRAPH_SUCCESS; });
   OperatorFactoryImpl::RegisterInferShapeFunc("NetOutput", [](Operator &op) { return GRAPH_SUCCESS; });
 
   std::map<AscendString, AscendString> options;
   EXPECT_EQ(GEInitialize(options), SUCCESS);
 
   Session session(options);
+
+  auto graph = MakeSqueezeV3Graph();
   GraphId graph_id = 1;
-  ComputeGraphPtr com_graph = gert::ShareGraph::BuildDataDependencySingleOpNodeGraph();
-  auto graph = GraphUtilsEx::CreateGraphFromComputeGraph(com_graph);
   EXPECT_EQ(session.AddGraph(graph_id, graph, options), SUCCESS);
 
   std::vector<ge::Tensor> inputs;
-  ge::Tensor tensor1;
-  TensorDesc tensor_desc1(Shape({1, 2, 3, 4}), FORMAT_ND, DT_FLOAT);
-  tensor1.SetTensorDesc(tensor_desc1);
-  std::vector<uint8_t> data({1, 2, 3, 4});
-  tensor1.SetData(data);
+  ge::Tensor tensor1, tensor2;
+  tensor1.SetTensorDesc(TensorDesc(Shape({1, 2, 3, 4}), FORMAT_ND, DT_FLOAT));
+  tensor1.SetData(std::vector<uint8_t>({1, 2, 3, 4}));
   inputs.emplace_back(tensor1);
-
-  ge::Tensor tensor2;
-  TensorDesc tensor_desc2(Shape({2}), FORMAT_ND, DT_INT32);
-  tensor2.SetTensorDesc(tensor_desc2);
+  tensor2.SetTensorDesc(TensorDesc(Shape({2}), FORMAT_ND, DT_INT32));
   int32_t shape_vals2[2] = {2, 3};
   tensor2.SetData(reinterpret_cast<uint8_t *>(shape_vals2), sizeof(shape_vals2));
   inputs.emplace_back(tensor2);
@@ -2071,7 +2108,7 @@ TEST_F(UtestGeApi, whole_graph_jit_run_graph_async) {
   dlog_setlevel(GE_MODULE_NAME, 3, 0);
   unsetenv("AUTOFUSE_FLAGS");
   OperatorFactoryImpl::operator_infershape_funcs_->erase("Data");
-  OperatorFactoryImpl::operator_infershape_funcs_->erase("Reshape");
+  OperatorFactoryImpl::operator_infershape_funcs_->erase("SqueezeV3");
   OperatorFactoryImpl::operator_infershape_funcs_->erase("NetOutput");
 }
 
