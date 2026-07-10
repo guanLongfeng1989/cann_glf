@@ -13,6 +13,8 @@
 #include <mutex>
 #include <string>
 #include <queue>
+#include <fstream>
+#include <cstring>
 #include "securec.h"
 #include "acl/acl_base.h"
 #include "executor/ge_executor.h"
@@ -39,6 +41,31 @@
 #include "acl_model_impl.h"
 
 namespace {
+
+uint64_t GetHostVmRssKb() {
+  std::ifstream ifs("/proc/self/status");
+  if (!ifs) {
+    return 0U;
+  }
+  std::string line;
+  while (std::getline(ifs, line)) {
+    constexpr const char *kVmRssHead = "VmRSS:";
+    if (line.compare(0U, strlen(kVmRssHead), kVmRssHead) == 0) {
+      uint64_t rss = 0U;
+      const std::string val = line.substr(strlen(kVmRssHead));
+      try {
+        rss = static_cast<uint64_t>(std::stoull(val));
+      } catch (...) {
+        return 0U;
+      }
+      return rss;
+    }
+  }
+  return 0U;
+}
+
+#define ACL_MEM_TRACE(tag) ACL_LOG_INFO("[MEM_TRACE] %-40s VmRSS=%lu MB", tag, GetHostVmRssKb() >> 10)
+
 constexpr size_t MIN_OUTPUT_SHAPE_INFO_SIZE = 2U;
 constexpr size_t MAX_OUTPUT_SHAPE_INFO_SIZE = MIN_OUTPUT_SHAPE_INFO_SIZE + static_cast<size_t>(ACL_MAX_DIM_CNT);
 constexpr size_t DYNAMIC_BATCH_SIZE = 1U;
@@ -288,7 +315,9 @@ static aclError ModelLoadFromFileWithMem(const char_t *const modelPath, uint32_t
     data.om_path = path;
     ACL_LOG_INFO("call ge interface executor.LoadDataFromFile, workSize[%zu], weightSize[%zu]",
         loadArgs.mem_size, loadArgs.weight_size);
+    ACL_MEM_TRACE("ModelLoadFromFileWithMem before LoadDataFromFile");
     ge::Status ret = executor.LoadDataFromFile(path, data);
+    ACL_MEM_TRACE("ModelLoadFromFileWithMem after LoadDataFromFile");
     if (ret != ge::SUCCESS) {
         ACL_LOG_CALL_ERROR("[Model][FromFile]load model from file[%s] failed, ge result[%u]", modelPath, ret);
         ACL_DELETE_ARRAY(data.model_data);
@@ -297,7 +326,9 @@ static aclError ModelLoadFromFileWithMem(const char_t *const modelPath, uint32_t
     data.priority = priority;
     ACL_LOG_INFO("call ge interface executor.LoadModelFromDataWithArgs, workSize[%zu], weightSize[%zu]",
                  loadArgs.mem_size, loadArgs.weight_size);
+    ACL_MEM_TRACE("ModelLoadFromFileWithMem before LoadModelFromDataWithArgs");
     ret = executor.LoadModelFromDataWithArgs(id, data, loadArgs);
+    ACL_MEM_TRACE("ModelLoadFromFileWithMem after LoadModelFromDataWithArgs");
     if (ret != ge::SUCCESS) {
         ACL_LOG_CALL_ERROR("[Model][FromData]load model from data failed, ge result[%u]", ret);
         ACL_DELETE_ARRAY(data.model_data);
@@ -306,6 +337,7 @@ static aclError ModelLoadFromFileWithMem(const char_t *const modelPath, uint32_t
 
     *modelId = id;
     ACL_DELETE_ARRAY(data.model_data);
+    ACL_MEM_TRACE("ModelLoadFromFileWithMem end");
     ACL_LOG_INFO("successfully execute ModelLoadFromFileWithMem, workSize[%zu], weightSize[%zu], modelId[%u]",
         loadArgs.mem_size, loadArgs.weight_size, *modelId);
     return ACL_SUCCESS;
@@ -325,7 +357,9 @@ static aclError RuntimeV2ModelLoadCommon(ge::ModelData &modelData, uint32_t *con
         .rt_session = rtSession.get(),
         .file_constant_mems = std::move(file_constant_mems)
     };
+    ACL_MEM_TRACE("RuntimeV2LoadCommon before LoadExecutorFromModelData");
     executor = gert::LoadExecutorFromModelData(modelData, args, ret);
+    ACL_MEM_TRACE("RuntimeV2LoadCommon after LoadExecutorFromModelData");
     if (ret != ge::GRAPH_SUCCESS) {
         ACL_LOG_CALL_ERROR("[Model][FromData]call gert::LoadExecutorFromModelDataWithMem load model from data failed, "
                            "ge result[%u]", ret);
@@ -339,7 +373,9 @@ static aclError RuntimeV2ModelLoadCommon(ge::ModelData &modelData, uint32_t *con
 
     gert::ModelExecuteArg exeArg;
     exeArg.stream = rtStream;
+    ACL_MEM_TRACE("RuntimeV2LoadCommon before executor.Load");
     ret = executor->Load(exeArg, gert::ModelLoadArg(rtSession.get(), {weightPtr, weightSize}));
+    ACL_MEM_TRACE("RuntimeV2LoadCommon after executor.Load");
     if (ret != ge::GRAPH_SUCCESS) {
         ACL_LOG_CALL_ERROR("[Model][FromData]call load executorV2 failed, ge result[%u]", ret);
         (void)aclrtDestroyStream(rtStream);
@@ -372,7 +408,9 @@ static aclError RuntimeV2ModelLoadFromFileWithMem(const char_t *const modelPath,
     modelData.om_path = modelPath;
     ge::graphStatus ret = ge::GRAPH_SUCCESS;
     ACL_LOG_INFO("call ge interface gert::LoadDataFromFile");
+    ACL_MEM_TRACE("RuntimeV2LoadFromFile before LoadDataFromFile");
     ret = gert::LoadDataFromFile(modelPath, modelData);
+    ACL_MEM_TRACE("RuntimeV2LoadFromFile after LoadDataFromFile");
     if (ret != ge::GRAPH_SUCCESS) {
         ACL_LOG_CALL_ERROR("[Load][Model]failed to load model from file by runtime2.0, ge errorCode is %u", ret);
         return ACL_GET_ERRCODE_GE(static_cast<int32_t>(ret));
@@ -382,8 +420,10 @@ static aclError RuntimeV2ModelLoadFromFileWithMem(const char_t *const modelPath,
     // 2. config model data
     modelData.priority = priority;
     // 3. get rt2.0 executor
+    ACL_MEM_TRACE("RuntimeV2LoadFromFile before RuntimeV2ModelLoadCommon");
     ACL_REQUIRES_OK(RuntimeV2ModelLoadCommon(modelData, modelId, weightPtr, weightSize, std::move(file_constant_mems),
                                              rtSessionExternal));
+    ACL_MEM_TRACE("RuntimeV2LoadFromFile after RuntimeV2ModelLoadCommon");
     ACL_LOG_INFO("successfully execute RuntimeV2ModelLoadFromFileWithMem, modelSize[%lu], modelId[%u], weightSize[%zu]",
                  modelData.model_len, *modelId, weightSize);
     return ACL_SUCCESS;
@@ -3161,6 +3201,7 @@ aclError aclmdlLoadWithConfigImpl(const aclmdlConfigHandle *handle, uint32_t *mo
 {
     ACL_PROFILING_REG(acl::AclProfType::AclmdlLoadWithConfig);
     ACL_LOG_INFO("start to execute aclmdlLoadWithConfig");
+    ACL_MEM_TRACE("aclmdlLoadWithConfigImpl begin");
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(handle);
     ACL_REQUIRES_NOT_NULL_WITH_INPUT_REPORT(modelId);
     if (!acl::CheckMdlConfigHandle(handle)) {
