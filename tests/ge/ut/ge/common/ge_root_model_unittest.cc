@@ -274,12 +274,12 @@ TEST_F(UtestGeRootModel, Om2ModelData_SetNull_Overwrites) {
 TEST_F(UtestGeRootModel, Om2ModelData_MoveSemantics) {
   auto om2_data1 = std::make_shared<gert::Om2ModelData>();
   om2_data1->model_meta.model_name = "original_model";
-  om2_data1->weight_data = {0x01, 0x02, 0x03};
+  om2_data1->constants_data.weight_data = {0x01, 0x02, 0x03};
 
   auto om2_data2 = std::move(om2_data1);
   EXPECT_EQ(om2_data1, nullptr);
   EXPECT_EQ(om2_data2->model_meta.model_name, "original_model");
-  EXPECT_EQ(om2_data2->weight_data.size(), 3U);
+  EXPECT_EQ(om2_data2->constants_data.weight_data.size(), 3U);
 }
 
 TEST_F(UtestGeRootModel, ForkSharesOm2ModelData) {
