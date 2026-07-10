@@ -11,6 +11,8 @@
 #include "api/gelib/gelib.h"
 
 #include <cstdlib>
+#include <cstring>
+#include <fstream>
 #include <mutex>
 #include <string>
 
@@ -40,6 +42,30 @@ const int32_t kDefaultDeviceIdForInfer = -1;
 const char *const kGlobalOptionFpCeilingModeDefault = "2";
 const char *const kFpCeilingMode = "ge.fpCeilingMode";
 const char *const kVectorcoreNum = "ge.vectorcoreNum";
+
+uint64_t GetHostVmRssKb() {
+  std::ifstream ifs("/proc/self/status");
+  if (!ifs) {
+    return 0U;
+  }
+  std::string line;
+  while (std::getline(ifs, line)) {
+    constexpr const char *kVmRssHead = "VmRSS:";
+    if (line.compare(0U, strlen(kVmRssHead), kVmRssHead) == 0) {
+      uint64_t rss = 0U;
+      const std::string val = line.substr(strlen(kVmRssHead));
+      try {
+        rss = static_cast<uint64_t>(std::stoull(val));
+      } catch (...) {
+        return 0U;
+      }
+      return rss;
+    }
+  }
+  return 0U;
+}
+
+#define GE_MEM_TRACE(tag) GELOGI("[MEM_TRACE] %-40s VmRSS=%lu MB", tag, GetHostVmRssKb() >> 10)
 
 void SetJitCompileDefaultValue(std::map<std::string, std::string> &options) {
   if (options.find(JIT_COMPILE) != options.cend()) {
@@ -176,13 +202,17 @@ Status GELib::InnerInitialize(std::map<std::string, std::string> &options) {
     return SUCCESS;
   }
 
+  GE_MEM_TRACE("InnerInitialize begin");
+
   // parse ge.aicoreNum
   GE_CHK_STATUS_RET(CoreNumUtils::ParseAicoreNumFromOption(options));
 
   const std::string path_base = GetModelPath();
   GELOGI("GE System initial.");
   GE_TRACE_START(SystemInitialize);
+  GE_MEM_TRACE("before SystemInitialize");
   Status initSystemStatus = SystemInitialize(options);
+  GE_MEM_TRACE("after SystemInitialize");
   GE_INIT_TRACE_TIMESTAMP_END(SystemInitialize, "InnerInitialize::SystemInitialize");
   if (initSystemStatus != SUCCESS) {
     GELOGE(initSystemStatus, "[Init][GESystem]GE system initial failed.");
@@ -206,7 +236,9 @@ Status GELib::InnerInitialize(std::map<std::string, std::string> &options) {
 
   GELOGI("engineManager initial.");
   GE_TRACE_START(EngineInitialize);
+  GE_MEM_TRACE("before EngineInitialize");
   Status initEmStatus = DNNEngineManager::GetInstance().Initialize(options);
+  GE_MEM_TRACE("after EngineInitialize");
   GE_INIT_TRACE_TIMESTAMP_END(EngineInitialize, "InnerInitialize::EngineInitialize");
   if (initEmStatus != SUCCESS) {
     GELOGE(initEmStatus, "[Init][EngineManager]GE engine manager initial failed.");
@@ -216,7 +248,9 @@ Status GELib::InnerInitialize(std::map<std::string, std::string> &options) {
 
   GELOGI("opsManager initial.");
   GE_TRACE_START(OpsManagerInitialize);
+  GE_MEM_TRACE("before OpsKernelManagerInitialize");
   Status initOpsStatus = OpsKernelManager::GetInstance().Initialize(options);
+  GE_MEM_TRACE("after OpsKernelManagerInitialize");
   GE_INIT_TRACE_TIMESTAMP_END(OpsManagerInitialize, "InnerInitialize::OpsManagerInitialize");
   if (initOpsStatus != SUCCESS) {
     GELOGE(initOpsStatus, "[Init][OpsManager]GE ops manager initial failed.");
@@ -227,7 +261,9 @@ Status GELib::InnerInitialize(std::map<std::string, std::string> &options) {
 
   GELOGI("opsBuilderManager initial.");
   GE_TRACE_START(OpsKernelBuilderManagerInitialize);
+  GE_MEM_TRACE("before OpsKernelBuilderManagerInitialize");
   Status initOpsBuilderStatus = OpsKernelBuilderManager::Instance().Initialize(options, path_base);
+  GE_MEM_TRACE("after OpsKernelBuilderManagerInitialize");
   GE_INIT_TRACE_TIMESTAMP_END(OpsKernelBuilderManagerInitialize, "InnerInitialize::OpsKernelBuilderManager");
   if (initOpsBuilderStatus != SUCCESS) {
     GELOGE(initOpsBuilderStatus, "[Init][OpsKernelBuilderManager]GE ops builder manager initial failed.");
@@ -238,7 +274,9 @@ Status GELib::InnerInitialize(std::map<std::string, std::string> &options) {
 
   GELOGI("Start to initialize HostCpuEngine");
   GE_TRACE_START(HostCpuEngineInitialize);
+  GE_MEM_TRACE("before HostCpuEngineInitialize");
   Status initHostCpuEngineStatus = HostCpuEngine::GetInstance().Initialize(path_base);
+  GE_MEM_TRACE("after HostCpuEngineInitialize");
   GE_INIT_TRACE_TIMESTAMP_END(HostCpuEngineInitialize, "InnerInitialize::HostCpuEngineInitialize");
   if (initHostCpuEngineStatus != SUCCESS) {
     GELOGE(initHostCpuEngineStatus, "[Init][HostCpuEngine]Failed to initialize HostCpuEngine.");
@@ -249,7 +287,9 @@ Status GELib::InnerInitialize(std::map<std::string, std::string> &options) {
 
   GELOGI("Start to init Analyzer!");
   GE_TRACE_START(AnalyzerInitialize);
+  GE_MEM_TRACE("before AnalyzerInitialize");
   Status init_analyzer_status = ge::Analyzer::GetInstance()->Initialize();
+  GE_MEM_TRACE("after AnalyzerInitialize");
   GE_INIT_TRACE_TIMESTAMP_END(AnalyzerInitialize, "InnerInitialize::AnalyzerInitialize");
   if (init_analyzer_status != SUCCESS) {
     GELOGE(init_analyzer_status, "[Init][Analyzer]Failed to initialize Analyzer.");
@@ -258,6 +298,7 @@ Status GELib::InnerInitialize(std::map<std::string, std::string> &options) {
   }
 
   init_flag_ = true;
+  GE_MEM_TRACE("InnerInitialize end");
   return SUCCESS;
 }
 
