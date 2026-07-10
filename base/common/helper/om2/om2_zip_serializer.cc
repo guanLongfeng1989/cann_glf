@@ -25,6 +25,16 @@
 namespace ge {
 
 namespace {
+
+bool EndsWith(const std::string &str, const std::string &suffix) {
+  return (str.size() >= suffix.size()) &&
+         (str.compare(str.size() - suffix.size(), suffix.size(), suffix) == 0);
+}
+
+bool StartsWith(const std::string &str, const std::string &prefix) {
+  return (str.size() >= prefix.size()) && (str.compare(0U, prefix.size(), prefix) == 0);
+}
+
 // ---------- Serialization helpers ----------
 
 std::string SerializeOpAttrMapToJson(const std::map<std::string, std::map<std::string, std::string>> &op_attr_map) {
@@ -46,9 +56,18 @@ Status SerializeCodegenArtifacts(const gert::Om2ModelData &model_data,
   const size_t model_index = 0UL;
   const std::string artifacts_base_dir = FormatOm2Path(OM2_RUNTIME_DIR_FORMAT, std::to_string(model_index).c_str());
   for (const auto &artifact : model_data.program_body.source_artifacts) {
+    if (EndsWith(artifact.file_name, ".so")) {
+      continue;
+    }
     const std::string entry_name = artifacts_base_dir + artifact.file_name;
     GE_ASSERT_TRUE(zip_writer->WriteBytes(entry_name, artifact.data.data(), artifact.data.size(), true),
                    "Failed to write artifact [%s]", artifact.file_name.c_str());
+  }
+  if (!model_data.program_body.so_artifact.data.empty() && !model_data.program_body.so_artifact.file_name.empty()) {
+    const std::string so_entry = artifacts_base_dir + model_data.program_body.so_artifact.file_name;
+    GE_ASSERT_TRUE(zip_writer->WriteBytes(so_entry, model_data.program_body.so_artifact.data.data(),
+                                          model_data.program_body.so_artifact.data.size(), false),
+                   "Failed to write so artifact [%s]", model_data.program_body.so_artifact.file_name.c_str());
   }
   return SUCCESS;
 }
@@ -148,6 +167,7 @@ Status SerializeModelMeta(const gert::Om2ModelData &model_data,
   (void)model_meta_info.Set("user_designate_shape_order", model_data.model_meta.user_designate_shape_order);
   (void)model_meta_info.Set("dynamic_type", model_data.model_meta.dynamic_type);
   (void)model_meta_info.Set("work_size", model_data.model_meta.work_size);
+  (void)model_meta_info.Set("zero_copy_size", model_data.model_meta.zero_copy_size);
   (void)model_meta_info.Set("name", model_data.model_meta.model_name);
   (void)model_meta_info.Set("root_graph_name", model_data.model_meta.root_graph_name);
   (void)model_meta_info.Set("origin_input_dims", model_data.model_meta.origin_input_dims);
@@ -192,15 +212,6 @@ Status SerializeManifest(const gert::Om2ModelData &model_data,
 }
 
 // ---------- Deserialization helpers ----------
-
-bool EndsWith(const std::string &str, const std::string &suffix) {
-  return (str.size() >= suffix.size()) &&
-         (str.compare(str.size() - suffix.size(), suffix.size(), suffix) == 0);
-}
-
-bool StartsWith(const std::string &str, const std::string &prefix) {
-  return (str.size() >= prefix.size()) && (str.compare(0U, prefix.size(), prefix) == 0);
-}
 
 Status ExtractEntryToString(const SimpleZipArchiveReader &reader, const std::string &entry_name,
                             std::string &out) {
@@ -426,6 +437,7 @@ Status DeserializeModelMeta(const SimpleZipArchiveReader &reader,
   (void)json_file.Get("user_designate_shape_order", model_data.model_meta.user_designate_shape_order);
   (void)json_file.Get("dynamic_type", model_data.model_meta.dynamic_type);
   (void)json_file.Get("work_size", model_data.model_meta.work_size);
+  (void)json_file.Get("zero_copy_size", model_data.model_meta.zero_copy_size);
   (void)json_file.Get("name", model_data.model_meta.model_name);
   (void)json_file.Get("root_graph_name", model_data.model_meta.root_graph_name);
 
@@ -475,8 +487,10 @@ Status DeserializeDebugInfo(const SimpleZipArchiveReader &reader,
     if (entry == op_attr_entry) {
       std::string json_str;
       GE_ASSERT_SUCCESS(ExtractEntryToString(reader, entry, json_str));
-      // 使用 map 直接反序列化，避免 JSON 解析开销
-      GE_ASSERT_SUCCESS(DeserializeJsonToOpAttrMap(json_str, model_data.debug_info.op_attr_map));
+      if (DeserializeJsonToOpAttrMap(json_str, model_data.debug_info.op_attr_map) != SUCCESS) {
+        GELOGW("[OM2] Failed to parse op_attr.json, using empty map");
+        model_data.debug_info.op_attr_map.clear();
+      }
       break;
     }
   }

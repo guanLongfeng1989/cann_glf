@@ -558,12 +558,13 @@ class Om2ModelExecutor::Impl {
     GE_ASSERT_SUCCESS(BuildUserFileConstMemMap(load_arg.file_constant_mems, user_file_const_mems));
     GE_ASSERT_SUCCESS(
         PrepareInternalConsts(weight_buf, load_arg, classified_items.internal_consts, internal_weight_size, constants));
-    // For the new path, we don't have model_data, so pass a dummy
-    ge::ModelData dummy_model_data;
+    // Build a ModelData with om_path from load_arg for file const resolution
+    ge::ModelData model_data_for_consts;
+    model_data_for_consts.om_path = load_arg.om_path;
     GE_ASSERT_SUCCESS(
-        PrepareCombinedConsts(dummy_model_data, user_file_const_mems, classified_items.combined_consts, constants));
+        PrepareCombinedConsts(model_data_for_consts, user_file_const_mems, classified_items.combined_consts, constants));
     GE_ASSERT_SUCCESS(
-        PrepareIndividualConsts(dummy_model_data, user_file_const_mems, classified_items.individual_consts, constants));
+        PrepareIndividualConsts(model_data_for_consts, user_file_const_mems, classified_items.individual_consts, constants));
     return ge::SUCCESS;
   }
 
@@ -971,7 +972,11 @@ ge::Status Om2ModelExecutor::Load(ge::ModelData &model_data, const Om2ModelLoadA
                                              [](uint8_t *) { /* non-owning */ });
   model_buf.length = model_data.model_len;
   GE_ASSERT_SUCCESS(ge::Om2ZipDeserializer::Deserialize(model_buf, om2_data));
-  return Load(om2_data, load_arg, session_id);
+  Om2ModelLoadArg load_arg_with_path = load_arg;
+  if (load_arg_with_path.om_path.empty()) {
+    load_arg_with_path.om_path = model_data.om_path;
+  }
+  return Load(om2_data, load_arg_with_path, session_id);
 }
 
 ge::Status Om2ModelExecutor::Load(const gert::Om2ModelData &model_data, const Om2ModelLoadArg &load_arg,

@@ -39,6 +39,7 @@ struct Om2ModelMeta {
   std::string model_name;
   std::string root_graph_name;
   size_t work_size = 0U;
+  int64_t zero_copy_size = 0;
   std::vector<ge::Om2TensorDesc> input_desc;
   std::vector<ge::Om2TensorDesc> output_desc;
   std::vector<ge::Om2TensorDesc> input_desc_v2;

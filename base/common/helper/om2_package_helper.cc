@@ -1001,6 +1001,9 @@ Status Om2PackageHelper::BuildModelMeta(const GeModelPtr &ge_model, gert::Om2Mod
   int64_t work_size = 0;
   (void)AttrUtils::GetInt(ge_model, ATTR_MODEL_MEMORY_SIZE, work_size);
   model_meta.work_size = static_cast<size_t>(work_size);
+  int64_t zero_copy_size = 0;
+  (void)AttrUtils::GetInt(ge_model, ATTR_MODEL_ZERO_COPY_MEMORY_SIZE, zero_copy_size);
+  model_meta.zero_copy_size = zero_copy_size;
   model_meta.dynamic_batch_info = extra_info.dynamic_batch_info;
   model_meta.dynamic_type = extra_info.dynamic_type;
   model_meta.dynamic_output_shape = extra_info.dynamic_output_shape;

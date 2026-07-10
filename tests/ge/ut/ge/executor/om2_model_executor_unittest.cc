@@ -1146,7 +1146,7 @@ TEST_F(Om2ModelExecutorUt, load_uses_external_work_ptr_when_size_is_enough) {
   auto model_data_holder = LoadValidModelData();
   gert::Om2ModelExecutor executor;
   auto load_arg = MakeOm2LoadArg();
-  std::vector<uint8_t> external_work(1024U, 0U);
+  std::vector<uint8_t> external_work(4096U, 0U);
   load_arg.work_ptr = external_work.data();
   load_arg.work_size = external_work.size();
 
@@ -1627,14 +1627,7 @@ TEST_F(Om2ModelExecutorUt, get_mem_and_weight_size_from_mem_ok) {
 
 // 辅助函数：生成带属性的op_attr.json
 static std::string MakeOpAttrJson() {
-  return R"({
-    "test_op": {
-      "_datadump_original_op_names": {
-        "type": "LIST_STRING",
-        "value": ["original_op1", "original_op2"]
-      }
-    }
-  })";
+  return R"({"test_op":{"_datadump_original_op_names":"[12]original_op1[12]original_op2"}})";
 }
 
 // 辅助函数：生成空op_attr.json
@@ -1649,24 +1642,7 @@ static std::string MakeInvalidOpAttrJson() {
 
 // 辅助函数：生成多个算子属性的op_attr.json
 static std::string MakeMultipleOpAttrJson() {
-  return R"({
-    "op1": {
-      "_datadump_original_op_names": {
-        "type": "LIST_STRING",
-        "value": ["orig1", "orig2"]
-      },
-      "_another_attr": {
-        "type": "STRING",
-        "value": "test_value"
-      }
-    },
-    "op2": {
-      "_datadump_original_op_names": {
-        "type": "LIST_STRING",
-        "value": ["orig3"]
-      }
-    }
-  })";
+  return R"({"op1":{"_datadump_original_op_names":"[5]orig1[5]orig2","_another_attr":"test_value"},"op2":{"_datadump_original_op_names":"[5]orig3"}})";
 }
 
 TEST_F(Om2ModelExecutorUt, GetOpAttr_ValidOpAttrJson_ReturnsParsedMap) {
