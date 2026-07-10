@@ -12,6 +12,7 @@
 #define RTC_KERNEL_LOADER_H
 
 #include <mutex>
+#include <string>
 #include <vector>
 #include "acl/acl_rt.h"
 #include "graph/custom_op.h"
@@ -58,6 +59,18 @@ class RtcKernelLoader {
    * @return GRAPH_SUCCESS 表示成功，GRAPH_FAILED 表示失败
    */
   ge::graphStatus Load(const char *kernel_name, const char *source_file);
+
+  /**
+   * @brief 从指定源码路径加载并编译 kernel
+   *
+   * 与 Load() 不同，source_path 为完整源码路径，调用方负责决定源码所在位置。
+   * 用于 Python 样例等不把 add_custom.asc 放在当前动态库目录下的场景。
+   *
+   * @param kernel_name kernel 函数名称
+   * @param source_path kernel 源码路径
+   * @return GRAPH_SUCCESS 表示成功，GRAPH_FAILED 表示失败
+   */
+  ge::graphStatus LoadFromPath(const char *kernel_name, const char *source_path);
 
   /**
    * @brief 获取 kernel 函数句柄
@@ -107,6 +120,8 @@ class RtcKernelLoader {
   ge::graphStatus CompileKernel(const char *kernel_name, const std::string &source, std::vector<char> &bin_data);
 
   ge::graphStatus LoadBinary(const char *kernel_name, const std::vector<char> &bin_data);
+
+  ge::graphStatus LoadFromResolvedPath(const char *kernel_name, const std::string &source_path);
 
   mutable std::mutex mutex_;
   aclrtBinHandle bin_handle_ = nullptr;
