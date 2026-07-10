@@ -1543,9 +1543,9 @@ TEST_F(Om2PackageHelperUt, SaveGraphDebugFiles_Ok_ValidGraph) {
 }
 
 // ============================================================================
-// ExtractGraphProtoTxt tests
+// ExtractVisualJson tests
 // ============================================================================
-TEST_F(Om2PackageHelperUt, ExtractGraphProtoTxt_Ok_FromGeneratedOm2) {
+TEST_F(Om2PackageHelperUt, ExtractVisualJson_Ok_FromGeneratedOm2) {
   Om2PackageHelper om2_packager;
   const auto ge_root_model = CreateGeRootModelWithAicoreOp();
   ASSERT_NE(ge_root_model, nullptr);
@@ -1560,7 +1560,7 @@ TEST_F(Om2PackageHelperUt, ExtractGraphProtoTxt_Ok_FromGeneratedOm2) {
   ASSERT_NE(file_buf, nullptr);
 
   std::string json_out;
-  ASSERT_EQ(Om2PackageHelper::ExtractGraphProtoTxt(file_buf.get(), file_size, json_out), SUCCESS);
+  ASSERT_EQ(Om2PackageHelper::ExtractVisualJson(file_buf.get(), file_size, json_out), SUCCESS);
   EXPECT_GT(json_out.size(), 0U);
 
   nlohmann::json pb_json;
@@ -1569,24 +1569,24 @@ TEST_F(Om2PackageHelperUt, ExtractGraphProtoTxt_Ok_FromGeneratedOm2) {
   EXPECT_GE(pb_json["graph"].size(), 1U);
 }
 
-TEST_F(Om2PackageHelperUt, ExtractGraphProtoTxt_Fail_NullModelData) {
-  std::string txt_out;
-  EXPECT_NE(Om2PackageHelper::ExtractGraphProtoTxt(nullptr, 100U, txt_out), SUCCESS);
+TEST_F(Om2PackageHelperUt, ExtractVisualJson_Fail_NullModelData) {
+  std::string json_out;
+  EXPECT_NE(Om2PackageHelper::ExtractVisualJson(nullptr, 100U, json_out), SUCCESS);
 }
 
-TEST_F(Om2PackageHelperUt, ExtractGraphProtoTxt_Fail_ZeroLen) {
+TEST_F(Om2PackageHelperUt, ExtractVisualJson_Fail_ZeroLen) {
   uint8_t dummy = 0;
-  std::string txt_out;
-  EXPECT_NE(Om2PackageHelper::ExtractGraphProtoTxt(&dummy, 0U, txt_out), SUCCESS);
+  std::string json_out;
+  EXPECT_NE(Om2PackageHelper::ExtractVisualJson(&dummy, 0U, json_out), SUCCESS);
 }
 
-TEST_F(Om2PackageHelperUt, ExtractGraphProtoTxt_Fail_InvalidZip) {
+TEST_F(Om2PackageHelperUt, ExtractVisualJson_Fail_InvalidZip) {
   const uint8_t garbage[] = {0xDE, 0xAD, 0xBE, 0xEF, 0x00, 0x01, 0x02, 0x03};
-  std::string txt_out;
-  EXPECT_NE(Om2PackageHelper::ExtractGraphProtoTxt(garbage, sizeof(garbage), txt_out), SUCCESS);
+  std::string json_out;
+  EXPECT_NE(Om2PackageHelper::ExtractVisualJson(garbage, sizeof(garbage), json_out), SUCCESS);
 }
 
-TEST_F(Om2PackageHelperUt, ExtractGraphProtoTxt_Fail_NoProtoTxt) {
+TEST_F(Om2PackageHelperUt, ExtractVisualJson_Fail_NoVisualJson) {
   const std::string zip_path = PathUtils::Join({test_work_dir, "no_proto.om2"});
   {
     ZipArchiveWriter writer(zip_path);
@@ -1601,7 +1601,7 @@ TEST_F(Om2PackageHelperUt, ExtractGraphProtoTxt_Fail_NoProtoTxt) {
   const auto file_buf = GetBinDataFromFile(zip_path, file_size);
   ASSERT_NE(file_buf, nullptr);
 
-  std::string txt_out;
-  EXPECT_NE(Om2PackageHelper::ExtractGraphProtoTxt(file_buf.get(), file_size, txt_out), SUCCESS);
+  std::string json_out;
+  EXPECT_NE(Om2PackageHelper::ExtractVisualJson(file_buf.get(), file_size, json_out), SUCCESS);
 }
 }  // namespace ge

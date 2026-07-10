@@ -1665,13 +1665,13 @@ TEST_F(Om2St, VisualJsonConverter_Ok_LoadFallbackLists) {
   EXPECT_EQ(mixed_pb_json["graph"][1]["name"], "main_graph");
 }
 
-TEST_F(Om2St, Om2PackageHelper_Ok_ExtractGraphProtoTxtReturnsVisualJson) {
-  const std::string output_file = PathUtils::Join({test_work_dir, "minimal_visual_abi.om2"});
+TEST_F(Om2St, Om2PackageHelper_Ok_ExtractVisualJsonFromMinimalOm2) {
+  const std::string output_file = PathUtils::Join({test_work_dir, "minimal_visual_extract.om2"});
   const std::string visual_json = R"({
     "format": "ge_visual_json",
     "format_version": 1,
     "model": {
-      "name": "abi_model",
+      "name": "visual_model",
       "graph": [{"name": "main_graph", "op": [{"name": "data0", "type": "Data"}]}]
     }
   })";
@@ -1689,11 +1689,11 @@ TEST_F(Om2St, Om2PackageHelper_Ok_ExtractGraphProtoTxtReturnsVisualJson) {
   ASSERT_GT(model.length, 0U);
 
   std::string extracted_json;
-  ASSERT_EQ(Om2PackageHelper::ExtractGraphProtoTxt(model.data.get(), model.length, extracted_json), SUCCESS);
+  ASSERT_EQ(Om2PackageHelper::ExtractVisualJson(model.data.get(), model.length, extracted_json), SUCCESS);
   JsonFile extracted(reinterpret_cast<const uint8_t *>(extracted_json.data()), extracted_json.size());
   ASSERT_TRUE(extracted.IsValid());
   EXPECT_EQ(extracted.Raw().at("format"), JsonFile::json("ge_visual_json"));
-  EXPECT_EQ(extracted.Raw().at("model").at("name"), JsonFile::json("abi_model"));
+  EXPECT_EQ(extracted.Raw().at("model").at("name"), JsonFile::json("visual_model"));
 }
 
 TEST_F(Om2St, ConvertOm2Model_Ok_ConvertMinimalVisualOm2ToJson) {
@@ -1770,9 +1770,9 @@ TEST_F(Om2St, ConvertOm2Model_Fail_DisplayModelInfoNotSupported) {
   EXPECT_NE(ConvertOm(output_file.c_str(), nullptr, false), SUCCESS);
 }
 
-TEST_F(Om2St, ConvertOm2Model_Fail_ConvertJsonNoProtoTxt) {
-  const std::string output_file = PathUtils::Join({test_work_dir, "minimal_no_proto.om2"});
-  const std::string json_file = PathUtils::Join({test_work_dir, "minimal_no_proto.json"});
+TEST_F(Om2St, ConvertOm2Model_Fail_ConvertJsonNoVisualJson) {
+  const std::string output_file = PathUtils::Join({test_work_dir, "minimal_no_visual.om2"});
+  const std::string json_file = PathUtils::Join({test_work_dir, "minimal_no_visual.json"});
   CreateMinimalOm2FileWithoutProto(output_file);
 
   EXPECT_NE(ConvertOm(output_file.c_str(), json_file.c_str(), true), SUCCESS);
