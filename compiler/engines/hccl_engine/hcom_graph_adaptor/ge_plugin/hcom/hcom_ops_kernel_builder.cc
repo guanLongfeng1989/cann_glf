@@ -696,8 +696,8 @@ HcclResult HcomOpsKernelBuilder::GetCountsFromOpDesc(const ge::Node &node, std::
     // 不能通过是否为空来判断是否成功获取到数据量，因为根据vector标准库的定义，
     // 就算vector没有元素，其指针可能为空也可能不为空，需要根据recvCounts的size来判断是否成功获取到数据量
     if (counts.empty()) {
-      HCCL_ERROR("[TaskDefSetNumBlocks][GetCountsFromOpDesc], counts is empty");
-      return HCCL_E_PTR;
+      HCCL_WARNING("[TaskDefSetNumBlocks][GetCountsFromOpDesc], AllGatherV counts is empty");
+      return HCCL_SUCCESS;
     }
   } else if (opType == HcclCMDType::HCCL_CMD_REDUCE_SCATTER_V) {
     std::vector<int64_t> sendDispls;
@@ -1712,6 +1712,10 @@ HcclResult HcomOpsKernelBuilder::CopyAllGatherVParamsToDef(const ge::Node &node,
   std::vector<int64_t> recvCounts;
   std::vector<int64_t> recvDispls;
   CHK_RET(HcomOpUtils::GetAllGatherVCountsDispl(const_cast<ge::Node &>(node), sendCount, recvCounts, recvDispls));
+  if (sendCount.empty()) {
+    HCCL_WARNING("[HcomOpsKernelBuilder][%s] The value of sendCount or recvCounts or recvDispls is empty.", __func__);
+    return HCCL_SUCCESS;
+  }
 
   CHK_SAFETY_FUNC_RET(memcpy_s(privateDefBuf.paramsInfo.sendCount, ALLTOALLV_RANK_MAX_NUM * sizeof(u64),
                                sendCount.data(), sendCount.size() * sizeof(u64)));
@@ -1842,17 +1846,29 @@ HcclResult HcomOpsKernelBuilder::SetHcomOpParam(const ge::Node &node, HcomOpPara
     // reducescatterv复用HcomOpParam的All2AllDataDes字段
     CHK_RET(
         HcomOpUtils::GetReduceScatterVCountsDispl(const_cast<ge::Node &>(node), sendCounts, sendDispls, recvCounts));
-    hcomOpParam->All2AllDataDes.sendCounts = static_cast<void *>(sendCounts.data());
-    hcomOpParam->All2AllDataDes.sendDispls = static_cast<void *>(sendDispls.data());
-    hcomOpParam->All2AllDataDes.recvCounts = static_cast<void *>(recvCounts.data());
+    if (!sendCounts.empty()) {
+      hcomOpParam->All2AllDataDes.sendCounts = static_cast<void *>(sendCounts.data());
+      hcomOpParam->All2AllDataDes.sendDispls = static_cast<void *>(sendDispls.data());
+      hcomOpParam->All2AllDataDes.recvCounts = static_cast<void *>(recvCounts.data());
+    } else {
+      // reducescatterv算子在输入数据量为0时，sendCounts和recvCounts会被设置为空，此时不将空指针传给HCCL，避免潜在的风险
+      HCCL_WARNING("[%s][reduceScatterVCounts] size is invalid for zero-data input, skip All2AllDataDes assignment.",
+                   __func__);
+    }
   }
 
   if (sCollectiveType == HCCL_KERNEL_OP_TYPE_ALLGATHERV) {
     // allgatherv复用HcomOpParam的All2AllDataDes字段
     CHK_RET(HcomOpUtils::GetAllGatherVCountsDispl(const_cast<ge::Node &>(node), sendCounts, recvCounts, recvDispls));
-    hcomOpParam->All2AllDataDes.sendCounts = static_cast<void *>(sendCounts.data());
-    hcomOpParam->All2AllDataDes.recvCounts = static_cast<void *>(recvCounts.data());
-    hcomOpParam->All2AllDataDes.recvDispls = static_cast<void *>(recvDispls.data());
+    if (!sendCounts.empty()) {
+      hcomOpParam->All2AllDataDes.sendCounts = static_cast<void *>(sendCounts.data());
+      hcomOpParam->All2AllDataDes.recvCounts = static_cast<void *>(recvCounts.data());
+      hcomOpParam->All2AllDataDes.recvDispls = static_cast<void *>(recvDispls.data());
+    } else {
+      // allgatherv算子在输入数据量为0时，sendCounts和recvCounts会被设置为空，此时不将空指针传给HCCL，避免潜在的风险
+      HCCL_WARNING("[%s][allGatherVCounts] size is invalid for zero-data input, skip All2AllDataDes assignment.",
+                   __func__);
+    }
   }
 
   if (sCollectiveType == HCCL_KERNEL_OP_TYPE_ALLTOALLV) {
@@ -2053,7 +2069,11 @@ HcclResult HcomOpsKernelBuilder::SetHcclOpParam(const ge::Node &node, HcomOpPara
   if (sCollectiveType == HCCL_KERNEL_OP_TYPE_ALLGATHERV) {
     // allgatherv复用HcomOpParam的All2AllDataDes字段
     CHK_RET(HcomOpUtils::GetAllGatherVCountsDispl(const_cast<ge::Node &>(node), sendCounts, recvCounts, recvDispls));
-    count = *std::max_element(recvCounts.begin(), recvCounts.end());
+    if (sendCounts.empty()) {
+      count = 0;
+    } else {
+      count = *std::max_element(recvCounts.begin(), recvCounts.end());
+    }
     ret = HcceSetOpParamGraphModeDataCount(opParam, &count);
     HCCL_INFO("ALLGATHERV Count[%llu]", count);
     CHK_PRT_RET(ret != HCCL_SUCCESS,
