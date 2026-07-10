@@ -11,6 +11,8 @@
 #include "symbolic_infer_util.h"
 
 #include "graph/utils/node_utils.h"
+#include "graph/utils/op_desc_utils.h"
+#include "base/registry/op_impl_space_registry_v2.h"
 
 #include <op_type_utils.h>
 
@@ -118,6 +120,57 @@ NodePtr SymbolicInferUtil::GetCondInput(const NodePtr &node) {
   // 如果是data节点找根图的节点
   auto parent_input = NodeUtils::GetParentInput(*cond_input);
   return parent_input == nullptr ? cond_input : parent_input;
+}
+
+static NodePtr GetSrcDataNode(const NodePtr &node, size_t anchor_idx) {
+  const auto in_anchor = node->GetInDataAnchor(static_cast<int32_t>(anchor_idx));
+  if (in_anchor == nullptr || in_anchor->GetPeerOutAnchor() == nullptr) {
+    return nullptr;
+  }
+  const auto src_node = in_anchor->GetPeerOutAnchor()->GetOwnerNode();
+  if (src_node == nullptr || !OpTypeUtils::IsDataNode(src_node->GetType())) {
+    return nullptr;
+  }
+  return src_node;
+}
+
+static const gert::OpImplKernelRegistry::OpImplFunctionsV2 *GetOpImplV2(const OpDescPtr &op_desc) {
+  if (op_desc == nullptr) {
+    return nullptr;
+  }
+  const auto space_registry = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry();
+  if (space_registry == nullptr) {
+    return nullptr;
+  }
+  return space_registry->GetOpImpl(op_desc->GetType().c_str());
+}
+
+size_t CountInvalidPrevAnchors(const NodePtr &node, size_t anchor_idx) {
+  size_t invalid_count = 0UL;
+  for (size_t j = 0UL; j < anchor_idx; ++j) {
+    const auto anchor = node->GetInDataAnchor(static_cast<int32_t>(j));
+    if (anchor == nullptr || anchor->GetPeerOutAnchor() == nullptr) {
+      invalid_count++;
+    }
+  }
+  return invalid_count;
+}
+
+bool SymbolicInferUtil::IsValueDependDataInput(const NodePtr &node, size_t anchor_idx) {
+  if (GetSrcDataNode(node, anchor_idx) == nullptr) {
+    return false;
+  }
+  const auto op_desc = node->GetOpDesc();
+  const auto *func = GetOpImplV2(op_desc);
+  if (func == nullptr) {
+    return false;
+  }
+  size_t ir_index = 0;
+  if (OpDescUtils::GetInputIrIndexByInstanceIndex(op_desc, anchor_idx - CountInvalidPrevAnchors(node, anchor_idx),
+                                                  ir_index) != SUCCESS) {
+    return false;
+  }
+  return func->IsInputDataDependency(ir_index);
 }
 
 }  // namespace ge

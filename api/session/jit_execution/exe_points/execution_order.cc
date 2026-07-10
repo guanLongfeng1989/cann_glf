@@ -15,6 +15,7 @@
 #include "common/memory/tensor_trans_utils.h"
 #include "graph/utils/tensor_adapter.h"
 #include "graph/utils/type_utils.h"
+#include "api/aclgrph/option_utils.h"
 
 namespace ge {
 namespace {
@@ -105,13 +106,19 @@ Status ExecutionOrder::NextPoint(const ExecutionPoint &ep, const std::vector<GeT
 
 Status ExecutionOrder::AddNewSlice(const ComputeGraphPtr &graph, const std::vector<GeTensor> &inputs,
                                    ExecutionPoint *&new_ep) {
-  std::vector<NodePtr> infered_nodes;
-  GE_ASSERT_SUCCESS(JitInferUtils::InferSymbolForGraph(graph, inputs, infered_nodes));
   PartionResult partition_result;
-  if (!infered_nodes.empty()) {
-    GE_ASSERT_SUCCESS(BinaryPartitioner::Partition(graph, infered_nodes, partition_result));
-  } else {
+  if (EnableWholeGraphJit()) {
+    GELOGI("Whole-Graph JIT AddNewSlice, no partition, graph=%s", graph->GetName().c_str());
     partition_result.sliced_graph = graph;
+    partition_result.remaining_graph = nullptr;
+  } else {
+    std::vector<NodePtr> infered_nodes;
+    GE_ASSERT_SUCCESS(JitInferUtils::InferSymbolForGraph(graph, inputs, infered_nodes));
+    if (!infered_nodes.empty()) {
+      GE_ASSERT_SUCCESS(BinaryPartitioner::Partition(graph, infered_nodes, partition_result));
+    } else {
+      partition_result.sliced_graph = graph;
+    }
   }
   GE_ASSERT_NOTNULL(partition_result.sliced_graph);
   GE_ASSERT_SUCCESS(SetOutputSizeIfNeed(partition_result.sliced_graph));
