@@ -163,14 +163,14 @@ Status SerializeModelMeta(const gert::Om2ModelData &model_data,
 Status SerializeDebugInfo(const gert::Om2ModelData &model_data,
                            const std::shared_ptr<ZipArchiveWriter> &zip_writer) {
   const size_t model_index = 0UL;
-  // op_attr.json - 使用 map 直接序列化，避免 JSON 解析开销
-  if (!model_data.debug_info.op_attr_map.empty()) {
-    const auto op_attr_json_str = SerializeOpAttrMapToJson(model_data.debug_info.op_attr_map);
-    const auto op_attr_entry_path =
-        FormatOm2Path(OM2_OP_ATTR_PATH_FORMAT, std::to_string(model_index).c_str());
-    GE_ASSERT_TRUE(
-        zip_writer->WriteBytes(op_attr_entry_path, op_attr_json_str.data(), op_attr_json_str.size(), false));
-  }
+  // op_attr.json
+  const auto op_attr_json_str = model_data.debug_info.op_attr_map.empty()
+      ? std::string("{}")
+      : SerializeOpAttrMapToJson(model_data.debug_info.op_attr_map);
+  const auto op_attr_entry_path =
+      FormatOm2Path(OM2_OP_ATTR_PATH_FORMAT, std::to_string(model_index).c_str());
+  GE_ASSERT_TRUE(
+      zip_writer->WriteBytes(op_attr_entry_path, op_attr_json_str.data(), op_attr_json_str.size(), false));
 
   // onnx pbtxt
   GE_ASSERT_TRUE(zip_writer->WriteBytes(model_data.debug_info.onnx_entry_name,
@@ -246,10 +246,23 @@ Status ParseTensorDescFromJson(const JsonFile::json &j, ge::Om2TensorDesc &desc)
   return SUCCESS;
 }
 
+std::string DetectBaseNamePrefix(const std::vector<std::string> &entries) {
+  for (const auto &entry : entries) {
+    if (EndsWith(entry, "/manifest.json")) {
+      return entry.substr(0U, entry.size() - std::string("manifest.json").size());
+    }
+    if (entry == "manifest.json") {
+      return "";
+    }
+  }
+  return "";
+}
+
 Status DeserializeCodegenArtifacts(const SimpleZipArchiveReader &reader,
                                     const std::vector<std::string> &entries,
                                     gert::Om2ModelData &model_data) {
-  const std::string runtime_prefix = "data/model_0/runtime/";
+  const std::string base_prefix = DetectBaseNamePrefix(entries);
+  const std::string runtime_prefix = base_prefix + "data/model_0/runtime/";
   for (const auto &entry : entries) {
     if (!StartsWith(entry, runtime_prefix)) {
       continue;
@@ -284,7 +297,8 @@ Status DeserializeCodegenArtifacts(const SimpleZipArchiveReader &reader,
 Status DeserializeWeightData(const SimpleZipArchiveReader &reader,
                               const std::vector<std::string> &entries,
                               gert::Om2ModelData &model_data) {
-  const std::string weight_prefix = std::string(OM2_CONSTANTS_DIR) + OM2_CONSTANTS_FILE_PREFIX;
+  const std::string base_prefix = DetectBaseNamePrefix(entries);
+  const std::string weight_prefix = base_prefix + std::string(OM2_CONSTANTS_DIR) + OM2_CONSTANTS_FILE_PREFIX;
   for (const auto &entry : entries) {
     if (StartsWith(entry, weight_prefix) && !EndsWith(entry, ".json")) {
       GE_ASSERT_SUCCESS(ExtractEntryToBytes(reader, entry, model_data.constants_data.weight_data));
@@ -297,8 +311,10 @@ Status DeserializeWeightData(const SimpleZipArchiveReader &reader,
 Status DeserializeConstantsConfig(const SimpleZipArchiveReader &reader,
                                    const std::vector<std::string> &entries,
                                    gert::Om2ModelData &model_data) {
+  const std::string base_prefix = DetectBaseNamePrefix(entries);
+  const std::string constants_dir = base_prefix + std::string(OM2_CONSTANTS_DIR);
   for (const auto &entry : entries) {
-    if (!StartsWith(entry, OM2_CONSTANTS_DIR) || !EndsWith(entry, "_constants_config.json")) {
+    if (!StartsWith(entry, constants_dir) || !EndsWith(entry, "_constants_config.json")) {
       continue;
     }
     std::string json_str;
@@ -347,7 +363,8 @@ Status DeserializeConstantsConfig(const SimpleZipArchiveReader &reader,
 Status DeserializeKernelBinaries(const SimpleZipArchiveReader &reader,
                                   const std::vector<std::string> &entries,
                                   gert::Om2ModelData &model_data) {
-  const std::string kernel_prefix = FormatOm2Path(OM2_KERNELS_DIR_FORMAT, "npu_arch");
+  const std::string base_prefix = DetectBaseNamePrefix(entries);
+  const std::string kernel_prefix = base_prefix + FormatOm2Path(OM2_KERNELS_DIR_FORMAT, "npu_arch");
   for (const auto &entry : entries) {
     if (!StartsWith(entry, kernel_prefix)) {
       continue;
@@ -367,7 +384,8 @@ Status DeserializeKernelBinaries(const SimpleZipArchiveReader &reader,
 Status DeserializeModelMeta(const SimpleZipArchiveReader &reader,
                              const std::vector<std::string> &entries,
                              gert::Om2ModelData &model_data) {
-  const std::string meta_entry = FormatOm2Path(OM2_MODEL_META_PATH_FORMAT, "0");
+  const std::string base_prefix = DetectBaseNamePrefix(entries);
+  const std::string meta_entry = base_prefix + FormatOm2Path(OM2_MODEL_META_PATH_FORMAT, "0");
   std::string json_str;
   bool found = false;
   for (const auto &entry : entries) {
@@ -451,7 +469,8 @@ Status DeserializeJsonToOpAttrMap(const std::string &json_str,
 Status DeserializeDebugInfo(const SimpleZipArchiveReader &reader,
                              const std::vector<std::string> &entries,
                              gert::Om2ModelData &model_data) {
-  const std::string op_attr_entry = FormatOm2Path(OM2_OP_ATTR_PATH_FORMAT, "0");
+  const std::string base_prefix = DetectBaseNamePrefix(entries);
+  const std::string op_attr_entry = base_prefix + FormatOm2Path(OM2_OP_ATTR_PATH_FORMAT, "0");
   for (const auto &entry : entries) {
     if (entry == op_attr_entry) {
       std::string json_str;
@@ -463,7 +482,7 @@ Status DeserializeDebugInfo(const SimpleZipArchiveReader &reader,
   }
 
   // Find onnx pbtxt and ge proto txt entries under debug/ directory
-  const std::string debug_prefix = "data/model_0/debug/";
+  const std::string debug_prefix = base_prefix + "data/model_0/debug/";
   for (const auto &entry : entries) {
     if (!StartsWith(entry, debug_prefix)) {
       continue;
@@ -482,8 +501,10 @@ Status DeserializeDebugInfo(const SimpleZipArchiveReader &reader,
 Status DeserializeManifest(const SimpleZipArchiveReader &reader,
                             const std::vector<std::string> &entries,
                             gert::Om2ModelData &model_data) {
+  const std::string base_prefix = DetectBaseNamePrefix(entries);
+  const std::string manifest_path = base_prefix + std::string(OM2_MANIFEST_PATH);
   for (const auto &entry : entries) {
-    if (entry == OM2_MANIFEST_PATH) {
+    if (entry == manifest_path) {
       std::string json_str;
       GE_ASSERT_SUCCESS(ExtractEntryToString(reader, entry, json_str));
       model_data.manifest =
