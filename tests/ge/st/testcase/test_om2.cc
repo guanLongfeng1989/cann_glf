@@ -9,6 +9,7 @@
  */
 
 #include "framework/common/helper/om2_package_helper.h"
+#include "common/helper/visual_json_converter.h"
 #include "common/helper/om2/zip_archive_writer.h"
 #include "common/helper/om2/json_file.h"
 #include "framework/omg/omg.h"
@@ -73,6 +74,18 @@ bool IsFileNonEmpty(const std::string &path) {
   }
   input.seekg(0, std::ios::end);
   return input.good() && (input.tellg() > 0);
+}
+
+const JsonFile::json *FindMapValue(const JsonFile::json &entries, const std::string &key) {
+  if (!entries.is_array()) {
+    return nullptr;
+  }
+  for (const auto &entry : entries) {
+    if (entry.is_object() && entry.contains("key") && entry.at("key") == key && entry.contains("value")) {
+      return &entry.at("value");
+    }
+  }
+  return nullptr;
 }
 
 class ScopedEnvVar {
@@ -1068,23 +1081,27 @@ void ConstructOm2IoTensors(std::vector<gert::Tensor> &input_tensors, std::vector
 
 void ExpectOm2ArchiveFiles(const RAIIZipArchive &archive, const std::set<std::string> &expect_files) {
   const auto file_names = archive.ListFiles();
-  // expect_files contains exact paths; debug files (ge_onnx_*.pbtxt, ge_proto_*.txt) are checked by pattern
+  // expect_files contains exact paths; generated debug files are checked by pattern.
   std::set<std::string> expect_exact = expect_files;
-  int debug_pattern_count = 0;
+  int visual_json_count = 0;
   for (const auto &f : file_names) {
     if (f.find("debug/ge_onnx_") != std::string::npos && f.find(".pbtxt") != std::string::npos) {
-      ++debug_pattern_count;
+      ADD_FAILURE() << "Unexpected legacy ONNX debug file: " << f;
       continue;
     }
     if (f.find("debug/ge_proto_") != std::string::npos && f.find(".txt") != std::string::npos) {
-      ++debug_pattern_count;
+      ADD_FAILURE() << "Unexpected legacy GE proto debug file: " << f;
+      continue;
+    }
+    if (f.find("debug/ge_visual_") != std::string::npos && f.find(".json") != std::string::npos) {
+      ++visual_json_count;
       continue;
     }
     EXPECT_EQ(expect_exact.count(f), 1) << "Unexpected file: " << f;
   }
-  EXPECT_EQ(debug_pattern_count, 2) << "Expected 2 debug files (ge_onnx_*.pbtxt + ge_proto_*.txt)";
-  // expect_files size = exact matches (no debug pattern entries expected in set)
-  const size_t exact_count = file_names.size() - static_cast<size_t>(debug_pattern_count);
+  EXPECT_EQ(visual_json_count, 1) << "Expected debug/ge_visual_*.json";
+  // expect_files size = exact matches (no generated debug pattern entries expected in set)
+  const size_t exact_count = file_names.size() - static_cast<size_t>(visual_json_count);
   EXPECT_EQ(exact_count, expect_exact.size());
 }
 
@@ -1120,6 +1137,136 @@ JsonFile ExtractConstantsConfig(const RAIIZipArchive &archive, const std::string
     return JsonFile(nullptr, 0U);
   }
   return JsonFile(reinterpret_cast<const uint8_t *>(constants_config_buf.get()), constants_config_size);
+}
+
+JsonFile ExtractVisualJson(const RAIIZipArchive &archive, const std::string &zip_base_name,
+                           const uint32_t model_index = 0U) {
+  size_t visual_json_size = 0U;
+  const auto visual_json_buf = archive.ExtractToMem(
+      zip_base_name + "/data/model_" + std::to_string(model_index) + "/debug/ge_visual_00000000_graph_0.json",
+      visual_json_size);
+  EXPECT_NE(visual_json_buf, nullptr);
+  if (visual_json_buf == nullptr) {
+    return JsonFile(nullptr, 0U);
+  }
+  return JsonFile(reinterpret_cast<const uint8_t *>(visual_json_buf.get()), visual_json_size);
+}
+
+void ExpectVisualJsonBasic(const JsonFile &visual_json) {
+  ASSERT_TRUE(visual_json.IsValid());
+  const auto &raw = visual_json.Raw();
+  ASSERT_TRUE(raw.is_object());
+  ASSERT_TRUE(raw.contains("format"));
+  EXPECT_EQ(raw.at("format"), JsonFile::json("ge_visual_json"));
+  ASSERT_TRUE(raw.contains("format_version"));
+  EXPECT_EQ(raw.at("format_version"), JsonFile::json(1));
+  ASSERT_TRUE(raw.contains("model"));
+  ASSERT_TRUE(raw.at("model").contains("graph"));
+  ASSERT_TRUE(raw.at("model").at("graph").is_array());
+  ASSERT_FALSE(raw.at("model").at("graph").empty());
+  ASSERT_TRUE(raw.at("model").at("graph").at(0).contains("op"));
+  ASSERT_TRUE(raw.at("model").at("graph").at(0).at("op").is_array());
+}
+
+void ExpectVisualJsonMatchesGraph(const JsonFile &visual_json, const ComputeGraphPtr &graph) {
+  ASSERT_NE(graph, nullptr);
+  ExpectVisualJsonBasic(visual_json);
+  const auto &visual_graph = visual_json.Raw().at("model").at("graph").at(0);
+  ASSERT_TRUE(visual_graph.contains("name"));
+  EXPECT_EQ(visual_graph.at("name"), JsonFile::json(graph->GetName()));
+
+  const auto &visual_ops = visual_graph.at("op");
+  ASSERT_EQ(visual_ops.size(), graph->GetDirectNodesSize());
+
+  size_t index = 0U;
+  for (const auto &node : graph->GetDirectNode()) {
+    ASSERT_NE(node, nullptr);
+    const auto &op_json = visual_ops.at(index);
+    const auto &op_desc = node->GetOpDesc();
+    ASSERT_NE(op_desc, nullptr);
+    EXPECT_EQ(op_json.at("name"), JsonFile::json(op_desc->GetName()));
+    EXPECT_EQ(op_json.at("type"), JsonFile::json(op_desc->GetType()));
+    const size_t input_desc_size = op_json.contains("input_desc") ? op_json.at("input_desc").size() : 0U;
+    const size_t output_desc_size = op_json.contains("output_desc") ? op_json.at("output_desc").size() : 0U;
+    EXPECT_EQ(input_desc_size, op_desc->GetInputsSize()) << op_desc->GetName();
+    EXPECT_EQ(output_desc_size, op_desc->GetOutputsSize()) << op_desc->GetName();
+    ++index;
+  }
+}
+
+proto::ModelDef BuildVisualConverterCoverageModelDef() {
+  proto::ModelDef model_def;
+  model_def.set_name("st_visual_model");
+  model_def.set_version(1U);
+  model_def.set_custom_version("1.0.0");
+  (*model_def.mutable_attr())["model_attr"].set_s("model_value");
+
+  auto *graph = model_def.add_graph();
+  graph->set_name("main_graph");
+  graph->add_input("input:0");
+  graph->add_output("output:0");
+
+  auto *op = graph->add_op();
+  op->set_name("visual_op");
+  op->set_type("VisualOp");
+  op->add_input("input:0");
+  op->set_id(1);
+  op->set_stream_id(7);
+  op->add_src_name("input");
+  op->add_src_index(0);
+  op->add_dst_name("output");
+  op->add_dst_index(0);
+  op->add_input_i(0);
+  op->add_output_i(0);
+  op->add_workspace_bytes(1024);
+  op->add_is_input_const(false);
+
+  auto *op_attr = op->mutable_attr();
+  (*op_attr)["attr_s"].set_s("string_value");
+  (*op_attr)["attr_i"].set_i(42);
+  (*op_attr)["attr_f"].set_f(2.5f);
+  (*op_attr)["attr_b"].set_b(true);
+  (*op_attr)["attr_dt"].set_dt(DT_FLOAT);
+  (*op_attr)["attr_bt"].set_bt("bytes_data");
+  (*op_attr)["attr_expr"].set_expression("x + y");
+  auto *func = (*op_attr)["attr_func"].mutable_func();
+  func->set_name("fn");
+  (*func->mutable_attr())["inner"].set_s("value");
+  auto *td_attr = (*op_attr)["attr_td"].mutable_td();
+  td_attr->set_name("td_attr");
+  td_attr->set_dtype(proto::DT_FLOAT);
+  auto *tensor_attr = (*op_attr)["attr_t"].mutable_t();
+  tensor_attr->mutable_desc()->set_name("tensor_attr");
+  tensor_attr->mutable_desc()->set_dtype(proto::DT_FLOAT16);
+  tensor_attr->set_data("skip_me");
+  auto *graph_attr = (*op_attr)["attr_g"].mutable_g();
+  graph_attr->set_name("sub_graph");
+
+  auto *list_str = (*op_attr)["list_str"].mutable_list();
+  list_str->set_val_type(proto::AttrDef_ListValue_ListValueType_VT_LIST_STRING);
+  list_str->add_s("a");
+  auto *list_float = (*op_attr)["list_float"].mutable_list();
+  list_float->set_val_type(proto::AttrDef_ListValue_ListValueType_VT_LIST_FLOAT);
+  list_float->add_f(1.25f);
+  auto *list_td = (*op_attr)["list_td"].mutable_list();
+  list_td->set_val_type(proto::AttrDef_ListValue_ListValueType_VT_LIST_TENSOR_DESC);
+  list_td->add_td()->set_name("list_td");
+  (void)(*op_attr)["empty_untyped_list"].mutable_list();
+  auto *list_list_float = (*op_attr)["list_list_float"].mutable_list_list_float();
+  list_list_float->add_list_list_f()->add_list_f(3.5f);
+
+  auto *input_desc = op->add_input_desc();
+  input_desc->set_name("input_tensor");
+  input_desc->set_dtype(proto::DT_FLOAT);
+  input_desc->mutable_shape()->add_dim(1);
+  input_desc->set_layout("ND");
+  input_desc->set_has_out_attr(true);
+  auto *output_desc = op->add_output_desc();
+  output_desc->set_name("output_tensor");
+  output_desc->set_dtype(proto::DT_FLOAT);
+  output_desc->mutable_shape()->add_dim(1);
+  output_desc->set_layout("ND");
+  return model_def;
 }
 
 // -----------------------------------------------------------------------
@@ -1362,6 +1509,8 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithAicoreNode) {
   };
   ExpectOm2ArchiveFiles(archive, expect_files);
   ExpectGeneratedMakefileSupportsEnvCompiler(archive, kZipFileBaseName);
+  const JsonFile visual_json = ExtractVisualJson(archive, kZipFileBaseName);
+  ExpectVisualJsonMatchesGraph(visual_json, ge_root_model->GetRootGraph());
 }
 
 TEST_F(Om2St, ConvertOm2Model_Ok_ConvertGeneratedOm2ToJson) {
@@ -1378,6 +1527,242 @@ TEST_F(Om2St, ConvertOm2Model_Ok_ConvertGeneratedOm2ToJson) {
   EXPECT_TRUE(IsFileNonEmpty(json_file));
 }
 
+TEST_F(Om2St, VisualJsonConverter_Ok_SerializeRichModelDef) {
+  std::string visual_json;
+  ASSERT_EQ(VisualJsonConverter::SerializeFromModelDef(BuildVisualConverterCoverageModelDef(), visual_json), SUCCESS);
+  JsonFile parsed(reinterpret_cast<const uint8_t *>(visual_json.data()), visual_json.size());
+  ASSERT_TRUE(parsed.IsValid());
+  const auto &raw = parsed.Raw();
+  EXPECT_EQ(raw.at("format"), JsonFile::json("ge_visual_json"));
+  const auto &op_json = raw.at("model").at("graph").at(0).at("op").at(0);
+  EXPECT_FALSE(op_json.contains("src_name"));
+  EXPECT_FALSE(op_json.contains("src_index"));
+  EXPECT_FALSE(op_json.contains("dst_name"));
+  EXPECT_FALSE(op_json.contains("dst_index"));
+  const auto &attrs = op_json.at("attr");
+  EXPECT_FLOAT_EQ(attrs.at("attr_f").get<float>(), 2.5f);
+  EXPECT_EQ(attrs.at("attr_bt").at("type"), JsonFile::json("bytes"));
+  EXPECT_EQ(attrs.at("attr_expr").at("type"), JsonFile::json("expression"));
+  EXPECT_EQ(attrs.at("attr_func").at("type"), JsonFile::json("func"));
+  EXPECT_EQ(attrs.at("attr_td").at("type"), JsonFile::json("tensor_desc"));
+  EXPECT_EQ(attrs.at("attr_t").at("type"), JsonFile::json("tensor"));
+  EXPECT_FALSE(attrs.at("attr_t").at("value").contains("data"));
+  EXPECT_EQ(attrs.at("attr_g").at("type"), JsonFile::json("graph"));
+  EXPECT_EQ(attrs.at("list_float").at("type"), JsonFile::json("list_float"));
+  EXPECT_EQ(attrs.at("list_td").at("type"), JsonFile::json("list_tensor_desc"));
+  EXPECT_TRUE(attrs.at("empty_untyped_list").empty());
+  EXPECT_FLOAT_EQ(attrs.at("list_list_float").at(0).at(0).get<float>(), 3.5f);
+}
+
+TEST_F(Om2St, VisualJsonConverter_Ok_LoadFallbackLists) {
+  JsonFile::json invalid_json_result;
+  EXPECT_NE(VisualJsonConverter::LoadFromVisualJson("{ invalid json", invalid_json_result), SUCCESS);
+  EXPECT_NE(VisualJsonConverter::LoadFromVisualJson("[]", invalid_json_result), SUCCESS);
+
+  const std::string visual_json = R"({
+    "format": "ge_visual_json",
+    "format_version": 1,
+    "model": {
+      "name": "fallback_model",
+      "graph": [{
+        "name": "main_graph",
+        "op": [{
+          "name": "fallback_op",
+          "type": "FallbackOp",
+          "attr": {
+            "raw_array_attr": [1, 2],
+            "unknown_typed_attr": {"type": "unknown_type", "value": 10},
+            "plain_list_int": {"type": "list_int", "value": [1, 2]},
+            "wrapped_list_attr": {"type": "list", "value": {"val_type": 2, "i": [8, 9]}},
+            "attr_f": 2.5,
+            "attr_bt": {"type": "bytes", "value": "raw"},
+            "attr_expr": {"type": "expression", "value": "x + y"},
+            "attr_func": {"type": "func", "value": {"name": "fn", "attr": {"inner": "v"}}},
+            "attr_td": {"type": "tensor_desc", "value": {"name": "td0", "dtype": "DT_FLOAT"}},
+            "attr_t": {"type": "tensor", "value": {"desc": {"name": "tensor0", "dtype": "DT_FLOAT"}}},
+            "attr_g": {"type": "graph", "value": {"name": "sub_graph"}},
+            "list_list_float": [[1.25, 2.5]],
+            "fallback_list_string": {"type": "list", "value": ["x", "y"]},
+            "fallback_list_int": {"type": "list", "value": [3, 4]},
+            "fallback_list_float": {"type": "list", "value": [3.5]},
+            "fallback_list_bool": {"type": "list", "value": [true, false]},
+            "fallback_list_empty": {"type": "list", "value": []},
+            "fallback_list_object": {"type": "list", "value": [{"name": "fallback_tensor_desc"}]}
+          }
+        }]
+      }]
+    }
+  })";
+
+  JsonFile::json pb_json;
+  ASSERT_EQ(VisualJsonConverter::LoadFromVisualJson(visual_json, pb_json), SUCCESS);
+  const auto &op_attrs = pb_json["graph"][0]["op"][0]["attr"];
+  ASSERT_TRUE(op_attrs.is_array());
+  const auto *fallback_list_string = FindMapValue(op_attrs, "fallback_list_string");
+  const auto *fallback_list_int = FindMapValue(op_attrs, "fallback_list_int");
+  const auto *fallback_list_float = FindMapValue(op_attrs, "fallback_list_float");
+  const auto *fallback_list_bool = FindMapValue(op_attrs, "fallback_list_bool");
+  const auto *fallback_list_empty = FindMapValue(op_attrs, "fallback_list_empty");
+  const auto *fallback_list_object = FindMapValue(op_attrs, "fallback_list_object");
+  ASSERT_NE(FindMapValue(op_attrs, "raw_array_attr"), nullptr);
+  ASSERT_NE(FindMapValue(op_attrs, "unknown_typed_attr"), nullptr);
+  ASSERT_NE(FindMapValue(op_attrs, "plain_list_int"), nullptr);
+  ASSERT_NE(FindMapValue(op_attrs, "wrapped_list_attr"), nullptr);
+  EXPECT_EQ(*FindMapValue(op_attrs, "raw_array_attr"), JsonFile::json::array({1, 2}));
+  EXPECT_EQ((*FindMapValue(op_attrs, "unknown_typed_attr"))["type"], "unknown_type");
+  EXPECT_EQ((*FindMapValue(op_attrs, "unknown_typed_attr"))["value"], 10);
+  EXPECT_EQ((*FindMapValue(op_attrs, "plain_list_int"))["list"]["val_type"], 2);
+  EXPECT_EQ((*FindMapValue(op_attrs, "plain_list_int"))["list"]["i"][1], 2);
+  EXPECT_EQ((*FindMapValue(op_attrs, "wrapped_list_attr"))["list"]["val_type"], 2);
+  EXPECT_EQ((*FindMapValue(op_attrs, "wrapped_list_attr"))["list"]["i"][1], 9);
+  ASSERT_NE(FindMapValue(op_attrs, "attr_f"), nullptr);
+  ASSERT_NE(FindMapValue(op_attrs, "attr_bt"), nullptr);
+  ASSERT_NE(FindMapValue(op_attrs, "attr_expr"), nullptr);
+  ASSERT_NE(FindMapValue(op_attrs, "attr_func"), nullptr);
+  ASSERT_NE(FindMapValue(op_attrs, "attr_td"), nullptr);
+  ASSERT_NE(FindMapValue(op_attrs, "attr_t"), nullptr);
+  ASSERT_NE(FindMapValue(op_attrs, "attr_g"), nullptr);
+  ASSERT_NE(FindMapValue(op_attrs, "list_list_float"), nullptr);
+  EXPECT_FLOAT_EQ((*FindMapValue(op_attrs, "attr_f"))["f"].get<float>(), 2.5f);
+  EXPECT_EQ((*FindMapValue(op_attrs, "attr_bt"))["bt"], "raw");
+  EXPECT_EQ((*FindMapValue(op_attrs, "attr_expr"))["expression"], "x + y");
+  EXPECT_EQ((*FindMapValue(op_attrs, "attr_func"))["func"]["name"], "fn");
+  EXPECT_EQ((*FindMapValue(op_attrs, "attr_td"))["td"]["name"], "td0");
+  EXPECT_EQ((*FindMapValue(op_attrs, "attr_t"))["t"]["desc"]["name"], "tensor0");
+  EXPECT_EQ((*FindMapValue(op_attrs, "attr_g"))["g"]["name"], "sub_graph");
+  EXPECT_FLOAT_EQ((*FindMapValue(op_attrs, "list_list_float"))["list_list_float"]["list_list_f"][0]["list_f"][1]
+                      .get<float>(), 2.5f);
+  ASSERT_NE(fallback_list_string, nullptr);
+  ASSERT_NE(fallback_list_int, nullptr);
+  ASSERT_NE(fallback_list_float, nullptr);
+  ASSERT_NE(fallback_list_bool, nullptr);
+  ASSERT_NE(fallback_list_empty, nullptr);
+  ASSERT_NE(fallback_list_object, nullptr);
+  EXPECT_EQ((*fallback_list_string)["list"]["val_type"], 1);
+  EXPECT_EQ((*fallback_list_string)["list"]["s"][1], "y");
+  EXPECT_EQ((*fallback_list_int)["list"]["val_type"], 2);
+  EXPECT_EQ((*fallback_list_int)["list"]["i"][1], 4);
+  EXPECT_EQ((*fallback_list_float)["list"]["val_type"], 3);
+  EXPECT_FLOAT_EQ((*fallback_list_float)["list"]["f"][0].get<float>(), 3.5f);
+  EXPECT_EQ((*fallback_list_bool)["list"]["val_type"], 4);
+  EXPECT_EQ((*fallback_list_bool)["list"]["b"][1], false);
+  EXPECT_TRUE((*fallback_list_empty)["list"].empty());
+  EXPECT_EQ((*fallback_list_object)["list"]["val_type"], 6);
+  EXPECT_EQ((*fallback_list_object)["list"]["td"][0]["name"], "fallback_tensor_desc");
+
+  const std::string mixed_graph_visual_json = R"({
+    "format": "ge_visual_json",
+    "format_version": 1,
+    "model": {
+      "name": "mixed_graph_model",
+      "graph": ["bad_graph", {"name": "main_graph"}]
+    }
+  })";
+  JsonFile::json mixed_pb_json;
+  ASSERT_EQ(VisualJsonConverter::LoadFromVisualJson(mixed_graph_visual_json, mixed_pb_json), SUCCESS);
+  ASSERT_TRUE(mixed_pb_json["graph"].is_array());
+  EXPECT_EQ(mixed_pb_json["graph"][0], "bad_graph");
+  EXPECT_EQ(mixed_pb_json["graph"][1]["name"], "main_graph");
+}
+
+TEST_F(Om2St, Om2PackageHelper_Ok_ExtractVisualJsonFromMinimalOm2) {
+  const std::string output_file = PathUtils::Join({test_work_dir, "minimal_visual_extract.om2"});
+  const std::string visual_json = R"({
+    "format": "ge_visual_json",
+    "format_version": 1,
+    "model": {
+      "name": "visual_model",
+      "graph": [{"name": "main_graph", "op": [{"name": "data0", "type": "Data"}]}]
+    }
+  })";
+  ModelBufferData model;
+  {
+    ZipArchiveWriter writer(output_file);
+    ASSERT_TRUE(writer.IsMemFileOpened());
+    const std::string manifest = R"({"om2_version":"0","model_num":1})";
+    ASSERT_TRUE(writer.WriteBytes("manifest.json", manifest.data(), manifest.size(), false));
+    ASSERT_TRUE(writer.WriteBytes("data/model_0/debug/ge_visual_00000000_graph_0.json",
+                                  visual_json.data(), visual_json.size(), true));
+    ASSERT_TRUE(writer.SaveModelData(model, false));
+  }
+  ASSERT_NE(model.data, nullptr);
+  ASSERT_GT(model.length, 0U);
+
+  std::string extracted_json;
+  ASSERT_EQ(Om2PackageHelper::ExtractVisualJson(model.data.get(), model.length, extracted_json), SUCCESS);
+  JsonFile extracted(reinterpret_cast<const uint8_t *>(extracted_json.data()), extracted_json.size());
+  ASSERT_TRUE(extracted.IsValid());
+  EXPECT_EQ(extracted.Raw().at("format"), JsonFile::json("ge_visual_json"));
+  EXPECT_EQ(extracted.Raw().at("model").at("name"), JsonFile::json("visual_model"));
+}
+
+TEST_F(Om2St, ConvertOm2Model_Ok_ConvertMinimalVisualOm2ToJson) {
+  const std::string output_file = PathUtils::Join({test_work_dir, "minimal_visual_json.om2"});
+  const std::string json_file = PathUtils::Join({test_work_dir, "minimal_visual_json.json"});
+  const std::string visual_json = R"({
+    "format": "ge_visual_json",
+    "format_version": 1,
+    "model": {
+      "name": "minimal_visual_model",
+      "graph": [{
+        "name": "main_graph",
+        "op": [{
+          "name": "data0",
+          "type": "Data",
+          "input_desc": [{"name": "input_tensor", "dtype": "DT_FLOAT"}]
+        }]
+      }]
+    }
+  })";
+  {
+    ZipArchiveWriter writer(output_file);
+    ASSERT_TRUE(writer.IsMemFileOpened());
+    const std::string manifest = R"({"om2_version":"0","model_num":1})";
+    ASSERT_TRUE(writer.WriteBytes("manifest.json", manifest.data(), manifest.size(), false));
+    ASSERT_TRUE(writer.WriteBytes("data/model_0/debug/ge_visual_00000000_graph_0.json",
+                                  visual_json.data(), visual_json.size(), true));
+    ASSERT_TRUE(writer.SaveModelDataToFile());
+  }
+
+  ASSERT_EQ(ConvertOm(output_file.c_str(), json_file.c_str(), true), SUCCESS);
+  JsonFile converted(json_file);
+  ASSERT_TRUE(converted.IsValid());
+  const auto &raw = converted.Raw();
+  ASSERT_FALSE(raw.at("graph").empty());
+  ASSERT_FALSE(raw.at("graph").at(0).at("op").empty());
+  ASSERT_FALSE(raw.at("graph").at(0).at("op").at(0).at("input_desc").empty());
+  EXPECT_EQ(raw.at("graph").at(0).at("op").at(0).at("input_desc").at(0).at("dtype"), JsonFile::json("DT_FLOAT"));
+}
+
+TEST_F(Om2St, ConvertOm2Model_Ok_ConvertLooseVisualOm2ToJson) {
+  const std::string output_file = PathUtils::Join({test_work_dir, "loose_visual_json.om2"});
+  const std::string json_file = PathUtils::Join({test_work_dir, "loose_visual_json.json"});
+  const std::string visual_json = R"({
+    "format": "ge_visual_json",
+    "format_version": 1,
+    "model": {
+      "name": "loose_visual_model",
+      "unknown_field": 1,
+      "graph": "not_an_array"
+    }
+  })";
+  {
+    ZipArchiveWriter writer(output_file);
+    ASSERT_TRUE(writer.IsMemFileOpened());
+    const std::string manifest = R"({"om2_version":"0","model_num":1})";
+    ASSERT_TRUE(writer.WriteBytes("manifest.json", manifest.data(), manifest.size(), false));
+    ASSERT_TRUE(writer.WriteBytes("data/model_0/debug/ge_visual_00000000_graph_0.json",
+                                  visual_json.data(), visual_json.size(), true));
+    ASSERT_TRUE(writer.SaveModelDataToFile());
+  }
+
+  ASSERT_EQ(ConvertOm(output_file.c_str(), json_file.c_str(), true), SUCCESS);
+  JsonFile converted(json_file);
+  ASSERT_TRUE(converted.IsValid());
+  EXPECT_EQ(converted.Raw().at("unknown_field"), JsonFile::json(1));
+  EXPECT_EQ(converted.Raw().at("graph"), JsonFile::json("not_an_array"));
+}
+
 TEST_F(Om2St, ConvertOm2Model_Fail_DisplayModelInfoNotSupported) {
   const std::string output_file = PathUtils::Join({test_work_dir, "minimal_no_display.om2"});
   CreateMinimalOm2File(output_file, BuildValidOm2ProtoTxt());
@@ -1385,9 +1770,9 @@ TEST_F(Om2St, ConvertOm2Model_Fail_DisplayModelInfoNotSupported) {
   EXPECT_NE(ConvertOm(output_file.c_str(), nullptr, false), SUCCESS);
 }
 
-TEST_F(Om2St, ConvertOm2Model_Fail_ConvertJsonNoProtoTxt) {
-  const std::string output_file = PathUtils::Join({test_work_dir, "minimal_no_proto.om2"});
-  const std::string json_file = PathUtils::Join({test_work_dir, "minimal_no_proto.json"});
+TEST_F(Om2St, ConvertOm2Model_Fail_ConvertJsonNoVisualJson) {
+  const std::string output_file = PathUtils::Join({test_work_dir, "minimal_no_visual.om2"});
+  const std::string json_file = PathUtils::Join({test_work_dir, "minimal_no_visual.json"});
   CreateMinimalOm2FileWithoutProto(output_file);
 
   EXPECT_NE(ConvertOm(output_file.c_str(), json_file.c_str(), true), SUCCESS);
@@ -1749,12 +2134,16 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithCustAicpuOp) {
       "fake_test/data/model_0/debug/op_attr.json",
       "fake_test/manifest.json",
   };
-  int debug_count = 0;
+  int visual_json_count = 0;
   bool found_cust_kernel = false;
   for (const auto &file_name : file_names) {
     if (file_name.find("debug/ge_onnx_") != std::string::npos ||
         file_name.find("debug/ge_proto_") != std::string::npos) {
-      ++debug_count;
+      ADD_FAILURE() << "Unexpected legacy debug file: " << file_name;
+      continue;
+    }
+    if (file_name.find("debug/ge_visual_") != std::string::npos && file_name.find(".json") != std::string::npos) {
+      ++visual_json_count;
       continue;
     }
     if ((file_name.find("fake_test/data/kernels_npu_arch/") != std::string::npos) &&
@@ -1764,7 +2153,7 @@ TEST_F(Om2St, ConvertOm2Model_Ok_GenOm2WithCustAicpuOp) {
     }
     EXPECT_EQ(expect_files_without_cust_kernel.count(file_name), 1);
   }
-  EXPECT_EQ(debug_count, 2);
+  EXPECT_EQ(visual_json_count, 1);
   EXPECT_TRUE(found_cust_kernel);
 }
 
