@@ -364,7 +364,7 @@ const std::string expected_header = R"(#include <iostream>
 #include "securec.h"
 #include "acl/acl.h"
 #include "acl/acl_base.h"
-#include "exe_graph/runtime/tensor.h"
+#include "exe_graph/runtime/runtime_tensor.h"
 #include "rt.h"
 
 #define OM2_CHK_STATUS(expr, ...)            \

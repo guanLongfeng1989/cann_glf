@@ -63,7 +63,7 @@ Status ProgramGenerator::GenerateInterfaceHeader(Om2CodePrinter &code_printer) {
       ast_.Include("securec.h"),
       ast_.Include("acl/acl.h"),
       ast_.Include("acl/acl_base.h"),
-      ast_.Include("exe_graph/runtime/tensor.h"),
+      ast_.Include("exe_graph/runtime/runtime_tensor.h"),
       ast_.Include("rt.h"),
       ast_.Space(),
       ast_.StablePart(StablePartId::kInterfaceMacros),
