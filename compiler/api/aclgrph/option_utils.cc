@@ -1861,6 +1861,17 @@ bool EnableSliceSchedule() {
   return kSliceSheduleEnable;
 }
 
+bool EnableAutofuse() {
+  static const bool kAutoFuseEnable = (ge::GetAutofuseFlagValue(kAutoFuseEnableOption) == "true");
+  return kAutoFuseEnable;
+}
+
+bool EnableWholeGraphJit() {
+  static const bool kWholeGraphJitEnable = ((ge::GetAutofuseFlagValue(kAutoFuseEnableOption) == "true") &&
+                                            (ge::GetAutofuseFlagValue(kSliceScheduleOption) != "true"));
+  return kWholeGraphJitEnable;
+}
+
 namespace {
 const std::set<std::string> kUnsupportedOpList = {
     "Switch",          "RefSwitch",      "StreamSwitch",    "Merge",    "RefMerge",      "StreamMerge",      "Enter",

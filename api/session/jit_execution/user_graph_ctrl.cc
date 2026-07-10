@@ -13,6 +13,7 @@
 #include "graph/utils/graph_utils_ex.h"
 #include "ge_context.h"
 #include "formats/utils/formats_trans_utils.h"
+#include "api/aclgrph/option_utils.h"
 
 #define JIT_CTRL_ASSERT(exp, ...)           \
   do {                                      \
@@ -170,9 +171,11 @@ Status UserGraphControl::CompileCompleteGraph(uint64_t session_id) {
  */
 Status UserGraphControl::CompileGraph(uint64_t session_id) {
   bool is_unknown_input_shape{false};
+  const bool whole_graph_jit = EnableWholeGraphJit();
   const auto &inputs = order_.GetInputTensors(is_unknown_input_shape);
-  if (is_unknown_input_shape) {
-    GELOGI("CompileGraph dynamic graph %u need compile whole graph not by JIT.", user_graph_id_);
+  if (is_unknown_input_shape || whole_graph_jit) {
+    GELOGI("CompileGraph graph %u use CompileCompleteGraph, is_unknown_input_shape=%d, whole_graph_jit=%d.",
+           user_graph_id_, is_unknown_input_shape, whole_graph_jit);
     GE_ASSERT_SUCCESS(CompileCompleteGraph(session_id));
     return SUCCESS;
   }

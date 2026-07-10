@@ -40,11 +40,14 @@ class UserGraphsManager {
   Status LoadGraph(const uint32_t user_graph_id, const std::map<AscendString, AscendString> &options, void *stream);
   Status ExecuteGraphWithStreamAsync(uint32_t user_graph_id, void *stream, const std::vector<gert::Tensor> &inputs,
                                      std::vector<gert::Tensor> &outputs, uint64_t session_id);
+  Status RunGraph(uint32_t user_graph_id, const std::vector<Tensor> &inputs,
+                  std::vector<Tensor> &outputs, uint64_t session_id);
   Status GetOmeContextByGraphId(const GraphId &graph_id, OmeContext &ome_context) const;
 
  private:
   UserGraphControl *GetUserGraphControl(uint32_t user_graph_id);
   bool ShouldUseSliceSchedule(uint32_t user_graph_id) const;
+  bool ShouldUseJitExecutor(uint32_t user_graph_id) const;
 
  private:
   CompileContext compile_context_;

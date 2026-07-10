@@ -23,19 +23,36 @@ bool UserGraphsManager::ShouldUseSliceSchedule(uint32_t user_graph_id) const {
   return slice_schedule_unsupported_set_.find(user_graph_id) == slice_schedule_unsupported_set_.end();
 }
 
+bool UserGraphsManager::ShouldUseJitExecutor(uint32_t user_graph_id) const {
+  if (!EnableAutofuse()) {
+    return false;
+  }
+  if (EnableSliceSchedule()) {
+    std::lock_guard<std::mutex> locker(user_graph_ctrl_mutex_);
+    return slice_schedule_unsupported_set_.find(user_graph_id) == slice_schedule_unsupported_set_.end();
+  }
+  GELOGI("Whole-Graph JIT enabled for graph[%u]", user_graph_id);
+  return true;
+}
+
 Status UserGraphsManager::AddGraph(uint32_t user_graph_id, const Graph &graph,
                                    const std::map<std::string, std::string> &options) {
-  if (!EnableSliceSchedule()) {
+  if (!EnableAutofuse()) {
     return graph_manager_.AddGraph(user_graph_id, graph, options, domi::GetContext());
   }
   auto compute_graph = GraphUtilsEx::GetComputeGraph(graph);
   GE_ASSERT_NOTNULL(compute_graph);
-  const bool slice_supported = IsGraphSupportSliceSchedule(compute_graph, options);
-  if (!slice_supported) {
-    std::lock_guard<std::mutex> locker(user_graph_ctrl_mutex_);
-    slice_schedule_unsupported_set_.insert(user_graph_id);
-    GELOGI("Graph[%u] does not support slice schedule, fallback to traditional mode.", user_graph_id);
-    return graph_manager_.AddGraph(user_graph_id, graph, options, domi::GetContext());
+
+  if (EnableSliceSchedule()) {
+    const bool slice_supported = IsGraphSupportSliceSchedule(compute_graph, options);
+    if (!slice_supported) {
+      std::lock_guard<std::mutex> locker(user_graph_ctrl_mutex_);
+      slice_schedule_unsupported_set_.insert(user_graph_id);
+      GELOGI("Graph[%u] does not support slice schedule, fallback to traditional mode.", user_graph_id);
+      return graph_manager_.AddGraph(user_graph_id, graph, options, domi::GetContext());
+    }
+  } else {
+    GELOGI("Graph[%u] enters Whole-Graph JIT mode.", user_graph_id);
   }
 
   SetLocalOmgContext(domi::GetContext());
@@ -56,7 +73,7 @@ Status UserGraphsManager::AddGraph(uint32_t user_graph_id, const Graph &graph,
 
 Status UserGraphsManager::BuildGraph(uint32_t user_graph_id, const std::vector<GeTensor> &inputs,
                                      uint64_t session_id) const {
-  if (!ShouldUseSliceSchedule(user_graph_id)) {
+  if (!ShouldUseJitExecutor(user_graph_id)) {
     GeRootModelPtr ge_root_model;
     return graph_manager_.BuildGraph(user_graph_id, inputs, ge_root_model, session_id, true);
   }
@@ -67,7 +84,7 @@ Status UserGraphsManager::BuildGraph(uint32_t user_graph_id, const std::vector<G
 
 Status UserGraphsManager::RunGraphAsync(uint32_t user_graph_id, std::vector<gert::Tensor> &&inputs, uint64_t session_id,
                                         const RunAsyncCallbackV2 &callback) {
-  if (!ShouldUseSliceSchedule(user_graph_id)) {
+  if (!ShouldUseJitExecutor(user_graph_id)) {
     return graph_manager_.RunGraphAsync(user_graph_id, std::move(inputs), session_id, callback);
   }
   UserGraphControl *user_graph_control = nullptr;
@@ -95,7 +112,7 @@ UserGraphControl *UserGraphsManager::GetUserGraphControl(uint32_t user_graph_id)
 }
 
 Status UserGraphsManager::CompileGraph(uint32_t user_graph_id, uint64_t session_id, const vector<ge::Tensor> &inputs) {
-  if (!ShouldUseSliceSchedule(user_graph_id)) {
+  if (!ShouldUseJitExecutor(user_graph_id)) {
     return graph_manager_.CompileGraph(user_graph_id, session_id, inputs);
   }
   UserGraphControl *user_graph_control = GetUserGraphControl(user_graph_id);
@@ -105,7 +122,7 @@ Status UserGraphsManager::CompileGraph(uint32_t user_graph_id, uint64_t session_
 }
 
 Status UserGraphsManager::GetCompiledGraphSummary(uint32_t user_graph_id, CompiledGraphSummaryPtr &summary) {
-  if (!ShouldUseSliceSchedule(user_graph_id)) {
+  if (!ShouldUseJitExecutor(user_graph_id)) {
     return graph_manager_.GetCompiledGraphSummary(user_graph_id, summary);
   }
   UserGraphControl *user_graph_control = GetUserGraphControl(user_graph_id);
@@ -116,7 +133,7 @@ Status UserGraphsManager::GetCompiledGraphSummary(uint32_t user_graph_id, Compil
 
 Status UserGraphsManager::LoadGraph(const uint32_t user_graph_id, const std::map<AscendString, AscendString> &options,
                                     void *stream) {
-  if (!ShouldUseSliceSchedule(user_graph_id)) {
+  if (!ShouldUseJitExecutor(user_graph_id)) {
     return graph_manager_.LoadGraph(user_graph_id, options, stream);
   }
   UserGraphControl *user_graph_control = GetUserGraphControl(user_graph_id);
@@ -126,9 +143,9 @@ Status UserGraphsManager::LoadGraph(const uint32_t user_graph_id, const std::map
 }
 
 Status UserGraphsManager::ExecuteGraphWithStreamAsync(uint32_t user_graph_id, void *stream,
-                                                      const std::vector<gert::Tensor> &inputs,
-                                                      std::vector<gert::Tensor> &outputs, uint64_t session_id) {
-  if (!ShouldUseSliceSchedule(user_graph_id)) {
+                                                       const std::vector<gert::Tensor> &inputs,
+                                                       std::vector<gert::Tensor> &outputs, uint64_t session_id) {
+  if (!ShouldUseJitExecutor(user_graph_id)) {
     return graph_manager_.ExecuteGraphWithStreamAsync(user_graph_id, stream, inputs, outputs);
   }
   UserGraphControl *user_graph_control = GetUserGraphControl(user_graph_id);
@@ -143,6 +160,28 @@ Status UserGraphsManager::ExecuteGraphWithStreamAsync(uint32_t user_graph_id, vo
   return SUCCESS;
 }
 
+Status UserGraphsManager::RunGraph(uint32_t user_graph_id,
+                                   const std::vector<Tensor> &inputs,
+                                   std::vector<Tensor> &outputs,
+                                   uint64_t session_id) {
+  if (!ShouldUseJitExecutor(user_graph_id)) {
+    GELOGI("Graph Manager RunGraph for graph[%u], input size %zu", user_graph_id, inputs.size());
+    return graph_manager_.RunGraph(user_graph_id, inputs, outputs, session_id);
+  }
+  GELOGI("Whole-Graph JIT RunGraph for graph[%u], input size %zu", user_graph_id, inputs.size());
+  std::vector<gert::Tensor> gert_inputs;
+  std::vector<gert::Tensor> gert_outputs;
+  GE_ASSERT_SUCCESS(TensorTransUtils::Tensors2GertTensors(inputs, gert_inputs));
+  auto exe_task = MakeUnique<UserGraphExecution>(user_graph_id, std::move(gert_inputs), nullptr, session_id);
+  GE_ASSERT_NOTNULL(exe_task);
+  exe_task->rt_outputs = &gert_outputs;
+  UserGraphControl *user_graph_control = GetUserGraphControl(user_graph_id);
+  GE_ASSERT_NOTNULL(user_graph_control);
+  GE_ASSERT_SUCCESS(user_graph_control->ExecuteGraphWithStreamAsync(std::move(exe_task)));
+  GE_ASSERT_SUCCESS(TensorTransUtils::GertTensors2Tensors(gert_outputs, outputs));
+  return SUCCESS;
+}
+
 Status UserGraphsManager::Finalize() {
   std::lock_guard<std::mutex> locker(user_graph_ctrl_mutex_);
   ids_to_user_graph_ctrl_.clear();
@@ -151,7 +190,7 @@ Status UserGraphsManager::Finalize() {
 }
 
 Status UserGraphsManager::RemoveGraph(uint32_t user_graph_id) {
-  if (!ShouldUseSliceSchedule(user_graph_id)) {
+  if (!ShouldUseJitExecutor(user_graph_id)) {
     std::lock_guard<std::mutex> locker(user_graph_ctrl_mutex_);
     slice_schedule_unsupported_set_.erase(user_graph_id);
     return graph_manager_.RemoveGraph(user_graph_id);
@@ -169,7 +208,7 @@ Status UserGraphsManager::RemoveGraph(uint32_t user_graph_id) {
 }
 
 bool UserGraphsManager::IsGraphNeedRebuild(uint32_t user_graph_id) {
-  if (!ShouldUseSliceSchedule(user_graph_id)) {
+  if (!ShouldUseJitExecutor(user_graph_id)) {
     return graph_manager_.IsGraphNeedRebuild(user_graph_id);
   }
   std::lock_guard<std::mutex> locker(user_graph_ctrl_mutex_);
@@ -183,7 +222,7 @@ bool UserGraphsManager::IsGraphNeedRebuild(uint32_t user_graph_id) {
 }
 
 Status UserGraphsManager::GetCompiledFlag(uint32_t user_graph_id, bool &flag) {
-  if (!ShouldUseSliceSchedule(user_graph_id)) {
+  if (!ShouldUseJitExecutor(user_graph_id)) {
     return graph_manager_.GetCompiledFlag(user_graph_id, flag);
   }
   const UserGraphControl *user_graph_control = GetUserGraphControl(user_graph_id);
@@ -197,7 +236,7 @@ Status UserGraphsManager::DumpDebugJSONPrint(uint32_t user_graph_id, uint32_t fl
 }
 
 Status UserGraphsManager::SetCompiledFlag(uint32_t user_graph_id, bool flag) {
-  if (!ShouldUseSliceSchedule(user_graph_id)) {
+  if (!ShouldUseJitExecutor(user_graph_id)) {
     return graph_manager_.SetCompiledFlag(user_graph_id, flag);
   }
   UserGraphControl *user_graph_control = GetUserGraphControl(user_graph_id);

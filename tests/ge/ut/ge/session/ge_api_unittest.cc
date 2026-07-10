@@ -1912,4 +1912,206 @@ TEST_F(UtestGeApi, LoadGraph_NotCompiled_ReportE10062) {
   EXPECT_NE(session.LoadGraph(graph_id, options, nullptr), SUCCESS);
   // Leave GE initialized (no GEFinalize) to avoid destroying the fake-op environment.
 }
+
+TEST_F(UtestGeApi, whole_graph_jit_compile_load_execute) {
+  // Path A: AddGraph -> CompileGraph -> LoadGraph -> ExecuteGraphWithStreamAsync
+  // Use Reshape with Data-as-shape-input to exercise value-dependency paths:
+  //   MarkSymbolizeValueDependInputs / GetAllValueDependInputData
+  // Enable Whole-Graph JIT: autofuse=true but slice_schedule NOT true
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
+
+  dlog_setlevel(GE_MODULE_NAME, 2, 0);
+
+  OperatorFactoryImpl::RegisterInferShapeFunc("Data", [](Operator &op) { return GRAPH_SUCCESS; });
+  OperatorFactoryImpl::RegisterInferShapeFunc("Reshape", [](Operator &op) { return GRAPH_SUCCESS; });
+  OperatorFactoryImpl::RegisterInferShapeFunc("NetOutput", [](Operator &op) { return GRAPH_SUCCESS; });
+
+  gert::GertRuntimeStub rtstub;
+  rtstub.GetRtsRuntimeStub().Clear();
+  rtstub.StubByNodeTypes({"Data", "Reshape", "NetOutput"});
+  rtstub.GetKernelStub().AllKernelRegisteredAndSuccess();
+
+  OpsKernelBuilderPtr builder = MakeShared<GeFakeOpsKernelBuilder>();
+  OpsKernelBuilderRegistry::GetInstance().Register(kEngineNameAiCore, builder);
+  OpsKernelBuilderRegistry::GetInstance().Register(kEngineNameGeLocal, builder);
+
+  std::map<std::string, std::string> options;
+  options[ge::OPTION_GRAPH_RUN_MODE] = "0";
+  options[ge::SOC_VERSION] = "Ascend910B";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+  EXPECT_EQ(GEInitialize(options), SUCCESS);
+  Session session(options);
+
+  ComputeGraphPtr com_graph = gert::ShareGraph::BuildDataDependencySingleOpNodeGraph();
+  auto graph = GraphUtilsEx::CreateGraphFromComputeGraph(com_graph);
+  (void)ge::AttrUtils::SetBool(com_graph, ge::ATTR_SINGLE_OP_SCENE, true);
+
+  GraphId graph_id = 1;
+  EXPECT_EQ(session.AddGraph(graph_id, graph, options), SUCCESS);
+  EXPECT_EQ(session.CompileGraph(graph_id), SUCCESS);
+
+  std::map<AscendString, AscendString> load_options;
+  EXPECT_EQ(session.LoadGraph(graph_id, load_options, nullptr), SUCCESS);
+
+  vector<Tensor> inputs;
+  ge::Tensor tensor1;
+  TensorDesc tensor_desc1(Shape({1, 2, 3, 4}), FORMAT_ND, DT_FLOAT);
+  tensor1.SetTensorDesc(tensor_desc1);
+  std::vector<uint8_t> data({1, 2, 3, 4});
+  tensor1.SetData(data);
+  inputs.emplace_back(tensor1);
+
+  ge::Tensor tensor2;
+  TensorDesc tensor_desc2(Shape({2}), FORMAT_ND, DT_INT32);
+  tensor2.SetTensorDesc(tensor_desc2);
+  int32_t shape_vals[2] = {2, 3};
+  tensor2.SetData(reinterpret_cast<uint8_t *>(shape_vals), sizeof(shape_vals));
+  inputs.emplace_back(tensor2);
+
+  vector<gert::Tensor> gert_inputs;
+  vector<gert::Tensor> gert_outputs;
+  ASSERT_EQ(TensorTransUtils::Tensors2GertTensors(inputs, gert_inputs), SUCCESS);
+  auto ret = session.ExecuteGraphWithStreamAsync(graph_id, nullptr, gert_inputs, gert_outputs);
+  ASSERT_NE(ret, SUCCESS);
+
+  EXPECT_EQ(GEFinalize(), SUCCESS);
+  dlog_setlevel(GE_MODULE_NAME, 3, 0);
+  unsetenv("AUTOFUSE_FLAGS");
+  RuntimeStub::Reset();
+  OperatorFactoryImpl::operator_infershape_funcs_->erase("Data");
+  OperatorFactoryImpl::operator_infershape_funcs_->erase("Reshape");
+  OperatorFactoryImpl::operator_infershape_funcs_->erase("NetOutput");
+  GetThreadLocalContext().SetGlobalOption({});
+  GetThreadLocalContext().SetSessionOption({});
+  GetThreadLocalContext().SetGraphOption({});
+  GetThreadLocalContext().GetOo().Initialize({}, OptionRegistry::GetInstance().GetRegisteredOptTable());
+}
+
+TEST_F(UtestGeApi, whole_graph_jit_build_run_graph) {
+  // Path B: AddGraph -> BuildGraph -> RunGraph (sync, whole-graph JIT path)
+  // Use Reshape with Data-as-shape-input to exercise value-dependency paths
+  // Enable Whole-Graph JIT: autofuse=true but slice_schedule NOT true
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
+
+  dlog_setlevel(GE_MODULE_NAME, 2, 0);
+
+  OperatorFactoryImpl::RegisterInferShapeFunc("Data", [](Operator &op) { return GRAPH_SUCCESS; });
+  OperatorFactoryImpl::RegisterInferShapeFunc("Reshape", [](Operator &op) { return GRAPH_SUCCESS; });
+  OperatorFactoryImpl::RegisterInferShapeFunc("NetOutput", [](Operator &op) { return GRAPH_SUCCESS; });
+
+  gert::GertRuntimeStub rtstub;
+  rtstub.GetRtsRuntimeStub().Clear();
+  rtstub.StubByNodeTypes({"Data", "Reshape", "NetOutput"});
+  rtstub.GetKernelStub().AllKernelRegisteredAndSuccess();
+
+  OpsKernelBuilderPtr builder = MakeShared<GeFakeOpsKernelBuilder>();
+  OpsKernelBuilderRegistry::GetInstance().Register(kEngineNameAiCore, builder);
+  OpsKernelBuilderRegistry::GetInstance().Register(kEngineNameGeLocal, builder);
+
+  vector<Tensor> inputs;
+  vector<Tensor> outputs;
+  ge::Tensor tensor1;
+  TensorDesc tensor_desc1(Shape({1, 2, 3, 4}), FORMAT_ND, DT_FLOAT);
+  tensor1.SetTensorDesc(tensor_desc1);
+  std::vector<uint8_t> data({1, 2, 3, 4});
+  tensor1.SetData(data);
+  inputs.emplace_back(tensor1);
+
+  ge::Tensor tensor2;
+  TensorDesc tensor_desc2(Shape({2}), FORMAT_ND, DT_INT32);
+  tensor2.SetTensorDesc(tensor_desc2);
+  int32_t shape_vals[2] = {2, 3};
+  tensor2.SetData(reinterpret_cast<uint8_t *>(shape_vals), sizeof(shape_vals));
+  inputs.emplace_back(tensor2);
+
+  ge::Tensor tensor3;
+  TensorDesc tensor_desc3(Shape({2, 3}), FORMAT_ND, DT_FLOAT);
+  tensor3.SetTensorDesc(tensor_desc3);
+  outputs.emplace_back(tensor3);
+
+  std::map<std::string, std::string> options;
+  options[ge::OPTION_GRAPH_RUN_MODE] = "0";
+  options[ge::SOC_VERSION] = "Ascend910B";
+  ge::GetThreadLocalContext().SetGraphOption(options);
+  EXPECT_EQ(GEInitialize(options), SUCCESS);
+  Session session(options);
+
+  ComputeGraphPtr com_graph = gert::ShareGraph::BuildDataDependencySingleOpNodeGraph();
+  auto graph = GraphUtilsEx::CreateGraphFromComputeGraph(com_graph);
+  (void)ge::AttrUtils::SetBool(com_graph, ge::ATTR_SINGLE_OP_SCENE, true);
+
+  GraphId graph_id = 1;
+  EXPECT_EQ(session.AddGraph(graph_id, graph, options), SUCCESS);
+
+  EXPECT_EQ(session.BuildGraph(graph_id, inputs), SUCCESS);
+
+  // RunGraph: sync path now routes through UserGraphsManager::RunGraph
+  EXPECT_NE(session.RunGraph(graph_id, inputs, outputs), SUCCESS);
+
+  EXPECT_EQ(GEFinalize(), SUCCESS);
+  dlog_setlevel(GE_MODULE_NAME, 3, 0);
+  unsetenv("AUTOFUSE_FLAGS");
+  RuntimeStub::Reset();
+  OperatorFactoryImpl::operator_infershape_funcs_->erase("Data");
+  OperatorFactoryImpl::operator_infershape_funcs_->erase("Reshape");
+  OperatorFactoryImpl::operator_infershape_funcs_->erase("NetOutput");
+  GetThreadLocalContext().SetGlobalOption({});
+  GetThreadLocalContext().SetSessionOption({});
+  GetThreadLocalContext().SetGraphOption({});
+  GetThreadLocalContext().GetOo().Initialize({}, OptionRegistry::GetInstance().GetRegisteredOptTable());
+}
+
+TEST_F(UtestGeApi, whole_graph_jit_run_graph_async) {
+  // Path B (async): AddGraph -> RunGraphAsync (whole-graph JIT path)
+  // Use Reshape with Data-as-shape-input to exercise value-dependency path
+  // Enable Whole-Graph JIT: autofuse=true but slice_schedule NOT true
+  mmSetEnv("AUTOFUSE_FLAGS", "--enable_autofuse=true", 1);
+
+  dlog_setlevel(GE_MODULE_NAME, 2, 0);
+
+  OperatorFactoryImpl::RegisterInferShapeFunc("Data", [](Operator &op) { return GRAPH_SUCCESS; });
+  OperatorFactoryImpl::RegisterInferShapeFunc("Reshape", [](Operator &op) { return GRAPH_SUCCESS; });
+  OperatorFactoryImpl::RegisterInferShapeFunc("NetOutput", [](Operator &op) { return GRAPH_SUCCESS; });
+
+  std::map<AscendString, AscendString> options;
+  EXPECT_EQ(GEInitialize(options), SUCCESS);
+
+  Session session(options);
+  GraphId graph_id = 1;
+  ComputeGraphPtr com_graph = gert::ShareGraph::BuildDataDependencySingleOpNodeGraph();
+  auto graph = GraphUtilsEx::CreateGraphFromComputeGraph(com_graph);
+  EXPECT_EQ(session.AddGraph(graph_id, graph, options), SUCCESS);
+
+  std::vector<ge::Tensor> inputs;
+  ge::Tensor tensor1;
+  TensorDesc tensor_desc1(Shape({1, 2, 3, 4}), FORMAT_ND, DT_FLOAT);
+  tensor1.SetTensorDesc(tensor_desc1);
+  std::vector<uint8_t> data({1, 2, 3, 4});
+  tensor1.SetData(data);
+  inputs.emplace_back(tensor1);
+
+  ge::Tensor tensor2;
+  TensorDesc tensor_desc2(Shape({2}), FORMAT_ND, DT_INT32);
+  tensor2.SetTensorDesc(tensor_desc2);
+  int32_t shape_vals2[2] = {2, 3};
+  tensor2.SetData(reinterpret_cast<uint8_t *>(shape_vals2), sizeof(shape_vals2));
+  inputs.emplace_back(tensor2);
+
+  bool callback_called = false;
+  auto callback = [&callback_called](Status status, std::vector<ge::Tensor> &cb_outputs) {
+    EXPECT_NE(status, SUCCESS);
+    callback_called = true;
+  };
+  EXPECT_EQ(session.RunGraphAsync(graph_id, inputs, callback), SUCCESS);
+  sleep(1);
+  EXPECT_TRUE(callback_called);
+
+  EXPECT_EQ(GEFinalize(), SUCCESS);
+  dlog_setlevel(GE_MODULE_NAME, 3, 0);
+  unsetenv("AUTOFUSE_FLAGS");
+  OperatorFactoryImpl::operator_infershape_funcs_->erase("Data");
+  OperatorFactoryImpl::operator_infershape_funcs_->erase("Reshape");
+  OperatorFactoryImpl::operator_infershape_funcs_->erase("NetOutput");
+}
+
 }  // namespace ge

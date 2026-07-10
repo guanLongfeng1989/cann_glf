@@ -18,7 +18,9 @@
 #include "graph/load/model_manager/model_manager.h"
 #include "graph/optimize/symbolic/infer_symbolic_shape/symbolic_infer_util.h"
 #include "graph/utils/op_type_utils.h"
+#include "graph/utils/op_desc_utils.h"
 #include "graph/debug/ge_attr_define.h"
+#include "base/registry/op_impl_space_registry_v2.h"
 #include "acl/acl_rt.h"
 
 #define JIT_ASSERT(exp, tsk, ...)                \
@@ -113,15 +115,63 @@ Status GetAllCondInputData(const ComputeGraphPtr &graph, std::set<size_t> &data_
   return SUCCESS;
 }
 
+Status GetAllValueDependInputData(const ComputeGraphPtr &graph, std::set<size_t> &data_idx) {
+  const auto space_registry = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry();
+  if (space_registry == nullptr) {
+    return SUCCESS;
+  }
+  for (const auto &node : graph->GetAllNodes()) {
+    auto op_desc = node->GetOpDesc();
+    if (op_desc == nullptr) {
+      continue;
+    }
+    const auto *func = space_registry->GetOpImpl(op_desc->GetType().c_str());
+    if (func == nullptr) {
+      continue;
+    }
+    size_t invalid_index_num = 0UL;
+    for (size_t i = 0UL; i < op_desc->GetAllInputsSize(); ++i) {
+      const auto in_anchor = node->GetInDataAnchor(static_cast<int32_t>(i));
+      if (in_anchor == nullptr || in_anchor->GetPeerOutAnchor() == nullptr) {
+        invalid_index_num++;
+        continue;
+      }
+      size_t ir_index = 0;
+      if (OpDescUtils::GetInputIrIndexByInstanceIndex(op_desc, i - invalid_index_num, ir_index) != SUCCESS) {
+        continue;
+      }
+      if (!func->IsInputDataDependency(ir_index)) {
+        continue;
+      }
+      const auto src_node = in_anchor->GetPeerOutAnchor()->GetOwnerNode();
+      if (src_node == nullptr || !OpTypeUtils::IsDataNode(src_node->GetType())) {
+        continue;
+      }
+      int32_t index = -1;
+      (void)AttrUtils::GetInt(src_node->GetOpDesc(), ATTR_NAME_INDEX, index);
+      if (index >= 0) {
+        GELOGD("Value-depend input data[%d] of node[%s]", index, node->GetNamePtr());
+        data_idx.insert(static_cast<size_t>(index));
+      }
+    }
+  }
+  return SUCCESS;
+}
+
 Status BuildCompileInputs(const std::vector<gert::Tensor> &ori_inputs, const ComputeGraphPtr &graph,
                           std::vector<gert::Tensor> &compile_inputs) {
   std::set<size_t> need_host_data_idx;
   GE_ASSERT_SUCCESS(GetAllCondInputData(graph, need_host_data_idx));
+  GE_ASSERT_SUCCESS(GetAllValueDependInputData(graph, need_host_data_idx));
 
   compile_inputs = TensorTransUtils::ShareFromGertTenosrs(ori_inputs);
   for (size_t data_idx : need_host_data_idx) {
-    GELOGD("input[%u] need copy data to host.", data_idx);
     GE_ASSERT_TRUE(data_idx < compile_inputs.size());
+    if (gert::TensorPlacementUtils::IsOnHost(compile_inputs[data_idx].GetPlacement())) {
+      GELOGD("input[%u] already on host, skip copy.", data_idx);
+      continue;
+    }
+    GELOGD("input[%u] need copy data to host.", data_idx);
     gert::Tensor host_tensor;
     GE_ASSERT_SUCCESS(TensorTransUtils::TransGertTensorToHost(compile_inputs[data_idx], host_tensor));
     compile_inputs[data_idx] = std::move(host_tensor);

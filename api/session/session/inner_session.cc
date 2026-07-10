@@ -394,7 +394,8 @@ Status InnerSession::RunGraph(uint32_t graph_id, const std::vector<Tensor> &inpu
   GELOGI("[InnerSession:%" PRIu64 "] Run graph on session, graph_id=%u.", session_id_, graph_id);
   if (std::unique_lock<std::mutex> lock{mutex_, std::try_to_lock}) {
     UpdateGlobalSessionContext();
-    return graph_manager_.RunGraph(graph_id, inputs, outputs, GetSessionId());
+    GE_ASSERT_NOTNULL(user_graphs_manager_);
+    return user_graphs_manager_->RunGraph(graph_id, inputs, outputs, GetSessionId());
   } else {
     GELOGE(GE_SESS_ALREADY_RUNNING, "[Run][Graph]failed, InnerSession:%" PRIu64 ", graph_id=%u.", session_id_,
            graph_id);
