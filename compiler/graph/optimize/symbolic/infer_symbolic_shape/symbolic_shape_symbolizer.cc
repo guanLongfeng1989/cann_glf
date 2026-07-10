@@ -17,11 +17,8 @@
 #include "graph/utils/graph_utils.h"
 #include "graph/utils/node_utils.h"
 #include "graph/utils/op_type_utils.h"
-#include "graph/utils/op_desc_utils.h"
-#include "base/registry/op_impl_space_registry_v2.h"
 #include "attribute_group/attr_group_symbolic_desc.h"
 #include "framework/common/framework_types_internal.h"
-#include "graph/utils/op_desc_utils.h"
 #include "graph/utils/type_utils.h"
 #include "symbolic_infer_util.h"
 #include "symbolic_shape_symbolizer.h"
@@ -107,37 +104,16 @@ Status MarkSymbolizeRepeatInputValue(const ComputeGraphPtr &graph) {
 }
 
 Status MarkSymbolizeValueDependInputs(const ComputeGraphPtr &graph) {
-  const auto space_registry = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry();
-  if (space_registry == nullptr) {
-    return GRAPH_SUCCESS;
-  }
   for (const auto &node : graph->GetAllNodes()) {
     auto op_desc = node->GetOpDesc();
     if (op_desc == nullptr) {
       continue;
     }
-    const auto *func = space_registry->GetOpImpl(op_desc->GetType().c_str());
-    if (func == nullptr) {
-      continue;
-    }
-    size_t invalid_index_num = 0UL;
     for (size_t i = 0UL; i < op_desc->GetAllInputsSize(); ++i) {
-      const auto in_anchor = node->GetInDataAnchor(static_cast<int32_t>(i));
-      if (in_anchor == nullptr || in_anchor->GetPeerOutAnchor() == nullptr) {
-        invalid_index_num++;
+      if (!SymbolicInferUtil::IsValueDependDataInput(node, i)) {
         continue;
       }
-      size_t ir_index = 0;
-      if (OpDescUtils::GetInputIrIndexByInstanceIndex(op_desc, i - invalid_index_num, ir_index) != SUCCESS) {
-        continue;
-      }
-      if (!func->IsInputDataDependency(ir_index)) {
-        continue;
-      }
-      const auto src_node = in_anchor->GetPeerOutAnchor()->GetOwnerNode();
-      if (src_node == nullptr || !OpTypeUtils::IsDataNode(src_node->GetType())) {
-        continue;
-      }
+      const auto src_node = node->GetInDataAnchor(static_cast<int32_t>(i))->GetPeerOutAnchor()->GetOwnerNode();
       auto src_op_desc = src_node->GetOpDesc();
       int64_t existing_type = SYMBOLIZE_VALUE_TYPE_NONE;
       (void)AttrUtils::GetInt(src_op_desc, kSymbolizeValueType, existing_type);

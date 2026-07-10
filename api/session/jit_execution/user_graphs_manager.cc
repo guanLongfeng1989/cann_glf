@@ -143,8 +143,8 @@ Status UserGraphsManager::LoadGraph(const uint32_t user_graph_id, const std::map
 }
 
 Status UserGraphsManager::ExecuteGraphWithStreamAsync(uint32_t user_graph_id, void *stream,
-                                                       const std::vector<gert::Tensor> &inputs,
-                                                       std::vector<gert::Tensor> &outputs, uint64_t session_id) {
+                                                      const std::vector<gert::Tensor> &inputs,
+                                                      std::vector<gert::Tensor> &outputs, uint64_t session_id) {
   if (!ShouldUseJitExecutor(user_graph_id)) {
     return graph_manager_.ExecuteGraphWithStreamAsync(user_graph_id, stream, inputs, outputs);
   }
@@ -160,10 +160,8 @@ Status UserGraphsManager::ExecuteGraphWithStreamAsync(uint32_t user_graph_id, vo
   return SUCCESS;
 }
 
-Status UserGraphsManager::RunGraph(uint32_t user_graph_id,
-                                   const std::vector<Tensor> &inputs,
-                                   std::vector<Tensor> &outputs,
-                                   uint64_t session_id) {
+Status UserGraphsManager::RunGraph(uint32_t user_graph_id, const std::vector<Tensor> &inputs,
+                                   std::vector<Tensor> &outputs, uint64_t session_id) {
   if (!ShouldUseJitExecutor(user_graph_id)) {
     GELOGI("Graph Manager RunGraph for graph[%u], input size %zu", user_graph_id, inputs.size());
     return graph_manager_.RunGraph(user_graph_id, inputs, outputs, session_id);

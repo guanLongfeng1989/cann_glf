@@ -139,6 +139,7 @@ class SymbolicInferUtil {
   static std::string DumpSymbolTensor(const gert::SymbolTensor &symbolic_tensor);
   static bool IsSupportCondNode(const NodePtr &node);
   static NodePtr GetCondInput(const NodePtr &node);
+  static bool IsValueDependDataInput(const NodePtr &node, size_t anchor_idx);
 };
 }  // namespace ge
 
