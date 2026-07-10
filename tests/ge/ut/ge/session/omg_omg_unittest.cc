@@ -19,6 +19,7 @@
 #include "common/helper/om2/zip_archive_writer.h"
 #include "common/helper/om2/om2_package_contants.h"
 #include <google/protobuf/text_format.h>
+#include "nlohmann/json.hpp"
 #include "ge/ge_api_error_codes.h"
 #include "framework/common/framework_types_internal.h"
 #include "graph/utils//graph_utils.h"
@@ -842,6 +843,9 @@ std::string BuildValidVisualJson() {
   auto *op = graph->add_op();
   op->set_name("data0");
   op->set_type("Data");
+  auto *input_desc = op->add_input_desc();
+  input_desc->set_name("input_tensor");
+  input_desc->set_dtype(proto::DT_FLOAT);
   std::string visual_json;
   if (VisualJsonConverter::SerializeFromModelDef(model_def, visual_json) != SUCCESS) {
     return "";
@@ -860,8 +864,39 @@ TEST_F(UtestOmg, ConvertOm_Ok_Om2ToJson) {
   EXPECT_EQ(ConvertOm(om2_path.c_str(), json_path.c_str(), true), SUCCESS);
 
   std::ifstream f(json_path);
-  EXPECT_TRUE(f.good());
+  ASSERT_TRUE(f.good());
+  nlohmann::json json;
+  ASSERT_NO_THROW(f >> json);
+  ASSERT_FALSE(json["graph"].empty());
+  ASSERT_FALSE(json["graph"][0]["op"].empty());
+  ASSERT_FALSE(json["graph"][0]["op"][0]["input_desc"].empty());
+  EXPECT_EQ(json["graph"][0]["op"][0]["input_desc"][0]["dtype"], "DT_FLOAT");
   system("rm -rf ./ut_om2_valid.om2 ./ut_om2_valid.json");
+}
+
+TEST_F(UtestOmg, ConvertOm_Ok_Om2ToJsonWithUnknownAndLooseFields) {
+  const std::string om2_path = "./ut_om2_loose.om2";
+  const std::string json_path = "./ut_om2_loose.json";
+  const std::string visual_json = R"({
+    "format": "ge_visual_json",
+    "format_version": 1,
+    "model": {
+      "name": "loose_model",
+      "unknown_field": 1,
+      "graph": "not_an_array"
+    }
+  })";
+  ASSERT_FALSE(CreateMinimalOm2File(om2_path, visual_json).empty());
+
+  EXPECT_EQ(ConvertOm(om2_path.c_str(), json_path.c_str(), true), SUCCESS);
+
+  std::ifstream f(json_path);
+  ASSERT_TRUE(f.good());
+  nlohmann::json json;
+  ASSERT_NO_THROW(f >> json);
+  EXPECT_EQ(json["unknown_field"], 1);
+  EXPECT_EQ(json["graph"], "not_an_array");
+  system("rm -rf ./ut_om2_loose.om2 ./ut_om2_loose.json");
 }
 
 TEST_F(UtestOmg, ConvertOm_Fail_Om2NotConvertToJson) {
