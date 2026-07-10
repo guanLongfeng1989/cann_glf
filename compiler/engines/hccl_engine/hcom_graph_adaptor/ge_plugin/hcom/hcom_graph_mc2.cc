@@ -198,7 +198,7 @@ void ReleaseA5AicpuGraphSyncResource(const char *groupName) {
 
 bool IsA5DeviceType(const DevType devType) {
 #ifdef MACRO_DEV_TYPE_NEW
-  return devType == DevType::DEV_TYPE_950;
+  return devType == DevType::DEV_TYPE_950 || devType == DevType::DEV_TYPE_960;
 #else
   return devType == DevType::DEV_TYPE_910_95;
 #endif
@@ -353,7 +353,7 @@ void *HcomGetContext(const rtStream_t stream, const void *tilingData, const char
 #ifndef OPEN_BUILD_PROJECT
   DevType devType = HcomGetDeviceType();
 #ifdef MACRO_DEV_TYPE_NEW
-  if (devType == DevType::DEV_TYPE_950) {
+  if (devType == DevType::DEV_TYPE_950 || devType == DevType::DEV_TYPE_960) {
 #else
   if (devType == DevType::DEV_TYPE_910_95) {
 #endif
