@@ -39,7 +39,7 @@ GE 静态 Shape V1 执行器以 `DavinciModel` 为核心，在模型加载期完
 - 编译期在 `compiler/graph/build/` 生成 H2D overlap plan。
 - OM 通过 `_ge_input_h2d_overlap_plan` 保存 plan。
 - 运行时在 `runtime/v1/graph/load/model_manager/` 解析 plan 并执行。
-- ATC 和 GE session 通过 `ge.compile.inputH2DOverlap` 控制是否启用。
+- ATC 和 GE session 通过 `ge.compile.h2dOverlappedWithCompute` 控制是否启用。
 
 整体关系：
 
@@ -126,18 +126,18 @@ model flow : run early tasks -> wait event before first consumer
 
 2. 输入
 
-- option 名称：`ge.compile.inputH2DOverlap`。
-- ATC 参数：`--input_h2d_overlap`。
+- option 名称：`ge.compile.h2dOverlappedWithCompute`。
+- ATC 参数：`--h2d_overlapped_with_compute`。
 - 取值：
   - 空或 `0`：关闭。
   - `1`：开启 default DP。
-  - 其他非空字符串：按 manual config 文件路径解析。
+  - 其他非空字符串：按 manual config 字符串解析。
 
 3. 处理
 
 - 关闭时不分析、不改 task、不写 plan attr。
 - 开启 default DP 时，编译期自动选择 planned group。
-- 指定 config 文件时，编译期按用户指定 range 生成 plan。
+- 指定 manual config 时，编译期按用户指定 range 生成 plan。
 
 4. 输出
 
@@ -240,7 +240,7 @@ GE 是 onetrack 部件，特性不按芯片做分支。copy 能力和 event 能�
 | 静态 Shape | 适用 | 特性落在 V1 `DavinciModel`，编译期生成 plan，运行时执行 planned H2D。 |
 | 动态 Shape | 不适用 | RT2 主执行路径不解析该 plan，不插入该特性的 wait。 |
 | 动态 Shape 静态子图 | 谨慎适用 | 如果静态子图最终创建 `DavinciModel` 并携带 plan，可按 V1 路径执行；不新增 v2 到 v1 的接口参数。 |
-| 离线场景 | 适用 | ATC 可通过 `--input_h2d_overlap` 生成带 plan 的 OM。 |
+| 离线场景 | 适用 | ATC 可通过 `--h2d_overlapped_with_compute` 生成带 plan 的 OM。 |
 | 在线场景 | 适用 | 在线编译使用同一 compile option；执行仍落到 V1 静态模型路径。 |
 
 ## 性能
@@ -275,31 +275,28 @@ default DP 的复杂度与 base group 数量相关。当前 base group 以输入
 编译期 option：
 
 ```text
-ge.compile.inputH2DOverlap
+ge.compile.h2dOverlappedWithCompute
 ```
 
 ATC 参数：
 
 ```bash
---input_h2d_overlap=1
---input_h2d_overlap=/path/to/input_h2d_overlap.json
+--h2d_overlapped_with_compute=1
+--h2d_overlapped_with_compute=44,64,68
+--h2d_overlapped_with_compute=44-64,80-81
 ```
 
-manual config：
+manual config 支持两种写法：
 
-```json
-{
-  "planned_ranges": [
-    { "begin": 44, "end": 64 },
-    { "begin": 64, "end": 68 }
-  ]
-}
+```text
+44,64,68      # boundaries，表示 [44,64)、[64,68)
+44-64,80-81   # ranges，表示 [44,64)、[80,81)
 ```
 
 配置规则：
 
-- `begin` 为闭区间起点。
-- `end` 为开区间终点。
+- range 起点为闭区间，终点为开区间。
+- boundaries 必须至少包含两个 index，且严格递增。
 - range 基于编译期 DFX 日志中的 base group index。
 - range 不允许重叠。
 - range 必须在 base group 数量范围内。
@@ -309,7 +306,8 @@ manual config：
 
 ```bash
 INPUTH2D_OVERLAP=1
-INPUTH2D_OVERLAP=/path/to/input_h2d_overlap.json
+INPUTH2D_OVERLAP=44,64,68
+INPUTH2D_OVERLAP=44-64,80-81
 ```
 
 环境变量仅用于开发验证，不作为推荐正式入口。
@@ -320,7 +318,7 @@ INPUTH2D_OVERLAP=/path/to/input_h2d_overlap.json
 |--------|----------|----------|
 | 接口说明 | 是否需要评审 | 涉及，新增编译 option 和 ATC 参数 |
 | 接口说明 | 是否需要补充资料说明 | 涉及，本文说明 option 和 config |
-| 接口说明 | 是否明确接口原型、功能、返回值 | 涉及，config 文件格式和 option 取值已说明 |
+| 接口说明 | 是否明确接口原型、功能、返回值 | 涉及，manual config 格式和 option 取值已说明 |
 | 接口兼容 | 修改前后行为是否变化 | 涉及，默认关闭保持兼容 |
 | 接口兼容 | 新接口在老版本是否可用 | 涉及，带 plan 的新 OM 需要新 runtime |
 | 接口约束 | 不满足约束时是否清晰报错 | 涉及，config 非法和 planned input 非 host 报错 |
@@ -668,7 +666,7 @@ NnExecute
 - default DP 单流生成 planned group。
 - default DP 多流不自动生成 plan。
 - manual config 生成指定 planned range。
-- manual config range 越界、重叠、字段缺失时报错。
+- manual config range 越界、重叠、非法 token 报错。
 - wait request 和 final plan 中 wait task id 正确。
 
 运行时用例：

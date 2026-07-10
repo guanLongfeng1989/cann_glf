@@ -12,16 +12,14 @@
 
 #include <algorithm>
 #include <cinttypes>
+#include <cctype>
 #include <cstdlib>
-#include <exception>
-#include <fstream>
 #include <limits>
 #include <map>
 #include <string>
 #include <unordered_set>
 #include <utility>
-
-#include <nlohmann/json.hpp>
+#include <vector>
 
 #include "common/checker.h"
 #include "common/proto_util/proto_util.h"
@@ -108,6 +106,8 @@ struct InputH2DOverlapDpAdmitStats {
 int64_t GetInputH2DOverlapCopyGroupFirstConsumerTopoIndex(const InputH2DOverlapCopyGroup &group);
 std::string BuildInputH2DOverlapInputSummary(const InputH2DOverlapCopyGroup &group);
 std::string BuildInputH2DOverlapWaitSummary(const InputH2DOverlapCopyGroup &group);
+void LogInputH2DOverlapManualConfigHint(const std::string &graph_name,
+                                        const std::vector<std::pair<size_t, size_t>> &ranges);
 
 const char *InputH2DOverlapOptionToString(const InputH2DOverlapOption option) {
   switch (option) {
@@ -119,35 +119,35 @@ const char *InputH2DOverlapOptionToString(const InputH2DOverlapOption option) {
 }
 
 Status ParseInputH2DOverlapOptionValue(const std::string &option_value, InputH2DOverlapOption &option,
-                                       std::string &config_path) {
+                                       std::string &manual_config) {
   option = InputH2DOverlapOption::kDisabled;
-  config_path.clear();
+  manual_config.clear();
   if (option_value.empty() || (option_value == "0")) {
     return SUCCESS;
   }
   option = InputH2DOverlapOption::kEnabled;
   if (option_value != "1") {
-    config_path = option_value;
+    manual_config = option_value;
   }
   return SUCCESS;
 }
 
-Status GetInputH2DOverlapOption(InputH2DOverlapOption &option, std::string &config_path) {
+Status GetInputH2DOverlapOption(InputH2DOverlapOption &option, std::string &manual_config) {
   option = InputH2DOverlapOption::kDisabled;
-  config_path.clear();
+  manual_config.clear();
   std::string option_value;
   const char *const env_value = std::getenv(kInputH2DOverlapEnvName);
   if ((env_value != nullptr) && (env_value[0] != '\0')) {
     option_value = env_value;
     GELOGI("[InputH2DOverlap] temporary env %s=%s overrides option %s.", kInputH2DOverlapEnvName, option_value.c_str(),
            kInputH2DOverlapOptionName);
-    return ParseInputH2DOverlapOptionValue(option_value, option, config_path);
+    return ParseInputH2DOverlapOptionValue(option_value, option, manual_config);
   }
 
   if (GetContext().GetOption(kInputH2DOverlapOptionName, option_value) != SUCCESS) {
     return SUCCESS;
   }
-  return ParseInputH2DOverlapOptionValue(option_value, option, config_path);
+  return ParseInputH2DOverlapOptionValue(option_value, option, manual_config);
 }
 
 bool IsInputH2DOverlapDynamicShapeGraph(const ComputeGraphPtr &compute_graph, std::string &dynamic_graph_name) {
@@ -200,90 +200,118 @@ uint64_t GetInputH2DOverlapNonFirstGroupBytes(const InputH2DOverlapCopyGroupPlan
   return non_first_group_bytes;
 }
 
-Status ReadInputH2DOverlapConfigJson(const std::string &config_path, nlohmann::json &json_obj) {
-  std::ifstream config_stream(config_path);
-  if (!config_stream.is_open()) {
-    GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapConfig] open config file failed, path:%s.", config_path.c_str());
-    return PARAM_INVALID;
+std::string TrimInputH2DOverlapString(const std::string &value) {
+  size_t begin = 0U;
+  while ((begin < value.size()) && (std::isspace(static_cast<unsigned char>(value[begin])) != 0)) {
+    ++begin;
   }
-  try {
-    config_stream >> json_obj;
-  } catch (const std::exception &e) {
-    GELOGE(PARAM_INVALID, "[Parse][InputH2DOverlapConfig] invalid json, path:%s, reason:%s.", config_path.c_str(),
-           e.what());
-    return PARAM_INVALID;
+  size_t end = value.size();
+  while ((end > begin) && (std::isspace(static_cast<unsigned char>(value[end - 1U])) != 0)) {
+    --end;
   }
-  if (!json_obj.is_object()) {
-    GELOGE(PARAM_INVALID, "[Check][InputH2DOverlapConfig] root must be an object, path:%s.", config_path.c_str());
-    return PARAM_INVALID;
-  }
-  return SUCCESS;
+  return value.substr(begin, end - begin);
 }
 
-Status CheckInputH2DOverlapConfigKeys(const nlohmann::json &json_obj) {
-  static const std::unordered_set<std::string> kSupportedConfigKeys = {
-      "planned_ranges",
-  };
-  for (auto iter = json_obj.begin(); iter != json_obj.end(); ++iter) {
-    GE_ASSERT_TRUE(kSupportedConfigKeys.find(iter.key()) != kSupportedConfigKeys.end(),
-                   "[Check][InputH2DOverlapConfig] unsupported key:%s.", iter.key().c_str());
-  }
-  return SUCCESS;
-}
-
-Status GetConfigInt64(const nlohmann::json &json_obj, const char *const key, int64_t &value) {
-  if (!json_obj.contains(key)) {
-    return SUCCESS;
-  }
-  GE_ASSERT_TRUE(json_obj.at(key).is_number_integer(), "[Check][InputH2DOverlapConfig] %s must be an integer.", key);
-  value = json_obj.at(key).get<int64_t>();
-  GE_ASSERT_TRUE(value >= 0, "[Check][InputH2DOverlapConfig] %s:%" PRId64 " must be non-negative.", key, value);
-  return SUCCESS;
-}
-
-Status GetConfigSizeT(const nlohmann::json &json_obj, const char *const key, size_t &value) {
-  int64_t int_value = 0;
-  GE_ASSERT_TRUE(json_obj.contains(key), "[Check][InputH2DOverlapConfig] manual range misses %s.", key);
-  GE_CHK_STATUS_RET(GetConfigInt64(json_obj, key, int_value), "[Get][InputH2DOverlapConfigSizeT] failed.");
-  value = static_cast<size_t>(int_value);
-  GE_ASSERT_TRUE(static_cast<int64_t>(value) == int_value,
-                 "[Check][InputH2DOverlapConfig] %s:%" PRId64 " is out of size_t range.", key, int_value);
-  return SUCCESS;
-}
-
-Status LoadInputH2DOverlapManualPlan(const nlohmann::json &json_obj, InputH2DOverlapConfig &config) {
-  GE_ASSERT_TRUE(json_obj.contains("planned_ranges"), "[Check][InputH2DOverlapConfig] config misses planned_ranges.");
-  const auto &ranges_json = json_obj.at("planned_ranges");
-  GE_ASSERT_TRUE(ranges_json.is_array(), "[Check][InputH2DOverlapConfig] planned_ranges must be an array.");
-  config.manual_planned_ranges.clear();
-  for (const auto &range_json : ranges_json) {
-    GE_ASSERT_TRUE(range_json.is_object(), "[Check][InputH2DOverlapConfig] manual planned range must be an object.");
-    for (auto iter = range_json.begin(); iter != range_json.end(); ++iter) {
-      GE_ASSERT_TRUE((iter.key() == "begin") || (iter.key() == "end"),
-                     "[Check][InputH2DOverlapConfig] manual planned range has unsupported key:%s.", iter.key().c_str());
+Status SplitInputH2DOverlapManualConfig(const std::string &manual_config, const char delimiter,
+                                        std::vector<std::string> &tokens) {
+  tokens.clear();
+  size_t begin = 0U;
+  while (begin <= manual_config.size()) {
+    const size_t end = manual_config.find(delimiter, begin);
+    const auto token = TrimInputH2DOverlapString(
+        manual_config.substr(begin, (end == std::string::npos) ? std::string::npos : end - begin));
+    GE_ASSERT_TRUE(!token.empty(), "[Check][InputH2DOverlapConfig] empty token in manual config:%s.",
+                   manual_config.c_str());
+    tokens.emplace_back(token);
+    if (end == std::string::npos) {
+      break;
     }
+    begin = end + 1U;
+  }
+  return SUCCESS;
+}
+
+Status ParseInputH2DOverlapManualIndex(const std::string &token, size_t &index) {
+  const auto trimmed_token = TrimInputH2DOverlapString(token);
+  GE_ASSERT_TRUE(!trimmed_token.empty(), "[Check][InputH2DOverlapConfig] manual index is empty.");
+  uint64_t parsed = 0U;
+  for (const char ch : trimmed_token) {
+    GE_ASSERT_TRUE(std::isdigit(static_cast<unsigned char>(ch)) != 0,
+                   "[Check][InputH2DOverlapConfig] manual index:%s is not a non-negative integer.",
+                   trimmed_token.c_str());
+    const uint64_t digit = static_cast<uint64_t>(ch - '0');
+    GE_ASSERT_TRUE(parsed <= ((std::numeric_limits<uint64_t>::max() - digit) / 10U),
+                   "[Check][InputH2DOverlapConfig] manual index:%s exceeds uint64 range.", trimmed_token.c_str());
+    parsed = (parsed * 10U) + digit;
+  }
+  GE_ASSERT_TRUE(parsed <= static_cast<uint64_t>(std::numeric_limits<size_t>::max()),
+                 "[Check][InputH2DOverlapConfig] manual index:%s exceeds size_t range.", trimmed_token.c_str());
+  index = static_cast<size_t>(parsed);
+  return SUCCESS;
+}
+
+Status ParseInputH2DOverlapBoundaryConfig(const std::string &manual_config, InputH2DOverlapConfig &config) {
+  std::vector<std::string> tokens;
+  GE_CHK_STATUS_RET(SplitInputH2DOverlapManualConfig(manual_config, ',', tokens),
+                    "[Split][InputH2DOverlapBoundaryConfig] failed.");
+  GE_ASSERT_TRUE(tokens.size() >= 2U, "[Check][InputH2DOverlapConfig] boundary config:%s needs at least two indexes.",
+                 manual_config.c_str());
+  std::vector<size_t> boundaries;
+  boundaries.reserve(tokens.size());
+  for (const auto &token : tokens) {
+    size_t boundary = 0U;
+    GE_CHK_STATUS_RET(ParseInputH2DOverlapManualIndex(token, boundary),
+                      "[Parse][InputH2DOverlapBoundaryIndex] failed.");
+    boundaries.emplace_back(boundary);
+  }
+  for (size_t i = 1U; i < boundaries.size(); ++i) {
+    GE_ASSERT_TRUE(boundaries[i - 1U] < boundaries[i],
+                   "[Check][InputH2DOverlapConfig] boundary config:%s must be strictly increasing.",
+                   manual_config.c_str());
+    config.manual_planned_ranges.emplace_back(boundaries[i - 1U], boundaries[i]);
+  }
+  return SUCCESS;
+}
+
+Status ParseInputH2DOverlapRangeConfig(const std::string &manual_config, InputH2DOverlapConfig &config) {
+  std::vector<std::string> tokens;
+  GE_CHK_STATUS_RET(SplitInputH2DOverlapManualConfig(manual_config, ',', tokens),
+                    "[Split][InputH2DOverlapRangeConfig] failed.");
+  for (const auto &token : tokens) {
+    const size_t delimiter = token.find('-');
+    GE_ASSERT_TRUE((delimiter != std::string::npos) && (token.find('-', delimiter + 1U) == std::string::npos),
+                   "[Check][InputH2DOverlapConfig] invalid range:%s in manual config:%s.", token.c_str(),
+                   manual_config.c_str());
     size_t begin = 0U;
     size_t end = 0U;
-    GE_CHK_STATUS_RET(GetConfigSizeT(range_json, "begin", begin), "[Get][InputH2DOverlapManualPlan] begin failed.");
-    GE_CHK_STATUS_RET(GetConfigSizeT(range_json, "end", end), "[Get][InputH2DOverlapManualPlan] end failed.");
+    GE_CHK_STATUS_RET(ParseInputH2DOverlapManualIndex(token.substr(0U, delimiter), begin),
+                      "[Parse][InputH2DOverlapRangeBegin] failed.");
+    GE_CHK_STATUS_RET(ParseInputH2DOverlapManualIndex(token.substr(delimiter + 1U), end),
+                      "[Parse][InputH2DOverlapRangeEnd] failed.");
     GE_ASSERT_TRUE(begin < end, "[Check][InputH2DOverlapConfig] invalid manual planned range:[%zu,%zu).", begin, end);
     config.manual_planned_ranges.emplace_back(begin, end);
   }
   return SUCCESS;
 }
 
-Status LoadInputH2DOverlapConfig(const std::string &config_path, InputH2DOverlapConfig &config) {
+Status LoadInputH2DOverlapConfig(const std::string &manual_config, InputH2DOverlapConfig &config) {
   config = InputH2DOverlapConfig();
-  if (config_path.empty()) {
+  if (manual_config.empty()) {
     return SUCCESS;
   }
-  GELOGI("[InputH2DOverlap] use config %s=%s.", kInputH2DOverlapOptionName, config_path.c_str());
-
-  nlohmann::json json_obj;
-  GE_CHK_STATUS_RET(ReadInputH2DOverlapConfigJson(config_path, json_obj), "[Read][InputH2DOverlapConfig] failed.");
-  GE_CHK_STATUS_RET(CheckInputH2DOverlapConfigKeys(json_obj), "[Check][InputH2DOverlapConfigKeys] failed.");
-  GE_CHK_STATUS_RET(LoadInputH2DOverlapManualPlan(json_obj, config), "[Load][InputH2DOverlapManualPlan] failed.");
-  GELOGI("[InputH2DOverlap] loaded config:%s, manual_range:%zu.", config_path.c_str(),
+  const auto trimmed_config = TrimInputH2DOverlapString(manual_config);
+  GE_ASSERT_TRUE(!trimmed_config.empty(), "[Check][InputH2DOverlapConfig] manual config is empty.");
+  const bool range_mode = (trimmed_config.find('-') != std::string::npos);
+  GELOGI("[InputH2DOverlap] use manual config %s=%s, mode:%s.", kInputH2DOverlapOptionName, trimmed_config.c_str(),
+         range_mode ? "ranges" : "boundaries");
+  if (range_mode) {
+    GE_CHK_STATUS_RET(ParseInputH2DOverlapRangeConfig(trimmed_config, config),
+                      "[Parse][InputH2DOverlapRangeConfig] failed.");
+  } else {
+    GE_CHK_STATUS_RET(ParseInputH2DOverlapBoundaryConfig(trimmed_config, config),
+                      "[Parse][InputH2DOverlapBoundaryConfig] failed.");
+  }
+  GELOGI("[InputH2DOverlap] loaded manual config:%s, manual_range:%zu.", trimmed_config.c_str(),
          config.manual_planned_ranges.size());
   return SUCCESS;
 }
@@ -742,6 +770,7 @@ void ApplyInputH2DOverlapDefaultDp(const ComputeGraphPtr &compute_graph, const s
   LogInputH2DOverlapDpErrorSummary(graph_name, estimation, group_plan, dp_context.group_estimates,
                                    dp_context.planned_interval_us, dp_context.event_interval_us,
                                    dp_context.compute_cover_to_group, planned_group_indexes, best_state);
+  LogInputH2DOverlapManualConfigHint(graph_name, best_state.planned_group_ranges);
   ApplyInputH2DOverlapDpState(best_state, group_plan);
   GELOGI(
       "[InputH2DOverlap] default dp admits copy groups, graph:%s, group_count:%zu->%zu, "
@@ -789,6 +818,62 @@ std::string BuildInputH2DOverlapWaitSummary(const InputH2DOverlapCopyGroup &grou
                                                ",topo:" + std::to_string(wait_point.consumer_topo_index) + ")");
   }
   return wait_points;
+}
+
+std::string BuildInputH2DOverlapRangeConfigString(const std::vector<std::pair<size_t, size_t>> &ranges) {
+  std::string config;
+  for (const auto &range : ranges) {
+    AppendInputH2DOverlapItem(config, std::to_string(range.first) + "-" + std::to_string(range.second));
+  }
+  return config;
+}
+
+std::string BuildInputH2DOverlapBoundaryConfigString(const std::vector<std::pair<size_t, size_t>> &ranges) {
+  if (ranges.empty()) {
+    return "";
+  }
+  for (size_t i = 1U; i < ranges.size(); ++i) {
+    if (ranges[i - 1U].second != ranges[i].first) {
+      return "";
+    }
+  }
+  std::string config = std::to_string(ranges[0U].first);
+  for (const auto &range : ranges) {
+    config += "," + std::to_string(range.second);
+  }
+  return config;
+}
+
+void LogInputH2DOverlapManualConfigHint(const std::string &graph_name,
+                                        const std::vector<std::pair<size_t, size_t>> &ranges) {
+  const auto ranges_config = BuildInputH2DOverlapRangeConfigString(ranges);
+  const auto boundary_config = BuildInputH2DOverlapBoundaryConfigString(ranges);
+  if (boundary_config.empty()) {
+    GELOGI(
+        "[InputH2DOverlap] manual config hint, graph:%s, ranges:%s. Boundary config is unavailable because "
+        "planned ranges are not contiguous.",
+        graph_name.c_str(), ranges_config.c_str());
+    return;
+  }
+  GELOGI("[InputH2DOverlap] manual config hint, graph:%s, boundaries:%s, ranges:%s.", graph_name.c_str(),
+         boundary_config.c_str(), ranges_config.c_str());
+}
+
+void LogInputH2DOverlapBaseGroupsForManualConfig(const std::string &graph_name,
+                                                 const InputH2DOverlapCopyGroupPlan &group_plan) {
+  GELOGI(
+      "[InputH2DOverlap] manual config base groups, graph:%s, base_group_count:%zu. "
+      "Use boundaries like 44,64,68 or ranges like 44-64,80-81.",
+      graph_name.c_str(), group_plan.groups.size());
+  for (size_t group_index = 0U; group_index < group_plan.groups.size(); ++group_index) {
+    const auto &group = group_plan.groups[group_index];
+    const auto inputs = BuildInputH2DOverlapInputSummary(group);
+    const auto wait_points = BuildInputH2DOverlapWaitSummary(group);
+    GELOGI("[InputH2DOverlap] manual config base group[%zu], bytes:%" PRIu64
+           ", input_count:%zu, wait_point_count:%zu, first_consumer_topo:%" PRId64 ", inputs:%s, wait_points:%s.",
+           group_index, GetInputH2DOverlapCopyGroupBytes(group), group.inputs.size(), group.wait_points.size(),
+           GetInputH2DOverlapCopyGroupFirstConsumerTopoIndex(group), inputs.c_str(), wait_points.c_str());
+  }
 }
 
 void LogInputH2DOverlapPlanSummary(const InputH2DOverlapOption option, const InputH2DOverlapCopyGroupPlan &group_plan,
@@ -845,9 +930,12 @@ Status CheckInputH2DOverlapGraphSupported(const ComputeGraphPtr &compute_graph,
 }
 
 Status ApplyInputH2DOverlapPlanningPolicy(const ComputeGraphPtr &compute_graph, const StreamAllocator &stream_allocator,
-                                          const std::string &config_path, const InputH2DOverlapConfig &overlap_config,
-                                          InputH2DOverlapCopyGroupPlan &group_plan) {
-  if (!config_path.empty()) {
+                                          const std::string &manual_config, InputH2DOverlapCopyGroupPlan &group_plan) {
+  LogInputH2DOverlapBaseGroupsForManualConfig(compute_graph->GetName(), group_plan);
+  if (!manual_config.empty()) {
+    InputH2DOverlapConfig overlap_config;
+    GE_CHK_STATUS_RET(LoadInputH2DOverlapConfig(manual_config, overlap_config),
+                      "[Load][InputH2DOverlapConfig] failed.");
     GE_CHK_STATUS_RET(ApplyInputH2DOverlapManualPlan(compute_graph->GetName(), overlap_config, group_plan),
                       "[Apply][InputH2DOverlapManualPlan] failed.");
     return SUCCESS;
@@ -896,8 +984,8 @@ Status BuildPendingPlanIfEnabled(const ComputeGraphPtr &compute_graph,
   (void)sub_mem_offsets;
   pending_plan = InputH2DOverlapPendingPlan();
   InputH2DOverlapOption selected_option = InputH2DOverlapOption::kDisabled;
-  std::string config_path;
-  GE_CHK_STATUS_RET(GetInputH2DOverlapOption(selected_option, config_path), "[Get][InputH2DOverlapOption] failed.");
+  std::string manual_config;
+  GE_CHK_STATUS_RET(GetInputH2DOverlapOption(selected_option, manual_config), "[Get][InputH2DOverlapOption] failed.");
   if (selected_option == InputH2DOverlapOption::kDisabled) {
     return SUCCESS;
   }
@@ -906,8 +994,6 @@ Status BuildPendingPlanIfEnabled(const ComputeGraphPtr &compute_graph,
 
   InputH2DOverlapCandidatePlan candidate_plan;
   GE_ASSERT_SUCCESS(AnalyzeInputs(compute_graph, candidate_plan), "[Analyze][InputH2DOverlapInputs] failed.");
-  InputH2DOverlapConfig overlap_config;
-  GE_CHK_STATUS_RET(LoadInputH2DOverlapConfig(config_path, overlap_config), "[Load][InputH2DOverlapConfig] failed.");
   if (candidate_plan.empty()) {
     GELOGI(
         "[InputH2DOverlap] compiler feature gate is enabled in %s mode for graph:%s, "
@@ -918,9 +1004,8 @@ Status BuildPendingPlanIfEnabled(const ComputeGraphPtr &compute_graph,
 
   InputH2DOverlapCopyGroupPlan group_plan;
   GE_ASSERT_SUCCESS(SelectInputs(candidate_plan, group_plan), "[Select][InputH2DOverlapInputs] failed.");
-  GE_CHK_STATUS_RET(
-      ApplyInputH2DOverlapPlanningPolicy(compute_graph, stream_allocator, config_path, overlap_config, group_plan),
-      "[Apply][InputH2DOverlapPlanningPolicy] failed.");
+  GE_CHK_STATUS_RET(ApplyInputH2DOverlapPlanningPolicy(compute_graph, stream_allocator, manual_config, group_plan),
+                    "[Apply][InputH2DOverlapPlanningPolicy] failed.");
   if (group_plan.empty()) {
     GELOGI(
         "[InputH2DOverlap] compiler feature gate is enabled in %s mode for graph:%s. "
@@ -950,8 +1035,8 @@ Status LoadModelTaskDefFromModel(const Model &model, domi::ModelTaskDef &model_t
 Status IsInputH2DOverlapEnabled(bool &enabled) {
   enabled = false;
   InputH2DOverlapOption selected_option = InputH2DOverlapOption::kDisabled;
-  std::string config_path;
-  GE_CHK_STATUS_RET(GetInputH2DOverlapOption(selected_option, config_path), "[Get][InputH2DOverlapOption] failed.");
+  std::string manual_config;
+  GE_CHK_STATUS_RET(GetInputH2DOverlapOption(selected_option, manual_config), "[Get][InputH2DOverlapOption] failed.");
   enabled = (selected_option != InputH2DOverlapOption::kDisabled);
   return SUCCESS;
 }

@@ -10,9 +10,7 @@
 
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
-#include <fstream>
 #include <set>
-#include <unistd.h>
 #include "ge_graph_dsl/graph_dsl.h"
 
 #include "macro_utils/dt_public_scope.h"
@@ -53,20 +51,6 @@ Status InitRuntimePlanForTest(DavinciModel &model, const domi::ModelTaskDef &mod
                                              model.input_indexes_to_copy_info_, model.input_index_to_allocation_ids_);
 }
 
-std::string WriteInputH2DOverlapRangeConfigForTest(const std::string &name,
-                                                   const std::vector<std::pair<size_t, size_t>> &ranges) {
-  const std::string path = "/tmp/" + name + "_" + std::to_string(getpid()) + ".json";
-  std::ofstream file(path);
-  file << "{\"planned_ranges\":[";
-  for (size_t i = 0U; i < ranges.size(); ++i) {
-    file << "{\"begin\":" << ranges[i].first << ",\"end\":" << ranges[i].second << "}";
-    if (i + 1U < ranges.size()) {
-      file << ",";
-    }
-  }
-  file << "]}";
-  return path;
-}
 }  // namespace
 
 class GraphBuilderTest : public testing::Test {
@@ -707,9 +691,7 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapOptionOnWritesFeaturePlan) {
 
   const auto old_graph_options = GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  const auto config_path =
-      WriteInputH2DOverlapRangeConfigForTest("input_h2d_overlap_graph_builder", {{0U, 1U}, {1U, 2U}});
-  graph_options["ge.compile.inputH2DOverlap"] = config_path;
+  graph_options["ge.compile.h2dOverlappedWithCompute"] = "0,1,2";
   GetThreadLocalContext().SetGraphOption(graph_options);
   GeRootModelPtr root_model;
   const auto ret = graph_builder.Build(root_graph, root_model);
@@ -777,7 +759,7 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapOptionOffSkipsFeaturePlan) {
 
   const auto old_graph_options = GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  graph_options["ge.compile.inputH2DOverlap"] = "0";
+  graph_options["ge.compile.h2dOverlappedWithCompute"] = "0";
   GetThreadLocalContext().SetGraphOption(graph_options);
   GeRootModelPtr root_model;
   const auto ret = graph_builder.Build(root_graph, root_model);
@@ -804,7 +786,7 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapDynamicShapeGraphFails) {
 
   const auto old_graph_options = GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  graph_options["ge.compile.inputH2DOverlap"] = "1";
+  graph_options["ge.compile.h2dOverlappedWithCompute"] = "1";
   GetThreadLocalContext().SetGraphOption(graph_options);
   GeRootModelPtr root_model;
   const auto ret = graph_builder.Build(root_graph, root_model);
@@ -820,7 +802,7 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapDefaultSingleGroupSkipsFeaturePlan)
 
   const auto old_graph_options = GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  graph_options["ge.compile.inputH2DOverlap"] = "1";
+  graph_options["ge.compile.h2dOverlappedWithCompute"] = "1";
   GetThreadLocalContext().SetGraphOption(graph_options);
   GeRootModelPtr root_model;
   const auto ret = graph_builder.Build(root_graph, root_model);
@@ -846,7 +828,7 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapDefaultSingleGroupCanInitDavinciMod
 
   const auto old_graph_options = GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  graph_options["ge.compile.inputH2DOverlap"] = "1";
+  graph_options["ge.compile.h2dOverlappedWithCompute"] = "1";
   GetThreadLocalContext().SetGraphOption(graph_options);
   GeRootModelPtr root_model;
   const auto ret = graph_builder.Build(root_graph, root_model);
@@ -877,8 +859,7 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapConfigSingleGroupWritesFeaturePlan)
 
   const auto old_graph_options = GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  const auto config_path = WriteInputH2DOverlapRangeConfigForTest("input_h2d_overlap_single_group", {{0U, 1U}});
-  graph_options["ge.compile.inputH2DOverlap"] = config_path;
+  graph_options["ge.compile.h2dOverlappedWithCompute"] = "0-1";
   GetThreadLocalContext().SetGraphOption(graph_options);
   GeRootModelPtr root_model;
   const auto ret = graph_builder.Build(root_graph, root_model);
@@ -913,8 +894,7 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapConfigDirectOutputSkipsFeaturePlan)
 
   const auto old_graph_options = GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  const auto config_path = WriteInputH2DOverlapRangeConfigForTest("input_h2d_overlap_direct_output", {{0U, 1U}});
-  graph_options["ge.compile.inputH2DOverlap"] = config_path;
+  graph_options["ge.compile.h2dOverlappedWithCompute"] = "0-1";
   GetThreadLocalContext().SetGraphOption(graph_options);
   GeRootModelPtr root_model;
   const auto ret = graph_builder.Build(root_graph, root_model);
@@ -940,9 +920,7 @@ TEST_F(GraphBuilderTest, BuildInputH2DOverlapFeaturePlanCanInitDavinciModel) {
 
   const auto old_graph_options = GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  const auto config_path =
-      WriteInputH2DOverlapRangeConfigForTest("input_h2d_overlap_init_runtime", {{0U, 1U}, {1U, 2U}});
-  graph_options["ge.compile.inputH2DOverlap"] = config_path;
+  graph_options["ge.compile.h2dOverlappedWithCompute"] = "0,1,2";
   GetThreadLocalContext().SetGraphOption(graph_options);
   GeRootModelPtr root_model;
   const auto ret = graph_builder.Build(root_graph, root_model);

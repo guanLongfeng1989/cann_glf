@@ -17,7 +17,7 @@
 #include "ge/ge_api_types.h"
 
 namespace ge {
-constexpr const char_t *kInputH2DOverlapOptionName = "ge.compile.inputH2DOverlap";
+constexpr const char_t *kInputH2DOverlapOptionName = "ge.compile.h2dOverlappedWithCompute";
 constexpr char kInputH2DOverlapPlanAttrName[] = "_ge_input_h2d_overlap_plan";
 }  // namespace ge
 

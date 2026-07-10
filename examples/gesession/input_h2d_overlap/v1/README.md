@@ -98,7 +98,7 @@ H2D_OVERLAP_PROFILING=1 bash scripts/run_rungraph_async_pipeline.sh
 ```text
 ge.exec.deviceId=0
 ge.graphRunMode=0
-ge.compile.inputH2DOverlap=auto
+ge.compile.h2dOverlappedWithCompute=1
 ge.exec.profilingMode=0
 ```
 
@@ -108,7 +108,7 @@ ge.exec.profilingMode=0
 ge.exec.hostInputIndexes=0;1;2;3
 ```
 
-`ge.compile.inputH2DOverlap` 是本特性的编译期开关。编译期从静态图里的 `Data` 节点、feature map/sub-mem 布局和 first consumer wait point 中筛选可 planned 的输入，生成 `_ge_input_h2d_overlap_plan`。
+`ge.compile.h2dOverlappedWithCompute` 是本特性的编译期开关。编译期从静态图里的 `Data` 节点、feature map/sub-mem 布局和 first consumer wait point 中筛选可 planned 的输入，生成 `_ge_input_h2d_overlap_plan`。
 Profiling 默认关闭；脚本传入 `H2D_OVERLAP_PROFILING=1` 或可执行文件传入 `--profiling 1` 时，样例才设置 `ge.exec.profilingMode=1` 和 `ge.exec.profilingOptions`。
 
 `RunGraph` 和 `RunGraphAsync` 样例不设置 `ge.exec.hostInputIndexes`。该 option 属于 V1 `RunGraphWithStreamAsync(ge::Tensor)` 入口识别 host input 的 legacy gate，不是 H2D overlap plan 的编译期准入条件。V2 `gert::Tensor` 接口通过 tensor placement 表达本次执行的输入位置，不需要该 option。

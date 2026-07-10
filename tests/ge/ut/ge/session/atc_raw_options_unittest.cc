@@ -213,7 +213,7 @@ TEST_F(AtcRawOptionsUTest, RawOptionNameHelpersMapCliAndUserOptions) {
   EXPECT_FALSE(IsRawNonReplaceableCliOption("log"));
   EXPECT_EQ(GetRawCliName("not.supported", option_to_cli_name), "");
   EXPECT_EQ(GetRawCliName("log", option_to_cli_name), "--log");
-  EXPECT_EQ(GetRawCliName(OPTION_INPUT_H2D_OVERLAP, option_to_cli_name), "--input_h2d_overlap");
+  EXPECT_EQ(GetRawCliName(OPTION_H2D_OVERLAPPED_WITH_COMPUTE, option_to_cli_name), "");
 
   std::unordered_map<std::string, std::string> user_options;
   EXPECT_FALSE(IsCliOptionExplicitlySet("not.supported", option_to_cli_name, user_options));
@@ -229,9 +229,6 @@ TEST_F(AtcRawOptionsUTest, RawOptionValueValidationUsesCliAndRegisteredCheckers)
             ge::SUCCESS);
   EXPECT_NE(ValidateRawGeOptionValue(OPTION_STATIC_MODEL_OPS_LOWER_LIMIT, "bad", "--static_model_ops_lower_limit"),
             ge::SUCCESS);
-  EXPECT_EQ(ValidateRawGeOptionValue(OPTION_INPUT_H2D_OVERLAP, "1", "--input_h2d_overlap"), ge::SUCCESS);
-  EXPECT_EQ(ValidateRawGeOptionValue(OPTION_INPUT_H2D_OVERLAP, "/tmp/input_h2d_overlap.json", "--input_h2d_overlap"),
-            ge::SUCCESS);
 
   EXPECT_EQ(CheckRawRegisteredOptimizationOptionValue(kRawUtNoCheckerOption, "any"), ge::SUCCESS);
   EXPECT_EQ(CheckRawRegisteredOptimizationOptionValue(kRawUtCheckerOption, "ok"), ge::SUCCESS);
@@ -239,8 +236,8 @@ TEST_F(AtcRawOptionsUTest, RawOptionValueValidationUsesCliAndRegisteredCheckers)
   EXPECT_EQ(CheckRawRegisteredOptimizationOptionValue("ge.oo.raw_options_ut.not_registered", "bad"), ge::SUCCESS);
 }
 
-TEST_F(AtcRawOptionsUTest, InputH2DOverlapOptionUsesAtcCliName) {
-  EXPECT_EQ(GetRawCliName(OPTION_INPUT_H2D_OVERLAP, BuildRawGeOptionToCliNameMap()), "--input_h2d_overlap");
+TEST_F(AtcRawOptionsUTest, H2DOverlappedWithComputeOptionDoesNotUseRawOption) {
+  EXPECT_EQ(GetRawCliName(OPTION_H2D_OVERLAPPED_WITH_COMPUTE, BuildRawGeOptionToCliNameMap()), "");
 }
 
 TEST_F(AtcRawOptionsUTest, FilterRawGeOptionsRejectsOrIgnoresUnsupportedAndValidatesSupported) {

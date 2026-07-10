@@ -1522,7 +1522,7 @@ TEST_F(UtestGeApiV2, CheckOptionsValid_featureBaseRefreshable) {
 }
 
 TEST_F(UtestGeApiV2, CheckOptionsValid_InputH2DOverlap) {
-  const std::vector<std::string> valid_values = {"", "0", "1", "/tmp/input_h2d_overlap.json"};
+  const std::vector<std::string> valid_values = {"", "0", "1", "44,64,68", "44-64,80-81"};
   for (const auto &valid_value : valid_values) {
     std::map<std::string, std::string> options;
     options.emplace(kInputH2DOverlapOptionName, valid_value);

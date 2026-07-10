@@ -9,9 +9,7 @@
  */
 
 #include <gtest/gtest.h>
-#include <fstream>
 #include <memory>
-#include <unistd.h>
 #include <google/protobuf/io/coded_stream.h>
 #include <google/protobuf/io/zero_copy_stream_impl.h>
 
@@ -75,26 +73,15 @@ namespace ge {
 const char *const kKernelLibName = "DNN_VM_GE_LOCAL";
 const char *const kEnvName = "ASCEND_OPP_PATH";
 
-std::string WriteInputH2DOverlapRangeConfigForTest(const std::string &name,
-                                                   const std::vector<std::pair<size_t, size_t>> &ranges) {
-  const std::string path = "/tmp/" + name + "_" + std::to_string(getpid()) + ".json";
-  std::ofstream file(path);
-  file << "{\"planned_ranges\":[";
+std::string BuildInputH2DOverlapRangeConfigForTest(const std::vector<std::pair<size_t, size_t>> &ranges) {
+  std::string config;
   for (size_t i = 0U; i < ranges.size(); ++i) {
-    file << "{\"begin\":" << ranges[i].first << ",\"end\":" << ranges[i].second << "}";
-    if (i + 1U < ranges.size()) {
-      file << ",";
+    if (!config.empty()) {
+      config += ",";
     }
+    config += std::to_string(ranges[i].first) + "-" + std::to_string(ranges[i].second);
   }
-  file << "]}";
-  return path;
-}
-
-std::string WriteInputH2DOverlapConfigForTest(const std::string &name, const std::string &content) {
-  const std::string path = "/tmp/" + name + "_" + std::to_string(getpid()) + ".json";
-  std::ofstream file(path);
-  file << content;
-  return path;
+  return config;
 }
 
 class UtestModelBuilderTest : public testing::Test {
@@ -738,8 +725,8 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_StoresPendingPlanWithoutCha
 
   const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  const auto config_path = WriteInputH2DOverlapRangeConfigForTest("input_h2d_plan", {{0U, 1U}, {1U, 2U}});
-  graph_options["ge.compile.inputH2DOverlap"] = config_path;
+  const std::string manual_config = "0,1,2";
+  graph_options["ge.compile.h2dOverlappedWithCompute"] = manual_config;
   ge::GetThreadLocalContext().SetGraphOption(graph_options);
   const auto ret = builder.PrepareInputH2DOverlap();
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
@@ -777,8 +764,8 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_SubMemOffsetsUsesRuntimeRes
 
   const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  const auto config_path = WriteInputH2DOverlapRangeConfigForTest("input_h2d_sub_mem", {{0U, 1U}, {1U, 2U}});
-  graph_options["ge.compile.inputH2DOverlap"] = config_path;
+  const auto manual_config = BuildInputH2DOverlapRangeConfigForTest({{0U, 1U}, {1U, 2U}});
+  graph_options["ge.compile.h2dOverlappedWithCompute"] = manual_config;
   ge::GetThreadLocalContext().SetGraphOption(graph_options);
   const auto ret = builder.PrepareInputH2DOverlap();
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
@@ -833,8 +820,8 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_ConfigAllowsSingleCopyGroup
 
   const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  const auto config_path = WriteInputH2DOverlapRangeConfigForTest("input_h2d_single_group", {{0U, 1U}});
-  graph_options["ge.compile.inputH2DOverlap"] = config_path;
+  const auto manual_config = BuildInputH2DOverlapRangeConfigForTest({{0U, 1U}});
+  graph_options["ge.compile.h2dOverlappedWithCompute"] = manual_config;
   ge::GetThreadLocalContext().SetGraphOption(graph_options);
   const auto ret = builder.PrepareInputH2DOverlap();
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
@@ -867,8 +854,8 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_ConfigAllowsSmallPlannedByt
 
     const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
     auto graph_options = old_graph_options;
-    const auto config_path = WriteInputH2DOverlapRangeConfigForTest("input_h2d_small_bytes", {{0U, 1U}, {1U, 2U}});
-    graph_options["ge.compile.inputH2DOverlap"] = config_path;
+    const auto manual_config = BuildInputH2DOverlapRangeConfigForTest({{0U, 1U}, {1U, 2U}});
+    graph_options["ge.compile.h2dOverlappedWithCompute"] = manual_config;
     ge::GetThreadLocalContext().SetGraphOption(graph_options);
     const auto ret = builder.PrepareInputH2DOverlap();
     ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
@@ -901,9 +888,8 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_ConfigAllowsSmallNonFirstGr
 
     const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
     auto graph_options = old_graph_options;
-    const auto config_path =
-        WriteInputH2DOverlapRangeConfigForTest("input_h2d_small_non_first_bytes", {{0U, 1U}, {1U, 2U}});
-    graph_options["ge.compile.inputH2DOverlap"] = config_path;
+    const auto manual_config = BuildInputH2DOverlapRangeConfigForTest({{0U, 1U}, {1U, 2U}});
+    graph_options["ge.compile.h2dOverlappedWithCompute"] = manual_config;
     ge::GetThreadLocalContext().SetGraphOption(graph_options);
     const auto ret = builder.PrepareInputH2DOverlap();
     ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
@@ -936,9 +922,8 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_ConfigAllowsLargeFirstGroup
 
     const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
     auto graph_options = old_graph_options;
-    const auto config_path =
-        WriteInputH2DOverlapRangeConfigForTest("input_h2d_large_first_group", {{0U, 1U}, {1U, 2U}});
-    graph_options["ge.compile.inputH2DOverlap"] = config_path;
+    const auto manual_config = BuildInputH2DOverlapRangeConfigForTest({{0U, 1U}, {1U, 2U}});
+    graph_options["ge.compile.h2dOverlappedWithCompute"] = manual_config;
     ge::GetThreadLocalContext().SetGraphOption(graph_options);
     const auto ret = builder.PrepareInputH2DOverlap();
     ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
@@ -971,9 +956,8 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_ConfigAllowsEarlyFirstConsu
 
     const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
     auto graph_options = old_graph_options;
-    const auto config_path =
-        WriteInputH2DOverlapRangeConfigForTest("input_h2d_early_first_consumer", {{0U, 1U}, {1U, 2U}});
-    graph_options["ge.compile.inputH2DOverlap"] = config_path;
+    const auto manual_config = BuildInputH2DOverlapRangeConfigForTest({{0U, 1U}, {1U, 2U}});
+    graph_options["ge.compile.h2dOverlappedWithCompute"] = manual_config;
     ge::GetThreadLocalContext().SetGraphOption(graph_options);
     const auto ret = builder.PrepareInputH2DOverlap();
     ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
@@ -1017,8 +1001,8 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_ConfigAllowsEventWaitOverfl
     for (uint32_t i = 0U; i < kInputCount; ++i) {
       ranges.emplace_back(i, i + 1U);
     }
-    const auto config_path = WriteInputH2DOverlapRangeConfigForTest("input_h2d_event_limit", ranges);
-    graph_options["ge.compile.inputH2DOverlap"] = config_path;
+    const auto manual_config = BuildInputH2DOverlapRangeConfigForTest(ranges);
+    graph_options["ge.compile.h2dOverlappedWithCompute"] = manual_config;
     ge::GetThreadLocalContext().SetGraphOption(graph_options);
     const auto ret = builder.PrepareInputH2DOverlap();
     ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
@@ -1061,8 +1045,8 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_ConfigRejectsCopyStreamTask
   for (uint32_t i = 0U; i < kInputCount; ++i) {
     ranges.emplace_back(i, i + 1U);
   }
-  const auto config_path = WriteInputH2DOverlapRangeConfigForTest("input_h2d_enqueue_limit", ranges);
-  graph_options["ge.compile.inputH2DOverlap"] = config_path;
+  const auto manual_config = BuildInputH2DOverlapRangeConfigForTest(ranges);
+  graph_options["ge.compile.h2dOverlappedWithCompute"] = manual_config;
   ge::GetThreadLocalContext().SetGraphOption(graph_options);
   const auto ret = builder.PrepareInputH2DOverlap();
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
@@ -1091,9 +1075,8 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_ConfigPlannedRangeKeepsWhol
 
   const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  const auto config_path = WriteInputH2DOverlapConfigForTest("input_h2d_manual_range_group",
-                                                             "{\"planned_ranges\":[{\"begin\":0,\"end\":2}]}");
-  graph_options["ge.compile.inputH2DOverlap"] = config_path;
+  const std::string manual_config = "0-2";
+  graph_options["ge.compile.h2dOverlappedWithCompute"] = manual_config;
   ge::GetThreadLocalContext().SetGraphOption(graph_options);
   const auto build_ret = builder.PrepareInputH2DOverlap();
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
@@ -1129,7 +1112,7 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_ConfigPlannedRangeKeepsWhol
   ASSERT_EQ(saved_plan.groups[0].wait_points.size(), 1U);
 }
 
-TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_ConfigRejectsUnsupportedKey) {
+TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_ConfigRejectsInvalidManualString) {
   auto graph = std::make_shared<ComputeGraph>("input_h2d_model_builder_unsupported_config");
   auto data0 = AddInputH2DOverlapDataNode(graph, "data0", 0, 128, 64);
   auto relu0 = AddInputH2DOverlapOpNode(graph, "relu0", "Relu", 1U, 1U, 0, 64);
@@ -1150,9 +1133,8 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_ConfigRejectsUnsupportedKey
 
   const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  const auto config_path =
-      WriteInputH2DOverlapConfigForTest("input_h2d_unsupported_config", "{\"exclude_wait_points\":[\"relu0\"]}");
-  graph_options["ge.compile.inputH2DOverlap"] = config_path;
+  const std::string manual_config = "0-a";
+  graph_options["ge.compile.h2dOverlappedWithCompute"] = manual_config;
   ge::GetThreadLocalContext().SetGraphOption(graph_options);
   const auto build_ret = builder.PrepareInputH2DOverlap();
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
@@ -1181,9 +1163,8 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_ConfigPlannedRangeKeepsWhol
 
   const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  const auto config_path = WriteInputH2DOverlapConfigForTest("input_h2d_manual_range_wait_set",
-                                                             "{\"planned_ranges\":[{\"begin\":0,\"end\":1}]}");
-  graph_options["ge.compile.inputH2DOverlap"] = config_path;
+  const std::string manual_config = "0-1";
+  graph_options["ge.compile.h2dOverlappedWithCompute"] = manual_config;
   ge::GetThreadLocalContext().SetGraphOption(graph_options);
   const auto build_ret = builder.PrepareInputH2DOverlap();
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
@@ -1241,8 +1222,8 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_RegistersWaits) {
 
   const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  const auto config_path = WriteInputH2DOverlapRangeConfigForTest("input_h2d_register", {{0U, 1U}, {1U, 2U}});
-  graph_options["ge.compile.inputH2DOverlap"] = config_path;
+  const auto manual_config = BuildInputH2DOverlapRangeConfigForTest({{0U, 1U}, {1U, 2U}});
+  graph_options["ge.compile.h2dOverlappedWithCompute"] = manual_config;
   ge::GetThreadLocalContext().SetGraphOption(graph_options);
   const auto build_ret = builder.PrepareInputH2DOverlap();
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
@@ -1289,8 +1270,8 @@ TEST_F(UtestModelBuilderTest, PrepareInputH2DOverlap_DynamicShapeParentGraphFail
 
   const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  const auto config_path = WriteInputH2DOverlapRangeConfigForTest("input_h2d_copy_stream", {{0U, 1U}, {1U, 2U}});
-  graph_options["ge.compile.inputH2DOverlap"] = config_path;
+  const auto manual_config = BuildInputH2DOverlapRangeConfigForTest({{0U, 1U}, {1U, 2U}});
+  graph_options["ge.compile.h2dOverlappedWithCompute"] = manual_config;
   ge::GetThreadLocalContext().SetGraphOption(graph_options);
   const auto build_ret = builder.PrepareInputH2DOverlap();
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
@@ -1326,8 +1307,8 @@ TEST_F(UtestModelBuilderTest, AddInputH2DOverlapCopyStream_StoresCopyStream) {
 
   const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  const auto config_path = WriteInputH2DOverlapRangeConfigForTest("input_h2d_feature_plan", {{0U, 1U}, {1U, 2U}});
-  graph_options["ge.compile.inputH2DOverlap"] = config_path;
+  const auto manual_config = BuildInputH2DOverlapRangeConfigForTest({{0U, 1U}, {1U, 2U}});
+  graph_options["ge.compile.h2dOverlappedWithCompute"] = manual_config;
   ge::GetThreadLocalContext().SetGraphOption(graph_options);
   const auto build_ret = builder.PrepareInputH2DOverlap();
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
@@ -1376,8 +1357,8 @@ TEST_F(UtestModelBuilderTest, SaveInputH2DOverlapPlan_SerializesModelBuilderPlan
 
   const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  const auto config_path = WriteInputH2DOverlapRangeConfigForTest("input_h2d_finalize", {{0U, 1U}});
-  graph_options["ge.compile.inputH2DOverlap"] = config_path;
+  const auto manual_config = BuildInputH2DOverlapRangeConfigForTest({{0U, 1U}});
+  graph_options["ge.compile.h2dOverlappedWithCompute"] = manual_config;
   ge::GetThreadLocalContext().SetGraphOption(graph_options);
   const auto build_ret = builder.PrepareInputH2DOverlap();
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
@@ -1446,8 +1427,8 @@ TEST_F(UtestModelBuilderTest, InputH2DOverlapOptionOnInsertsWaitAndWritesFeature
 
   const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  const auto config_path = WriteInputH2DOverlapRangeConfigForTest("input_h2d_feature_plan", {{0U, 1U}, {1U, 2U}});
-  graph_options["ge.compile.inputH2DOverlap"] = config_path;
+  const auto manual_config = BuildInputH2DOverlapRangeConfigForTest({{0U, 1U}, {1U, 2U}});
+  graph_options["ge.compile.h2dOverlappedWithCompute"] = manual_config;
   ge::GetThreadLocalContext().SetGraphOption(graph_options);
   const auto build_ret = builder.PrepareInputH2DOverlap();
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
@@ -1524,9 +1505,8 @@ TEST_F(UtestModelBuilderTest, SaveInputH2DOverlapPlan_DefaultMissingWaitTaskFail
 
   const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  const auto config_path =
-      WriteInputH2DOverlapRangeConfigForTest("input_h2d_default_missing_wait", {{0U, 1U}, {1U, 2U}});
-  graph_options["ge.compile.inputH2DOverlap"] = config_path;
+  const auto manual_config = BuildInputH2DOverlapRangeConfigForTest({{0U, 1U}, {1U, 2U}});
+  graph_options["ge.compile.h2dOverlappedWithCompute"] = manual_config;
   ge::GetThreadLocalContext().SetGraphOption(graph_options);
   const auto build_ret = builder.PrepareInputH2DOverlap();
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);
@@ -1575,8 +1555,8 @@ TEST_F(UtestModelBuilderTest, SaveInputH2DOverlapPlan_ConfigMissingWaitTaskFails
 
   const auto old_graph_options = ge::GetThreadLocalContext().GetAllGraphOptions();
   auto graph_options = old_graph_options;
-  const auto config_path = WriteInputH2DOverlapRangeConfigForTest("input_h2d_missing_wait", {{0U, 1U}});
-  graph_options["ge.compile.inputH2DOverlap"] = config_path;
+  const auto manual_config = BuildInputH2DOverlapRangeConfigForTest({{0U, 1U}});
+  graph_options["ge.compile.h2dOverlappedWithCompute"] = manual_config;
   ge::GetThreadLocalContext().SetGraphOption(graph_options);
   const auto build_ret = builder.PrepareInputH2DOverlap();
   ge::GetThreadLocalContext().SetGraphOption(old_graph_options);

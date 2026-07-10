@@ -19,7 +19,7 @@
 namespace ge {
 // todo llm的option不應該傳給GE，後續刪除
 namespace {
-constexpr char const *kInputH2DOverlapOptionName = "ge.compile.inputH2DOverlap";
+constexpr char const *kInputH2DOverlapOptionName = "ge.compile.h2dOverlappedWithCompute";
 }
 
 const std::string LLM_OPTION_CLUSTER_INFO = "llm.ClusterInfo";

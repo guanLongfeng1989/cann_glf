@@ -1,5 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+  * CANN Open Software License Agreement Version 2.0 (the "License").
+  * Please refer to the License for details. You may not use this file except in compliance with the License.
+  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include "h2d_overlap_v2_common.h"
@@ -45,8 +51,7 @@ int main(int argc, char *argv[]) {
     auto done = std::make_shared<std::promise<ge::Status>>();
     std::future<ge::Status> future = done->get_future();
     auto callback_called = std::make_shared<std::atomic_bool>(false);
-    const bool verify_now =
-        h2d_overlap_sample::ShouldVerifyEveryIteration(options) || ((i + 1U) == options.iterations);
+    const bool verify_now = h2d_overlap_sample::ShouldVerifyEveryIteration(options) || ((i + 1U) == options.iterations);
     const uint64_t begin_us = h2d_overlap_sample::GetCurrentTimeUs();
     uint64_t elapsed_us = 0U;
     const ge::Status ret = session.RunGraphAsync(
@@ -64,8 +69,7 @@ int main(int argc, char *argv[]) {
           }
           elapsed_us = h2d_overlap_sample::GetCurrentTimeUs() - begin_us;
           if (verify_now && (status == ge::SUCCESS) &&
-              !resources.VerifyOutputs(outputs, "RunGraphAsync output",
-                                       h2d_overlap_sample::GraphKind::kDefault)) {
+              !resources.VerifyOutputs(outputs, "RunGraphAsync output", h2d_overlap_sample::GraphKind::kDefault)) {
             done->set_value(ge::FAILED);
             return;
           }

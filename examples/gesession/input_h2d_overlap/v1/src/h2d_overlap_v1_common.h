@@ -1,5 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+  * CANN Open Software License Agreement Version 2.0 (the "License").
+  * Please refer to the License for details. You may not use this file except in compliance with the License.
+  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #ifndef EXAMPLES_GESESSION_INPUT_H2D_OVERLAP_V1_H2D_OVERLAP_V1_COMMON_H_
@@ -110,8 +116,7 @@ class TensorResources {
   std::vector<ge::Tensor> &MutableInputs();
   std::vector<ge::Tensor> &MutableOutputs();
   bool VerifyDeviceOutput(const std::string &name, GraphKind graph_kind) const;
-  bool VerifyHostOutputs(const std::vector<ge::Tensor> &outputs, const std::string &name,
-                         GraphKind graph_kind) const;
+  bool VerifyHostOutputs(const std::vector<ge::Tensor> &outputs, const std::string &name, GraphKind graph_kind) const;
 
  private:
   bool AllocHost(void **ptr, size_t bytes, const std::string &name);
@@ -119,8 +124,7 @@ class TensorResources {
   void FillHostInput(float *ptr, uint32_t input_index) const;
   bool MakeTensor(void *addr, ge::Placement placement, ge::Tensor &tensor) const;
   float GetExpectedValue(size_t index, GraphKind graph_kind) const;
-  bool VerifyHostBuffer(const float *actual, size_t element_count, const std::string &name,
-                        GraphKind graph_kind) const;
+  bool VerifyHostBuffer(const float *actual, size_t element_count, const std::string &name, GraphKind graph_kind) const;
   void Release();
 
   int64_t dim_ = 0;
@@ -134,8 +138,8 @@ class TensorResources {
 
 ge::Graph BuildOverlapFriendlyGraph(int64_t dim, GraphKind graph_kind = GraphKind::kDefault);
 
-bool PrepareGraph(ge::Session &session, const SampleOptions &options, void *load_stream,
-                  bool compile_and_load, GraphKind graph_kind = GraphKind::kDefault);
+bool PrepareGraph(ge::Session &session, const SampleOptions &options, void *load_stream, bool compile_and_load,
+                  GraphKind graph_kind = GraphKind::kDefault);
 
 bool RemoveGraph(ge::Session &session);
 
