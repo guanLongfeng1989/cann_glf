@@ -292,7 +292,8 @@ ge::NodePtr BuildMemsetNode(const ge::NodePtr &node, std::vector<int64_t> &works
 ge::Status AssembleAtomicCompileInfoJson(const ge::OpDescPtr &op_desc, std::string &op_compile_info_json) {
   nlohmann::json compile_info_json;
   try {
-    compile_info_json = nlohmann::json::parse(op_compile_info_json);
+    compile_info_json = nlohmann::json::parse(op_compile_info_json.c_str(),
+                                              op_compile_info_json.c_str() + op_compile_info_json.size());
   } catch (nlohmann::json::parse_error &ex) {
     REPORT_INNER_ERR_MSG("E19999", "Failed to set compile_info_value to json of op[%s]. op_compile_info_json:%s",
                          op_desc->GetName().c_str(), op_compile_info_json.c_str());

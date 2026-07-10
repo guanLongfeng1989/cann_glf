@@ -157,7 +157,7 @@ ge::Status ProfilingInit::ParseOptions(const std::string &options) {
     return ge::PARAM_INVALID;
   }
   try {
-    Json prof_options = Json::parse(options);
+    Json prof_options = Json::parse(options.c_str(), options.c_str() + options.size());
     GE_ASSERT_TRUE(prof_options.is_object());
     if (options.find(kTrainingTrace) == std::string::npos) {
       return ge::SUCCESS;
