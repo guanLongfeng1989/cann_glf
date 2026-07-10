@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <iostream>
 #include <fstream>
 #include <sstream>
@@ -33,6 +34,7 @@
 #include "ge_running_env/path_utils.h"
 #include "graph/utils/graph_utils_ex.h"
 #include "framework/common/helper/model_helper.h"
+#include "common/helper/visual_json_converter.h"
 #include "framework/common/helper/nano_model_save_helper.h"
 #include "framework/common/helper/pre_model_helper.h"
 #include "framework/common/tlv/nano_dbg_desc.h"
@@ -44,6 +46,7 @@
 #include "common/opskernel/ops_kernel_info_types.h"
 #include "common/env_path.h"
 #include "graph_metadef/common/ge_common/util.h"
+#include "nlohmann/json.hpp"
 
 namespace ge {
 using namespace gert;
@@ -52,6 +55,15 @@ class ModelHelperTest : public testing::Test {
   void SetUp() {}
   void TearDown() {}
 };
+
+static const nlohmann::json *FindJsonMapValue(const nlohmann::json &entries, const std::string &key) {
+  for (const auto &entry : entries) {
+    if (entry.contains("key") && entry["key"] == key && entry.contains("value")) {
+      return &entry["value"];
+    }
+  }
+  return nullptr;
+}
 
 std::vector<char> CreateStubBin() {
   auto ascend_install_path = ge::EnvPath().GetAscendInstallPath();
@@ -918,6 +930,160 @@ TEST_F(ModelHelperTest, SaveAutofuseSoRepackPathPreservesSoBins) {
   for (const auto &path : paths) {
     ge::PathUtils::RemoveDirectories(path);
   }
+}
+
+TEST_F(ModelHelperTest, VisualJsonFromGeModelKeepsOpNameIndexAttrsWithoutValType) {
+  auto graph = MakeShared<ComputeGraph>("visual_graph");
+  ASSERT_NE(graph, nullptr);
+
+  GeTensorDesc tensor_desc(GeShape({1}), FORMAT_ND, DT_FLOAT);
+  auto op_desc = MakeShared<OpDesc>("visual_op", "VisualOp");
+  ASSERT_NE(op_desc, nullptr);
+  (void)op_desc->AddInputDesc(tensor_desc);
+  (void)op_desc->AddInputDesc(tensor_desc);
+  (void)op_desc->AddOutputDesc(tensor_desc);
+  EXPECT_TRUE(op_desc->UpdateInputName({{"x", 0U}, {"y", 1U}}));
+  EXPECT_TRUE(op_desc->UpdateOutputName({{"z", 0U}}));
+  ASSERT_NE(graph->AddNode(op_desc), nullptr);
+
+  auto ge_model = MakeShared<GeModel>();
+  ASSERT_NE(ge_model, nullptr);
+  ge_model->SetGraph(graph);
+
+  std::string json_str;
+  ASSERT_EQ(VisualJsonConverter::SerializeFromGeModel(ge_model, json_str), SUCCESS);
+
+  nlohmann::json j;
+  ASSERT_NO_THROW(j = nlohmann::json::parse(json_str));
+  const auto &attrs = j["model"]["graph"][0]["op"][0]["attr"];
+  ASSERT_TRUE(attrs.contains("_input_name_key"));
+  ASSERT_TRUE(attrs.contains("_input_name_value"));
+  ASSERT_TRUE(attrs.contains("_output_name_key"));
+  ASSERT_TRUE(attrs.contains("_output_name_value"));
+  EXPECT_EQ(attrs["_input_name_key"]["type"], "list_string");
+  EXPECT_EQ(attrs["_input_name_key"]["value"][0], "x");
+  EXPECT_EQ(attrs["_input_name_key"]["value"][1], "y");
+  EXPECT_EQ(attrs["_input_name_value"]["type"], "list_int");
+  EXPECT_EQ(attrs["_input_name_value"]["value"][0], 0);
+  EXPECT_EQ(attrs["_input_name_value"]["value"][1], 1);
+  EXPECT_EQ(attrs["_output_name_key"]["type"], "list_string");
+  EXPECT_EQ(attrs["_output_name_key"]["value"][0], "z");
+  EXPECT_EQ(attrs["_output_name_value"]["type"], "list_int");
+  EXPECT_EQ(attrs["_output_name_value"]["value"][0], 0);
+
+  nlohmann::json pb_json;
+  ASSERT_EQ(VisualJsonConverter::LoadFromVisualJson(json_str, pb_json), SUCCESS);
+  const auto &pb_attrs = pb_json["graph"][0]["op"][0]["attr"];
+  ASSERT_TRUE(pb_attrs.is_array());
+
+  const auto *input_name_key = FindJsonMapValue(pb_attrs, "_input_name_key");
+  const auto *input_name_value = FindJsonMapValue(pb_attrs, "_input_name_value");
+  const auto *output_name_key = FindJsonMapValue(pb_attrs, "_output_name_key");
+  const auto *output_name_value = FindJsonMapValue(pb_attrs, "_output_name_value");
+  ASSERT_NE(input_name_key, nullptr);
+  ASSERT_NE(input_name_value, nullptr);
+  ASSERT_NE(output_name_key, nullptr);
+  ASSERT_NE(output_name_value, nullptr);
+  EXPECT_FALSE(input_name_key->empty());
+  EXPECT_FALSE(input_name_value->empty());
+  EXPECT_FALSE(output_name_key->empty());
+  EXPECT_FALSE(output_name_value->empty());
+  EXPECT_EQ((*input_name_key)["list"]["val_type"], proto::AttrDef_ListValue_ListValueType_VT_LIST_STRING);
+  EXPECT_EQ((*input_name_key)["list"]["s"][0], "x");
+  EXPECT_EQ((*input_name_key)["list"]["s"][1], "y");
+  EXPECT_EQ((*input_name_value)["list"]["val_type"], proto::AttrDef_ListValue_ListValueType_VT_LIST_INT);
+  EXPECT_EQ((*input_name_value)["list"]["i"][0], 0);
+  EXPECT_EQ((*input_name_value)["list"]["i"][1], 1);
+  EXPECT_EQ((*output_name_key)["list"]["val_type"], proto::AttrDef_ListValue_ListValueType_VT_LIST_STRING);
+  EXPECT_EQ((*output_name_key)["list"]["s"][0], "z");
+  EXPECT_EQ((*output_name_value)["list"]["val_type"], proto::AttrDef_ListValue_ListValueType_VT_LIST_INT);
+  EXPECT_EQ((*output_name_value)["list"]["i"][0], 0);
+}
+
+TEST_F(ModelHelperTest, VisualJsonFromGeModelKeepsStructuredSubgraphAndBytesAttr) {
+  auto root_graph = MakeShared<ComputeGraph>("root_graph");
+  auto sub_graph = MakeShared<ComputeGraph>("branch_graph");
+  ASSERT_NE(root_graph, nullptr);
+  ASSERT_NE(sub_graph, nullptr);
+
+  GeTensorDesc tensor_desc(GeShape({2, 2}), FORMAT_ND, DT_FLOAT);
+  auto data_desc = MakeShared<OpDesc>("data", DATA);
+  auto call_desc = MakeShared<OpDesc>("partition_call", PARTITIONEDCALL);
+  auto output_desc = MakeShared<OpDesc>("net_output", NETOUTPUT);
+  auto sub_data_desc = MakeShared<OpDesc>("sub_data", DATA);
+  auto sub_output_desc = MakeShared<OpDesc>("sub_net_output", NETOUTPUT);
+  ASSERT_NE(data_desc, nullptr);
+  ASSERT_NE(call_desc, nullptr);
+  ASSERT_NE(output_desc, nullptr);
+  ASSERT_NE(sub_data_desc, nullptr);
+  ASSERT_NE(sub_output_desc, nullptr);
+
+  (void)data_desc->AddOutputDesc(tensor_desc);
+  (void)call_desc->AddInputDesc(tensor_desc);
+  (void)call_desc->AddOutputDesc(tensor_desc);
+  call_desc->AddSubgraphName(sub_graph->GetName());
+  call_desc->SetSubgraphInstanceName(0U, sub_graph->GetName());
+  const std::string bytes_payload = "serialized_function_def";
+  ASSERT_TRUE(AttrUtils::SetBytes(
+      call_desc, "func_def",
+      Buffer::CopyFrom(reinterpret_cast<const uint8_t *>(bytes_payload.data()), bytes_payload.size())));
+  (void)output_desc->AddInputDesc(tensor_desc);
+  (void)sub_data_desc->AddOutputDesc(tensor_desc);
+  (void)sub_output_desc->AddInputDesc(tensor_desc);
+
+  const auto data = root_graph->AddNode(data_desc);
+  const auto call = root_graph->AddNode(call_desc);
+  const auto output = root_graph->AddNode(output_desc);
+  const auto sub_data = sub_graph->AddNode(sub_data_desc);
+  const auto sub_output = sub_graph->AddNode(sub_output_desc);
+  ASSERT_NE(data, nullptr);
+  ASSERT_NE(call, nullptr);
+  ASSERT_NE(output, nullptr);
+  ASSERT_NE(sub_data, nullptr);
+  ASSERT_NE(sub_output, nullptr);
+
+  sub_graph->SetParentNode(call);
+  sub_graph->SetParentGraph(root_graph);
+  root_graph->AddSubgraph(sub_graph);
+
+  auto ge_model = MakeShared<GeModel>();
+  ASSERT_NE(ge_model, nullptr);
+  ge_model->SetGraph(root_graph);
+
+  std::string json_str;
+  ASSERT_EQ(VisualJsonConverter::SerializeFromGeModel(ge_model, json_str), SUCCESS);
+
+  nlohmann::json j;
+  ASSERT_NO_THROW(j = nlohmann::json::parse(json_str));
+  const auto &graphs = j["model"]["graph"];
+  ASSERT_TRUE(graphs.is_array());
+  ASSERT_GE(graphs.size(), 2U);
+
+  const nlohmann::json *root_json = nullptr;
+  const nlohmann::json *sub_json = nullptr;
+  for (const auto &graph_json : graphs) {
+    if (graph_json.contains("name") && graph_json["name"] == "root_graph") {
+      root_json = &graph_json;
+    }
+    if (graph_json.contains("name") && graph_json["name"] == "branch_graph") {
+      sub_json = &graph_json;
+    }
+  }
+  ASSERT_NE(root_json, nullptr);
+  ASSERT_NE(sub_json, nullptr);
+  ASSERT_TRUE(sub_json->contains("op"));
+  ASSERT_EQ((*sub_json)["op"].size(), 2U);
+
+  const auto &root_ops = (*root_json)["op"];
+  auto call_it = std::find_if(root_ops.begin(), root_ops.end(), [](const nlohmann::json &op_json) {
+    return op_json.contains("name") && op_json["name"] == "partition_call";
+  });
+  ASSERT_NE(call_it, root_ops.end());
+  ASSERT_TRUE(call_it->contains("subgraph_name"));
+  ASSERT_EQ((*call_it)["subgraph_name"][0], "branch_graph");
+  ASSERT_TRUE((*call_it)["attr"].contains("func_def"));
+  EXPECT_EQ((*call_it)["attr"]["func_def"]["type"], "bytes");
+  EXPECT_EQ((*call_it)["attr"]["func_def"]["value"], bytes_payload);
 }
 
 }  // namespace ge
