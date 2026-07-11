@@ -174,6 +174,54 @@ bool IsTypedListValue(const Json &j) {
   return LookupByVisualType(j["type"].get<std::string>()) != nullptr;
 }
 
+bool ShouldPruneFromOmJson(const std::string &field_name, const std::set<std::string> &black_fields) {
+  return black_fields.count(field_name) > 0U;
+}
+
+void ConvertEnumJsonValueToName(Json &value, const google::protobuf::FieldDescriptor *field) {
+  if (field == nullptr || field->enum_type() == nullptr || !value.is_number_integer()) {
+    return;
+  }
+  const auto *enum_value = field->enum_type()->FindValueByNumber(value.get<int32_t>());
+  if (enum_value != nullptr) {
+    value = enum_value->name();
+  }
+}
+
+void ConvertEnumFieldToName(Json &value, const google::protobuf::FieldDescriptor *field) {
+  if (field == nullptr || field->type() != FD::TYPE_ENUM) {
+    return;
+  }
+  if (field->is_repeated()) {
+    if (!value.is_array()) {
+      return;
+    }
+    for (auto &elem : value) {
+      ConvertEnumJsonValueToName(elem, field);
+    }
+    return;
+  }
+  ConvertEnumJsonValueToName(value, field);
+}
+
+void ApplyOmJsonFormat(Json &pb_json, const google::protobuf::Descriptor *desc,
+                       const std::set<std::string> &black_fields, bool enum_as_string) {
+  if (!pb_json.is_object()) {
+    return;
+  }
+  if (!black_fields.empty()) {
+    for (const auto &field : black_fields) {
+      (void)pb_json.erase(field);
+    }
+  }
+  if (!enum_as_string || desc == nullptr) {
+    return;
+  }
+  for (auto &item : pb_json.items()) {
+    ConvertEnumFieldToName(item.value(), desc->FindFieldByName(item.key()));
+  }
+}
+
 // FromVisual 方向：二维数组反包装，还原为 proto 的 list_list_int/list_list_float 嵌套格式。
 Json WrapNestedList(const Json &value, const char *attr_field_name, const char *outer_field_name,
                     const char *inner_field_name) {
@@ -500,9 +548,12 @@ void VisualJsonConverter::SerializeMapField(const google::protobuf::Message &msg
       key_str = std::to_string(entry_ref->GetInt64(entry, key_fd));
     }
 
-    const auto &val_msg = entry_ref->GetMessage(entry, val_fd);
     nlohmann::json val_json;
-    SerializeMessageToVisual(val_msg, val_json);
+    if (val_fd->type() == FD::TYPE_MESSAGE) {
+      SerializeMessageToVisual(entry_ref->GetMessage(entry, val_fd), val_json);
+    } else {
+      SerializeFieldValue(entry, entry_ref, val_fd, -1, val_json);
+    }
     out[key_str] = val_json;
   }
 }
@@ -676,7 +727,8 @@ Json VisualJsonConverter::WrapListValue(const Json &visual_value, const google::
 
 void VisualJsonConverter::ConvertListValueElementsFromVisual(Json &wrapped,
                                                              const google::protobuf::Descriptor *list_desc,
-                                                             uint32_t depth) {
+                                                             uint32_t depth, const std::set<std::string> &black_fields,
+                                                             bool enum_as_string) {
   if (!wrapped.is_object()) {
     return;
   }
@@ -695,7 +747,7 @@ void VisualJsonConverter::ConvertListValueElementsFromVisual(Json &wrapped,
     for (const auto &elem : w_it.value()) {
       if (elem.is_object()) {
         Json pb_elem;
-        FromVisualRecursive(elem, pb_elem, elem_desc, depth + 1U);
+        FromVisualRecursive(elem, pb_elem, elem_desc, depth + 1U, black_fields, enum_as_string);
         pb_arr.push_back(pb_elem);
       } else {
         pb_arr.push_back(elem);
@@ -706,7 +758,8 @@ void VisualJsonConverter::ConvertListValueElementsFromVisual(Json &wrapped,
 }
 
 void VisualJsonConverter::ConvertAttrDefFieldsFromVisual(Json &wrapped, const google::protobuf::Descriptor *attr_desc,
-                                                         uint32_t depth) {
+                                                         uint32_t depth, const std::set<std::string> &black_fields,
+                                                         bool enum_as_string) {
   if (!wrapped.is_object()) {
     return;
   }
@@ -718,23 +771,24 @@ void VisualJsonConverter::ConvertAttrDefFieldsFromVisual(Json &wrapped, const go
     }
     if (IsMessageOfType(inner_fd->message_type(), "ListValue")) {
       Json pb_list;
-      FromVisualRecursive(w_it.value(), pb_list, inner_fd->message_type(), depth + 1U);
+      FromVisualRecursive(w_it.value(), pb_list, inner_fd->message_type(), depth + 1U, black_fields, enum_as_string);
       w_it.value() = pb_list;
     } else if (w_it.value().is_object() && IsCompositeMessageType(inner_fd->message_type())) {
       Json pb_inner;
-      FromVisualRecursive(w_it.value(), pb_inner, inner_fd->message_type(), depth + 1U);
+      FromVisualRecursive(w_it.value(), pb_inner, inner_fd->message_type(), depth + 1U, black_fields, enum_as_string);
       w_it.value() = pb_inner;
     }
   }
 }
 
 void VisualJsonConverter::ConvertArrayFromVisual(const Json &visual_json, Json &pb_json,
-                                                 const google::protobuf::Descriptor *desc, uint32_t depth) {
+                                                 const google::protobuf::Descriptor *desc, uint32_t depth,
+                                                 const std::set<std::string> &black_fields, bool enum_as_string) {
   pb_json = Json::array();
   for (const auto &elem : visual_json) {
     if (elem.is_object()) {
       Json pb_elem;
-      FromVisualRecursive(elem, pb_elem, desc, depth + 1U);
+      FromVisualRecursive(elem, pb_elem, desc, depth + 1U, black_fields, enum_as_string);
       pb_json.push_back(pb_elem);
     } else {
       pb_json.push_back(elem);
@@ -744,7 +798,8 @@ void VisualJsonConverter::ConvertArrayFromVisual(const Json &visual_json, Json &
 
 bool VisualJsonConverter::ConvertMapFieldFromVisual(const std::string &key, const Json &val,
                                                     const google::protobuf::FieldDescriptor *field, Json &pb_json,
-                                                    uint32_t depth) {
+                                                    uint32_t depth, const std::set<std::string> &black_fields,
+                                                    bool enum_as_string) {
   if (field == nullptr || !field->is_map() || !val.is_object()) {
     return false;
   }
@@ -756,7 +811,7 @@ bool VisualJsonConverter::ConvertMapFieldFromVisual(const std::string &key, cons
   for (auto entry = val.begin(); entry != val.end(); ++entry) {
     if (value_desc != nullptr) {
       Json pb_val;
-      FromVisualRecursive(entry.value(), pb_val, value_desc, depth + 1U);
+      FromVisualRecursive(entry.value(), pb_val, value_desc, depth + 1U, black_fields, enum_as_string);
       pb_arr.push_back({{"key", entry.key()}, {"value", pb_val}});
     } else {
       pb_arr.push_back({{"key", entry.key()}, {"value", entry.value()}});
@@ -768,7 +823,8 @@ bool VisualJsonConverter::ConvertMapFieldFromVisual(const std::string &key, cons
 
 bool VisualJsonConverter::ConvertMessageFieldFromVisual(const std::string &key, const Json &val,
                                                         const google::protobuf::FieldDescriptor *field, Json &pb_json,
-                                                        uint32_t depth) {
+                                                        uint32_t depth, const std::set<std::string> &black_fields,
+                                                        bool enum_as_string) {
   if (field == nullptr || field->type() != FD::TYPE_MESSAGE) {
     return false;
   }
@@ -776,19 +832,21 @@ bool VisualJsonConverter::ConvertMessageFieldFromVisual(const std::string &key, 
   const auto *sub_desc = field->message_type();
   if (IsMessageOfType(sub_desc, "AttrDef")) {
     Json wrapped = WrapAttrDef(val);
-    ConvertAttrDefFieldsFromVisual(wrapped, sub_desc, depth + 1U);
+    ConvertAttrDefFieldsFromVisual(wrapped, sub_desc, depth + 1U, black_fields, enum_as_string);
+    ApplyOmJsonFormat(wrapped, sub_desc, black_fields, enum_as_string);
     pb_json[key] = wrapped;
     return true;
   }
   if (IsMessageOfType(sub_desc, "ListValue") && (val.is_array() || IsTypedListValue(val))) {
     Json wrapped = WrapListValue(val, sub_desc);
-    ConvertListValueElementsFromVisual(wrapped, sub_desc, depth + 1U);
+    ConvertListValueElementsFromVisual(wrapped, sub_desc, depth + 1U, black_fields, enum_as_string);
+    ApplyOmJsonFormat(wrapped, sub_desc, black_fields, enum_as_string);
     pb_json[key] = wrapped;
     return true;
   }
   if (val.is_object()) {
     Json pb_val;
-    FromVisualRecursive(val, pb_val, sub_desc, depth + 1U);
+    FromVisualRecursive(val, pb_val, sub_desc, depth + 1U, black_fields, enum_as_string);
     pb_json[key] = pb_val;
     return true;
   }
@@ -797,40 +855,50 @@ bool VisualJsonConverter::ConvertMessageFieldFromVisual(const std::string &key, 
 
 bool VisualJsonConverter::ConvertRepeatedMessageFieldFromVisual(const std::string &key, const Json &val,
                                                                 const google::protobuf::FieldDescriptor *field,
-                                                                Json &pb_json, uint32_t depth) {
+                                                                Json &pb_json, uint32_t depth,
+                                                                const std::set<std::string> &black_fields,
+                                                                bool enum_as_string) {
   if (field == nullptr || !field->is_repeated() || field->type() != FD::TYPE_MESSAGE || !val.is_array()) {
     return false;
   }
 
   const auto *sub_desc = field->message_type();
   Json pb_arr;
-  ConvertArrayFromVisual(val, pb_arr, sub_desc, depth + 1U);
+  ConvertArrayFromVisual(val, pb_arr, sub_desc, depth + 1U, black_fields, enum_as_string);
   pb_json[key] = pb_arr;
   return true;
 }
 
 void VisualJsonConverter::ProcessObjectFromVisual(const Json &visual_json, Json &pb_json,
-                                                  const google::protobuf::Descriptor *desc, uint32_t depth) {
+                                                  const google::protobuf::Descriptor *desc, uint32_t depth,
+                                                  const std::set<std::string> &black_fields, bool enum_as_string) {
   // FromVisual 逐字段分派，依次处理 map、message、repeated message、enum 和默认字段。
   pb_json = Json::object();
   for (auto it = visual_json.begin(); it != visual_json.end(); ++it) {
     const std::string &key = it.key();
+    if (ShouldPruneFromOmJson(key, black_fields)) {
+      continue;
+    }
     const auto *field = (desc != nullptr) ? desc->FindFieldByName(key) : nullptr;
     const auto &val = it.value();
 
     // 先还原 proto 复合字段：map、单个 message 字段、repeated message 数组字段。
-    if (ConvertMapFieldFromVisual(key, val, field, pb_json, depth + 1U)) {
+    if (ConvertMapFieldFromVisual(key, val, field, pb_json, depth + 1U, black_fields, enum_as_string)) {
       continue;
     }
-    if (ConvertMessageFieldFromVisual(key, val, field, pb_json, depth + 1U)) {
+    if (ConvertMessageFieldFromVisual(key, val, field, pb_json, depth + 1U, black_fields, enum_as_string)) {
       continue;
     }
-    if (ConvertRepeatedMessageFieldFromVisual(key, val, field, pb_json, depth + 1U)) {
+    if (ConvertRepeatedMessageFieldFromVisual(key, val, field, pb_json, depth + 1U, black_fields, enum_as_string)) {
       continue;
     }
 
     // enum 在 visual JSON 中是名称字符串，回转 protobuf JSON 时需要恢复成数值。
     if (field != nullptr && field->type() == FD::TYPE_ENUM && val.is_string()) {
+      if (enum_as_string) {
+        pb_json[key] = val;
+        continue;
+      }
       const auto *enum_desc = field->enum_type();
       const auto *evd = enum_desc->FindValueByName(val.get<std::string>());
       if (evd != nullptr) {
@@ -841,27 +909,31 @@ void VisualJsonConverter::ProcessObjectFromVisual(const Json &visual_json, Json 
 
     pb_json[key] = val;
   }
+  ApplyOmJsonFormat(pb_json, desc, black_fields, enum_as_string);
 }
 
 void VisualJsonConverter::FromVisualRecursive(const Json &visual_json, Json &pb_json,
-                                              const google::protobuf::Descriptor *desc, uint32_t depth) {
+                                              const google::protobuf::Descriptor *desc, uint32_t depth,
+                                              const std::set<std::string> &black_fields, bool enum_as_string) {
   if (depth > kMaxVisualJsonDepth) {
     throw std::runtime_error("visual JSON nesting is too deep");
   }
   if (IsMessageOfType(desc, "AttrDef")) {
     pb_json = WrapAttrDef(visual_json);
-    ConvertAttrDefFieldsFromVisual(pb_json, desc, depth + 1U);
+    ConvertAttrDefFieldsFromVisual(pb_json, desc, depth + 1U, black_fields, enum_as_string);
+    ApplyOmJsonFormat(pb_json, desc, black_fields, enum_as_string);
     return;
   }
   if (IsMessageOfType(desc, "ListValue")) {
     pb_json = WrapListValue(visual_json, desc);
-    ConvertListValueElementsFromVisual(pb_json, desc, depth + 1U);
+    ConvertListValueElementsFromVisual(pb_json, desc, depth + 1U, black_fields, enum_as_string);
+    ApplyOmJsonFormat(pb_json, desc, black_fields, enum_as_string);
     return;
   }
   if (visual_json.is_object()) {
-    ProcessObjectFromVisual(visual_json, pb_json, desc, depth + 1U);
+    ProcessObjectFromVisual(visual_json, pb_json, desc, depth + 1U, black_fields, enum_as_string);
   } else if (visual_json.is_array()) {
-    ConvertArrayFromVisual(visual_json, pb_json, desc, depth + 1U);
+    ConvertArrayFromVisual(visual_json, pb_json, desc, depth + 1U, black_fields, enum_as_string);
   } else {
     pb_json = visual_json;
   }
@@ -881,7 +953,9 @@ Status VisualJsonConverter::SerializeFromModelDef(const proto::ModelDef &model_d
   return SUCCESS;
 }
 
-Status VisualJsonConverter::LoadFromVisualJson(const std::string &visual_json_str, nlohmann::json &pb_json) {
+Status VisualJsonConverter::LoadFromVisualJson(const std::string &visual_json_str,
+                                               const std::set<std::string> &black_fields, nlohmann::json &pb_json,
+                                               bool enum_as_string) {
   GELOGI("[VisualJson] Loading visual JSON, size=%zu bytes", visual_json_str.size());
   nlohmann::json visual_json;
   try {
@@ -898,13 +972,18 @@ Status VisualJsonConverter::LoadFromVisualJson(const std::string &visual_json_st
     return FAILED;
   }
   try {
-    FromVisualRecursive(visual_json["model"], pb_json, proto::ModelDef::descriptor(), 0U);
+    FromVisualRecursive(visual_json["model"], pb_json, proto::ModelDef::descriptor(), 0U, black_fields, enum_as_string);
   } catch (const std::exception &e) {
     GELOGE(FAILED, "[LoadFromVisualJson] Failed to convert visual JSON: %s", e.what());
     return FAILED;
   }
   GELOGI("[VisualJson] LoadFromVisualJson done, pb_json size=%zu bytes", pb_json.dump().size());
   return SUCCESS;
+}
+
+Status VisualJsonConverter::LoadFromVisualJson(const std::string &visual_json_str, nlohmann::json &pb_json) {
+  const std::set<std::string> black_fields;
+  return LoadFromVisualJson(visual_json_str, black_fields, pb_json, false);
 }
 
 }  // namespace ge

@@ -56,6 +56,8 @@ void InitBasicModel(proto::ModelDef &model_def) {
   auto *other_attr = model_def.mutable_attr_groups()->mutable_other_group_def()->mutable_attr();
   (*other_attr)["other_attr_1"].set_s("other_value");
   (*other_attr)["other_attr_2"].set_i(456);
+  auto *shape_env = model_def.mutable_attr_groups()->add_attr_group_def()->mutable_shape_env_attr_group();
+  (*shape_env->mutable_symbol_to_value())["sym0"] = 64;
 }
 
 proto::OpDef *AddBasicOp(proto::ModelDef &model_def) {
@@ -230,6 +232,8 @@ void ExpectBasicModelJson(const nlohmann::json &model) {
   const auto &other_group_json = model["attr_groups"]["other_group_def"]["attr"];
   EXPECT_EQ(other_group_json["other_attr_1"]["s"], "other_value");
   EXPECT_EQ(other_group_json["other_attr_2"]["i"], 456);
+  const auto &shape_env_json = model["attr_groups"]["attr_group_def"][0]["shape_env_attr_group"];
+  EXPECT_EQ(shape_env_json["symbol_to_value"]["sym0"], 64);
   ASSERT_EQ(model["graph"].size(), 1);
   const auto &graph_json = model["graph"][0];
   EXPECT_EQ(graph_json["name"], "main_graph");

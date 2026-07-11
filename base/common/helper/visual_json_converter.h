@@ -16,6 +16,7 @@
 #define BASE_COMMON_HELPER_VISUAL_JSON_CONVERTER_H_
 
 #include <cstdint>
+#include <set>
 #include <string>
 #include "common/model/ge_model.h"
 #include "framework/common/ge_inner_error_codes.h"
@@ -35,6 +36,8 @@ class VisualJsonConverter {
   static Status SerializeFromModelDef(const proto::ModelDef &model_def, std::string &json);
   // visual.json to protobuf JSON, aligned with Pb2Json::Message2Json output.
   static Status LoadFromVisualJson(const std::string &visual_json_str, nlohmann::json &pb_json);
+  static Status LoadFromVisualJson(const std::string &visual_json_str, const std::set<std::string> &black_fields,
+                                   nlohmann::json &pb_json, bool enum_as_string);
 
  private:
   static Status BuildModelDefFromGeModel(const GeModelPtr &ge_model, proto::ModelDef &model_def);
@@ -70,18 +73,22 @@ class VisualJsonConverter {
   // FromVisual: visual.json to protobuf JSON.
   // visual JSON 的紧凑表达还原为 Pb2Json 风格的 protobuf JSON。
   static void FromVisualRecursive(const nlohmann::json &visual_json, nlohmann::json &pb_json,
-                                  const google::protobuf::Descriptor *desc, uint32_t depth);
+                                  const google::protobuf::Descriptor *desc, uint32_t depth,
+                                  const std::set<std::string> &black_fields, bool enum_as_string);
   static void ProcessObjectFromVisual(const nlohmann::json &visual_json, nlohmann::json &pb_json,
-                                      const google::protobuf::Descriptor *desc, uint32_t depth);
+                                      const google::protobuf::Descriptor *desc, uint32_t depth,
+                                      const std::set<std::string> &black_fields, bool enum_as_string);
   static bool ConvertMapFieldFromVisual(const std::string &key, const nlohmann::json &val,
                                         const google::protobuf::FieldDescriptor *field, nlohmann::json &pb_json,
-                                        uint32_t depth);
+                                        uint32_t depth, const std::set<std::string> &black_fields, bool enum_as_string);
   static bool ConvertMessageFieldFromVisual(const std::string &key, const nlohmann::json &val,
                                             const google::protobuf::FieldDescriptor *field, nlohmann::json &pb_json,
-                                            uint32_t depth);
+                                            uint32_t depth, const std::set<std::string> &black_fields,
+                                            bool enum_as_string);
   static bool ConvertRepeatedMessageFieldFromVisual(const std::string &key, const nlohmann::json &val,
                                                     const google::protobuf::FieldDescriptor *field,
-                                                    nlohmann::json &pb_json, uint32_t depth);
+                                                    nlohmann::json &pb_json, uint32_t depth,
+                                                    const std::set<std::string> &black_fields, bool enum_as_string);
   // visual value to AttrDef oneof wrapper.
   static nlohmann::json WrapAttrDef(const nlohmann::json &visual_value);
   static bool WrapTypedAttrDef(const nlohmann::json &visual_value, nlohmann::json &wrapped);
@@ -92,13 +99,16 @@ class VisualJsonConverter {
                                       const google::protobuf::Descriptor *list_desc);
   // ListValue 内嵌消息元素递归还原。
   static void ConvertListValueElementsFromVisual(nlohmann::json &wrapped, const google::protobuf::Descriptor *list_desc,
-                                                 uint32_t depth);
+                                                 uint32_t depth, const std::set<std::string> &black_fields,
+                                                 bool enum_as_string);
   // AttrDef oneof 内嵌消息递归还原。
   static void ConvertAttrDefFieldsFromVisual(nlohmann::json &wrapped, const google::protobuf::Descriptor *attr_desc,
-                                             uint32_t depth);
+                                             uint32_t depth, const std::set<std::string> &black_fields,
+                                             bool enum_as_string);
   // visual 数组元素递归还原。
   static void ConvertArrayFromVisual(const nlohmann::json &visual_json, nlohmann::json &pb_json,
-                                     const google::protobuf::Descriptor *desc, uint32_t depth);
+                                     const google::protobuf::Descriptor *desc, uint32_t depth,
+                                     const std::set<std::string> &black_fields, bool enum_as_string);
 };
 
 }  // namespace ge

@@ -989,6 +989,22 @@ void CreateMinimalOm2FileWithoutProto(const std::string &path) {
   ASSERT_EQ(mmAccess2(path.c_str(), M_F_OK), EOK);
 }
 
+std::string BuildVisualJsonWithFusionScope() {
+  ge::proto::OpDef fusion_op;
+  (*fusion_op.mutable_attr())["fusion_scope"].set_i(2);
+
+  JsonFile::json visual_json;
+  visual_json["format"] = "ge_visual_json";
+  visual_json["format_version"] = 1;
+  auto &model = visual_json["model"];
+  model["name"] = "st_group_model";
+  model["attr"]["fm"] = {{"type", "list_bytes"}, {"value", JsonFile::json::array({fusion_op.SerializeAsString()})}};
+  model["graph"] = JsonFile::json::array(
+      {{{"name", "main_graph"},
+        {"op", JsonFile::json::array({{{"name", "group_op"}, {"type", "GroupOp"}, {"stream_id", 7}}})}}});
+  return visual_json.dump();
+}
+
 void ConstructOm2IoTensors(std::vector<gert::Tensor> &input_tensors, std::vector<gert::Tensor> &output_tensors,
                            std::vector<gert::Tensor *> &inputs, std::vector<gert::Tensor *> &outputs) {
   input_tensors.resize(2U);
@@ -1200,6 +1216,8 @@ proto::ModelDef BuildVisualConverterCoverageModelDef() {
   FillVisualConverterComplexAttrs(op);
   FillVisualConverterListAttrs(op);
   FillVisualConverterTensorDescs(op);
+  auto *shape_env = model_def.mutable_attr_groups()->add_attr_group_def()->mutable_shape_env_attr_group();
+  (*shape_env->mutable_symbol_to_value())["st_sym"] = 128;
   return model_def;
 }
 
@@ -1463,6 +1481,8 @@ TEST_F(Om2St, VisualJsonConverter_Ok_SerializeRichModelDef) {
   ASSERT_TRUE(parsed.IsValid());
   const auto &raw = parsed.Raw();
   EXPECT_EQ(raw.at("format"), JsonFile::json("ge_visual_json"));
+  const auto &shape_env = raw.at("model").at("attr_groups").at("attr_group_def").at(0).at("shape_env_attr_group");
+  EXPECT_EQ(shape_env.at("symbol_to_value").at("st_sym"), JsonFile::json(128));
   const auto &op_json = raw.at("model").at("graph").at(0).at("op").at(0);
   EXPECT_FALSE(op_json.contains("src_name"));
   EXPECT_FALSE(op_json.contains("src_index"));
@@ -1679,6 +1699,29 @@ TEST_F(Om2St, ConvertOm2Model_Ok_ConvertMinimalVisualOm2ToJson) {
   ASSERT_FALSE(raw.at("graph").at(0).at("op").empty());
   ASSERT_FALSE(raw.at("graph").at(0).at("op").at(0).at("input_desc").empty());
   EXPECT_EQ(raw.at("graph").at(0).at("op").at(0).at("input_desc").at(0).at("dtype"), JsonFile::json("DT_FLOAT"));
+}
+
+TEST_F(Om2St, ConvertOm2Model_Ok_ConvertVisualOm2AddsGroupOpName) {
+  const std::string output_file = PathUtils::Join({test_work_dir, "group_visual_json.om2"});
+  const std::string json_file = PathUtils::Join({test_work_dir, "group_visual_json.json"});
+  const std::string visual_json = BuildVisualJsonWithFusionScope();
+  {
+    ZipArchiveWriter writer(output_file);
+    ASSERT_TRUE(writer.IsMemFileOpened());
+    const std::string manifest = R"({"om2_version":"0","model_num":1})";
+    ASSERT_TRUE(writer.WriteBytes("manifest.json", manifest.data(), manifest.size(), false));
+    ASSERT_TRUE(writer.WriteBytes("data/model_0/debug/ge_visual_00000000_graph_0.json", visual_json.data(),
+                                  visual_json.size(), true));
+    ASSERT_TRUE(writer.SaveModelDataToFile());
+  }
+
+  ASSERT_EQ(ConvertOm(output_file.c_str(), json_file.c_str(), true), SUCCESS);
+  JsonFile converted(json_file);
+  ASSERT_TRUE(converted.IsValid());
+  const auto &attrs = converted.Raw().at("graph").at(0).at("op").at(0).at("attr");
+  const auto *group_op_name = FindMapValue(attrs, "group_op_name");
+  ASSERT_NE(group_op_name, nullptr);
+  EXPECT_EQ(group_op_name->at("s"), JsonFile::json("group_op_ub_2_7"));
 }
 
 TEST_F(Om2St, ConvertOm2Model_Ok_ConvertLooseVisualOm2ToJson) {

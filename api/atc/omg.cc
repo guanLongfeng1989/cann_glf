@@ -999,90 +999,121 @@ FMK_FUNC_HOST_VISIBILITY void PrintModelInfo(ge::proto::ModelDef *model_def, uin
 }
 
 namespace {
-void RemoveBlackFields(Json &json, const std::set<std::string> &black_fields) {
-  if (json.is_object()) {
-    for (const auto &field : black_fields) {
-      (void)json.erase(field);
-    }
-    for (auto &item : json.items()) {
-      RemoveBlackFields(item.value(), black_fields);
-    }
+constexpr int32_t kJsonDumpNoIndent = -1;
+
+bool GetVisualFusionOpBytes(const nlohmann::json &visual_json, const nlohmann::json **fusion_op_bytes) {
+  if (!visual_json.is_object() || !visual_json.contains("model") || !visual_json["model"].is_object()) {
+    return false;
+  }
+  const auto &model = visual_json["model"];
+  if (!model.contains("attr") || !model["attr"].is_object()) {
+    return false;
+  }
+  const auto &attrs = model["attr"];
+  if (!attrs.contains(MODEL_ATTR_FUSION_MODEL_DEF) || !attrs[MODEL_ATTR_FUSION_MODEL_DEF].is_object()) {
+    return false;
+  }
+  const auto &fm_attr = attrs[MODEL_ATTR_FUSION_MODEL_DEF];
+  if (!fm_attr.contains("type") || !fm_attr["type"].is_string() || fm_attr["type"] != "list_bytes" ||
+      !fm_attr.contains("value") || !fm_attr["value"].is_array()) {
+    return false;
+  }
+  *fusion_op_bytes = &fm_attr["value"];
+  return true;
+}
+
+std::string GetVisualString(const nlohmann::json &json) {
+  return json.is_string() ? json.get<std::string>() : "";
+}
+
+int64_t GetVisualInt64(const nlohmann::json &json) {
+  return json.is_number_integer() ? json.get<int64_t>() : 0;
+}
+
+void SetVisualGroupOpName(nlohmann::json &op, const std::string &group_op_name) {
+  if (!op.contains("attr") || !op["attr"].is_object()) {
+    op["attr"] = nlohmann::json::object();
+  }
+  op["attr"]["group_op_name"] = group_op_name;
+}
+
+void SetVisualGroupOpNameByScope(nlohmann::json &op, uint64_t scope_id) {
+  const int64_t stream_id = op.contains("stream_id") ? GetVisualInt64(op["stream_id"]) : 0;
+  const uint16_t l1_id = ((scope_id & 0xFFFF0000U)) >> 16U;
+  if (l1_id != 0U) {
+    std::ostringstream group_name;
+    group_name << "group_op_l1_" << l1_id << "_" << stream_id;
+    SetVisualGroupOpName(op, group_name.str());
     return;
   }
-  if (json.is_array()) {
-    for (auto &item : json) {
-      RemoveBlackFields(item, black_fields);
-    }
+
+  const uint16_t ub_id = static_cast<uint16_t>(scope_id & 0xFFFFU);
+  if (ub_id != 0U) {
+    std::ostringstream group_name;
+    group_name << "group_op_ub_" << ub_id << "_" << stream_id;
+    SetVisualGroupOpName(op, group_name.str());
   }
 }
 
-void ConvertRepeatedEnumNumbersToNames(Json &value, const google::protobuf::FieldDescriptor *field) {
-  for (auto &elem : value) {
-    if (!elem.is_number_integer()) {
-      continue;
-    }
-    const auto *enum_value = field->enum_type()->FindValueByNumber(elem.get<int32_t>());
-    if (enum_value != nullptr) {
-      elem = enum_value->name();
-    }
-  }
-}
-
-void ConvertEnumNumbersToNames(Json &json, const google::protobuf::Descriptor *desc) {
-  if ((desc == nullptr) || !json.is_object()) {
+void GetGroupName(nlohmann::json &visual_json) {
+  const nlohmann::json *fusion_op_bytes = nullptr;
+  if (!GetVisualFusionOpBytes(visual_json, &fusion_op_bytes)) {
     return;
   }
-  for (auto &item : json.items()) {
-    const auto *field = desc->FindFieldByName(item.key());
-    if (field == nullptr) {
+  auto &model = visual_json["model"];
+  if (!model.contains("graph") || !model["graph"].is_array()) {
+    return;
+  }
+
+  int32_t fusion_op_index = 0;
+  for (auto &graph : model["graph"]) {
+    if (!graph.is_object() || !graph.contains("op") || !graph["op"].is_array()) {
       continue;
     }
-    auto &value = item.value();
-    if (field->is_repeated()) {
-      if (!value.is_array()) {
+    for (auto &op : graph["op"]) {
+      const std::string bt = (fusion_op_bytes->size() <= static_cast<size_t>(fusion_op_index))
+                                 ? ""
+                                 : GetVisualString((*fusion_op_bytes)[static_cast<size_t>(fusion_op_index++)]);
+      if (bt.empty()) {
+        GELOGW("Fusion op list bt is empty");
+        return;
+      }
+
+      proto::OpDef fusion_op_def;
+      (void)(fusion_op_def.ParseFromArray(bt.data(), bt.size()));
+      auto fusion_attr_map = fusion_op_def.mutable_attr();
+      auto fusion_iter = fusion_attr_map->find(kScopeIdAttr);
+      if (fusion_iter == fusion_attr_map->end()) {
         continue;
       }
-      if (field->type() == google::protobuf::FieldDescriptor::TYPE_MESSAGE) {
-        for (auto &elem : value) {
-          ConvertEnumNumbersToNames(elem, field->message_type());
-        }
-      } else if (field->type() == google::protobuf::FieldDescriptor::TYPE_ENUM) {
-        ConvertRepeatedEnumNumbersToNames(value, field);
-      }
-      continue;
-    }
-    if (field->type() == google::protobuf::FieldDescriptor::TYPE_MESSAGE) {
-      ConvertEnumNumbersToNames(value, field->message_type());
-      continue;
-    }
-    if ((field->type() == google::protobuf::FieldDescriptor::TYPE_ENUM) && value.is_number_integer()) {
-      const auto *enum_value = field->enum_type()->FindValueByNumber(value.get<int32_t>());
-      if (enum_value != nullptr) {
-        value = enum_value->name();
-      }
+
+      SetVisualGroupOpNameByScope(op, static_cast<uint64_t>(fusion_iter->second.i()));
     }
   }
 }
 
 // 将 OM2 包内的 visual JSON 转成与 OM --json 一致的 JSON 结构。
 // OM2 包      -> ExtractVisualJson          -> visual JSON 字符串
-// visual JSON -> LoadFromVisualJson         -> protobuf JSON，字段名与 proto 对齐
-// protobuf JSON -> RemoveBlackFields        -> 去掉内部调试字段，与 OM 输出对齐
-// protobuf JSON -> ConvertEnumNumbersToNames -> enum 数值转 enum 名称，与 OM 输出对齐
-// protobuf JSON -> SaveJsonToFile           -> 最终 JSON 文件
+// visual JSON -> LoadFromVisualJson -> 与 OM --json 对齐，递归过滤黑名单字段并输出 enum 名称
+// OM JSON     -> SaveJsonToFile     -> 最终 JSON 文件
 domi::Status ConvertOm2ToJson(const ModelData &model, const char *json_file) {
   std::string visual_json_str;
   GE_ASSERT_SUCCESS(Om2PackageHelper::ExtractVisualJson(model.model_data, model.model_len, visual_json_str),
                     "[OM2] Failed to extract visual JSON from OM2 archive");
 
-  Json pb_json;
-  GE_ASSERT_SUCCESS(VisualJsonConverter::LoadFromVisualJson(visual_json_str, pb_json),
-                    "[OM2] Failed to load visual JSON");
+  nlohmann::json visual_json;
+  try {
+    visual_json = nlohmann::json::parse(visual_json_str);
+  } catch (const std::exception &e) {
+    GELOGE(FAILED, "[OM2] Failed to parse visual JSON: %s", e.what());
+    return FAILED;
+  }
+  GetGroupName(visual_json);
+  visual_json_str = visual_json.dump(kJsonDumpNoIndent, ' ', false, nlohmann::json::error_handler_t::replace);
 
-  // OM 路径会经过 Pb2Json::Message2Json，里面会过滤黑名单字段，并在 enum_as_string=true 时把
-  // enum 数值转成名称。OM2 从 visual JSON 回转后也补齐这两步，保证 --json 输出对齐。
-  RemoveBlackFields(pb_json, kOmBlackFields);
-  ConvertEnumNumbersToNames(pb_json, ge::proto::ModelDef::descriptor());
+  Json pb_json;
+  GE_ASSERT_SUCCESS(VisualJsonConverter::LoadFromVisualJson(visual_json_str, kOmBlackFields, pb_json, true),
+                    "[OM2] Failed to load visual JSON");
 
   GE_ASSERT_SUCCESS(ModelSaver::SaveJsonToFile(json_file, pb_json), "[OM2] Failed to save JSON to %s", json_file);
 

@@ -860,6 +860,22 @@ const nlohmann::json *FindMapValue(const nlohmann::json &entries, const std::str
   }
   return nullptr;
 }
+
+std::string BuildVisualJsonWithFusionScope() {
+  ge::proto::OpDef fusion_op;
+  (*fusion_op.mutable_attr())["fusion_scope"].set_i(2);
+
+  nlohmann::json visual_json;
+  visual_json["format"] = "ge_visual_json";
+  visual_json["format_version"] = 1;
+  auto &model = visual_json["model"];
+  model["name"] = "group_model";
+  model["attr"]["fm"] = {{"type", "list_bytes"}, {"value", nlohmann::json::array({fusion_op.SerializeAsString()})}};
+  model["graph"] = nlohmann::json::array(
+      {{{"name", "main_graph"},
+        {"op", nlohmann::json::array({{{"name", "group_op"}, {"type", "GroupOp"}, {"stream_id", 7}}})}}});
+  return visual_json.dump();
+}
 }  // namespace
 
 TEST_F(UtestOmg, ConvertOm_Ok_Om2ToJson) {
@@ -940,12 +956,29 @@ TEST_F(UtestOmg, ConvertOm_Ok_Om2EnumNumbersConvertedToNames) {
   ASSERT_TRUE(attrs.is_array());
   const auto *list_dt = FindMapValue(attrs, "list_dt");
   ASSERT_NE(list_dt, nullptr);
-  EXPECT_EQ((*list_dt)["list"]["dt"][0], 1);
-  EXPECT_EQ((*list_dt)["list"]["dt"][1], 7);
+  EXPECT_EQ((*list_dt)["list"]["dt"][0], "DT_FLOAT");
+  EXPECT_EQ((*list_dt)["list"]["dt"][1], "DT_INT32");
   const auto *tensor_attr = FindMapValue(attrs, "tensor_attr");
   ASSERT_NE(tensor_attr, nullptr);
   EXPECT_EQ((*tensor_attr)["t"]["desc"]["dtype"], "DT_FLOAT");
   system("rm -rf ./ut_om2_enum.om2 ./ut_om2_enum.json");
+}
+
+TEST_F(UtestOmg, ConvertOm_Ok_Om2VisualJsonAddsGroupOpName) {
+  const std::string om2_path = "./ut_om2_group.om2";
+  const std::string json_path = "./ut_om2_group.json";
+  ASSERT_FALSE(CreateMinimalOm2File(om2_path, BuildVisualJsonWithFusionScope()).empty());
+
+  EXPECT_EQ(ConvertOm(om2_path.c_str(), json_path.c_str(), true), SUCCESS);
+
+  std::ifstream f(json_path);
+  ASSERT_TRUE(f.good());
+  nlohmann::json json;
+  ASSERT_NO_THROW(f >> json);
+  const auto *group_op_name = FindMapValue(json["graph"][0]["op"][0]["attr"], "group_op_name");
+  ASSERT_NE(group_op_name, nullptr);
+  EXPECT_EQ((*group_op_name)["s"], "group_op_ub_2_7");
+  system("rm -rf ./ut_om2_group.om2 ./ut_om2_group.json");
 }
 
 TEST_F(UtestOmg, ConvertOm_Fail_Om2NotConvertToJson) {
