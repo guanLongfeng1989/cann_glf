@@ -136,13 +136,14 @@ Status SerializeModelMeta(const gert::Om2ModelData &model_data,
   for (const auto &desc : model_data.model_meta.input_desc) {
     JsonFile input_info;
     (void)input_info.Set("name", desc.GetName());
+    (void)input_info.Set("index", desc.GetIndex());
     (void)input_info.Set("shape", desc.GetShape());
+    (void)input_info.Set("shape_v2", desc.GetShapeV2());
     (void)input_info.Set("data_type", TypeUtils::DataTypeToSerialString(desc.GetDataType()));
     (void)input_info.Set("format", TypeUtils::FormatToSerialString(desc.GetFormat()));
     (void)input_info.Set("size", desc.GetSize());
-    if (!desc.GetShapeRange().empty()) {
-      (void)input_info.Set("shape_range", desc.GetShapeRange());
-    }
+    (void)input_info.Set("shape_range", desc.GetShapeRange());
+    (void)input_info.Set("origin_input_dims", desc.GetOriginInputDims());
     input_json_array.push_back(input_info.Raw());
   }
 
@@ -150,13 +151,12 @@ Status SerializeModelMeta(const gert::Om2ModelData &model_data,
   for (const auto &desc : model_data.model_meta.output_desc) {
     JsonFile output_info;
     (void)output_info.Set("name", desc.GetName());
+    (void)output_info.Set("index", desc.GetIndex());
     (void)output_info.Set("shape", desc.GetShape());
     (void)output_info.Set("data_type", TypeUtils::DataTypeToSerialString(desc.GetDataType()));
     (void)output_info.Set("format", TypeUtils::FormatToSerialString(desc.GetFormat()));
     (void)output_info.Set("size", desc.GetSize());
-    if (!desc.GetShapeRange().empty()) {
-      (void)output_info.Set("shape_range", desc.GetShapeRange());
-    }
+    (void)output_info.Set("shape_range", desc.GetShapeRange());
     output_json_array.push_back(output_info.Raw());
   }
 
@@ -170,7 +170,6 @@ Status SerializeModelMeta(const gert::Om2ModelData &model_data,
   (void)model_meta_info.Set("zero_copy_size", model_data.model_meta.zero_copy_size);
   (void)model_meta_info.Set("name", model_data.model_meta.model_name);
   (void)model_meta_info.Set("root_graph_name", model_data.model_meta.root_graph_name);
-  (void)model_meta_info.Set("origin_input_dims", model_data.model_meta.origin_input_dims);
 
   const auto model_meta_info_str = model_meta_info.Dump();
   const auto model_meta_entry_path =
@@ -253,6 +252,15 @@ Status ParseTensorDescFromJson(const JsonFile::json &j, ge::Om2TensorDesc &desc)
   }
   if (j.contains("shape_range")) {
     desc.SetShapeRange(j["shape_range"].get<std::vector<std::pair<int64_t, int64_t>>>());
+  }
+  if (j.contains("index")) {
+    desc.SetIndex(j["index"].get<int32_t>());
+  }
+  if (j.contains("shape_v2")) {
+    desc.SetShapeV2(j["shape_v2"].get<std::vector<int64_t>>());
+  }
+  if (j.contains("origin_input_dims")) {
+    desc.SetOriginInputDims(j["origin_input_dims"].get<std::vector<int64_t>>());
   }
   return SUCCESS;
 }
@@ -419,7 +427,17 @@ Status DeserializeModelMeta(const SimpleZipArchiveReader &reader,
     for (const auto &input_j : inputs_json) {
       Om2TensorDesc desc;
       GE_ASSERT_SUCCESS(ParseTensorDescFromJson(input_j, desc));
+      GE_ASSERT_TRUE(!desc.GetShapeV2().empty(),
+                     "[OM2] model_meta.json input '%s' missing shape_v2", desc.GetName().c_str());
       model_data.model_meta.input_desc.push_back(desc);
+      if (!desc.GetOriginInputDims().empty()) {
+        model_data.model_meta.origin_input_dims.push_back(desc.GetOriginInputDims());
+      }
+    }
+    for (const auto &desc : model_data.model_meta.input_desc) {
+      Om2TensorDesc desc_v2 = desc;
+      desc_v2.SetShape(desc.GetShapeV2());
+      model_data.model_meta.input_desc_v2.push_back(desc_v2);
     }
   }
 
@@ -430,6 +448,7 @@ Status DeserializeModelMeta(const SimpleZipArchiveReader &reader,
       GE_ASSERT_SUCCESS(ParseTensorDescFromJson(output_j, desc));
       model_data.model_meta.output_desc.push_back(desc);
     }
+    model_data.model_meta.output_desc_v2 = model_data.model_meta.output_desc;
   }
 
   (void)json_file.Get("dynamic_output_shape", model_data.model_meta.dynamic_output_shape);

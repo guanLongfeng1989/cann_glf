@@ -895,12 +895,12 @@ Status Om2PackageHelper::BuildModelMeta(const GeModelPtr &ge_model, gert::Om2Mod
 
   // Build input descriptors
   for (const auto &[index, op_desc] : io_nodes.input_ops) {
-    (void)index;
     const auto &tensor_desc = op_desc->GetInputDescPtr(0);
     GE_ASSERT_NOTNULL(tensor_desc);
 
     ge::Om2TensorDesc desc;
     desc.SetName(op_desc->GetName());
+    desc.SetIndex(static_cast<int32_t>(index));
     desc.SetDataType(tensor_desc->GetDataType());
     desc.SetFormat(tensor_desc->GetFormat());
     desc.SetShape(tensor_desc->GetShape().GetDims());
@@ -922,7 +922,7 @@ Status Om2PackageHelper::BuildModelMeta(const GeModelPtr &ge_model, gert::Om2Mod
     } else {
       model_input_dims = tensor_desc->GetShape().GetDims();
     }
-    desc.SetShape(model_input_dims);
+    desc.SetShapeV2(model_input_dims);
 
     std::vector<std::pair<int64_t, int64_t>> range;
     if (tensor_desc->GetShapeRange(range) == SUCCESS) {
@@ -932,8 +932,10 @@ Status Om2PackageHelper::BuildModelMeta(const GeModelPtr &ge_model, gert::Om2Mod
     std::vector<int64_t> origin_input_dims;
     if (op_desc->HasAttr(ATTR_MBATCH_ORIGIN_INPUT_DIMS) &&
         AttrUtils::GetListInt(op_desc, ATTR_MBATCH_ORIGIN_INPUT_DIMS, origin_input_dims)) {
+      desc.SetOriginInputDims(origin_input_dims);
       model_meta.origin_input_dims.push_back(origin_input_dims);
     } else {
+      desc.SetOriginInputDims(tensor_desc->GetShape().GetDims());
       model_meta.origin_input_dims.push_back(tensor_desc->GetShape().GetDims());
     }
 
@@ -966,9 +968,9 @@ Status Om2PackageHelper::BuildModelMeta(const GeModelPtr &ge_model, gert::Om2Mod
 
       ge::Om2TensorDesc desc;
       desc.SetName(output_name);
+      desc.SetIndex(static_cast<int32_t>(i));
       desc.SetDataType(tensor_desc->GetDataType());
       desc.SetFormat(tensor_desc->GetFormat());
-      desc.SetShape(tensor_desc->GetShape().GetDims());
 
       int64_t tensor_size = 0;
       if (AttrUtils::GetInt(tensor_desc, ATTR_NAME_SPECIAL_OUTPUT_SIZE, tensor_size) && (tensor_size > 0)) {

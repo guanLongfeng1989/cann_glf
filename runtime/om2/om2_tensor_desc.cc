@@ -38,6 +38,18 @@ void Om2TensorDesc::SetSize(size_t size) {
   size_ = size;
 }
 
+void Om2TensorDesc::SetIndex(int32_t index) {
+  index_ = index;
+}
+
+void Om2TensorDesc::SetShapeV2(const std::vector<int64_t> &dims) {
+  shape_v2_ = dims;
+}
+
+void Om2TensorDesc::SetOriginInputDims(const std::vector<int64_t> &dims) {
+  origin_input_dims_ = dims;
+}
+
 DataType Om2TensorDesc::GetDataType() const {
   return data_type_;
 }
@@ -60,6 +72,18 @@ const std::vector<std::pair<int64_t, int64_t>> &Om2TensorDesc::GetShapeRange() c
 
 size_t Om2TensorDesc::GetSize() const {
   return size_;
+}
+
+int32_t Om2TensorDesc::GetIndex() const {
+  return index_;
+}
+
+const std::vector<int64_t> &Om2TensorDesc::GetShapeV2() const {
+  return shape_v2_;
+}
+
+const std::vector<int64_t> &Om2TensorDesc::GetOriginInputDims() const {
+  return origin_input_dims_;
 }
 
 int64_t Om2TensorDesc::GetElementNum() const {

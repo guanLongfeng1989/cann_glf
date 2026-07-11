@@ -37,6 +37,9 @@ class VISIBILITY_EXPORT Om2TensorDesc {
   void SetName(const std::string &name);
   void SetShapeRange(const std::vector<std::pair<int64_t, int64_t>> &shape_range);
   void SetSize(size_t size);
+  void SetIndex(int32_t index);
+  void SetShapeV2(const std::vector<int64_t> &dims);
+  void SetOriginInputDims(const std::vector<int64_t> &dims);
 
   // Getters
   DataType GetDataType() const;
@@ -45,6 +48,9 @@ class VISIBILITY_EXPORT Om2TensorDesc {
   const std::string &GetName() const;
   const std::vector<std::pair<int64_t, int64_t>> &GetShapeRange() const;
   size_t GetSize() const;
+  int32_t GetIndex() const;
+  const std::vector<int64_t> &GetShapeV2() const;
+  const std::vector<int64_t> &GetOriginInputDims() const;
 
   // Additional getters for compatibility
   Format GetOriginFormat() const;
@@ -61,6 +67,9 @@ class VISIBILITY_EXPORT Om2TensorDesc {
   std::string name_;
   std::vector<std::pair<int64_t, int64_t>> shape_range_;
   size_t size_;
+  int32_t index_ = -1;
+  std::vector<int64_t> shape_v2_;
+  std::vector<int64_t> origin_input_dims_;
 };
 
 }  // namespace ge
