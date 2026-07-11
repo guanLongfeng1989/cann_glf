@@ -31,11 +31,67 @@
 #include "executor/ge_executor.h"
 #include "graph_metadef/common/ge_common/util.h"
 #include "graph/custom_op_factory.h"
+#include "common/om2/om2_model_data.h"
+#include "common/om2/om2_utils.h"
+#include "common/memory/tensor_trans_utils.h"
 
 using namespace std;
 
 namespace ge {
 namespace {
+class EnvValueGuard {
+ public:
+  explicit EnvValueGuard(const char *name) : name_(name) {
+    const char *value = std::getenv(name_.c_str());
+    if (value != nullptr) {
+      old_value_ = value;
+      had_value_ = true;
+    }
+  }
+
+  ~EnvValueGuard() {
+    if (had_value_) {
+      (void)setenv(name_.c_str(), old_value_.c_str(), 1);
+    } else {
+      (void)unsetenv(name_.c_str());
+    }
+  }
+
+ private:
+  std::string name_;
+  std::string old_value_;
+  bool had_value_ = false;
+};
+
+void EnableOm2OnlineMode() {
+  ASSERT_EQ(setenv("ENABLE_RUNTIME_OM2", "1", 1), 0);
+}
+
+gert::Om2ModelData MakeMinimalOm2ModelData(size_t work_size = 1024U,
+                                           size_t tensor_size = 16U) {
+  gert::Om2ModelData model_data;
+  model_data.model_meta.model_name = "om2_ut_model";
+  model_data.model_meta.root_graph_name = "test_graph";
+  model_data.model_meta.work_size = work_size;
+
+  ge::Om2TensorDesc input_desc;
+  input_desc.SetName("input0");
+  input_desc.SetDataType(DT_FLOAT);
+  input_desc.SetFormat(FORMAT_ND);
+  input_desc.SetShape({1, 4});
+  input_desc.SetSize(tensor_size);
+  model_data.model_meta.input_desc.emplace_back(input_desc);
+
+  ge::Om2TensorDesc output_desc;
+  output_desc.SetName("output0");
+  output_desc.SetDataType(DT_FLOAT);
+  output_desc.SetFormat(FORMAT_ND);
+  output_desc.SetShape({1, 4});
+  output_desc.SetSize(tensor_size);
+  model_data.model_meta.output_desc.emplace_back(output_desc);
+  return model_data;
+}
+
 class ExternalAllocatorUtStub : public Allocator {
  public:
   MemBlock *Malloc(size_t size) override {
@@ -1526,4 +1582,68 @@ TEST_F(UtestModelExecutorTest, MallocAndFreeFixedFeatureMemoryIfNeed_UserHasSetF
   EXPECT_TRUE(ge_root_model->GetFixedFeatureMemory().empty());
   ExternalAllocatorManager::DeleteExternalAllocator(rtStream_t(0x1));
 }
+
+// ============================================================================
+// OM2 Online Mode Tests
+// ============================================================================
+
+TEST_F(UtestModelExecutorTest, Om2Mode_EnvNotSet_IsFalse) {
+  unsetenv("ENABLE_RUNTIME_OM2");
+  EXPECT_FALSE(IsOm2OnlineMode());
+}
+
+TEST_F(UtestModelExecutorTest, Om2Mode_EnvSetToOne_IsTrue) {
+  setenv("ENABLE_RUNTIME_OM2", "1", 1);
+  EXPECT_TRUE(IsOm2OnlineMode());
+  unsetenv("ENABLE_RUNTIME_OM2");
+}
+
+TEST_F(UtestModelExecutorTest, Om2Mode_DynamicSwitch) {
+  unsetenv("ENABLE_RUNTIME_OM2");
+  EXPECT_FALSE(IsOm2OnlineMode());
+
+  setenv("ENABLE_RUNTIME_OM2", "1", 1);
+  EXPECT_TRUE(IsOm2OnlineMode());
+
+  unsetenv("ENABLE_RUNTIME_OM2");
+  EXPECT_FALSE(IsOm2OnlineMode());
+}
+
+TEST_F(UtestModelExecutorTest, Om2Mode_NonOneValues_AreFalse) {
+  setenv("ENABLE_RUNTIME_OM2", "0", 1);
+  EXPECT_FALSE(IsOm2OnlineMode());
+
+  setenv("ENABLE_RUNTIME_OM2", "true", 1);
+  EXPECT_FALSE(IsOm2OnlineMode());
+
+  setenv("ENABLE_RUNTIME_OM2", "", 1);
+  EXPECT_FALSE(IsOm2OnlineMode());
+
+  unsetenv("ENABLE_RUNTIME_OM2");
+}
+
+TEST_F(UtestModelExecutorTest, RunGraphWithStreamOm2_ConvertsCallerOutputsToGertOutputs) {
+  GeTensorDesc desc(GeShape({1, 4}), FORMAT_ND, DT_FLOAT);
+  desc.SetPlacement(kPlacementDevice);
+  GeTensor output(desc);
+  std::vector<uint8_t> data(16U, 0U);
+  ASSERT_EQ(output.SetData(data.data(), data.size()), SUCCESS);
+
+  std::vector<GeTensor> ge_outputs{output};
+  std::vector<gert::Tensor> gert_outputs;
+  ASSERT_EQ(TensorTransUtils::GeTensors2GertTensors(ge_outputs, gert_outputs), SUCCESS);
+
+  ASSERT_EQ(gert_outputs.size(), 1U);
+  EXPECT_NE(gert_outputs[0].GetAddr(), nullptr);
+  EXPECT_EQ(gert_outputs[0].GetSize(), data.size());
+}
+
+TEST_F(UtestModelExecutorTest, DumpDebugJSONPrint_ReturnsUnsupportedInOm2Mode) {
+  EnvValueGuard guard("ENABLE_RUNTIME_OM2");
+  EnableOm2OnlineMode();
+  ModelExecutor model_executor;
+  AscendString json_result;
+  EXPECT_EQ(model_executor.DumpDebugJSONPrint(1U, 1U, 0U, json_result), GE_GRAPH_UNSUPPORTED);
+}
+
 }  // namespace ge

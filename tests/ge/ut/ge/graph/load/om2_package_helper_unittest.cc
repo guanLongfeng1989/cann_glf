@@ -898,13 +898,8 @@ TEST_F(Om2PackageHelperUt, SaveOpAttrJson_WithAttr_GenValidOpAttrJson) {
   EXPECT_TRUE(op_attr.contains("_datadump_original_op_names"));
 
   const auto &attr_value = op_attr.at("_datadump_original_op_names");
-  EXPECT_EQ(attr_value.at("type"), JsonFile::json("LIST_STRING"));
-  EXPECT_TRUE(attr_value.at("value").is_array());
-
-  const auto &value_array = attr_value.at("value");
-  EXPECT_EQ(value_array.size(), 2U);
-  EXPECT_EQ(value_array[0], JsonFile::json("original_op1"));
-  EXPECT_EQ(value_array[1], JsonFile::json("original_op2"));
+  EXPECT_TRUE(attr_value.is_string());
+  EXPECT_EQ(attr_value.get<std::string>(), "[12]original_op1[12]original_op2");
 }
 
 TEST_F(Om2PackageHelperUt, SaveOpAttrJson_NoAttr_GenEmptyOpAttrJson) {
@@ -973,12 +968,12 @@ TEST_F(Om2PackageHelperUt, SaveOpAttrJson_EmptyOriginalOpNames_GenValidOpAttrJso
   const JsonFile op_attr_json(reinterpret_cast<const uint8_t *>(op_attr_buf.get()), op_attr_size);
   ASSERT_TRUE(op_attr_json.IsValid());
 
-  // 验证value为空数组 []
+  // 验证value为空编码字符串
   const auto &raw_json = op_attr_json.Raw();
   EXPECT_TRUE(raw_json.contains("add1"));
   const auto &attr_value = raw_json.at("add1").at("_datadump_original_op_names");
-  EXPECT_TRUE(attr_value.at("value").is_array());
-  EXPECT_EQ(attr_value.at("value").size(), 0U);
+  EXPECT_TRUE(attr_value.is_string());
+  EXPECT_EQ(attr_value.get<std::string>(), "");
 }
 
 TEST_F(Om2PackageHelperUt, SaveCustAICpuKernels_Ok_SingleKernel) {

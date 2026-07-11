@@ -1142,6 +1142,34 @@ TEST_F(Om2ModelExecutorUt, load_ok) {
   EXPECT_EQ(executor.Load(model_data_holder.model_data, load_arg, 1U), SUCCESS);
 }
 
+TEST_F(Om2ModelExecutorUt, load_uses_external_work_ptr_when_size_is_enough) {
+  auto model_data_holder = LoadValidModelData();
+  gert::Om2ModelExecutor executor;
+  auto load_arg = MakeOm2LoadArg();
+  std::vector<uint8_t> external_work(4096U, 0U);
+  load_arg.work_ptr = external_work.data();
+  load_arg.work_size = external_work.size();
+
+  EnvValueGuard guard_mode("OM2_EXPECT_WORK_PTR_MODE");
+  EnvValueGuard guard_value("OM2_EXPECT_WORK_PTR_VALUE");
+  ASSERT_EQ(setenv("OM2_EXPECT_WORK_PTR_MODE", "EQUAL", 1), 0);
+  const std::string expected_ptr = PtrToHexString(external_work.data());
+  ASSERT_EQ(setenv("OM2_EXPECT_WORK_PTR_VALUE", expected_ptr.c_str(), 1), 0);
+
+  EXPECT_EQ(executor.Load(model_data_holder.model_data, load_arg, 1U), SUCCESS);
+}
+
+TEST_F(Om2ModelExecutorUt, load_fails_when_external_work_size_is_too_small) {
+  auto model_data_holder = LoadValidModelData();
+  gert::Om2ModelExecutor executor;
+  auto load_arg = MakeOm2LoadArg();
+  std::vector<uint8_t> external_work(1U, 0U);
+  load_arg.work_ptr = external_work.data();
+  load_arg.work_size = external_work.size();
+
+  EXPECT_NE(executor.Load(model_data_holder.model_data, load_arg, 1U), SUCCESS);
+}
+
 TEST_F(Om2ModelExecutorUt, load_runtime_so_without_creating_workspace) {
   auto model_data_holder = LoadValidModelData();
   const std::string ascend_work_path = PathUtils::Join({test_work_dir_, "load_without_workspace"});
@@ -1599,14 +1627,7 @@ TEST_F(Om2ModelExecutorUt, get_mem_and_weight_size_from_mem_ok) {
 
 // 辅助函数：生成带属性的op_attr.json
 static std::string MakeOpAttrJson() {
-  return R"({
-    "test_op": {
-      "_datadump_original_op_names": {
-        "type": "LIST_STRING",
-        "value": ["original_op1", "original_op2"]
-      }
-    }
-  })";
+  return R"({"test_op":{"_datadump_original_op_names":"[12]original_op1[12]original_op2"}})";
 }
 
 // 辅助函数：生成空op_attr.json
@@ -1621,24 +1642,7 @@ static std::string MakeInvalidOpAttrJson() {
 
 // 辅助函数：生成多个算子属性的op_attr.json
 static std::string MakeMultipleOpAttrJson() {
-  return R"({
-    "op1": {
-      "_datadump_original_op_names": {
-        "type": "LIST_STRING",
-        "value": ["orig1", "orig2"]
-      },
-      "_another_attr": {
-        "type": "STRING",
-        "value": "test_value"
-      }
-    },
-    "op2": {
-      "_datadump_original_op_names": {
-        "type": "LIST_STRING",
-        "value": ["orig3"]
-      }
-    }
-  })";
+  return R"({"op1":{"_datadump_original_op_names":"[5]orig1[5]orig2","_another_attr":"test_value"},"op2":{"_datadump_original_op_names":"[5]orig3"}})";
 }
 
 TEST_F(Om2ModelExecutorUt, GetOpAttr_ValidOpAttrJson_ReturnsParsedMap) {
