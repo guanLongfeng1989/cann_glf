@@ -32,7 +32,7 @@ class PerfParamTableV1 : public PerfParamTable {
 class TilingScheduleConfigTableV1 : public TilingScheduleConfigTable {
  public:
   [[nodiscard]] bool IsEnableBlockLoopAutoTune() const override {
-    return true;
+    return false;
   }
   [[nodiscard]] bool IsEnableCacheLineCheck() const override {
     return false;

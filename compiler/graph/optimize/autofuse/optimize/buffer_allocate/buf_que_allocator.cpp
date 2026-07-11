@@ -19,6 +19,7 @@
 #include "attribute_group/attr_group_symbolic_desc.h"
 #include "platform/platform_factory.h"
 #include "mem_reuse_manager.h"
+#include "task_generator/reduce_schedule_case_generator.h"
 
 using namespace ge::ascir_op;
 using namespace ge::ops;
@@ -440,6 +441,11 @@ Status BufQueAllocator::InitTensorInfo(ge::AscGraph &graph, TensorInfoMap &tenso
   bool is_reduce_after = false;
   bool is_cube_none_db = false;
   if (graph.GetName().find("non_db") != std::string::npos) {
+    is_cube_none_db = true;
+  }
+  ReducePartitionCaseGenerator generator;
+  auto norm_loops = generator.FindNormLoops(graph);
+  if (!norm_loops.empty()) {
     is_cube_none_db = true;
   }
   for (const auto &node : graph.GetAllNodes()) {
