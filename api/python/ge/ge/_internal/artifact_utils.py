@@ -18,9 +18,21 @@ import importlib.util
 import json
 import platform
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
-from typing import Iterable
+from typing import Callable, Iterable, Optional
+
+
+@dataclass(frozen=True)
+class PythonArtifact:
+    root: Path
+    manifest_path: Path
+    python_tag: str
+    platform_tag: str
+    abi: int
+    native_path: Path
+    bridge_path: Optional[Path] = None
 
 
 def current_python_tag() -> str:
@@ -45,6 +57,70 @@ def iter_manifest_paths(root: Path) -> Iterable[Path]:
 
 def load_manifest_json(manifest_path: Path) -> dict:
     return json.loads(manifest_path.read_text(encoding="utf-8"))
+
+
+def _load_artifact_manifest(
+    manifest_path: Path, abi_key: str, require_bridge: bool
+) -> Optional[PythonArtifact]:
+    try:
+        manifest = load_manifest_json(manifest_path)
+        artifacts = manifest["artifacts"]
+        native_path = (manifest_path.parent / artifacts["native"]).resolve()
+        bridge_path = (
+            (manifest_path.parent / artifacts["bridge"]).resolve()
+            if require_bridge
+            else None
+        )
+        artifact = PythonArtifact(
+            root=manifest_path.parent.resolve(),
+            manifest_path=manifest_path.resolve(),
+            python_tag=manifest["python_tag"],
+            platform_tag=manifest["platform"],
+            abi=int(manifest[abi_key]),
+            native_path=native_path,
+            bridge_path=bridge_path,
+        )
+    except (KeyError, TypeError, ValueError, OSError):
+        return None
+    if not artifact.native_path.is_file():
+        return None
+    if require_bridge and (
+        artifact.bridge_path is None or not artifact.bridge_path.is_file()
+    ):
+        return None
+    return artifact
+
+
+def load_native_artifact_manifest(manifest_path: Path) -> Optional[PythonArtifact]:
+    return _load_artifact_manifest(manifest_path, "native_abi", False)
+
+
+def load_bridge_artifact_manifest(manifest_path: Path) -> Optional[PythonArtifact]:
+    return _load_artifact_manifest(manifest_path, "bridge_abi", True)
+
+
+def iter_artifacts(
+    root: Path, load_manifest: Callable[[Path], Optional[PythonArtifact]]
+) -> Iterable[PythonArtifact]:
+    for manifest_path in iter_manifest_paths(root):
+        artifact = load_manifest(manifest_path)
+        if artifact is not None:
+            yield artifact
+
+
+def find_compatible_artifact(
+    artifacts: Iterable[PythonArtifact], abi_version: int
+) -> Optional[PythonArtifact]:
+    python_tag = current_python_tag()
+    platform_tag = current_platform_tag()
+    for artifact in artifacts:
+        if (
+            artifact.python_tag == python_tag
+            and artifact.platform_tag == platform_tag
+            and artifact.abi == abi_version
+        ):
+            return artifact
+    return None
 
 
 def load_module_from_path(module_name: str, module_path: Path) -> ModuleType:
