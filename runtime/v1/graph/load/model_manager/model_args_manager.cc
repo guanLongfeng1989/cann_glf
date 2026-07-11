@@ -21,6 +21,7 @@
 #include "framework/common/op/ge_op_utils.h"
 #include "graph/ge_context.h"
 #include "graph/load/model_manager/model_manager.h"
+#include "graph/load/model_manager/task_info/ge/custom_task_info.h"
 #include "graph/manager/mem_manager.h"
 #include "graph/manager/trans_var_data_utils.h"
 #include "graph/model_serialize.h"
@@ -1655,6 +1656,20 @@ Status ModelArgsManager::ValidateTaskRunParam(const std::vector<TaskArgsDesc> &a
   }
   return SUCCESS;
 }
+
+Status ModelArgsManager::AccumulateReservedArgsTableSize(const std::vector<TaskArgsDesc> &args_descs) {
+  for (const auto &args_desc : args_descs) {
+    GE_ASSERT_TRUE(args_desc.args_len >= 0, "Reserved custom args length %ld is invalid.", args_desc.args_len);
+    const size_t placement = static_cast<size_t>(args_desc.placement);
+    GE_ASSERT_TRUE(placement < static_cast<size_t>(ArgsPlacement::kEnd),
+                   "Reserved custom args placement %d is invalid.", static_cast<int32_t>(args_desc.placement));
+    GE_ASSERT_TRUE(!AddOverflow(reserved_segments_[placement].total_size, static_cast<size_t>(args_desc.args_len),
+                                reserved_segments_[placement].total_size),
+                   "Reserved custom args total size overflow, placement=%s", GetArgsPlacementStr(args_desc.placement));
+  }
+  return SUCCESS;
+}
+
 Status ModelArgsManager::ParseModelTaskDef(domi::ModelTaskDef &model_task_def,
                                            std::vector<TaskRunParam> &task_indexes_to_run_param,
                                            TaskNodeMap &task_node_map) {
@@ -1692,14 +1707,7 @@ Status ModelArgsManager::ParseModelTaskDef(domi::ModelTaskDef &model_task_def,
       // 需要地址刷新的自定义算子预留内存，在MallocReadOnlyDevArgs流程里使用
       if (task_info->NeedReserveArgsTable()) {
         has_reserve_args_table_ = true;
-        const size_t input_count = op_desc->GetInputsSize();
-        const size_t output_count = op_desc->GetOutputsSize();
-        const size_t args_size = (input_count + output_count + kArgsReserved) * kArgsFieldSize;
-
-        const auto &args_descs = task_indexes_to_run_param[i].args_descs;
-        for (const auto &args_desc : args_descs) {
-          reserved_segments_[static_cast<size_t>(args_desc.placement)].total_size += args_size;
-        }
+        GE_ASSERT_SUCCESS(AccumulateReservedArgsTableSize(task_indexes_to_run_param[i].args_descs));
       }
     }
 
@@ -1967,9 +1975,58 @@ void ModelArgsManager::AppendHostArgs(UpdateHostArgsArg *update_arg, const std::
   }
 }
 
+Status ModelArgsManager::RegisterCustomOpRefreshInfos(const size_t task_index,
+                                                      const std::vector<ArgsAllocationResult> &results) {
+  GE_ASSERT_NOTNULL(task_list_ptr_);
+  GE_ASSERT_TRUE(task_index < task_list_ptr_->size(), "Annotated args custom op task index %zu out of range %zu",
+                 task_index, task_list_ptr_->size());
+  auto *custom_task = dynamic_cast<CustomTaskInfo *>(task_list_ptr_->at(task_index).get());
+  if ((custom_task == nullptr) || (custom_task->GetArgsRefreshStrategy() != ArgsRefreshStrategy::kAnnotatedArgs)) {
+    return SUCCESS;
+  }
+
+  std::vector<CustomTaskInfo::AnnotatedArgsRefreshInfo> infos;
+  GE_ASSERT_SUCCESS(custom_task->GetAnnotatedArgsRefreshInfos(infos));
+  if (infos.empty()) {
+    GELOGI("Annotated args custom op has no refresh infos, task_index=%zu", task_index);
+    return SUCCESS;
+  }
+
+  for (const auto &annotated_info : infos) {
+    GE_ASSERT_TRUE(annotated_info.args_record_index < results.size(),
+                   "Annotated args record index %zu out of allocation result size %zu, task_index=%zu",
+                   annotated_info.args_record_index, results.size(), task_index);
+    const auto &result = results[annotated_info.args_record_index];
+    const auto &info = annotated_info.refresh_info;
+    GE_ASSERT_TRUE(info.args_format_policy == ArgsFormatPolicy::kAddrAll,
+                   "Annotated args custom op only supports kAddrAll in this phase");
+    GE_ASSERT_TRUE(info.args_offset + sizeof(uint64_t) <= result.size,
+                   "Annotated args custom op args offset %" PRIu64 " out of result size %zu, task_index=%zu",
+                   info.args_offset, result.size, task_index);
+    GE_ASSERT_TRUE(info.id < allocation_ids_to_model_args_refresh_infos_addr_all.size(),
+                   "Annotated args allocation id %u out of range %zu, task_index=%zu", info.id,
+                   allocation_ids_to_model_args_refresh_infos_addr_all.size(), task_index);
+
+    ModelArgsRefreshInfo model_info;
+    model_info.id = info.id;
+    model_info.offset = info.offset;
+    model_info.host_args_addr = static_cast<uint8_t *>(result.host_addr) + info.args_offset;
+    model_info.device_args_addr = result.device_addr + info.args_offset;
+    allocation_ids_to_model_args_refresh_infos_addr_all[model_info.id].emplace_back(std::move(model_info));
+    GELOGI("Register annotated args custom op refresh info, task_index=%zu, record_index=%zu, args_offset=%" PRIu64,
+           task_index, annotated_info.args_record_index, info.args_offset);
+  }
+  return SUCCESS;
+}
+
 Status ModelArgsManager::IntegrateReservedUpdateDatas(
     const std::unordered_map<size_t, std::vector<ArgsAllocationResult>> &task_reserved_results) {
   for (const auto &[task_index, results] : task_reserved_results) {
+    auto *custom_task = dynamic_cast<CustomTaskInfo *>(task_list_ptr_->at(task_index).get());
+    if ((custom_task != nullptr) && (custom_task->GetArgsRefreshStrategy() == ArgsRefreshStrategy::kAnnotatedArgs)) {
+      continue;
+    }
+
     const auto policy_iter = custom_op_task_to_policies_.find(task_index);
     if (policy_iter == custom_op_task_to_policies_.end()) {
       continue;
@@ -1997,6 +2054,11 @@ Status ModelArgsManager::IntegrateReservedUpdateDatas(
 Status ModelArgsManager::IntegrateExtraUpdateDatas(
     const std::unordered_map<size_t, std::vector<ArgsAllocationResult>> &task_extra_results) {
   for (const auto &[task_index, results] : task_extra_results) {
+    auto *custom_task = dynamic_cast<CustomTaskInfo *>(task_list_ptr_->at(task_index).get());
+    if ((custom_task != nullptr) && (custom_task->GetArgsRefreshStrategy() == ArgsRefreshStrategy::kAnnotatedArgs)) {
+      continue;
+    }
+
     const auto policy_iter = custom_op_task_to_policies_.find(task_index);
     if (policy_iter == custom_op_task_to_policies_.end()) {
       continue;
@@ -2048,6 +2110,10 @@ Status ModelArgsManager::IntegrateCustomOpArgs() {
   if (!task_extra_results.empty()) {
     GE_ASSERT_SUCCESS(IntegrateExtraH2DCopyDatas());
     GE_ASSERT_SUCCESS(IntegrateExtraUpdateDatas(task_extra_results));
+  }
+  for (size_t task_index = 0UL; task_index < task_list_ptr_->size(); ++task_index) {
+    const auto &results = task_list_ptr_->at(task_index)->GetArgsAllocationResults();
+    GE_ASSERT_SUCCESS(RegisterCustomOpRefreshInfos(task_index, results));
   }
 
   GELOGI("[IntegrateCustomArgs] Done, reserved_results=%zu, extra_results=%zu, extra_pools=%zu",

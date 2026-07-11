@@ -266,6 +266,7 @@ struct AddrDesc {
   uint64_t memory_type;  // fm, const, ....
   bool support_refresh;  // true/false rts算子，以及dsa task info 发现是老的2包，也要返回false；其他大部分应该返回为true
   uint8_t reserved[3];   // 8字节对齐
+  bool participate_in_args_refresh = true;  // false means this task's args do not reference this addr
 };
 
 enum class ArgsPlacement : int32_t {

@@ -12,6 +12,7 @@
 #include <memory>
 #include "graph/load/model_manager/model_args_manager.h"
 #include "graph/load/model_manager/davinci_model.h"
+#include "graph/load/model_manager/task_info/ge/custom_task_info.h"
 #include "graph/load/model_manager/task_info/task_info.h"
 
 #include "common/share_graph.h"
@@ -2832,6 +2833,36 @@ TEST_F(ModelArgsManagerUT, Init_NeedReserveArgsTable_SetsFlagsAndReservedSegment
 
   EXPECT_TRUE(mam.has_reserve_args_table_);
   EXPECT_GT(mam.reserved_segments_[static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm)].total_size, 0U);
+}
+
+TEST_F(ModelArgsManagerUT, AccumulateReservedArgsTableSize_UsesArgsDescLength) {
+  ModelArgsManager mam(nullptr);
+  const std::vector<TaskArgsDesc> args_descs = {
+      {24, ArgsPlacement::kArgsPlacementHbm},
+  };
+
+  ASSERT_EQ(mam.AccumulateReservedArgsTableSize(args_descs), SUCCESS);
+  EXPECT_EQ(mam.reserved_segments_[static_cast<size_t>(ArgsPlacement::kArgsPlacementHbm)].total_size, 24U);
+}
+
+TEST_F(ModelArgsManagerUT, AccumulateReservedArgsTableSize_NegativeLengthFails) {
+  ModelArgsManager mam(nullptr);
+  const std::vector<TaskArgsDesc> args_descs = {
+      {-1, ArgsPlacement::kArgsPlacementHbm},
+  };
+
+  EXPECT_NE(mam.AccumulateReservedArgsTableSize(args_descs), SUCCESS);
+}
+
+TEST_F(ModelArgsManagerUT, RegisterCustomOpRefreshInfos_AnnotatedEmptyInfosReturnsSuccess) {
+  ModelArgsManager mam(nullptr);
+  std::vector<TaskInfoPtr> task_list;
+  auto custom_task = std::make_shared<CustomTaskInfo>();
+  custom_task->args_refresh_strategy_ = ArgsRefreshStrategy::kAnnotatedArgs;
+  task_list.push_back(custom_task);
+  mam.task_list_ptr_ = &task_list;
+
+  EXPECT_EQ(mam.RegisterCustomOpRefreshInfos(0U, {}), SUCCESS);
 }
 
 TEST_F(ModelArgsManagerUT, IntegrateExtraUpdateDatas_SkipsOutOfPoolRange) {
