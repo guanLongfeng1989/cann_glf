@@ -11,8 +11,10 @@
 #ifndef METADEF_CXX_INC_GRAPH_BASE_CUSTOM_OP_H
 #define METADEF_CXX_INC_GRAPH_BASE_CUSTOM_OP_H
 #include "exe_graph/runtime/eager_op_execution_context.h"
+#include "exe_graph/runtime/offline_launch_context.h"
 #include <functional>
 #include <memory>
+#include <vector>
 #include "graph/ge_error_codes.h"
 #include "exe_graph/runtime/infer_datatype_context.h"
 #include "exe_graph/runtime/infer_shape_context.h"
@@ -78,6 +80,18 @@ class EagerExecuteOp : virtual public BaseCustomOp {
    * @return 状态码
    */
   virtual graphStatus Execute(gert::EagerOpExecutionContext *ctx) = 0;
+};
+
+class ArgUpdateableOp : virtual public BaseCustomOp {
+ public:
+  ~ArgUpdateableOp() override = default;
+  /**
+   * 声明离线 launch 参数，OMC 编译期调用。
+   * 当前 OMC TaskDef 生成仅支持单次 AddLaunch 和主 stream launch。
+   * @param ctx 离线 launch 上下文
+   * @return 状态码
+   */
+  virtual graphStatus DeclareOfflineLaunch(gert::OfflineLaunchContext &ctx) = 0;
 };
 
 /**
