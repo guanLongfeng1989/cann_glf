@@ -13,14 +13,17 @@
 
 namespace ge {
 namespace python_runtime_native {
-void BindRuntimeTypes(py::module_ &m) {
+namespace {
+void BindTensorPlacement(py::module_ &m) {
   py::enum_<gert::TensorPlacement>(m, "TensorPlacement", "Placement of gert::Tensor data")
       .value("ON_DEVICE_HBM", gert::TensorPlacement::kOnDeviceHbm)
       .value("ON_HOST", gert::TensorPlacement::kOnHost)
       .value("FOLLOWING", gert::TensorPlacement::kFollowing)
       .value("ON_DEVICE_P2P", gert::TensorPlacement::kOnDeviceP2p)
       .value("END", gert::TensorPlacement::kTensorPlacementEnd);
+}
 
+void BindShape(py::module_ &m) {
   py::class_<NativeShape>(m, "Shape", "Python view of gert::Shape")
       .def("get_dim", &NativeShape::GetDim, py::arg("index"))
       .def("set_dim", &NativeShape::SetDim, py::arg("index"), py::arg("value"))
@@ -30,7 +33,9 @@ void BindRuntimeTypes(py::module_ &m) {
       .def_property_readonly("dims", &NativeShape::GetDims)
       .def_property_readonly("dim_num", &NativeShape::GetDimNum)
       .def_property_readonly("size", &NativeShape::GetSize);
+}
 
+void BindStorageShape(py::module_ &m) {
   py::class_<NativeStorageShape>(m, "StorageShape", "Python view of gert::StorageShape")
       .def(py::init<>())
       .def(py::init<const std::vector<int64_t> &, const std::vector<int64_t> &>(), py::arg("origin_shape"),
@@ -39,7 +44,9 @@ void BindRuntimeTypes(py::module_ &m) {
       .def("set_storage_shape", &NativeStorageShape::SetStorageShape, py::arg("shape"))
       .def_property_readonly("origin_shape", &NativeStorageShape::GetOriginShape)
       .def_property_readonly("storage_shape", &NativeStorageShape::GetStorageShape);
+}
 
+void BindExpandDimsType(py::module_ &m) {
   py::class_<NativeExpandDimsType>(m, "ExpandDimsType", "Python view of gert::ExpandDimsType")
       .def(py::init<>())
       .def(py::init<const std::string &>(), py::arg("rule"))
@@ -47,7 +54,9 @@ void BindRuntimeTypes(py::module_ &m) {
       .def("is_expand_index", &NativeExpandDimsType::IsExpandIndex, py::arg("index"))
       .def("set_expand_index", &NativeExpandDimsType::SetExpandIndex, py::arg("index"))
       .def_property_readonly("full_size", &NativeExpandDimsType::GetFullSize);
+}
 
+void BindStorageFormat(py::module_ &m) {
   py::class_<NativeStorageFormat>(m, "StorageFormat", "Python view of gert::StorageFormat")
       .def(py::init<>())
       .def(py::init<int32_t, int32_t, const NativeExpandDimsType &>(), py::arg("origin_format"),
@@ -58,7 +67,9 @@ void BindRuntimeTypes(py::module_ &m) {
       .def_property_readonly("origin_format", &NativeStorageFormat::GetOriginFormat)
       .def_property_readonly("storage_format", &NativeStorageFormat::GetStorageFormat)
       .def_property_readonly("expand_dims_type", &NativeStorageFormat::GetExpandDimsType);
+}
 
+void BindTensor(py::module_ &m) {
   py::class_<NativeTensor>(m, "Tensor", "Python view of gert::Tensor")
       .def_property_readonly("addr", &NativeTensor::GetAddr)
       .def_property_readonly("size", &NativeTensor::GetSize)
@@ -72,6 +83,16 @@ void BindRuntimeTypes(py::module_ &m) {
       .def_property_readonly("expand_dims_type", &NativeTensor::GetExpandDimsType)
       .def_property_readonly("data_type", &NativeTensor::GetDataType)
       .def_property_readonly("placement", &NativeTensor::GetPlacement);
+}
+}  // namespace
+
+void BindRuntimeTypes(py::module_ &m) {
+  BindTensorPlacement(m);
+  BindShape(m);
+  BindStorageShape(m);
+  BindExpandDimsType(m);
+  BindStorageFormat(m);
+  BindTensor(m);
 }
 
 }  // namespace python_runtime_native

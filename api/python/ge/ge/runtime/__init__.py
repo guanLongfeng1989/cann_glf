@@ -12,13 +12,6 @@
 
 """Python GE runtime data structures."""
 
-from ._native import ExpandDimsType
-from ._native import Shape
-from ._native import StorageFormat
-from ._native import StorageShape
-from ._native import Tensor
-from ._native import TensorPlacement
-
 __all__ = [
     "ExpandDimsType",
     "Shape",
@@ -27,3 +20,10 @@ __all__ = [
     "Tensor",
     "TensorPlacement",
 ]
+
+from ._native import ExpandDimsType
+from ._native import Shape
+from ._native import StorageFormat
+from ._native import StorageShape
+from ._native import Tensor
+from ._native import TensorPlacement

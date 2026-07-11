@@ -33,6 +33,10 @@ _CTX_METHOD_NAMES = (
     "get_stream",
     "malloc_read_only_dev_args",
 )
+_POSITIONAL_PARAMETER_KINDS = (
+    inspect.Parameter.POSITIONAL_ONLY,
+    inspect.Parameter.POSITIONAL_OR_KEYWORD,
+)
 
 
 def _build_input_tensor_list(ctx: EagerOpExecutionContext) -> List[object]:
@@ -72,12 +76,10 @@ def _adapt_inputs_execute(method: Callable) -> Callable:
 
 
 def _is_inputs_execute(method: Callable) -> bool:
-    positional_params = [
-        param
-        for param in inspect.signature(method).parameters.values()
-        if param.kind
-        in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
-    ]
+    positional_params = []
+    for param in inspect.signature(method).parameters.values():
+        if param.kind in _POSITIONAL_PARAMETER_KINDS:
+            positional_params.append(param)
     return len(positional_params) == 2 and positional_params[1].name == "inputs"
 
 

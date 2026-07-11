@@ -62,7 +62,6 @@ class _FakeEagerContext:
         self.inputs = list(inputs or [])
         self.invalidated = False
         self.stream = "fake_stream"
-        self.output_tensors = {}
 
     def get_input_num(self):
         return len(self.inputs)
@@ -70,30 +69,9 @@ class _FakeEagerContext:
     def get_input_tensor(self, index):
         return self.inputs[index]
 
-    def get_required_input_tensor(self, ir_index):
-        return ("required", ir_index)
-
-    def get_optional_input_tensor(self, ir_index):
+    @staticmethod
+    def get_optional_input_tensor(ir_index):
         return ("optional", ir_index)
-
-    def get_dynamic_input_tensor(self, ir_index, relative_index):
-        return ("dynamic", ir_index, relative_index)
-
-    def malloc_output_tensor(self, index, shape, format, dtype):
-        tensor = ("output", index, shape, format, dtype)
-        self.output_tensors[index] = tensor
-        return tensor
-
-    def make_output_ref_input(self, output_index, input_index):
-        tensor = self.inputs[input_index]
-        self.output_tensors[output_index] = tensor
-        return tensor
-
-    def malloc_workspace(self, size):
-        return ("workspace", size)
-
-    def get_output_tensor(self, index):
-        return self.output_tensors[index]
 
     def get_stream(self):
         return self.stream
