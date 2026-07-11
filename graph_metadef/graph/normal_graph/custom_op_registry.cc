@@ -157,12 +157,22 @@ BaseCustomOp *CustomOpRegistry::CreateOrGetCustomOp(const AscendString &op_type)
   return nullptr;
 }
 
-bool CustomOpRegistry::IsAddressRefreshable(const AscendString &op_type) {
+ArgsRefreshStrategy CustomOpRegistry::GetArgsRefreshStrategy(const AscendString &op_type) {
   const auto *custom_op = CreateOrGetCustomOp(op_type);
   if (custom_op == nullptr) {
-    return false;
+    return ArgsRefreshStrategy::kNone;
   }
-  return dynamic_cast<const ArgsUpdater *>(custom_op) != nullptr;
+  if (dynamic_cast<const ArgsUpdater *>(custom_op) != nullptr) {
+    return ArgsRefreshStrategy::kUpdateCallback;
+  }
+  if (dynamic_cast<const ArgUpdateableOp *>(custom_op) != nullptr) {
+    return ArgsRefreshStrategy::kAnnotatedArgs;
+  }
+  return ArgsRefreshStrategy::kNone;
+}
+
+bool CustomOpRegistry::IsAddressRefreshable(const AscendString &op_type) {
+  return GetArgsRefreshStrategy(op_type) != ArgsRefreshStrategy::kNone;
 }
 
 BaseCustomOp *CustomOpRegistry::FindCustomOp(const AscendString &op_type) const {
